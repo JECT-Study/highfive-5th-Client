@@ -100,12 +100,14 @@ class EntryTotals {
 class EntrySearchRow {
   const EntrySearchRow({
     required this.booking,
+    required this.ticketId,
     required this.quantity,
     required this.remaining,
     required this.result,
   });
 
   final EntryBooking booking;
+  final String ticketId;
   final int quantity;
   final int remaining;
   final EntryResult result;

@@ -45,6 +45,7 @@ class EntryDemoView extends ConsumerWidget {
     final state = ref.watch(entryViewModelProvider);
     final vm = ref.read(entryViewModelProvider.notifier);
     final result = state.result;
+    final selection = state.selection;
     final deniedSearch =
         state.searching && result?.verdict == EntryVerdict.denied;
     void back() {
@@ -145,7 +146,7 @@ class EntryDemoView extends ConsumerWidget {
                         AppButton(
                           key: const ValueKey('entry_confirm'),
                           label: '1명 입장 처리',
-                          onPressed: () => vm.confirm(result),
+                          onPressed: () => vm.confirm(selection),
                         ),
                       AppButton(
                         key: ValueKey(

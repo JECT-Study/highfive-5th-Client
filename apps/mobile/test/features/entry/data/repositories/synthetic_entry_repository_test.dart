@@ -15,6 +15,71 @@ void main() {
 
   tearDown(() => repository.dispose());
 
+  test('입장 통지에서 다른 티켓도 입장하면 반환 상세는 최신 잔여와 최초 시각을 담는다', () {
+    late void Function() stop;
+    stop = repository.listenChanges(scope, () {
+      stop();
+      now = now.add(const Duration(minutes: 1));
+      repository.admit(scope, 'demo-unit-2');
+    });
+    addTearDown(stop);
+
+    final result = repository.admit(scope, 'demo-unit-1');
+
+    expect(result.verdict, EntryVerdict.admitted);
+    expect(result.guest!.ticketId, 'demo-unit-1');
+    expect(result.guest!.remaining, 0);
+    expect(result.enteredAt, DateTime.utc(2026, 11, 28, 9, 30));
+    expect(repository.totals(scope)!.entered, 2);
+    expect(
+      repository.admit(scope, 'demo-unit-1').verdict,
+      EntryVerdict.duplicate,
+    );
+  });
+
+  for (final change in ['revoke', 'scope', 'cancel', 'dispose']) {
+    test('입장 통지 중 $change 변경은 반환 결과에서도 과거 관객 상세를 제거한다', () {
+      late void Function() stop;
+      stop = repository.listenChanges(scope, () {
+        stop();
+        switch (change) {
+          case 'revoke':
+            repository.revokeOperator(scope);
+          case 'scope':
+            repository.activate('demo-concert', 'demo-operator');
+          case 'cancel':
+            repository.cancelBooking('demo-booking-pair');
+          case 'dispose':
+            repository.dispose();
+        }
+      });
+      addTearDown(stop);
+
+      final result = repository.admit(scope, 'demo-unit-1');
+
+      expect(
+        result.verdict,
+        change == 'cancel' ? EntryVerdict.cancelled : EntryVerdict.denied,
+      );
+      expect(result.guest, isNull);
+      expect(result.enteredAt, isNull);
+    });
+  }
+
+  test('회수된 현재 범위는 권한 통지 후 같은 공연의 취소 통지를 받지 않는다', () {
+    var notifications = 0;
+    final stop = repository.listenChanges(scope, () => notifications++);
+    addTearDown(stop);
+    repository.revokeOperator(scope);
+    expect(notifications, 1);
+
+    repository.cancelBooking('demo-booking-pair');
+    repository.cancelBooking('demo-booking-confirmed');
+
+    expect(notifications, 1);
+    expect(repository.totals(scope), isNull);
+  });
+
   test('실제 입장과 취소만 현재 공연 구독에 통지하고 조회와 재시도는 통지하지 않는다', () {
     final observed = <(int, int)>[];
     final stop = repository.listenChanges(scope, () {

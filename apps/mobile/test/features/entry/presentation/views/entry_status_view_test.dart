@@ -38,6 +38,76 @@ void main() {
     addTearDown(repository.dispose);
   });
 
+  testWidgets('다른 신청 취소 직후 아직 표시 중인 확정 CTA도 현재 선택을 입장시킨다', (tester) async {
+    await _mount(tester, repository);
+    await _tap(tester, 'entry_case_guest_1');
+    final displayedConfirm = tester
+        .widget<AppButton>(find.byKey(const ValueKey('entry_confirm')))
+        .onPressed!;
+
+    repository.cancelBooking('demo-booking-confirmed');
+    // rebuild 전의 실제 표시 콜백이다. 결과 객체가 갱신돼도 선택은 같다.
+    displayedConfirm();
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('entry_complete')), findsOneWidget);
+    expect(repository.totals(repository.scope)!.entered, 1);
+    expect(_progress(tester).value, 0.5);
+  });
+
+  testWidgets('같은 티켓의 상세를 닫고 다시 열면 과거 CTA는 새 선택을 소비하지 않는다', (tester) async {
+    await _mount(tester, repository);
+    await _tap(tester, 'entry_case_guest_1');
+    final previousConfirm = tester
+        .widget<AppButton>(find.byKey(const ValueKey('entry_confirm')))
+        .onPressed!;
+    await _tap(tester, 'entry_close_result');
+    await _tap(tester, 'entry_case_guest_1');
+
+    previousConfirm();
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('entry_result')), findsOneWidget);
+    expect(repository.totals(repository.scope)!.entered, 0);
+    await _tap(tester, 'entry_confirm');
+    expect(find.byKey(const ValueKey('entry_complete')), findsOneWidget);
+    expect(repository.totals(repository.scope)!.entered, 1);
+  });
+
+  for (final sample in const [
+    (
+      input: 'entry_case_unpaid',
+      output: 'entry_unpaid',
+      booking: 'demo-booking-pending',
+    ),
+    (
+      input: 'entry_case_expired',
+      output: 'entry_expired',
+      booking: 'demo-booking-confirmed',
+    ),
+  ]) {
+    testWidgets('${sample.output} 상세도 외부 취소 후 취소 안내로 바뀌고 권한 상실을 숨기지 않는다', (
+      tester,
+    ) async {
+      await _mount(tester, repository);
+      await _tap(tester, 'entry_dev_cases_toggle');
+      await _tap(tester, sample.input);
+      expect(find.byKey(ValueKey(sample.output)), findsOneWidget);
+
+      repository.cancelBooking(sample.booking);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('entry_cancelled')), findsOneWidget);
+      expect(find.byKey(const ValueKey('entry_guest_details')), findsNothing);
+      expect(find.byKey(const ValueKey('entry_confirm')), findsNothing);
+      repository.revokeOperator(repository.scope);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('entry_denied')), findsOneWidget);
+      expect(find.byKey(const ValueKey('entry_guest_details')), findsNothing);
+      expect(find.byKey(const ValueKey('entry_progress')), findsNothing);
+    });
+  }
+
   testWidgets('초기 현황은 0/3이고 외부 입장·재시도·취소가 입력 없이 표시된다', (tester) async {
     await _mount(tester, repository);
     expect(_progress(tester).value, 0);

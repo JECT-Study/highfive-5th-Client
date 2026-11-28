@@ -9,14 +9,14 @@ void main() {
   late SyntheticEntryRepository repository;
   late ProviderContainer container;
   late EntryViewModel vm;
+  late DateTime now;
 
   EntryState current() => container.read(entryViewModelProvider);
 
   setUp(() {
     // 세 번째 확인 티켓도 유효한 시각: 다른 신청의 정상 외부 쓰기를 검증한다.
-    repository = SyntheticEntryRepository(
-      clock: () => DateTime.utc(2026, 11, 28, 7),
-    );
+    now = DateTime.utc(2026, 11, 28, 7);
+    repository = SyntheticEntryRepository(clock: () => now);
     container = ProviderContainer(
       overrides: [entryRepositoryProvider.overrideWithValue(repository)],
     );
@@ -25,6 +25,105 @@ void main() {
     addTearDown(container.dispose);
     addTearDown(subscription.close);
     vm = container.read(entryViewModelProvider.notifier);
+  });
+
+  for (final mode in ['scan', 'search']) {
+    for (final sample in const [
+      (
+        ticket: 'demo-pending',
+        booking: 'demo-booking-pending',
+        query: '입금 대기',
+        verdict: EntryVerdict.unpaid,
+      ),
+      (
+        ticket: 'demo-expired',
+        booking: 'demo-booking-confirmed',
+        query: '가상',
+        verdict: EntryVerdict.expired,
+      ),
+    ]) {
+      test('$mode ${sample.verdict.name} 상세도 선택 ID로 취소를 읽고 권한 상실 때 폐기한다', () {
+        now = DateTime.utc(2026, 11, 28, 9, 30);
+        if (mode == 'search') {
+          vm.openSearch();
+          vm.search(sample.query);
+          vm.selectBooking(sample.booking);
+        } else {
+          vm.scan(sample.ticket);
+        }
+        final selection = current().selection;
+        expect(selection!.ticketId, sample.ticket);
+        expect(current().result!.verdict, sample.verdict);
+        expect(current().result!.guest, isNull);
+
+        repository.cancelBooking(sample.booking);
+
+        expect(current().selection, same(selection));
+        expect(current().result!.verdict, EntryVerdict.cancelled);
+        expect(current().result!.guest, isNull);
+        vm.confirm(selection);
+        expect(current().totals!.entered, 0);
+        repository.revokeOperator(repository.scope);
+        expect(current().selection, isNull);
+        expect(current().result!.verdict, EntryVerdict.denied);
+        expect(current().result!.guest, isNull);
+        expect(current().query, isEmpty);
+        expect(current().matches, isEmpty);
+      });
+    }
+  }
+
+  for (final otherTicket in ['demo-expired', 'demo-unit-2']) {
+    test('$otherTicket 갱신 후에도 같은 명시적 선택의 확정은 최신 잔여로 성공한다', () {
+      vm.scan('demo-unit-1');
+      final selection = current().selection;
+
+      repository.admit(repository.scope, otherTicket);
+      vm.confirm(selection);
+
+      expect(current().selection, same(selection));
+      expect(current().result!.verdict, EntryVerdict.admitted);
+      expect(current().result!.guest!.ticketId, 'demo-unit-1');
+      expect(
+        current().result!.guest!.remaining,
+        otherTicket == 'demo-unit-2' ? 0 : 1,
+      );
+      expect(current().totals!.entered, 2);
+    });
+  }
+
+  test('같은 티켓을 다시 골라도 이전 선택 콜백은 새 선택을 확정할 수 없다', () {
+    vm.scan('demo-unit-1');
+    final previousSelection = current().selection;
+    vm.nextScan();
+    vm.scan('demo-unit-1');
+    final newSelection = current().selection;
+
+    vm.confirm(previousSelection);
+
+    expect(current().result!.verdict, EntryVerdict.ready);
+    expect(current().totals!.entered, 0);
+    expect(newSelection, isNot(same(previousSelection)));
+    vm.confirm(newSelection);
+    expect(current().result!.verdict, EntryVerdict.admitted);
+    expect(current().totals!.entered, 1);
+  });
+
+  test('자체 확정 통지에서 다른 단위가 입장해도 완료 상세를 과거 잔여로 덮지 않는다', () {
+    vm.scan('demo-unit-1');
+    late void Function() stop;
+    stop = repository.listenChanges(repository.scope, () {
+      stop();
+      repository.admit(repository.scope, 'demo-unit-2');
+    });
+    addTearDown(stop);
+
+    vm.confirm(current().selection);
+
+    expect(current().result!.verdict, EntryVerdict.admitted);
+    expect(current().result!.guest!.ticketId, 'demo-unit-1');
+    expect(current().result!.guest!.remaining, 0);
+    expect(current().totals!.entered, 2);
   });
 
   test('같은 원장의 외부 입장을 즉시 읽고 조회·재시도는 추가 갱신하지 않는다', () {

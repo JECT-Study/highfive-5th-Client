@@ -104,7 +104,7 @@ class SyntheticEntryRepository {
       if (!_listeners.containsKey(subscription.key)) continue;
       final requested = subscription.value;
       if (concertId == null ||
-          (identical(requested, _scope) && requested.concertId == concertId)) {
+          (_allowed(requested) && requested.concertId == concertId)) {
         subscription.key();
       }
     }
@@ -170,6 +170,7 @@ class SyntheticEntryRepository {
     final selected = unused.isEmpty ? units.first : unused.first;
     return EntrySearchRow(
       booking: booking,
+      ticketId: selected.id,
       quantity: units.length,
       remaining: unused.length,
       result: _inspect(requested, selected.id, now),
@@ -220,16 +221,13 @@ class SyntheticEntryRepository {
     if (latest.verdict != EntryVerdict.ready) return latest;
     _entries[ticketId] = enteredAt;
     _notifyChanged(concertId: requested.concertId);
-    final guest = latest.guest!;
+    // 통지 콜백이 같은 신청의 다른 티켓을 쓰거나 권한/취소 상태를 바꿀 수 있다.
+    final current = inspect(requested, ticketId);
+    if (current.verdict != EntryVerdict.duplicate) return current;
     return EntryResult(
       EntryVerdict.admitted,
-      enteredAt: enteredAt,
-      guest: EntryGuest(
-        ticketId: ticketId,
-        booking: guest.booking,
-        quantity: guest.quantity,
-        remaining: guest.remaining - 1,
-      ),
+      enteredAt: current.enteredAt,
+      guest: current.guest,
     );
   }
 

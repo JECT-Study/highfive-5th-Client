@@ -10,11 +10,19 @@ final entryViewModelProvider =
       dependencies: [entryRepositoryProvider],
     );
 
+/// 조회 결과와 별개인 한 번의 명시적 선택. 같은 티켓을 다시 골라도 새 객체다.
+class EntrySelection {
+  EntrySelection(this.ticketId);
+
+  final String ticketId;
+}
+
 class EntryState {
   const EntryState({
     required this.scope,
     required this.totals,
     this.result,
+    this.selection,
     this.searching = false,
     this.query = '',
     this.matches = const [],
@@ -23,6 +31,7 @@ class EntryState {
   final EntryScope scope;
   final EntryTotals? totals;
   final EntryResult? result;
+  final EntrySelection? selection;
   final bool searching;
   final String query;
   final List<EntrySearchRow> matches;
@@ -53,11 +62,11 @@ class EntryViewModel extends Notifier<EntryState> {
       return;
     }
     var result = previous.result;
-    if (result?.guest case final guest?) {
+    if (previous.selection case final selection?) {
       // 검색 결과의 다음 잔여 티켓으로 바꾸지 않고 선택한 ID를 다시 읽는다.
-      final latest = _repository.inspect(previous.scope, guest.ticketId);
+      final latest = _repository.inspect(previous.scope, selection.ticketId);
       result =
-          result!.verdict == EntryVerdict.admitted &&
+          result?.verdict == EntryVerdict.admitted &&
               latest.verdict == EntryVerdict.duplicate
           ? EntryResult(
               EntryVerdict.admitted,
@@ -67,19 +76,27 @@ class EntryViewModel extends Notifier<EntryState> {
           : latest;
     }
     if (previous.searching) {
-      _showSearch(previous.query, result: result);
+      _showSearch(
+        previous.query,
+        result: result,
+        selection: previous.selection,
+      );
     } else {
       state = EntryState(
         scope: previous.scope,
         totals: _repository.totals(previous.scope),
         result: result,
+        selection: previous.selection,
       );
     }
   }
 
   void scan(String ticketId) {
     if (state.searching || state.result != null) return;
-    _show(_repository.inspect(state.scope, ticketId));
+    _show(
+      _repository.inspect(state.scope, ticketId),
+      selection: EntrySelection(ticketId),
+    );
   }
 
   void openSearch() {
@@ -104,7 +121,8 @@ class EntryViewModel extends Notifier<EntryState> {
       _showSearch(state.query);
       return;
     }
-    _show(selected.single.result);
+    final row = selected.single;
+    _show(row.result, selection: EntrySelection(row.ticketId));
   }
 
   void closeSearch() {
@@ -114,15 +132,20 @@ class EntryViewModel extends Notifier<EntryState> {
     );
   }
 
-  void confirm([EntryResult? selection]) {
+  void confirm([EntrySelection? selection]) {
     final result = state.result;
-    if (selection != null && !identical(selection, result)) return;
-    if (result == null || result.verdict != EntryVerdict.ready) return;
-    final ticketId = result.guest!.ticketId;
-    final outcome = _repository.admit(state.scope, ticketId);
+    final currentSelection = state.selection;
+    if (selection != null && !identical(selection, currentSelection)) return;
+    if (result == null ||
+        result.verdict != EntryVerdict.ready ||
+        currentSelection == null) {
+      return;
+    }
+    // 같은 선택의 표시 갱신은 허용하고, 입장 가능 여부는 최신 원장에서 재검사한다.
+    final outcome = _repository.admit(state.scope, currentSelection.ticketId);
     // 동기 변경 통지 중 권한/선택이 폐기되면 과거 명령 결과로 복구하지 않는다.
-    if (state.result?.guest?.ticketId != ticketId) return;
-    _show(outcome);
+    if (!identical(state.selection, currentSelection)) return;
+    _show(outcome, selection: currentSelection);
   }
 
   /// DEV 조작도 외부 권한 변경과 같은 원장 통지 경로를 거친다.
@@ -142,23 +165,28 @@ class EntryViewModel extends Notifier<EntryState> {
     );
   }
 
-  void _show(EntryResult result) {
+  void _show(EntryResult result, {EntrySelection? selection}) {
     if (_repository.totals(state.scope) == null) {
       _refresh();
       return;
     }
     if (state.searching) {
-      _showSearch(state.query, result: result);
+      _showSearch(state.query, result: result, selection: selection);
       return;
     }
     state = EntryState(
       scope: state.scope,
       totals: _repository.totals(state.scope),
       result: result,
+      selection: selection,
     );
   }
 
-  void _showSearch(String query, {EntryResult? result}) {
+  void _showSearch(
+    String query, {
+    EntryResult? result,
+    EntrySelection? selection,
+  }) {
     final matches = _repository.search(state.scope, query);
     state = EntryState(
       scope: state.scope,
@@ -167,6 +195,7 @@ class EntryViewModel extends Notifier<EntryState> {
       query: matches == null ? '' : query,
       matches: matches ?? const [],
       result: matches == null ? const EntryResult(EntryVerdict.denied) : result,
+      selection: matches == null ? null : selection,
     );
   }
 }
