@@ -89,7 +89,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (isDev)
         GoRoute(
           path: AppRoutes.devEntry,
-          builder: (context, state) => const EntryDemoView(),
+          builder: (context, state) => EntryDemoRoot(
+            onBack: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go(AppRoutes.devWidgets);
+              }
+            },
+          ),
         ),
       GoRoute(
         path: AppRoutes.splash,

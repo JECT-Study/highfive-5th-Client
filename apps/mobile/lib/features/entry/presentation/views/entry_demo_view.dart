@@ -10,13 +10,31 @@ import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/qr/qr_list_card.dart';
 import '../../models/entry_ticket.dart';
+import '../providers/entry_providers.dart';
 import '../view_models/entry_view_model.dart';
+import '../widgets/entry_dev_cases_panel.dart';
+import '../widgets/entry_scan_waiting.dart';
+
+/// 각 라우트 인스턴스의 소유 범위. 같은 프리뷰 안의 View들은 이 원장과 VM을 공유한다.
+class EntryDemoRoot extends StatelessWidget {
+  const EntryDemoRoot({super.key, this.onBack});
+
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) => ProviderScope(
+    overrides: [entryRepositoryProvider.overrideWith(createEntryRepository)],
+    child: EntryDemoView(onBack: onBack),
+  );
+}
 
 /// 개발용 사례 선택 → 결과 → 확정 흐름. 스캔 가능한 그림이나 카메라 입력은 없다.
-/// Layout: 상단 공연/현황, 아래 대기 사례 선택 또는 결과 시트, 하단 다음 행동.
+/// Layout: 상단 공연/현황, 중앙 사각 대기 영역 또는 결과 시트, 별도 접이식 DEV 사례.
 /// 대기 → 조회만 / ready → 확정 또는 닫기 / 완료·거절 → 다음 합성 스캔.
 class EntryDemoView extends ConsumerWidget {
-  const EntryDemoView({super.key});
+  const EntryDemoView({super.key, this.onBack});
+
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -31,7 +49,7 @@ class EntryDemoView extends ConsumerWidget {
           key: const ValueKey('entry_back'),
           icon: const Icon(Icons.arrow_back_ios_new),
           tooltip: '프리뷰 닫기',
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: onBack ?? () => Navigator.of(context).maybePop(),
         ),
       ),
       body: SafeArea(
@@ -44,6 +62,7 @@ class EntryDemoView extends ConsumerWidget {
               const AppNotice(message: 'DEV · 가명과 합성 티켓만 사용합니다. 실제 입장이 아닙니다.'),
               Text(
                 '합성 공연',
+                textAlign: TextAlign.center,
                 style: context.textStyles.title1Bold.copyWith(
                   color: context.colors.labelNormal,
                 ),
@@ -53,72 +72,18 @@ class EntryDemoView extends ConsumerWidget {
                     ? '입장 현황을 볼 권한이 없습니다'
                     : '입장 ${totals.entered} / 입금 확인 ${totals.confirmed}명',
                 key: const ValueKey('entry_totals'),
+                textAlign: TextAlign.center,
                 style: context.textStyles.body1Medium.copyWith(
                   color: context.colors.labelNormal,
                 ),
               ),
-              if (result == null) ...[
-                const AppModalHeader(
-                  key: ValueKey('entry_scan'),
-                  title: '합성 티켓을 선택해 주세요',
-                  subtitle: '선택은 조회만 합니다. 입장은 결과에서 확정합니다.',
-                ),
-                for (final sample in const [
-                  (
-                    key: 'entry_case_guest_1',
-                    label: '가상 관객 · 첫 번째 티켓 / 재스캔',
-                    ticket: 'demo-unit-1',
-                  ),
-                  (
-                    key: 'entry_case_guest_2',
-                    label: '같은 신청 · 두 번째 미사용 티켓',
-                    ticket: 'demo-unit-2',
-                  ),
-                  (
-                    key: 'entry_case_wrong_concert',
-                    label: '다른 공연 티켓',
-                    ticket: 'demo-other',
-                  ),
-                  (
-                    key: 'entry_case_unknown',
-                    label: '미등록 티켓',
-                    ticket: 'demo-unknown',
-                  ),
-                  (
-                    key: 'entry_case_expired',
-                    label: '만료 티켓',
-                    ticket: 'demo-expired',
-                  ),
-                  (
-                    key: 'entry_case_cancelled',
-                    label: '취소된 신청',
-                    ticket: 'demo-cancelled',
-                  ),
-                  (
-                    key: 'entry_case_unpaid',
-                    label: '입금 대기 신청',
-                    ticket: 'demo-pending',
-                  ),
-                ])
-                  AppButton(
-                    key: ValueKey(sample.key),
-                    label: sample.label,
-                    variant: AppButtonVariant.weak,
-                    onPressed: () => vm.scan(sample.ticket),
-                  ),
-                AppButton(
-                  key: const ValueKey('entry_case_denied'),
-                  label: '합성 담당자 권한 상실',
-                  variant: AppButtonVariant.weak,
-                  onPressed: vm.revokePermission,
-                ),
-                const AppButton(
-                  key: ValueKey('entry_name_search'),
-                  label: '이름으로 찾기 · JECT-172에서 제공 예정',
-                  variant: AppButtonVariant.weak,
-                  onPressed: null,
-                ),
-              ] else
+              if (result == null)
+                EntryScanWaiting(
+                  key: const ValueKey('entry_scan'),
+                  onScan: vm.scan,
+                  onDenied: vm.revokePermission,
+                )
+              else
                 AppBottomSheet(
                   key: ValueKey(_stateKey(result.verdict)),
                   child: Column(
@@ -159,19 +124,12 @@ class EntryDemoView extends ConsumerWidget {
                               ),
                           ],
                         ),
-                      if (result.verdict == EntryVerdict.ready) ...[
+                      if (result.verdict == EntryVerdict.ready)
                         AppButton(
                           key: const ValueKey('entry_confirm'),
                           label: '1명 입장 처리',
                           onPressed: vm.confirm,
                         ),
-                        AppButton(
-                          key: const ValueKey('entry_revoke_before_confirm'),
-                          label: 'DEV · 확정 직전 권한 상실 재현',
-                          variant: AppButtonVariant.weak,
-                          onPressed: vm.revokePermission,
-                        ),
-                      ],
                       AppButton(
                         key: ValueKey(
                           result.verdict == EntryVerdict.ready
@@ -184,6 +142,15 @@ class EntryDemoView extends ConsumerWidget {
                         variant: AppButtonVariant.weak,
                         onPressed: vm.nextScan,
                       ),
+                      if (result.verdict == EntryVerdict.ready)
+                        EntryDevCasesPanel(
+                          child: AppButton(
+                            key: const ValueKey('entry_revoke_before_confirm'),
+                            label: 'DEV · 확정 직전 권한 상실 재현',
+                            variant: AppButtonVariant.weak,
+                            onPressed: vm.revokePermission,
+                          ),
+                        ),
                     ],
                   ),
                 ),

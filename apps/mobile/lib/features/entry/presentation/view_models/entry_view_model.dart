@@ -7,6 +7,7 @@ import '../providers/entry_providers.dart';
 final entryViewModelProvider =
     NotifierProvider.autoDispose<EntryViewModel, EntryState>(
       EntryViewModel.new,
+      dependencies: [entryRepositoryProvider],
     );
 
 class EntryState {

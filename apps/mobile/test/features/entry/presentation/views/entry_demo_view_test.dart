@@ -8,7 +8,7 @@ import 'package:highfive/shared/widgets/qr/qr_list_card.dart';
 
 Future<void> _start(WidgetTester tester) => tester.pumpWidget(
   ProviderScope(
-    child: MaterialApp(theme: AppTheme.light, home: const EntryDemoView()),
+    child: MaterialApp(theme: AppTheme.light, home: const EntryDemoRoot()),
   ),
 );
 
@@ -20,6 +20,40 @@ Future<void> _tap(WidgetTester tester, String key) async {
 }
 
 void main() {
+  testWidgets('기본 대기는 중앙 정사각 표시와 예시 동작을 먼저 보여주고 DEV 사례는 접혀 있다', (tester) async {
+    await _start(tester);
+    final placeholder = find.byKey(const ValueKey('entry_scan_placeholder'));
+    final size = tester.getSize(placeholder);
+    final pageCenter = tester.getCenter(find.byType(Scaffold));
+
+    expect(size.width, size.height);
+    expect(tester.getCenter(placeholder).dx, pageCenter.dx);
+    expect(
+      find.byKey(const ValueKey('entry_scan_instruction')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('entry_case_guest_1')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('entry_case_wrong_concert')),
+      findsNothing,
+    );
+
+    await _tap(tester, 'entry_dev_cases_toggle');
+    expect(find.byKey(const ValueKey('entry_dev_cases_panel')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('entry_case_wrong_concert')),
+      findsOneWidget,
+    );
+    await _tap(tester, 'entry_dev_cases_toggle');
+    expect(find.byKey(const ValueKey('entry_dev_cases_panel')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('entry_case_wrong_concert')),
+      findsNothing,
+    );
+    await _tap(tester, 'entry_case_guest_1');
+    expect(find.byKey(const ValueKey('entry_result')), findsOneWidget);
+  });
+
   testWidgets('조회·닫기는 소비하지 않고 확정·재스캔·다른 단위를 구별한다', (tester) async {
     await _start(tester);
     await _tap(tester, 'entry_case_guest_1');
@@ -49,6 +83,7 @@ void main() {
     );
 
     await _tap(tester, 'entry_next_scan');
+    await _tap(tester, 'entry_dev_cases_toggle');
     await _tap(tester, 'entry_case_guest_2');
     await _tap(tester, 'entry_confirm');
     expect(find.byKey(const ValueKey('entry_complete')), findsOneWidget);
@@ -69,6 +104,7 @@ void main() {
     testWidgets('${sample.output}에는 확정 버튼과 관객 상세가 없다', (tester) async {
       await _start(tester);
 
+      await _tap(tester, 'entry_dev_cases_toggle');
       await _tap(tester, sample.input);
 
       expect(find.byKey(ValueKey(sample.output)), findsOneWidget);
@@ -82,6 +118,7 @@ void main() {
     await _start(tester);
     await _tap(tester, 'entry_case_guest_1');
 
+    await _tap(tester, 'entry_dev_cases_toggle');
     await _tap(tester, 'entry_revoke_before_confirm');
 
     expect(find.byKey(const ValueKey('entry_denied')), findsOneWidget);
@@ -93,7 +130,7 @@ void main() {
     );
   });
 
-  testWidgets('좁은 화면에서 스크롤로 확정까지 접근하고 이름 검색은 아직 실행하지 않는다', (tester) async {
+  testWidgets('320 폭에서도 정사각 표시와 예시·접이식 사례·확정에 스크롤로 접근한다', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -102,10 +139,25 @@ void main() {
       find.byKey(const ValueKey('entry_name_search')),
     );
     expect(search.onPressed, isNull);
+    final placeholder = find.byKey(const ValueKey('entry_scan_placeholder'));
+    final size = tester.getSize(placeholder);
+    expect(size.width, size.height);
+    expect(tester.getCenter(placeholder).dx, 160);
+    expect(size.width, lessThanOrEqualTo(320));
+    expect(find.byKey(const ValueKey('entry_case_guest_2')), findsNothing);
     await _tap(tester, 'entry_case_guest_1');
     await _tap(tester, 'entry_confirm');
 
     expect(find.byKey(const ValueKey('entry_complete')), findsOneWidget);
+    await _tap(tester, 'entry_next_scan');
+    await _tap(tester, 'entry_dev_cases_toggle');
+    await _tap(tester, 'entry_case_guest_2');
+    await _tap(tester, 'entry_confirm');
+    expect(find.byKey(const ValueKey('entry_complete')), findsOneWidget);
+    await _tap(tester, 'entry_next_scan');
+    await _tap(tester, 'entry_dev_cases_toggle');
+    await _tap(tester, 'entry_case_guest_2');
+    expect(find.byKey(const ValueKey('entry_duplicate')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

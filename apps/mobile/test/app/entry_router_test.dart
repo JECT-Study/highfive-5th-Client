@@ -9,6 +9,7 @@ import 'package:highfive/app/routes.dart';
 import 'package:highfive/features/auth/models/next_step.dart';
 import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
+import 'package:highfive/features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import 'package:highfive/features/entry/presentation/views/entry_demo_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 
@@ -30,6 +31,23 @@ Future<ProviderContainer> _container(Flavor flavor, Session? session) async {
   );
   await container.read(sessionProvider.future);
   return container;
+}
+
+Future<void> _tap(WidgetTester tester, String key) async {
+  final target = find.byKey(ValueKey(key));
+  await tester.ensureVisible(target);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+List<int> _visibleTotals(WidgetTester tester) {
+  final text = tester
+      .widget<Text>(find.byKey(const ValueKey('entry_totals')))
+      .data!;
+  return RegExp(r'\d+')
+      .allMatches(text)
+      .map((match) => int.parse(match[0]!))
+      .toList();
 }
 
 void main() {
@@ -68,6 +86,32 @@ void main() {
     });
   }
 
+  testWidgets('첫 페이지로 직접 연 입장에서 뒤로가면 빈 화면 대신 갤러리 경로로 이동한다', (tester) async {
+    final container = await _container(Flavor.dev, null);
+    addTearDown(container.dispose);
+    final router = container.read(routerProvider);
+    router.go(AppRoutes.devEntry);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(router.canPop(), isFalse);
+
+    await _tap(tester, 'entry_back');
+
+    expect(find.byType(EntryDemoView), findsNothing);
+    final gallery = find.byType(WidgetGalleryView);
+    expect(gallery, findsOneWidget);
+    expect(
+      GoRouterState.of(tester.element(gallery)).matchedLocation,
+      AppRoutes.devWidgets,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('dev 갤러리의 명시적 링크로 합성 입장 흐름에 진입한다', (tester) async {
     final container = await _container(Flavor.dev, null);
     addTearDown(container.dispose);
@@ -87,11 +131,75 @@ void main() {
     expect(find.byType(EntryDemoView), findsOneWidget);
     final entryContext = tester.element(find.byType(EntryDemoView));
     expect(GoRouterState.of(entryContext).matchedLocation, AppRoutes.devEntry);
-    router.pop();
-    await tester.pumpAndSettle();
+    await _tap(tester, 'entry_back');
     expect(find.byKey(const ValueKey('entry_demo_link')), findsOneWidget);
     expect(find.byType(EntryDemoView), findsNothing);
+    expect(
+      GoRouterState.of(tester.element(find.byType(WidgetGalleryView)))
+          .matchedLocation,
+      AppRoutes.devWidgets,
+    );
   });
+
+  for (final denied in [false, true]) {
+    testWidgets(
+      '동시에 연 입장 프리뷰는 ${denied ? '권한 상실' : '1/3 입장'} 상태를 섞지 않고 복귀 시 보존한다',
+      (tester) async {
+        final container = await _container(Flavor.dev, null);
+        addTearDown(container.dispose);
+        final router = container.read(routerProvider);
+        router.go(AppRoutes.devEntry);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(
+              theme: AppTheme.light,
+              routerConfig: router,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _tap(tester, 'entry_case_guest_1');
+        if (denied) {
+          await _tap(tester, 'entry_dev_cases_toggle');
+          await _tap(tester, 'entry_revoke_before_confirm');
+          expect(find.byKey(const ValueKey('entry_denied')), findsOneWidget);
+        } else {
+          await _tap(tester, 'entry_confirm');
+          expect(_visibleTotals(tester), [1, 3]);
+        }
+        // DEV 띠의 동작처럼 첫 프리뷰를 남긴 채 갤러리를 push한다.
+        router.push(AppRoutes.devWidgets);
+        await tester.pumpAndSettle();
+        await _tap(tester, 'entry_demo_link');
+
+        expect(find.byKey(const ValueKey('entry_scan')), findsOneWidget);
+        expect(_visibleTotals(tester), [0, 3]);
+        await _tap(tester, 'entry_case_guest_1');
+        await _tap(tester, 'entry_confirm');
+        expect(find.byKey(const ValueKey('entry_complete')), findsOneWidget);
+        await _tap(tester, 'entry_back');
+        router.pop();
+        await tester.pumpAndSettle();
+
+        if (denied) {
+          expect(find.byKey(const ValueKey('entry_denied')), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('entry_guest_details')),
+            findsNothing,
+          );
+        } else {
+          expect(find.byKey(const ValueKey('entry_complete')), findsOneWidget);
+          expect(_visibleTotals(tester), [1, 3]);
+        }
+        expect(
+          GoRouterState.of(tester.element(find.byType(EntryDemoView)))
+              .matchedLocation,
+          AppRoutes.devEntry,
+        );
+      },
+    );
+  }
 
   test('prod에는 로그인 상태와 관계없이 합성 라우트와 링크가 등록되지 않는다', () async {
     final container = await _container(
