@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../models/entry_ticket.dart';
+import '../../models/onsite_application.dart';
 
 /// JECT-171 dev 전용 메모리 원장. 네트워크·카메라·실제 QR·영속 저장소와 연결하지 않는다.
 /// 동기식 검사와 기록 사이에는 await가 없어 같은 단위의 연속 확정도 한 번만 소비한다.
@@ -84,6 +85,17 @@ class SyntheticEntryRepository {
   final _tickets = <String, EntryTicket>{};
   final _entries = <String, DateTime>{};
   final _operators = <(String, String)>{('demo-concert', 'demo-operator')};
+  // 합성 역할 계약: 현장 입금 담당은 자기 밴드만 확인한다.
+  // 입금 담당이라는 이유로 _operators에 입장 권한을 추가하지 않는다.
+  final _onsiteOperators = <(String, String), String>{
+    ('demo-concert', 'demo-operator'): 'demo-band',
+    ('demo-concert', 'demo-deposit-only'): 'demo-band',
+    ('demo-concert', 'demo-other-band'): 'demo-other-band',
+  };
+  final _onsiteRequests = <OnsiteApplicationRequest, String?>{};
+  final _transferReviews = <SyntheticTransferReview>{};
+  final _closedOnsiteSales = <String>{};
+  int _onsiteSequence = 0;
   final _listeners = <Object, ({EntryScope scope, void Function() callback})>{};
   EntryScope _scope = EntryScope('demo-concert', 'demo-operator', 0);
   bool _disposed = false;
@@ -109,7 +121,8 @@ class SyntheticEntryRepository {
       if (!_listeners.containsKey(subscription.key)) continue;
       final requested = subscription.value.scope;
       if (concertId == null ||
-          (_allowed(requested) && requested.concertId == concertId)) {
+          ((_allowed(requested) || _onsiteBand(requested) != null) &&
+              requested.concertId == concertId)) {
         try {
           subscription.value.callback();
         } catch (_) {
@@ -140,8 +153,11 @@ class SyntheticEntryRepository {
   }
 
   void revokeOperator(EntryScope requested) {
-    if (!_allowed(requested)) return;
-    if (_operators.remove((requested.concertId, requested.actorId))) {
+    if (!_current(requested)) return;
+    final key = (requested.concertId, requested.actorId);
+    final entryRemoved = _operators.remove(key);
+    final onsiteRemoved = _onsiteOperators.remove(key) != null;
+    if (entryRemoved || onsiteRemoved) {
       _notifyChanged();
     }
   }
@@ -155,10 +171,145 @@ class SyntheticEntryRepository {
     }
   }
 
+  bool _current(EntryScope requested) =>
+      !_disposed && identical(requested, _scope);
+
   bool _allowed(EntryScope requested) =>
-      !_disposed &&
-      identical(requested, _scope) &&
+      _current(requested) &&
       _operators.contains((requested.concertId, requested.actorId));
+
+  String? _onsiteBand(EntryScope requested) => _current(requested)
+      ? _onsiteOperators[(requested.concertId, requested.actorId)]
+      : null;
+
+  bool? onsiteSalesOpen(EntryScope requested) => _onsiteBand(requested) == null
+      ? null
+      : !_closedOnsiteSales.contains(requested.concertId);
+
+  /// DEV 판매 제어. 마감은 신규 접수만 막으며 기존 입장 판정에는 사용하지 않는다.
+  void setOnsiteSalesOpen(EntryScope requested, {required bool open}) {
+    if (_onsiteBand(requested) == null) return;
+    if (open) {
+      _closedOnsiteSales.remove(requested.concertId);
+    } else {
+      _closedOnsiteSales.add(requested.concertId);
+    }
+    _notifyChanged(concertId: requested.concertId);
+  }
+
+  OnsiteApplicationRequest? openOnsiteApplication(EntryScope requested) {
+    if (onsiteSalesOpen(requested) != true) return null;
+    final request = OnsiteApplicationRequest(requested);
+    _onsiteRequests[request] = null;
+    return request;
+  }
+
+  void closeOnsiteApplication(OnsiteApplicationRequest request) {
+    _onsiteRequests.remove(request);
+  }
+
+  /// 명세 없음: 한 합성 신청은 2매다. 같은 시트의 반복 호출은 같은 신청만 만든다.
+  OnsiteVerdict createOnsiteApplication(OnsiteApplicationRequest request) {
+    final requested = request.scope;
+    final bandId = _onsiteBand(requested);
+    if (bandId == null || !_onsiteRequests.containsKey(request)) {
+      return OnsiteVerdict.denied;
+    }
+    final existingId = _onsiteRequests[request];
+    if (existingId != null) {
+      return switch (_bookings[existingId]!.status) {
+        EntryBookingStatus.pending => OnsiteVerdict.pending,
+        EntryBookingStatus.confirmed => OnsiteVerdict.confirmed,
+        EntryBookingStatus.cancelled => OnsiteVerdict.denied,
+      };
+    }
+    if (onsiteSalesOpen(requested) != true) return OnsiteVerdict.closed;
+    final id = 'demo-onsite-${++_onsiteSequence}';
+    _bookings[id] = EntryBooking(
+      id: id,
+      concertId: requested.concertId,
+      name: '현장 합성 관객',
+      phoneSuffix: '0099',
+      band: bandId == 'demo-band' ? '합성 밴드' : '다른 합성 밴드',
+      bandId: bandId,
+      channel: EntryBookingChannel.onsite,
+      status: EntryBookingStatus.pending,
+    );
+    for (var unit = 1; unit <= 2; unit++) {
+      final ticketId = '$id-unit-$unit';
+      _tickets[ticketId] = EntryTicket(
+        id: ticketId,
+        bookingId: id,
+        expiresAt: DateTime.utc(2026, 11, 29),
+      );
+    }
+    _onsiteRequests[request] = id;
+    _notifyChanged(concertId: requested.concertId);
+    return _onsiteBand(requested) != null &&
+            _bookings[id]!.status == EntryBookingStatus.pending
+        ? OnsiteVerdict.pending
+        : OnsiteVerdict.denied;
+  }
+
+  /// 입금 목록은 같은 공연·자기 밴드의 현장 신청만 노출한다.
+  List<EntryBooking>? onsiteApplications(EntryScope requested) {
+    final bandId = _onsiteBand(requested);
+    if (bandId == null) return null;
+    return [
+      for (final booking in _bookings.values)
+        if (booking.concertId == requested.concertId &&
+            booking.bandId == bandId &&
+            booking.channel == EntryBookingChannel.onsite &&
+            booking.status != EntryBookingStatus.cancelled)
+          booking,
+    ];
+  }
+
+  SyntheticTransferReview? reviewSyntheticTransfer(
+    EntryScope requested,
+    String bookingId,
+  ) {
+    final rows = onsiteApplications(requested);
+    if (rows == null ||
+        !rows.any(
+          (row) =>
+              row.id == bookingId && row.status == EntryBookingStatus.pending,
+        )) {
+      return null;
+    }
+    final review = SyntheticTransferReview(requested, bookingId);
+    _transferReviews.add(review);
+    return review;
+  }
+
+  void closeSyntheticTransfer(SyntheticTransferReview review) {
+    _transferReviews.remove(review);
+  }
+
+  OnsiteVerdict confirmOnsiteDeposit(SyntheticTransferReview review) {
+    final rows = onsiteApplications(review.scope);
+    if (!_transferReviews.contains(review) || rows == null) {
+      return OnsiteVerdict.denied;
+    }
+    final matches = rows.where((row) => row.id == review.bookingId);
+    if (matches.isEmpty) return OnsiteVerdict.denied;
+    final booking = matches.single;
+    if (booking.status == EntryBookingStatus.confirmed) {
+      return OnsiteVerdict.confirmed;
+    }
+    _bookings[booking.id] = booking.withStatus(EntryBookingStatus.confirmed);
+    _notifyChanged(concertId: review.scope.concertId);
+    // 통지 중 권한 상실/취소가 발생했다면 과거 상세를 성공으로 복구하지 않는다.
+    final latest = onsiteApplications(review.scope);
+    return latest != null &&
+            latest.any(
+              (row) =>
+                  row.id == booking.id &&
+                  row.status == EntryBookingStatus.confirmed,
+            )
+        ? OnsiteVerdict.confirmed
+        : OnsiteVerdict.denied;
+  }
 
   EntryResult inspect(EntryScope requested, String ticketId) =>
       _inspect(requested, ticketId, clock());
@@ -278,6 +429,10 @@ class SyntheticEntryRepository {
       _tickets.clear();
       _bookings.clear();
       _operators.clear();
+      _onsiteOperators.clear();
+      _onsiteRequests.clear();
+      _transferReviews.clear();
+      _closedOnsiteSales.clear();
     }
   }
 }
