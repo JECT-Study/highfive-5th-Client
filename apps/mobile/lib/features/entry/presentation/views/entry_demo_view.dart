@@ -1,0 +1,220 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../shared/theme/app_colors.dart';
+import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_typography.dart';
+import '../../../../shared/widgets/app_bottom_sheet.dart';
+import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_notice.dart';
+import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/qr/qr_list_card.dart';
+import '../../models/entry_ticket.dart';
+import '../view_models/entry_view_model.dart';
+
+/// 개발용 사례 선택 → 결과 → 확정 흐름. 스캔 가능한 그림이나 카메라 입력은 없다.
+/// Layout: 상단 공연/현황, 아래 대기 사례 선택 또는 결과 시트, 하단 다음 행동.
+/// 대기 → 조회만 / ready → 확정 또는 닫기 / 완료·거절 → 다음 합성 스캔.
+class EntryDemoView extends ConsumerWidget {
+  const EntryDemoView({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(entryViewModelProvider);
+    final vm = ref.read(entryViewModelProvider.notifier);
+    final result = state.result;
+    final totals = state.totals;
+    return Scaffold(
+      appBar: AppTopBar(
+        title: '합성 입장 프리뷰',
+        leading: AppIconButton(
+          key: const ValueKey('entry_back'),
+          icon: const Icon(Icons.arrow_back_ios_new),
+          tooltip: '프리뷰 닫기',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.x4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.x4,
+            children: [
+              const AppNotice(message: 'DEV · 가명과 합성 티켓만 사용합니다. 실제 입장이 아닙니다.'),
+              Text(
+                '합성 공연',
+                style: context.textStyles.title1Bold.copyWith(
+                  color: context.colors.labelNormal,
+                ),
+              ),
+              Text(
+                totals == null
+                    ? '입장 현황을 볼 권한이 없습니다'
+                    : '입장 ${totals.entered} / 입금 확인 ${totals.confirmed}명',
+                key: const ValueKey('entry_totals'),
+                style: context.textStyles.body1Medium.copyWith(
+                  color: context.colors.labelNormal,
+                ),
+              ),
+              if (result == null) ...[
+                const AppModalHeader(
+                  key: ValueKey('entry_scan'),
+                  title: '합성 티켓을 선택해 주세요',
+                  subtitle: '선택은 조회만 합니다. 입장은 결과에서 확정합니다.',
+                ),
+                for (final sample in const [
+                  (
+                    key: 'entry_case_guest_1',
+                    label: '가상 관객 · 첫 번째 티켓 / 재스캔',
+                    ticket: 'demo-unit-1',
+                  ),
+                  (
+                    key: 'entry_case_guest_2',
+                    label: '같은 신청 · 두 번째 미사용 티켓',
+                    ticket: 'demo-unit-2',
+                  ),
+                  (
+                    key: 'entry_case_wrong_concert',
+                    label: '다른 공연 티켓',
+                    ticket: 'demo-other',
+                  ),
+                  (
+                    key: 'entry_case_unknown',
+                    label: '미등록 티켓',
+                    ticket: 'demo-unknown',
+                  ),
+                  (
+                    key: 'entry_case_expired',
+                    label: '만료 티켓',
+                    ticket: 'demo-expired',
+                  ),
+                  (
+                    key: 'entry_case_cancelled',
+                    label: '취소된 신청',
+                    ticket: 'demo-cancelled',
+                  ),
+                  (
+                    key: 'entry_case_unpaid',
+                    label: '입금 대기 신청',
+                    ticket: 'demo-pending',
+                  ),
+                ])
+                  AppButton(
+                    key: ValueKey(sample.key),
+                    label: sample.label,
+                    variant: AppButtonVariant.weak,
+                    onPressed: () => vm.scan(sample.ticket),
+                  ),
+                AppButton(
+                  key: const ValueKey('entry_case_denied'),
+                  label: '합성 담당자 권한 상실',
+                  variant: AppButtonVariant.weak,
+                  onPressed: vm.revokePermission,
+                ),
+                const AppButton(
+                  key: ValueKey('entry_name_search'),
+                  label: '이름으로 찾기 · JECT-172에서 제공 예정',
+                  variant: AppButtonVariant.weak,
+                  onPressed: null,
+                ),
+              ] else
+                AppBottomSheet(
+                  key: ValueKey(_stateKey(result.verdict)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: AppSpacing.x4,
+                    children: [
+                      AppModalHeader(
+                        title: _title(result.verdict),
+                        subtitle: result.verdict == EntryVerdict.ready
+                            ? '선택한 합성 티켓 1매를 입장 처리합니다.'
+                            : null,
+                      ),
+                      if (result.guest case final guest?)
+                        QrListCard(
+                          key: const ValueKey('entry_guest_details'),
+                          rows: [
+                            (label: '예매자', value: guest.booking.name),
+                            (label: '가짜 뒷자리', value: guest.booking.phoneSuffix),
+                            (label: '신청 수량', value: '${guest.quantity}매'),
+                            (label: '남은 인원', value: '${guest.remaining}명'),
+                            (label: '초대 밴드', value: guest.booking.band),
+                            (
+                              label: '신청 상태',
+                              value: switch (guest.booking.status) {
+                                EntryBookingStatus.confirmed => '입금 확인',
+                                EntryBookingStatus.pending => '입금 대기',
+                                EntryBookingStatus.cancelled => '취소',
+                              },
+                            ),
+                            (label: '합성 티켓 단위', value: guest.ticketId),
+                            if (result.enteredAt case final enteredAt?)
+                              (
+                                label: '최초 입장 시각 (UTC)',
+                                value: enteredAt
+                                    .toUtc()
+                                    .toIso8601String()
+                                    .substring(11, 19),
+                              ),
+                          ],
+                        ),
+                      if (result.verdict == EntryVerdict.ready) ...[
+                        AppButton(
+                          key: const ValueKey('entry_confirm'),
+                          label: '1명 입장 처리',
+                          onPressed: vm.confirm,
+                        ),
+                        AppButton(
+                          key: const ValueKey('entry_revoke_before_confirm'),
+                          label: 'DEV · 확정 직전 권한 상실 재현',
+                          variant: AppButtonVariant.weak,
+                          onPressed: vm.revokePermission,
+                        ),
+                      ],
+                      AppButton(
+                        key: ValueKey(
+                          result.verdict == EntryVerdict.ready
+                              ? 'entry_close_result'
+                              : 'entry_next_scan',
+                        ),
+                        label: result.verdict == EntryVerdict.ready
+                            ? '닫기'
+                            : '다음 합성 스캔',
+                        variant: AppButtonVariant.weak,
+                        onPressed: vm.nextScan,
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String _stateKey(EntryVerdict verdict) => switch (verdict) {
+    EntryVerdict.ready => 'entry_result',
+    EntryVerdict.admitted => 'entry_complete',
+    EntryVerdict.duplicate => 'entry_duplicate',
+    EntryVerdict.wrongConcert => 'entry_wrong_concert',
+    EntryVerdict.unknown => 'entry_unknown',
+    EntryVerdict.expired => 'entry_expired',
+    EntryVerdict.denied => 'entry_denied',
+    EntryVerdict.cancelled => 'entry_cancelled',
+    EntryVerdict.unpaid => 'entry_unpaid',
+  };
+
+  static String _title(EntryVerdict verdict) => switch (verdict) {
+    EntryVerdict.ready => '입장 정보 확인',
+    EntryVerdict.admitted => '입장이 완료되었어요',
+    EntryVerdict.duplicate => '이미 입장한 티켓이에요',
+    EntryVerdict.wrongConcert => '다른 공연의 티켓이에요',
+    EntryVerdict.unknown => '등록되지 않은 합성 티켓이에요',
+    EntryVerdict.expired => '만료된 티켓이에요',
+    EntryVerdict.denied => '입장 처리 권한이 없어요',
+    EntryVerdict.cancelled => '취소된 신청이에요',
+    EntryVerdict.unpaid => '입금 확인 전에는 입장할 수 없어요',
+  };
+}

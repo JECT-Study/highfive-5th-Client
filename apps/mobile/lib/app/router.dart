@@ -10,6 +10,7 @@ import '../features/auth/presentation/views/splash_view.dart';
 import '../features/auth/presentation/views/terms_detail_view.dart';
 import '../features/chat/presentation/views/chat_list_view.dart';
 import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
+import '../features/entry/presentation/views/entry_demo_view.dart';
 import '../features/home/presentation/views/home_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
@@ -32,9 +33,14 @@ bool _isTermsDetail(String location) =>
 ///   약관 상세는 그 위에 쌓인다. 나머지는 로그인으로
 /// - 로그인 됨 → 스플래시·로그인 전 화면·약관 상세에 있으면 홈으로
 /// 프로필·밴드 시작 단계는 그 화면이 생길 때 추가한다. 그 전까지는 홈으로 간다.
-String? sessionRedirect(AsyncValue<Session?> session, String location) {
+String? sessionRedirect(
+  AsyncValue<Session?> session,
+  String location, {
+  bool allowDevEntry = false,
+}) {
   // dev 위젯 모음은 로그인과 상관없이 연다 (dev flavor 라우터에만 등록된다).
   if (location == AppRoutes.devWidgets) return null;
+  if (allowDevEntry && location == AppRoutes.devEntry) return null;
   if (session.isLoading && !session.hasValue && !session.hasError) {
     return location == AppRoutes.splash ? null : AppRoutes.splash;
   }
@@ -66,15 +72,24 @@ final routerProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
     initialLocation: AppRoutes.splash,
     refreshListenable: session,
-    redirect: (context, state) =>
-        sessionRedirect(session.value, state.matchedLocation),
+    redirect: (context, state) => sessionRedirect(
+      session.value,
+      state.matchedLocation,
+      allowDevEntry: isDev,
+    ),
     routes: [
       if (isDev)
         GoRoute(
           path: AppRoutes.devWidgets,
           builder: (context, state) => WidgetGalleryView(
             initialFolder: state.uri.queryParameters['folder'],
+            onOpenEntry: () => context.push(AppRoutes.devEntry),
           ),
+        ),
+      if (isDev)
+        GoRoute(
+          path: AppRoutes.devEntry,
+          builder: (context, state) => const EntryDemoView(),
         ),
       GoRoute(
         path: AppRoutes.splash,

@@ -1,0 +1,158 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/features/entry/data/repositories/synthetic_entry_repository.dart';
+import 'package:highfive/features/entry/models/entry_ticket.dart';
+
+void main() {
+  late DateTime now;
+  late SyntheticEntryRepository repository;
+  late EntryScope scope;
+
+  setUp(() {
+    now = DateTime.utc(2026, 11, 28, 9, 30);
+    repository = SyntheticEntryRepository(clock: () => now);
+    scope = repository.scope;
+  });
+
+  tearDown(() => repository.dispose());
+
+  test('조회는 입장 수와 잔여를 바꾸지 않는다', () {
+    final result = repository.inspect(scope, 'demo-unit-1');
+
+    expect(result.verdict, EntryVerdict.ready);
+    expect(result.guest!.quantity, 2);
+    expect(result.guest!.remaining, 2);
+    expect(repository.totals(scope)!.entered, 0);
+    // 확인된 합성 2매와 만료 사례 1매. 입금 대기/취소/다른 공연은 제외.
+    expect(repository.totals(scope)!.confirmed, 3);
+  });
+
+  test('같은 단위 연속 확정은 최초 시각과 수량을 한 번만 기록한다', () {
+    final first = repository.admit(scope, 'demo-unit-1');
+    now = now.add(const Duration(minutes: 1));
+    final replay = repository.admit(scope, 'demo-unit-1');
+
+    expect(first.verdict, EntryVerdict.admitted);
+    expect(first.guest!.remaining, 1);
+    expect(first.enteredAt, DateTime.utc(2026, 11, 28, 9, 30));
+    expect(replay.verdict, EntryVerdict.duplicate);
+    expect(replay.enteredAt, DateTime.utc(2026, 11, 28, 9, 30));
+    expect(replay.guest!.remaining, 1);
+    expect(repository.totals(scope)!.entered, 1);
+  });
+
+  test('같은 신청의 다른 단위는 별도로 입장하고 소진 후 양쪽 모두 중복이다', () {
+    repository.admit(scope, 'demo-unit-1');
+    now = now.add(const Duration(minutes: 2));
+
+    final second = repository.admit(scope, 'demo-unit-2');
+
+    expect(second.verdict, EntryVerdict.admitted);
+    expect(second.guest!.remaining, 0);
+    expect(second.enteredAt, DateTime.utc(2026, 11, 28, 9, 32));
+    expect(repository.totals(scope)!.entered, 2);
+    expect(
+      repository.inspect(scope, 'demo-unit-1').verdict,
+      EntryVerdict.duplicate,
+    );
+    expect(
+      repository.inspect(scope, 'demo-unit-2').verdict,
+      EntryVerdict.duplicate,
+    );
+  });
+
+  for (final sample in const [
+    (id: 'demo-other', verdict: EntryVerdict.wrongConcert),
+    (id: 'demo-unknown', verdict: EntryVerdict.unknown),
+    (id: 'demo-expired', verdict: EntryVerdict.expired),
+    (id: 'demo-cancelled', verdict: EntryVerdict.cancelled),
+    (id: 'demo-pending', verdict: EntryVerdict.unpaid),
+  ]) {
+    test('${sample.verdict.name} 확정은 정보를 노출하거나 원장을 변경하지 않는다', () {
+      final result = repository.admit(scope, sample.id);
+
+      expect(result.verdict, sample.verdict);
+      expect(result.guest, isNull);
+      expect(result.enteredAt, isNull);
+      expect(repository.totals(scope)!.entered, 0);
+    });
+  }
+
+  test('결과 조회 이후 권한을 잃으면 ready 결과로 확정할 수 없다', () {
+    expect(
+      repository.inspect(scope, 'demo-unit-1').verdict,
+      EntryVerdict.ready,
+    );
+    repository.revokeOperator();
+
+    final result = repository.admit(scope, 'demo-unit-1');
+
+    expect(result.verdict, EntryVerdict.denied);
+    expect(result.guest, isNull);
+    expect(result.enteredAt, isNull);
+    expect(repository.totals(scope), isNull);
+  });
+
+  test('결과 조회 이후 신청 취소를 확정 시 다시 읽는다', () {
+    expect(
+      repository.inspect(scope, 'demo-unit-1').verdict,
+      EntryVerdict.ready,
+    );
+    repository.cancelBooking('demo-booking-pair');
+
+    final result = repository.admit(scope, 'demo-unit-1');
+
+    expect(result.verdict, EntryVerdict.cancelled);
+    expect(result.enteredAt, isNull);
+    expect(repository.totals(scope)!.entered, 0);
+    expect(repository.totals(scope)!.confirmed, 1);
+  });
+
+  test('만료 경계에 도달한 확정은 거절하고 소비하지 않는다', () {
+    expect(
+      repository.inspect(scope, 'demo-unit-1').verdict,
+      EntryVerdict.ready,
+    );
+    now = DateTime.utc(2026, 11, 29);
+    final result = repository.admit(scope, 'demo-unit-1');
+    now = DateTime.utc(2026, 11, 28, 9, 30);
+
+    expect(result.verdict, EntryVerdict.expired);
+    expect(
+      repository.inspect(scope, 'demo-unit-1').verdict,
+      EntryVerdict.ready,
+    );
+    expect(repository.totals(scope)!.entered, 0);
+  });
+
+  for (final target in const [
+    (concert: 'demo-concert', actor: 'demo-other-operator'),
+    (concert: 'demo-other-concert', actor: 'demo-operator'),
+  ]) {
+    test('${target.concert}/${target.actor} 전환 후 과거 범위는 재사용할 수 없다', () {
+      repository.inspect(scope, 'demo-unit-1');
+      final switched = repository.activate(target.concert, target.actor);
+      final stale = repository.admit(scope, 'demo-unit-1');
+      final unauthorized = repository.admit(switched, 'demo-unit-1');
+      final fresh = repository.activate('demo-concert', 'demo-operator');
+
+      expect(stale.verdict, EntryVerdict.denied);
+      expect(unauthorized.verdict, EntryVerdict.denied);
+      expect(
+        repository.admit(scope, 'demo-unit-1').verdict,
+        EntryVerdict.denied,
+      );
+      expect(repository.totals(fresh)!.entered, 0);
+      expect(
+        repository.admit(fresh, 'demo-unit-1').verdict,
+        EntryVerdict.admitted,
+      );
+    });
+  }
+
+  test('범위 종료 후 보관한 저장소 참조로 입장할 수 없다', () {
+    repository.dispose();
+
+    expect(repository.admit(scope, 'demo-unit-1').verdict, EntryVerdict.denied);
+    expect(repository.totals(scope), isNull);
+  });
+}
