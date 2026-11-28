@@ -13,7 +13,7 @@ import '../view_models/chat_command_view_model.dart';
 import '../widgets/chat_status.dart';
 
 /// Layout: 상단 바/공고 띠, 메시지 ListView 하나, SafeArea 안의 입력창.
-/// JECT-156 は host の canDecide に従う decisionBuilder を composition で渡す。
+/// JECT-156은 canDecide에 따라 decisionBuilder를 composition에서 전달한다.
 class ChatRoomView extends ConsumerStatefulWidget {
   const ChatRoomView({
     super.key,
@@ -88,6 +88,7 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
             onBack: widget.onBack,
             moreTooltip: '더보기',
             onMore: widget.onMore,
+            showMore: widget.onMore != null,
           ),
           body: SafeArea(
             top: false,
@@ -95,60 +96,60 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (!keyboardOpen)
-                  Semantics(
-                    enabled: widget.onViewPost != null,
-                    child: PostLinkBar(
-                      title: room.target.title,
-                      details: room.target.details,
-                      actionLabel: '공고 보기',
-                      onTap: widget.onViewPost == null
-                          ? null
-                          : () => widget.onViewPost!(room.target),
-                    ),
+                  PostLinkBar(
+                    title: room.target.title,
+                    details: room.target.details,
+                    actionLabel: '공고 보기',
+                    showAction: widget.onViewPost != null,
+                    onTap: widget.onViewPost == null
+                        ? null
+                        : () => widget.onViewPost!(room.target),
                   ),
                 if (!keyboardOpen && widget.demoControls != null)
                   widget.demoControls!,
                 if (room.access.canDecide && widget.decisionBuilder != null)
                   widget.decisionBuilder!(context, room),
                 Expanded(
-                  child: ListView(
-                    key: const ValueKey('chat_messages'),
-                    controller: _scroll,
-                    reverse: true,
-                    padding: const EdgeInsets.all(AppSpacing.x5),
-                    children: [
-                      for (final message in room.messages.reversed)
-                        Padding(
-                          padding: const EdgeInsets.only(top: AppSpacing.x5),
-                          child: Align(
-                            alignment: message.authorId == actor.id
-                                ? Alignment.centerRight
-                                : Alignment.centerLeft,
-                            child: Semantics(
-                              key: ValueKey('chat_author_${message.id}'),
-                              label:
-                                  '${message.authorName}, '
-                                  '${message.authorId == actor.id ? '내가 보냄' : '받은 메시지'}',
-                              child: MessageBubble(
-                                key: ValueKey(message.id),
-                                direction: message.authorId == actor.id
-                                    ? MessageBubbleDirection.sent
-                                    : MessageBubbleDirection.received,
-                                message: message.text,
-                                senderName: actor.role == ChatRole.member
-                                    ? message.authorName
-                                    : null,
-                                time: TimeOfDay.fromDateTime(
-                                  message.sentAt.toLocal(),
-                                ).format(context),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ListView(
+                      key: const ValueKey('chat_messages'),
+                      controller: _scroll,
+                      reverse: true,
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.all(AppSpacing.x5),
+                      children: [
+                        for (final message in room.messages.reversed)
+                          Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.x5),
+                            child: Align(
+                              alignment: message.authorId == actor.id
+                                  ? Alignment.centerRight
+                                  : Alignment.centerLeft,
+                              child: Semantics(
+                                key: ValueKey('chat_author_${message.id}'),
+                                label:
+                                    '${message.authorName}, '
+                                    '${message.authorId == actor.id ? '내가 보냄' : '받은 메시지'}',
+                                child: MessageBubble(
+                                  key: ValueKey(message.id),
+                                  direction: message.authorId == actor.id
+                                      ? MessageBubbleDirection.sent
+                                      : MessageBubbleDirection.received,
+                                  message: message.text,
+                                  senderName: actor.role == ChatRole.member
+                                      ? message.authorName
+                                      : null,
+                                  time: _koreanTime(message.sentAt),
+                                ),
                               ),
                             ),
                           ),
+                        SystemMessage(
+                          message: '${room.target.title}에 문의를 시작했어요.',
                         ),
-                      SystemMessage(
-                        message: '${room.target.title}에 문의를 시작했어요.',
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
                 if (command.hasError) ChatStatus(error: command.error!),
@@ -192,4 +193,11 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
       },
     );
   }
+}
+
+String _koreanTime(DateTime sentAt) {
+  final local = sentAt.toLocal();
+  final hour = local.hour % 12;
+  return '${local.hour < 12 ? '오전' : '오후'}'
+      '${hour == 0 ? 12 : hour}:${local.minute.toString().padLeft(2, '0')}';
 }
