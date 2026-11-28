@@ -41,8 +41,6 @@ void main() {
   testWidgets('liveRegion 라벨은 0/3에서 1/3과 권한 거절로 바뀌고 중복 읽을 값이나 자식이 없다', (
     tester,
   ) async {
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     await _mount(tester, repository);
     final status = find.byKey(const ValueKey('entry_status_semantics'));
     void expectAnnouncement(String label) {
@@ -68,7 +66,7 @@ void main() {
     repository.revokeOperator(repository.scope);
     await tester.pump();
     expectAnnouncement('입장 현황을 볼 권한이 없습니다');
-  });
+  }, semanticsEnabled: true);
 
   testWidgets('다른 신청 취소 직후 아직 표시 중인 확정 CTA도 현재 선택을 입장시킨다', (tester) async {
     await _mount(tester, repository);
