@@ -85,7 +85,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(EntryDemoView), findsOneWidget);
-    expect(router.routeInformationProvider.value.uri.path, AppRoutes.devEntry);
+    final entryContext = tester.element(find.byType(EntryDemoView));
+    expect(GoRouterState.of(entryContext).matchedLocation, AppRoutes.devEntry);
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('entry_demo_link')), findsOneWidget);
+    expect(find.byType(EntryDemoView), findsNothing);
   });
 
   test('prod에는 로그인 상태와 관계없이 합성 라우트와 링크가 등록되지 않는다', () async {
