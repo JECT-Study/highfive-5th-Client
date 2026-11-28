@@ -4,13 +4,19 @@ import '../../models/ticket_applicant.dart';
 import '../../models/ticket_deposit_confirmation.dart';
 import '../../models/ticket_entry_preview.dart';
 import '../../models/ticket_roster_scope.dart';
+import '../../models/ticket_reversal.dart';
+import '../../models/ticket_reversal_state.dart';
 import 'fixture_ticket_roster_repository.dart';
 import 'ticket_deposit_repository.dart';
 import 'ticket_roster_repository.dart';
+import 'ticket_reversal_repository.dart';
 
 /// 공연 데이터는 상위 저장소에 두고 경로·행위자의 접근 수명만 제한한다.
 class TicketRosterAccess
-    implements TicketRosterRepository, TicketDepositRepository {
+    implements
+        TicketRosterRepository,
+        TicketDepositRepository,
+        TicketReversalRepository {
   TicketRosterAccess(
     this._store, {
     required this.scope,
@@ -95,6 +101,37 @@ class TicketRosterAccess
     if (!_active || requested != scope || !isCurrent()) {
       throw const TicketRosterFailure(TicketRosterFailureReason.denied);
     }
+  }
+
+  void _requireReversal(TicketRosterScope requested) {
+    if (!_active || requested != scope || !isCurrent()) {
+      throw const TicketReversalFailure(TicketReversalFailureReason.denied);
+    }
+  }
+
+  @override
+  Future<void> reverse(
+    TicketRosterScope scope,
+    String applicationId,
+    TicketReversalAction action,
+  ) async {
+    _requireReversal(scope);
+    // 반영된 명령의 성공은 이후 화면 세대 변경으로 실패가 되지 않는다.
+    return _store.reverse(scope, applicationId, action);
+  }
+
+  @override
+  Future<TicketReversalSnapshot> readReversalState(
+    TicketRosterScope scope,
+  ) async {
+    _requireReversal(scope);
+    final authorityGeneration = _authorityGeneration;
+    final snapshot = await _store.readReversalState(scope);
+    _requireReversal(scope);
+    if (_authorityGeneration != authorityGeneration) {
+      throw const TicketReversalFailure(TicketReversalFailureReason.denied);
+    }
+    return snapshot;
   }
 
   void _requireCommand(TicketRosterScope requested) {

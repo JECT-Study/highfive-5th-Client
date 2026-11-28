@@ -54,7 +54,17 @@ class TicketApplicant {
   final TicketApplicationStatus status;
   final TicketCancellationStatus cancellation;
 
-  TicketApplicant withConfirmedDeposit() => TicketApplicant(
+  TicketApplicant withConfirmedDeposit() => withApplicationState(
+    status: TicketApplicationStatus.confirmed,
+    cancellation: cancellation,
+    depositedAmount: requestedAmount,
+  );
+
+  TicketApplicant withApplicationState({
+    required TicketApplicationStatus status,
+    required TicketCancellationStatus cancellation,
+    required int depositedAmount,
+  }) => TicketApplicant(
     id: id,
     concertId: concertId,
     maskedLabel: maskedLabel,
@@ -62,13 +72,13 @@ class TicketApplicant {
     depositorLabel: depositorLabel,
     quantity: quantity,
     requestedAmount: requestedAmount,
-    depositedAmount: requestedAmount,
+    depositedAmount: depositedAmount,
     enteredCount: enteredCount,
     bandId: bandId,
     bandLabel: bandLabel,
     requestedAt: requestedAt,
     channel: channel,
-    status: TicketApplicationStatus.confirmed,
+    status: status,
     cancellation: cancellation,
   );
 

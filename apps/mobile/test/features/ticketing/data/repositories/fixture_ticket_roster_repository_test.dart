@@ -43,7 +43,7 @@ void main() {
 
     final rows = await repository.load(_host);
 
-    expect(rows, hasLength(10));
+    expect(rows, hasLength(11));
     expect(rows.every((row) => row.depositorLabel == null), isTrue);
     expect(rows.where(const TicketRosterQuery(text: '입금 03').matches), isEmpty);
   });
@@ -51,7 +51,7 @@ void main() {
   test('담당자 교체는 다음 조회의 입금자 노출과 명단 범위에 즉시 반영된다', () async {
     authority.assign(_host, _memberA.actorId);
     final before = await repository.load(_memberA);
-    expect(before, hasLength(10));
+    expect(before, hasLength(11));
     expect(
       before
           .where(const TicketRosterQuery(text: '입금 03').matches)
@@ -74,9 +74,10 @@ void main() {
       'demo-application-08',
       'demo-application-09',
       'demo-application-12',
+      'demo-application-11',
     ]);
     expect(previousOwner.every((row) => row.depositorLabel == null), isTrue);
-    expect(currentOwner, hasLength(10));
+    expect(currentOwner, hasLength(11));
     expect(currentOwner.every((row) => row.depositorLabel != null), isTrue);
   });
 

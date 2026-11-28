@@ -59,7 +59,7 @@ void main() {
         ),
       );
       final current = await repository.loadEntryPreview(member);
-      expect(current, hasLength(restore ? 10 : 5));
+      expect(current, hasLength(restore ? 11 : 5));
       if (!restore) {
         expect(current.every((row) => row.bandId == 'demo-band-b'), isTrue);
       }

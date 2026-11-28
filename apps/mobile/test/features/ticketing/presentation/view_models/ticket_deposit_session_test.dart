@@ -61,7 +61,7 @@ void main() {
           entry ? _denied : throwsA(isA<TicketRosterFailure>()),
         );
         final current = await access.load(scope);
-        expect(current, hasLength(restore ? 10 : 5));
+        expect(current, hasLength(restore ? 11 : 5));
         if (restore) {
           expect(current.every((row) => row.depositorLabel != null), isTrue);
         } else {
@@ -100,7 +100,7 @@ void main() {
                 row.status == TicketApplicationStatus.entered,
           )
           .fold<int>(0, (total, row) => total + row.depositedAmount),
-      105000,
+      135000,
     );
 
     // 화면 갱신을 기다리지 않고, 이전 actor의 보관된 명령부터 거부해야 한다.
