@@ -157,8 +157,12 @@ class EntryViewModel extends Notifier<EntryState> {
     } finally {
       _confirmingSelection = null;
     }
-    // 동기 변경 통지 중 권한/선택이 폐기되면 과거 명령 결과로 복구하지 않는다.
-    if (!identical(state.selection, currentSelection)) return;
+    // 통지가 이미 취소/거절을 반영했다면 같은 결과를 다시 발행하지 않는다.
+    // 다른 선택으로 바뀐 경우에도 과거 명령 결과로 복구하지 않는다.
+    if (!identical(state.selection, currentSelection) ||
+        state.result?.verdict != EntryVerdict.ready) {
+      return;
+    }
     _show(outcome, selection: currentSelection);
   }
 

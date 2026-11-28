@@ -38,6 +38,38 @@ void main() {
     addTearDown(repository.dispose);
   });
 
+  testWidgets('liveRegion 라벨은 0/3에서 1/3과 권한 거절로 바뀌고 중복 읽을 값이나 자식이 없다', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    addTearDown(semantics.dispose);
+    await _mount(tester, repository);
+    final status = find.byKey(const ValueKey('entry_status_semantics'));
+    void expectAnnouncement(String label) {
+      final node = tester.getSemantics(status);
+      final data = node.getSemanticsData();
+      expect(data.label, label);
+      expect(data.value, isEmpty);
+      expect(tester.widget<Semantics>(status).properties.liveRegion, isTrue);
+      var children = 0;
+      node.visitChildren((_) {
+        children++;
+        return true;
+      });
+      expect(children, 0);
+    }
+
+    expectAnnouncement('입장 현황, 입금 확인 3명 중 0명 입장');
+
+    repository.admit(repository.scope, 'demo-unit-1');
+    await tester.pump();
+    expectAnnouncement('입장 현황, 입금 확인 3명 중 1명 입장');
+
+    repository.revokeOperator(repository.scope);
+    await tester.pump();
+    expectAnnouncement('입장 현황을 볼 권한이 없습니다');
+  });
+
   testWidgets('다른 신청 취소 직후 아직 표시 중인 확정 CTA도 현재 선택을 입장시킨다', (tester) async {
     await _mount(tester, repository);
     await _tap(tester, 'entry_case_guest_1');
@@ -123,7 +155,8 @@ void main() {
       find.byKey(const ValueKey('entry_status_semantics')),
     );
     expect(semantics.properties.liveRegion, isTrue);
-    expect(semantics.properties.value, contains('3명 중 1명'));
+    expect(semantics.properties.label, contains('3명 중 1명'));
+    expect(semantics.properties.value, isNull);
 
     repository.admit(repository.scope, 'demo-unit-1');
     repository.admit(repository.scope, 'demo-pending');

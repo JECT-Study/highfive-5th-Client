@@ -35,6 +35,7 @@ FVM, 빌드, 테스트, 캡처, 커밋, PR을 실행하지 않았다. 사용자 
 - 자체 confirm의 동기 통지 중에는 선택 티켓의 중간 duplicate를 발행하지 않고
   최종 반환을 반영한다. 재진입 confirm도 쓰지 않는다. 외부 입장은 즉시 duplicate를
   발행하며, 자체 처리 중에도 denied/cancelled는 지연하거나 성공으로 덮지 않는다.
+  통지에서 이미 취소를 반영했다면 명령 반환 시 다시 발행하지 않는다.
 - `EntryStatusDisplay(totals: ...)`와 `EntryTotals.progress`가 J175 재사용 지점이다.
   J175는 같은 route scope의 상태를 전달해야 한다. 별도 원장 생성이나 카드 연결은 하지 않았다.
 
@@ -53,12 +54,14 @@ Layout: 기존 공연 제목 아래 인원 Text, 그 아래 진행 막대다. �
 
 `entry_totals` 키는 계속 **Text**에 있고 기존 인원 문구 형식을 유지한다.
 `entry_progress`는 `LinearProgressIndicator`다. `entry_status_semantics`는
-liveRegion이며 입금 확인 인원 중 입장한 인원을 읽는다. 중복 낭독을 막기 위해 자식
-막대/Text semantics는 제외한다. 실제 VoiceOver·대비·렌더 확인은 미실행이다.
+liveRegion의 동적 label에 인원 또는 권한 거절을 담는다. value는 별도로 두지 않고
+자식 막대/Text semantics도 제외해 동일 내용을 중복 제공하지 않는다.
+0/3 → 1/3 → denied의 노드 label·빈 value·자식 제외 테스트를 작성했다.
+실제 VoiceOver·대비·렌더 확인은 미실행이다.
 
 ## 부모의 직렬 QA
 
-새 회귀 사례는 저장소 14개, provider/VM 25개, widget 14개다.
+새 회귀 사례는 저장소 14개, provider/VM 27개, widget 15개다.
 저장소 테스트는 실제 통지와 계산을, provider 테스트는 외부 쓰기와 구독 수명/재진입을,
 widget 테스트는 표시 연결·보관한 버튼 콜백·320/390 폭과 글자 배율 2를 검증하도록 작성했다.
 기존 J171/J172 테스트를 함께 실행해야 한다. 아직 통과 결과는 없다.
@@ -70,6 +73,9 @@ widget 테스트는 표시 연결·보관한 버튼 콜백·320/390 폭과 글�
 강화했다. count와 progress 각각의 양의 크기, viewport 및 부모 내부의 사방 경계,
 두 자식의 읽기 순서를 검사한다. 레이아웃·표시 키는 변경하지 않았다.
 실행은 부모의 직렬 QA에 남겼으며 새 테스트·오류 보고·화면 경계 모두 미검증이다.
+마지막 수정에서는 취소/거절의 이벤트 목록을 정확히 한 건으로 검사하고,
+폐기된 VM의 등록 콜백 호출 수가 admit/cancel/revoke 각각에서 증가하지 않는지
+계측하도록 바꿨다. 마지막 수정도 QA·추가 리뷰 없이 반영했으며 통과를 주장하지 않는다.
 
 `apps/mobile`에서 부모의 QA 슬롯을 확보한 뒤 순서대로 실행한다.
 

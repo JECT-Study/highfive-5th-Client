@@ -17,11 +17,11 @@ class EntryStatusDisplay extends StatelessWidget {
     final current = totals;
     return Semantics(
       key: const ValueKey('entry_status_semantics'),
+      container: true,
       liveRegion: true,
-      label: '입장 현황',
-      value: current == null
+      label: current == null
           ? '입장 현황을 볼 권한이 없습니다'
-          : '입금 확인 ${current.confirmed}명 중 ${current.entered}명 입장',
+          : '입장 현황, 입금 확인 ${current.confirmed}명 중 ${current.entered}명 입장',
       child: ExcludeSemantics(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

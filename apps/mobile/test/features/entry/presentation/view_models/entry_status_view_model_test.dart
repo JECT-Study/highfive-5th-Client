@@ -5,6 +5,21 @@ import 'package:highfive/features/entry/models/entry_ticket.dart';
 import 'package:highfive/features/entry/presentation/providers/entry_providers.dart';
 import 'package:highfive/features/entry/presentation/view_models/entry_view_model.dart';
 
+class _CallbackCountingEntryRepository extends SyntheticEntryRepository {
+  _CallbackCountingEntryRepository({required super.clock});
+
+  int callbackInvocations = 0;
+
+  @override
+  void Function() listenChanges(
+    EntryScope requested,
+    void Function() listener,
+  ) => super.listenChanges(requested, () {
+    callbackInvocations++;
+    listener();
+  });
+}
+
 void main() {
   late SyntheticEntryRepository repository;
   late ProviderContainer container;
@@ -91,8 +106,7 @@ void main() {
       final expected = change == 'revoke'
           ? EntryVerdict.denied
           : EntryVerdict.cancelled;
-      expect(verdicts, isNotEmpty);
-      expect(verdicts.toSet(), {expected});
+      expect(verdicts, [expected]);
       expect(current().result!.verdict, expected);
       expect(current().result!.guest, isNull);
       if (change == 'revoke') {
@@ -359,17 +373,33 @@ void main() {
     });
   }
 
-  test('VM 폐기 뒤 원장의 입장·취소·권한 통지는 폐기된 구독을 호출하지 않는다', () {
-    final closed = ProviderContainer(
-      overrides: [entryRepositoryProvider.overrideWithValue(repository)],
-    );
-    closed.listen(entryViewModelProvider, (_, _) {});
-    closed.dispose();
+  for (final command in ['admit', 'cancel', 'revoke']) {
+    test('VM 폐기 뒤 $command는 등록된 VM 콜백 호출 수를 늘리지 않는다', () {
+      final tracked = _CallbackCountingEntryRepository(clock: () => now);
+      addTearDown(tracked.dispose);
+      final closed = ProviderContainer(
+        overrides: [entryRepositoryProvider.overrideWithValue(tracked)],
+      );
+      try {
+        closed.listen(entryViewModelProvider, (_, _) {});
+        // 살아 있을 때 실제 콜백을 한 번 호출해 계측이 작동함을 확인한다.
+        tracked.admit(tracked.scope, 'demo-unit-1');
+        expect(tracked.callbackInvocations, 1);
+        expect(closed.read(entryViewModelProvider).totals!.entered, 1);
+      } finally {
+        closed.dispose();
+      }
 
-    expect(() {
-      repository.admit(repository.scope, 'demo-unit-1');
-      repository.cancelBooking('demo-booking-confirmed');
-      repository.revokeOperator(repository.scope);
-    }, returnsNormally);
-  });
+      switch (command) {
+        case 'admit':
+          tracked.admit(tracked.scope, 'demo-unit-2');
+        case 'cancel':
+          tracked.cancelBooking('demo-booking-confirmed');
+        case 'revoke':
+          tracked.revokeOperator(tracked.scope);
+      }
+
+      expect(tracked.callbackInvocations, 1);
+    });
+  }
 }
