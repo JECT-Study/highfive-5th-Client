@@ -48,6 +48,43 @@ void main() {
     vm.createPending(current().request!);
   }
 
+  test('리스너의 같은 접수 재호출 뒤 입금 확인은 한 건의 최종 confirmed로 완료한다', () {
+    vm.openApplicationSheet();
+    final request = current().request!;
+    final scope = repository.scope;
+    final outcomes = <OnsiteVerdict>[];
+    final subscription = container.listen(onsiteApplicationViewModelProvider, (
+      previous,
+      next,
+    ) {
+      if (next.outcome case final outcome?) outcomes.add(outcome);
+    });
+    addTearDown(subscription.close);
+    OnsiteVerdict? confirmation;
+    beforeVmRefresh = () {
+      beforeVmRefresh = null;
+      vm.createPending(request);
+      final id = repository.onsiteApplications(scope)!.single.id;
+      final review = repository.reviewSyntheticTransfer(scope, id)!;
+      confirmation = repository.confirmOnsiteDeposit(review);
+      repository.closeSyntheticTransfer(review);
+    };
+
+    vm.createPending(request);
+    vm.createPending(request);
+
+    expect(confirmation, OnsiteVerdict.confirmed);
+    expect(outcomes, [OnsiteVerdict.confirmed]);
+    expect(current().outcome, OnsiteVerdict.confirmed);
+    expect(current().rows, hasLength(1));
+    expect(current().rows!.single.status, EntryBookingStatus.confirmed);
+    expect(current().request, isNull);
+    expect(current().review, isNull);
+    expect(current().scope, same(scope));
+    expect(entry().totals!.confirmed, 5);
+    expect(entry().totals!.entered, 0);
+  });
+
   for (final confirmDuringNotification in [false, true]) {
     test(
       '접수 통지 뒤 ${confirmDuringNotification ? 'confirmed' : 'pending'} 결과와 실제 집계를 표시한다',
@@ -184,6 +221,67 @@ void main() {
     admission.nextScan();
     expect(entry().matches.single.remaining, 1);
   });
+
+  test('외부 입금 확인은 열린 검토를 confirmed로 닫고 과거 콜백을 폐기한다', () {
+    createPending();
+    final id = current().rows!.single.id;
+    vm.reviewTransfer(id);
+    final displayedReview = current().review!;
+    final externalReview = repository.reviewSyntheticTransfer(
+      repository.scope,
+      id,
+    )!;
+
+    repository.confirmOnsiteDeposit(externalReview);
+    repository.closeSyntheticTransfer(externalReview);
+    vm.closeTransfer(displayedReview);
+    vm.confirmDeposit(displayedReview);
+
+    expect(current().review, isNull);
+    expect(current().outcome, OnsiteVerdict.confirmed);
+    expect(current().rows!.single.status, EntryBookingStatus.confirmed);
+    expect(
+      repository.confirmOnsiteDeposit(displayedReview),
+      OnsiteVerdict.denied,
+    );
+    expect(entry().totals!.confirmed, 5);
+    expect(entry().totals!.entered, 0);
+  });
+
+  for (final authorized in [true, false]) {
+    test('${authorized ? '성공한 취소' : '폐기한 검토의 취소 거절'}는 실제 원장 결과와 구분된다', () {
+      createPending();
+      final id = current().rows!.single.id;
+      vm.reviewTransfer(id);
+      final review = current().review!;
+      final outcomes = <OnsiteVerdict>[];
+      final subscription = container.listen(
+        onsiteApplicationViewModelProvider,
+        (previous, next) {
+          if (next.outcome case final outcome?) outcomes.add(outcome);
+        },
+      );
+      addTearDown(subscription.close);
+      if (!authorized) repository.closeSyntheticTransfer(review);
+
+      vm.cancelReviewedApplication(review);
+      vm.cancelReviewedApplication(review);
+
+      final expected = authorized
+          ? OnsiteVerdict.cancelled
+          : OnsiteVerdict.denied;
+      expect(current().outcome, expected);
+      expect(outcomes, [expected]);
+      expect(current().review, isNull);
+      expect(current().rows, hasLength(authorized ? 0 : 1));
+      expect(
+        repository.inspectBooking(repository.scope, id).verdict,
+        authorized ? EntryVerdict.cancelled : EntryVerdict.unpaid,
+      );
+      expect(entry().totals!.entered, 0);
+      expect(entry().totals!.confirmed, 3);
+    });
+  }
 
   for (final change in ['revoke', 'actor', 'cancel']) {
     test('$change 외부 변경은 열린 검토 상세를 즉시 폐기한다', () {

@@ -86,6 +86,7 @@ class OnsiteApplicationView extends ConsumerWidget {
                       OnsiteVerdict.pending => '현장 신청 2매 접수 · 입금 대기 · 입장 불가',
                       OnsiteVerdict.confirmed =>
                         '입금 확인 완료 · 입장 여부는 티켓별 현황에서 확인하세요.',
+                      OnsiteVerdict.cancelled => '현장 신청이 취소되었습니다.',
                       OnsiteVerdict.denied => '현재 권한이나 신청 상태로는 처리할 수 없습니다.',
                       OnsiteVerdict.closed =>
                         '현장 접수 마감 · 기존 확인 티켓은 별도로 입장할 수 있습니다.',

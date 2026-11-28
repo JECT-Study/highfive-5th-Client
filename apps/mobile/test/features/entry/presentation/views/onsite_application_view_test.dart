@@ -54,6 +54,34 @@ SyntheticEntryRepository repositoryOf(WidgetTester tester) =>
     ).read(entryRepositoryProvider);
 
 void main() {
+  testWidgets('외부 입금 확인은 열린 증빙 대신 확인 결과와 같은 원장 현황을 표시한다', (tester) async {
+    await start(tester);
+    await tap(tester, 'onsite_open_sheet');
+    await tap(tester, 'onsite_create_pending');
+    await reviewFirst(tester);
+    final staleConfirm = tester
+        .widget<AppButton>(keyed('onsite_confirm_deposit'))
+        .onPressed!;
+    final repository = repositoryOf(tester);
+    final externalReview = repository.reviewSyntheticTransfer(
+      repository.scope,
+      'demo-onsite-1',
+    )!;
+
+    repository.confirmOnsiteDeposit(externalReview);
+    repository.closeSyntheticTransfer(externalReview);
+    await tester.pumpAndSettle();
+    staleConfirm();
+    await tester.pumpAndSettle();
+
+    expect(keyed('onsite_transfer_review'), findsNothing);
+    expect(keyed('onsite_outcome_confirmed'), findsOneWidget);
+    expect(keyed('onsite_row_demo-onsite-1'), findsOneWidget);
+    expect(keyed('onsite_outcome_denied'), findsNothing);
+    expect(visibleTotals(tester), [0, 5]);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final reviewing in [false, true]) {
     testWidgets('과거 ${reviewing ? '검토' : '시트'}의 닫기와 뒤로가기 콜백은 새 단계를 닫지 않는다', (
       tester,
@@ -182,6 +210,8 @@ void main() {
         sameBooking ? 'demo-onsite-2' : 'demo-onsite-1',
       );
       expect(keyed('onsite_transfer_review'), findsNothing);
+      expect(keyed('onsite_outcome_cancelled'), findsOneWidget);
+      expect(keyed('onsite_outcome_denied'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }

@@ -15,4 +15,4 @@ class SyntheticTransferReview {
   final String bookingId;
 }
 
-enum OnsiteVerdict { pending, confirmed, denied, closed }
+enum OnsiteVerdict { pending, confirmed, cancelled, denied, closed }

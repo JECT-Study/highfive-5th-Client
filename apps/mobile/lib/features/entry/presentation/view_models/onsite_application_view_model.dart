@@ -33,6 +33,8 @@ class OnsiteApplicationState {
 /// 입장은 EntryViewModel과 같은 원장의 기존 J171 명령에서 별도로 수행한다.
 class OnsiteApplicationViewModel extends Notifier<OnsiteApplicationState> {
   late SyntheticEntryRepository _repository;
+  bool _creatingPending = false;
+  SyntheticTransferReview? _cancellingReview;
 
   @override
   OnsiteApplicationState build() {
@@ -50,10 +52,10 @@ class OnsiteApplicationViewModel extends Notifier<OnsiteApplicationState> {
     final previous = state;
     final rows = _repository.onsiteApplications(previous.scope);
     final review = previous.review;
+    final matches = rows?.where((row) => row.id == review?.bookingId);
+    final reviewed = matches == null || matches.isEmpty ? null : matches.single;
     final keepReview =
-        review != null &&
-        rows != null &&
-        rows.any((row) => row.id == review.bookingId);
+        review != null && reviewed?.status == EntryBookingStatus.pending;
     if (!keepReview && review != null) {
       _repository.closeSyntheticTransfer(review);
     }
@@ -61,15 +63,23 @@ class OnsiteApplicationViewModel extends Notifier<OnsiteApplicationState> {
     if (rows == null && request != null) {
       _repository.closeOnsiteApplication(request);
     }
+    var outcome = previous.outcome;
+    if (rows == null) {
+      outcome = OnsiteVerdict.denied;
+    } else if (review != null && !keepReview) {
+      outcome = reviewed?.status == EntryBookingStatus.confirmed
+          ? OnsiteVerdict.confirmed
+          : identical(review, _cancellingReview)
+          ? OnsiteVerdict.cancelled
+          : OnsiteVerdict.denied;
+    }
     state = OnsiteApplicationState(
       scope: previous.scope,
       rows: rows,
       salesOpen: _repository.onsiteSalesOpen(previous.scope),
       request: rows == null ? null : previous.request,
       review: keepReview ? review : null,
-      outcome: rows == null || (review != null && !keepReview)
-          ? OnsiteVerdict.denied
-          : previous.outcome,
+      outcome: outcome,
     );
   }
 
@@ -96,8 +106,15 @@ class OnsiteApplicationViewModel extends Notifier<OnsiteApplicationState> {
   }
 
   void createPending(OnsiteApplicationRequest request) {
-    if (!identical(state.request, request)) return;
-    final outcome = _repository.createOnsiteApplication(request);
+    if (_creatingPending || !identical(state.request, request)) return;
+    // 통지 중 같은 접수가 재진입해도 바깥 명령만 최종 상태를 반영한다.
+    late final OnsiteVerdict outcome;
+    _creatingPending = true;
+    try {
+      outcome = _repository.createOnsiteApplication(request);
+    } finally {
+      _creatingPending = false;
+    }
     _repository.closeOnsiteApplication(request);
     if (!identical(state.request, request)) return;
     _settle(outcome);
@@ -134,8 +151,21 @@ class OnsiteApplicationViewModel extends Notifier<OnsiteApplicationState> {
   void revokePermission() => _repository.revokeOperator(state.scope);
 
   void cancelReviewedApplication(SyntheticTransferReview review) {
+    if (_cancellingReview != null || !identical(state.review, review)) return;
+    late final bool cancelled;
+    _cancellingReview = review;
+    try {
+      cancelled = _repository.cancelReviewedApplication(review);
+    } finally {
+      _cancellingReview = null;
+    }
     if (!identical(state.review, review)) return;
-    _repository.cancelReviewedApplication(review);
+    if (!cancelled) {
+      _refresh();
+      if (!identical(state.review, review)) return;
+    }
+    _repository.closeSyntheticTransfer(review);
+    _settle(cancelled ? OnsiteVerdict.cancelled : OnsiteVerdict.denied);
   }
 
   void _settle([OnsiteVerdict? outcome]) {
