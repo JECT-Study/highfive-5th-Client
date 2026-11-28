@@ -40,56 +40,62 @@ class InquiryChatView extends ConsumerWidget {
     final repository = ref.watch(chatRepositoryProvider);
     final command = ref.watch(inquiryDecisionProvider(roomId));
 
-    Widget panel(BuildContext roomContext, ChatRoom room) => Padding(
-      padding: room.decision == InquiryDecision.pending
-          ? const EdgeInsets.all(AppSpacing.x5)
-          : const EdgeInsets.only(top: AppSpacing.x6),
-      child: InquiryDecisionPanel(
-        key: ValueKey((repository, room.id)),
-        decision: room.decision,
-        applicantName: room.target.applicant.name,
-        canDecide: room.access.canDecide,
-        busy: command.isLoading,
-        onDecision: (decision) {
-          if (identical(repository, ref.read(chatRepositoryProvider))) {
-            ref
-                .read(inquiryDecisionProvider(room.id).notifier)
-                .decide(decision);
-          }
-        },
-        onOpenConcert: room.membershipGrant == null
-            ? null
-            : () async {
-                final route = ModalRoute.of(roomContext);
-                final grant = await ref
-                    .read(inquiryDecisionProvider(room.id).notifier)
-                    .membershipGrant();
-                if (!roomContext.mounted ||
-                    !identical(repository, ref.read(chatRepositoryProvider)) ||
-                    route?.isCurrent != true ||
-                    grant == null) {
-                  return;
-                }
-                if (onOpenConcert case final open?) {
-                  open(grant);
-                } else {
-                  final container = ProviderScope.containerOf(roomContext);
-                  await Navigator.of(roomContext).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => UncontrolledProviderScope(
-                        container: container,
-                        child: ChatConcertParticipantView(
-                          roomId: room.id,
-                          grant: grant,
+    Widget panel(BuildContext roomContext, ChatRoom room) {
+      final revision = repository?.actor.roleRevision;
+      return Padding(
+        padding: room.decision == InquiryDecision.pending
+            ? const EdgeInsets.all(AppSpacing.x5)
+            : const EdgeInsets.only(top: AppSpacing.x6),
+        child: InquiryDecisionPanel(
+          key: ValueKey((repository, room.id)),
+          decision: room.decision,
+          applicantName: room.target.applicant.name,
+          canDecide: room.access.canDecide,
+          busy: command.isLoading,
+          onDecision: (decision) {
+            if (identical(repository, ref.read(chatRepositoryProvider))) {
+              ref
+                  .read(inquiryDecisionProvider(room.id).notifier)
+                  .decide(decision, expectedRevision: revision);
+            }
+          },
+          onOpenConcert: room.membershipGrant == null
+              ? null
+              : () async {
+                  final route = ModalRoute.of(roomContext);
+                  final grant = await ref
+                      .read(inquiryDecisionProvider(room.id).notifier)
+                      .membershipGrant();
+                  if (!roomContext.mounted ||
+                      !identical(
+                        repository,
+                        ref.read(chatRepositoryProvider),
+                      ) ||
+                      route?.isCurrent != true ||
+                      grant == null) {
+                    return;
+                  }
+                  if (onOpenConcert case final open?) {
+                    open(grant);
+                  } else {
+                    final container = ProviderScope.containerOf(roomContext);
+                    await Navigator.of(roomContext).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => UncontrolledProviderScope(
+                          container: container,
+                          child: ChatConcertParticipantView(
+                            roomId: room.id,
+                            grant: grant,
+                          ),
                         ),
                       ),
-                    ),
-                  );
-                }
-              },
-        onBrowseRecruitments: onBrowseRecruitments,
-      ),
-    );
+                    );
+                  }
+                },
+          onBrowseRecruitments: onBrowseRecruitments,
+        ),
+      );
+    }
 
     return ChatRoomView(
       key: ValueKey((repository, roomId)),

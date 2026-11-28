@@ -50,9 +50,18 @@ class ChatCommandViewModel extends Notifier<AsyncValue<void>> {
   Future<ChatRoom?> openInquiry(InquiryTarget target) =>
       _run(() => ref.read(chatRepositoryProvider)!.openInquiry(target));
 
-  Future<bool> send(String roomId, String text) async =>
+  Future<bool> send(
+    String roomId,
+    String text, {
+    int? expectedRevision,
+  }) async =>
       await _run(() async {
-        await ref.read(chatRepositoryProvider)!.send(roomId, text);
+        final repository = ref.read(chatRepositoryProvider)!;
+        if (expectedRevision != null &&
+            repository.actor.roleRevision != expectedRevision) {
+          throw const ChatException(ChatFailure.forbidden);
+        }
+        await repository.send(roomId, text);
         return true;
       }) ??
       false;

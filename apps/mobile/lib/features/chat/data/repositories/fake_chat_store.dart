@@ -29,6 +29,11 @@ class FakeChatStore {
   bool _disposed = false;
   int _messageSequence = 0;
 
+  List<ChatActor> get actors {
+    if (_disposed) throw const ChatException(ChatFailure.sessionEnded);
+    return List.unmodifiable(_actors.values);
+  }
+
   ChatRepository bind(String actorId) {
     if (_disposed) throw const ChatException(ChatFailure.sessionEnded);
     if (!_actors.containsKey(actorId)) {
@@ -37,6 +42,70 @@ class FakeChatStore {
     final handle = _FakeChatRepository(this, actorId);
     _handles.add(handle);
     return handle;
+  }
+
+  /// 명세 없음: 인증 dev demo 또는 향후 검증된 밴드 이벤트의 수신 경계.
+  /// 토큰이나 화면의 과거 역할을 신뢰하지 않고 현재 roster에서 검증한다.
+  void applyLeaderHandover({
+    required String previousLeaderId,
+    required String nextLeaderId,
+    required int expectedRevision,
+  }) {
+    (ChatActor, ChatActor) validate() {
+      if (_disposed) throw const ChatException(ChatFailure.sessionEnded);
+      final previous = _actors[previousLeaderId];
+      final next = _actors[nextLeaderId];
+      if (previous == null ||
+          next == null ||
+          previous.id == next.id ||
+          previous.teamId != next.teamId ||
+          previous.role != ChatRole.leader ||
+          previous.roleRevision != expectedRevision ||
+          next.role != ChatRole.member) {
+        throw const ChatException(ChatFailure.forbidden);
+      }
+      return (previous, next);
+    }
+
+    validate();
+    final at = _clock();
+    final (previous, next) = validate();
+    // await 없는 한 변경: 두 역할과 관련 방의 안내가 함께 관찰된다.
+    _actors[previous.id] = ChatActor(
+      id: previous.id,
+      teamId: previous.teamId,
+      name: previous.name,
+      role: ChatRole.member,
+      roleRevision: previous.roleRevision + 1,
+    );
+    _actors[next.id] = ChatActor(
+      id: next.id,
+      teamId: next.teamId,
+      name: next.name,
+      role: ChatRole.leader,
+      roleRevision: next.roleRevision + 1,
+    );
+    for (final entry in {..._targets, ..._performanceTargets}.entries) {
+      final target = entry.value;
+      final involved =
+          target.host.id == next.teamId ||
+          (_performanceTargets.containsKey(entry.key)
+              ? _grants.containsKey((target.concertId, next.teamId))
+              : target.applicant.id == next.teamId);
+      if (!involved) continue;
+      _messages[entry.key]!.add(
+        ChatMessage(
+          id: 'fake-message-${++_messageSequence}',
+          authorId: next.id,
+          authorName: next.name,
+          teamId: next.teamId,
+          text: '대표자가 ${next.name}님으로 변경되었습니다.',
+          sentAt: at,
+          kind: ChatMessageKind.handover,
+        ),
+      );
+    }
+    _updates.add(null);
   }
 
   void dispose() {
@@ -122,6 +191,7 @@ class _FakeChatRepository implements ChatRepository {
           ? _store._grants[(target.concertId, target.applicant.id)]
           : null,
       access: ChatRoomAccess(
+        roleRevision: current.roleRevision,
         canSend: current.role == ChatRole.leader,
         canDecide:
             performance == null &&
@@ -228,12 +298,17 @@ class _FakeChatRepository implements ChatRepository {
 
   @override
   Future<void> send(String roomId, String text) async {
+    final revision = actor.roleRevision;
     final room = _room(roomId);
     if (!room.access.canSend) {
       throw const ChatException(ChatFailure.forbidden);
     }
     final trimmed = text.trim();
     if (trimmed.isEmpty) throw const ChatException(ChatFailure.emptyMessage);
+    final sentAt = _store._clock();
+    if (!_room(roomId).access.canSend || actor.roleRevision != revision) {
+      throw const ChatException(ChatFailure.forbidden);
+    }
     final current = actor;
     _store._messages[roomId]!.add(
       ChatMessage(
@@ -242,7 +317,7 @@ class _FakeChatRepository implements ChatRepository {
         authorName: current.name,
         teamId: current.teamId,
         text: trimmed,
-        sentAt: _store._clock(),
+        sentAt: sentAt,
       ),
     );
     _store._updates.add(null);
@@ -253,42 +328,54 @@ class _FakeChatRepository implements ChatRepository {
     String roomId,
     InquiryDecision decision,
   ) async {
-    final room = _room(roomId);
-    final current = actor;
-    // canDecide는 확정 뒤 false여도 동일 결정의 재요청은 허용한다.
-    if (room.kind != ChatRoomKind.inquiry ||
-        current.role != ChatRole.leader ||
-        current.teamId != room.target.host.id) {
-      throw const ChatException(ChatFailure.forbidden);
+    final revision = actor.roleRevision;
+    ChatRoom validate() {
+      final room = _room(roomId);
+      final current = actor;
+      // 확정 뒤 동일 결정도 현재 대표자만 재요청할 수 있다.
+      if (room.kind != ChatRoomKind.inquiry ||
+          current.role != ChatRole.leader ||
+          current.roleRevision != revision ||
+          current.teamId != room.target.host.id) {
+        throw const ChatException(ChatFailure.forbidden);
+      }
+      if (decision == InquiryDecision.pending ||
+          (room.decision != InquiryDecision.pending &&
+              room.decision != decision)) {
+        throw const ChatException(ChatFailure.decisionConflict);
+      }
+      // 명세 없음: 공연당 주최팀은 하나다. 다른 주최팀의 수락은
+      // 참가 권한·합류 이력을 기록하기 전에 거부한다.
+      if (decision == InquiryDecision.accepted &&
+          _store._grants.values.any(
+            (grant) =>
+                grant.concertId == room.target.concertId &&
+                grant.hostTeamId != room.target.host.id,
+          )) {
+        throw const ChatException(ChatFailure.forbidden);
+      }
+      return room;
     }
-    if (decision == InquiryDecision.pending) {
-      throw const ChatException(ChatFailure.decisionConflict);
-    }
+
+    final initial = validate();
+    if (initial.decision == decision) return initial;
+    final sentAt = decision == InquiryDecision.accepted
+        ? _store._clock()
+        : null;
+    final room = validate();
     if (room.decision == decision) return room;
-    if (room.decision != InquiryDecision.pending) {
-      throw const ChatException(ChatFailure.decisionConflict);
-    }
-    // 명세 없음: 공연당 주최팀은 하나다. 다른 주최팀의 수락은
-    // 참가 권한·합류 이력을 기록하기 전에 거부한다.
-    if (decision == InquiryDecision.accepted &&
-        _store._grants.values.any(
-          (grant) =>
-              grant.concertId == room.target.concertId &&
-              grant.hostTeamId != room.target.host.id,
-        )) {
-      throw const ChatException(ChatFailure.forbidden);
-    }
+    final current = actor;
 
     // await 없이 한 번에 commit하고 알린다. 구독자는 결정/권한/메시지를 함께 본다.
     // 시간 공급자가 실패해도 일부 상태를 남기지 않도록 메시지를 먼저 구성한다.
-    final invitation = decision == InquiryDecision.accepted
+    final invitation = sentAt != null
         ? ChatMessage(
             id: 'fake-message-${_store._messageSequence + 1}',
             authorId: current.id,
             authorName: current.name,
             teamId: current.teamId,
             text: '${room.target.applicant.name} 밴드가 합동 공연에 합류했어요.',
-            sentAt: _store._clock(),
+            sentAt: sentAt,
             kind: ChatMessageKind.invitation,
           )
         : null;

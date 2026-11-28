@@ -156,6 +156,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                             if (room.value?.kind == ChatRoomKind.performance) {
                               return ConcertChatRoomView(
                                 roomId: roomId,
+                                demoControls: controls,
                                 onBack: () => context.go(AppRoutes.chat),
                                 onMembers: () => context.push(
                                   AppRoutes.chatMembersOf(roomId),

@@ -7,6 +7,7 @@ import '../../../../shared/widgets/message/message_bubble.dart';
 import '../../../../shared/widgets/message/message_input_bar.dart';
 import '../../../../shared/widgets/message/post_link_bar.dart';
 import '../../../../shared/widgets/message/system_message.dart';
+import '../../../../shared/widgets/app_icon.dart';
 import '../../models/chat_room.dart';
 import '../providers/chat_providers.dart';
 import '../view_models/chat_command_view_model.dart';
@@ -59,6 +60,16 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
   @override
   Widget build(BuildContext context) {
     ref.listen(chatRepositoryProvider, (_, _) => _input.clear());
+    ref.listen(chatRoomProvider(widget.roomId), (previous, next) {
+      final before = previous?.value?.access;
+      final after = next.value?.access;
+      if (before != null &&
+          after != null &&
+          (before.roleRevision != after.roleRevision ||
+              (before.canSend && !after.canSend))) {
+        _input.clear();
+      }
+    });
     final repository = ref.watch(chatRepositoryProvider);
     final roomState = ref.watch(chatRoomProvider(widget.roomId));
     final command = ref.watch(chatCommandProvider);
@@ -129,7 +140,7 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                           if (widget.resultBuilder != null &&
                               message.id == room.decisionAfterMessageId)
                             widget.resultBuilder!(context, room),
-                          if (message.kind == ChatMessageKind.invitation)
+                          if (message.kind != ChatMessageKind.text)
                             Padding(
                               padding: const EdgeInsets.only(
                                 top: AppSpacing.x5,
@@ -192,14 +203,38 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                           : '대표자만 메시지를 보낼 수 있어요.',
                       sendLabel: '보내기',
                       enabled: room.access.canSend && !command.isLoading,
-                      onSend: command.isLoading
+                      disabledIndicator: room.access.canSend
+                          ? null
+                          : const AppIcon(AppIcons.lock),
+                      onSend: command.isLoading || !room.access.canSend
                           ? null
                           : () async {
+                              if (!mounted ||
+                                  widget.roomId != room.id ||
+                                  !identical(
+                                    repository,
+                                    ref.read(chatRepositoryProvider),
+                                  )) {
+                                return;
+                              }
                               final text = _input.text;
                               final sent = await ref
                                   .read(chatCommandProvider.notifier)
-                                  .send(room.id, text);
-                              if (sent && mounted && _input.text == text) {
+                                  .send(
+                                    room.id,
+                                    text,
+                                    expectedRevision: actor.roleRevision,
+                                  );
+                              if (sent &&
+                                  mounted &&
+                                  widget.roomId == room.id &&
+                                  identical(
+                                    repository,
+                                    ref.read(chatRepositoryProvider),
+                                  ) &&
+                                  repository.actor.roleRevision ==
+                                      actor.roleRevision &&
+                                  _input.text == text) {
                                 _input.clear();
                                 WidgetsBinding.instance.addPostFrameCallback((
                                   _,

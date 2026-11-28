@@ -10,6 +10,7 @@ import '../features/chat/data/repositories/fake_chat_store.dart';
 import '../features/chat/models/chat_room.dart';
 import '../features/chat/presentation/providers/chat_providers.dart';
 import '../shared/theme/app_spacing.dart';
+import '../shared/widgets/app_icon.dart';
 import 'providers.dart';
 
 /// 기능 간 화면 이동은 router composition에서 주입한다.
@@ -49,7 +50,9 @@ final chatFakeStoreProvider = Provider<FakeChatStore?>((ref) {
       session.value!.nextStep == NextStep.terms) {
     return null;
   }
-  final store = FakeChatStore(actors: ChatDemoFixture.actors);
+  final store = FakeChatStore(
+    actors: [...ChatDemoFixture.actors, ChatDemoFixture.hostMember],
+  );
   // ref의 재빌드/autoDispose를 기다리지 않고 이전 핸들을 즉시 폐기한다.
   ref.listen(sessionProvider, (_, _) => store.dispose());
   ref.listen(chatSessionGateProvider, (_, _) => store.dispose());
@@ -81,6 +84,46 @@ final appChatRepositoryProvider = Provider<ChatRepository?>((ref) {
   return repository;
 });
 
+final chatDemoRoomsProvider = StreamProvider<List<ChatRoom>>((ref) {
+  return ref.watch(appChatRepositoryProvider)?.rooms() ?? const Stream.empty();
+});
+
+final chatDemoHandoverProvider =
+    NotifierProvider<ChatDemoHandover, AsyncValue<void>>(ChatDemoHandover.new);
+
+class ChatDemoHandover extends Notifier<AsyncValue<void>> {
+  @override
+  AsyncValue<void> build() {
+    ref.watch(chatFakeStoreProvider);
+    return const AsyncData(null);
+  }
+
+  void apply(
+    FakeChatStore expectedStore,
+    String previousLeaderId,
+    String nextLeaderId, {
+    required int expectedRevision,
+  }) {
+    if (state.isLoading) return;
+    final store = ref.read(chatFakeStoreProvider);
+    state = const AsyncLoading();
+    try {
+      if (store == null) throw const ChatException(ChatFailure.unavailable);
+      if (!identical(store, expectedStore)) {
+        throw const ChatException(ChatFailure.sessionEnded);
+      }
+      store.applyLeaderHandover(
+        previousLeaderId: previousLeaderId,
+        nextLeaderId: nextLeaderId,
+        expectedRevision: expectedRevision,
+      );
+      state = const AsyncData(null);
+    } on ChatException catch (error, stack) {
+      state = AsyncError(error, stack);
+    }
+  }
+}
+
 /// 인증은 기존 router redirect를 따른다. fake actor는 auth와 독립적이다.
 class ChatComposition extends ConsumerWidget {
   const ChatComposition({super.key, required this.builder});
@@ -89,29 +132,60 @@ class ChatComposition extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final repository = ref.watch(appChatRepositoryProvider);
-    final controls = repository == null
+    ref.watch(chatDemoRoomsProvider);
+    final handover = ref.watch(chatDemoHandoverProvider);
+    final store = ref.watch(chatFakeStoreProvider);
+    final actors = store?.actors ?? const <ChatActor>[];
+    final current = repository?.actor;
+    final controls = repository == null || store == null
         ? null
         : Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Expanded(child: Text('FAKE · 이 로그인 세션에서만 보관')),
-                DropdownButton<String>(
-                  key: const ValueKey('chat_demo_actor'),
-                  value: repository.actor.id,
-                  items: [
-                    for (final actor in ChatDemoFixture.actors)
-                      DropdownMenuItem(
-                        value: actor.id,
-                        child: Text(actor.name),
-                      ),
+                Row(
+                  children: [
+                    const Expanded(child: Text('FAKE · 이 로그인 세션에서만 보관')),
+                    DropdownButton<String>(
+                      key: const ValueKey('chat_demo_actor'),
+                      icon: const AppIcon(AppIcons.chevronDown),
+                      value: repository.actor.id,
+                      items: [
+                        for (final actor in actors)
+                          DropdownMenuItem(
+                            value: actor.id,
+                            child: Text(actor.name),
+                          ),
+                      ],
+                      onChanged: (id) {
+                        if (id != null) {
+                          ref.read(chatDemoActorProvider.notifier).select(id);
+                        }
+                      },
+                    ),
                   ],
-                  onChanged: (id) {
-                    if (id != null) {
-                      ref.read(chatDemoActorProvider.notifier).select(id);
-                    }
-                  },
                 ),
+                if (current != null && current.role == ChatRole.leader)
+                  for (final successor in actors)
+                    if (successor.teamId == current.teamId &&
+                        successor.role == ChatRole.member)
+                      TextButton(
+                        key: ValueKey('chat_fake_handover_${successor.id}'),
+                        onPressed: handover.isLoading
+                            ? null
+                            : () => ref
+                                  .read(chatDemoHandoverProvider.notifier)
+                                  .apply(
+                                    store,
+                                    current.id,
+                                    successor.id,
+                                    expectedRevision: current.roleRevision,
+                                  ),
+                        child: Text('FAKE 대표자 변경 이벤트: ${successor.name}에게 위임'),
+                      ),
+                if (handover.hasError)
+                  const Text('FAKE 위임을 적용하지 못했어요. 현재 대표자를 확인해 주세요.'),
               ],
             ),
           );
@@ -121,7 +195,8 @@ class ChatComposition extends ConsumerWidget {
         builder: (context) => builder(
           context,
           controls,
-          repository?.actor.id == ChatDemoFixture.applicant.id
+          current?.teamId == ChatDemoFixture.applicant.teamId &&
+                  current?.role == ChatRole.leader
               ? ChatDemoFixture.target
               : null,
         ),

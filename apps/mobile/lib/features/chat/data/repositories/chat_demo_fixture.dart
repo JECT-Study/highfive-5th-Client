@@ -20,6 +20,12 @@ abstract final class ChatDemoFixture {
     name: '소음공장 팀원',
     role: ChatRole.member,
   );
+  static const hostMember = ChatActor(
+    id: 'fake-host-member',
+    teamId: 'fake-host',
+    name: '오프비트 팀원',
+    role: ChatRole.member,
+  );
   static const actors = [applicant, host, member];
   static const target = InquiryTarget(
     postId: 'fake-post',

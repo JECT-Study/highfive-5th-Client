@@ -14,6 +14,9 @@ Future<void> loadChatCaptureFonts() async {
     );
   }
   await loader.load();
+  final material = FontLoader('MaterialIcons')
+    ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
+  await material.load();
 }
 
 Future<void> captureChatWidget(WidgetTester tester, String name) async {
