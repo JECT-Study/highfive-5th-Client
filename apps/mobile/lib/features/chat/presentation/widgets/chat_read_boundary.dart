@@ -40,7 +40,7 @@ class _ChatReadBoundaryState extends ConsumerState<ChatReadBoundary>
 
   bool get _visible =>
       (ModalRoute.of(context)?.isCurrent ?? false) &&
-      TickerMode.of(context) &&
+      TickerMode.valuesOf(context).enabled &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
   @override
