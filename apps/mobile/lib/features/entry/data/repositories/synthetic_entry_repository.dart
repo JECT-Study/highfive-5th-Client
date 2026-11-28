@@ -3,8 +3,7 @@ import '../../models/entry_ticket.dart';
 /// JECT-171 dev 전용 메모리 원장. 네트워크·카메라·실제 QR·영속 저장소와 연결하지 않는다.
 /// 동기식 검사와 기록 사이에는 await가 없어 같은 단위의 연속 확정도 한 번만 소비한다.
 class SyntheticEntryRepository {
-  SyntheticEntryRepository({required DateTime Function() clock})
-    : _clock = clock {
+  SyntheticEntryRepository({required this.clock}) {
     final expiry = DateTime.utc(2026, 11, 29);
     _bookings.addAll({
       for (final booking in [
@@ -72,7 +71,7 @@ class SyntheticEntryRepository {
     });
   }
 
-  final DateTime Function() _clock;
+  final DateTime Function() clock;
   final _bookings = <String, EntryBooking>{};
   final _tickets = <String, EntryTicket>{};
   final _entries = <String, DateTime>{};
@@ -107,7 +106,7 @@ class SyntheticEntryRepository {
       _operators.contains((requested.concertId, requested.actorId));
 
   EntryResult inspect(EntryScope requested, String ticketId) =>
-      _inspect(requested, ticketId, _clock());
+      _inspect(requested, ticketId, clock());
 
   EntryResult _inspect(EntryScope requested, String ticketId, DateTime now) {
     if (!_allowed(requested)) return const EntryResult(EntryVerdict.denied);
@@ -148,7 +147,7 @@ class SyntheticEntryRepository {
 
   /// 화면의 ready 스냅샷을 신뢰하지 않고 최신 범위·권한·취소·만료·사용 이력을 읽는다.
   EntryResult admit(EntryScope requested, String ticketId) {
-    final enteredAt = _clock();
+    final enteredAt = clock();
     final latest = _inspect(requested, ticketId, enteredAt);
     if (latest.verdict != EntryVerdict.ready) return latest;
     _entries[ticketId] = enteredAt;
