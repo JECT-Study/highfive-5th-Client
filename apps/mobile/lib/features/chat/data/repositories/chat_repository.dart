@@ -9,6 +9,10 @@ abstract interface class ChatRepository {
   Stream<List<ChatRoom>> rooms();
   Stream<ChatRoom> watchRoom(String roomId);
   Future<void> send(String roomId, String text);
+
+  /// 명세 없음: 현재 로그인 세션에서 실제 표시한 메시지까지 읽는다.
+  /// 더 오래된 스냅샷은 이미 기록한 읽음 위치를 되돌리지 않는다.
+  void markRead(String roomId, String throughMessageId);
   Future<ChatRoom> decideInquiry(String roomId, InquiryDecision decision);
 
   /// 같은 세션의 수락된 방에서만 반환하는 로컬 공연+밴드 합류 증거.

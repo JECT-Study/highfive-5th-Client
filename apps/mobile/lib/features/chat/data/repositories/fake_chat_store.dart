@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../models/chat_room.dart';
+import '../../models/chat_read_cursor.dart';
 import '../../models/inquiry_decision.dart';
 import 'chat_repository.dart';
 
@@ -16,6 +17,7 @@ class FakeChatStore {
   final _targets = <String, InquiryTarget>{};
   final _roomIds = <(String, String, String), String>{};
   final _messages = <String, List<ChatMessage>>{};
+  final _readCursors = <String, ChatReadCursor>{};
   final _decisions = <String, InquiryDecision>{};
   final _decisionAnchors = <String, String?>{};
   final _grants = <(String, String), ConcertMembershipGrant>{};
@@ -44,6 +46,7 @@ class FakeChatStore {
     _targets.clear();
     _roomIds.clear();
     _messages.clear();
+    _readCursors.clear();
     _decisions.clear();
     _decisionAnchors.clear();
     _grants.clear();
@@ -79,6 +82,11 @@ class _FakeChatRepository implements ChatRepository {
       target: target,
       kind: ChatRoomKind.inquiry,
       messages: _store._messages[id]!,
+      unreadCount: (_store._readCursors[current.id] ?? ChatReadCursor())
+          .unreadCount(id, [
+            for (final message in _store._messages[id]!)
+              (id: message.id, authorId: message.authorId),
+          ], current.id),
       decision: _store._decisions[id] ?? InquiryDecision.pending,
       decisionAfterMessageId: _store._decisionAnchors[id],
       membershipGrant: _store._decisions[id] == InquiryDecision.accepted
@@ -159,6 +167,23 @@ class _FakeChatRepository implements ChatRepository {
 
   @override
   Stream<ChatRoom> watchRoom(String roomId) => _watch(() => _room(roomId));
+
+  @override
+  void markRead(String roomId, String throughMessageId) {
+    final room = _room(roomId);
+    final index = room.messages.indexWhere(
+      (message) => message.id == throughMessageId,
+    );
+    if (index < 0) throw const ChatException(ChatFailure.forbidden);
+    final current = actor;
+    final previous = _store._readCursors[current.id] ?? ChatReadCursor();
+    final next = previous.markVisible(roomId, [
+      for (final message in room.messages.take(index + 1)) message.id,
+    ]);
+    if (identical(previous, next)) return;
+    _store._readCursors[current.id] = next;
+    _store._updates.add(null);
+  }
 
   @override
   Future<void> send(String roomId, String text) async {

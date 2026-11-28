@@ -23,6 +23,9 @@ class _HeldRepository implements ChatRepository {
   @override
   ChatActor get actor => delegate.actor;
   @override
+  void markRead(String roomId, String throughMessageId) =>
+      delegate.markRead(roomId, throughMessageId);
+  @override
   Future<ChatRoom> openInquiry(InquiryTarget target) async {
     final room = await delegate.openInquiry(target);
     await gate.future;

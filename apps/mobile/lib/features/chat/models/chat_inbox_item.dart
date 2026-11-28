@@ -1,0 +1,25 @@
+/// 명세 없음: 수신함 분류는 Figma의 문의 방향/공연 채팅 탭을 따른다.
+enum ChatInboxTab { all, received, sent, concert }
+
+/// 채팅방 스냅샷을 수신함 표시 값으로 변환한 결과. 서버 DTO가 아니다.
+class ChatInboxItem {
+  const ChatInboxItem({
+    required this.roomId,
+    required this.name,
+    required this.subtitle,
+    required this.message,
+    required this.updatedAt,
+    required this.tab,
+    required this.unreadCount,
+    this.statusLabel,
+  });
+
+  final String roomId;
+  final String name;
+  final String subtitle;
+  final String message;
+  final DateTime? updatedAt;
+  final ChatInboxTab tab;
+  final int unreadCount;
+  final String? statusLabel;
+}
