@@ -125,43 +125,52 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                       shrinkWrap: true,
                       padding: const EdgeInsets.all(AppSpacing.x5),
                       children: [
-                        if (widget.resultBuilder != null)
-                          widget.resultBuilder!(context, room),
-                        for (final message in room.messages.reversed)
+                        for (final message in room.messages.reversed) ...[
+                          if (widget.resultBuilder != null &&
+                              message.id == room.decisionAfterMessageId)
+                            widget.resultBuilder!(context, room),
                           if (message.kind == ChatMessageKind.invitation)
                             Padding(
-                              padding: const EdgeInsets.only(top: AppSpacing.x5),
+                              padding: const EdgeInsets.only(
+                                top: AppSpacing.x5,
+                              ),
                               child: SystemMessage(
                                 key: ValueKey(message.id),
                                 message: message.text,
                               ),
                             )
                           else
-                          Padding(
-                            padding: const EdgeInsets.only(top: AppSpacing.x5),
-                            child: Align(
-                              alignment: message.authorId == actor.id
-                                  ? Alignment.centerRight
-                                  : Alignment.centerLeft,
-                              child: Semantics(
-                                key: ValueKey('chat_author_${message.id}'),
-                                label:
-                                    '${message.authorName}, '
-                                    '${message.authorId == actor.id ? '내가 보냄' : '받은 메시지'}',
-                                child: MessageBubble(
-                                  key: ValueKey(message.id),
-                                  direction: message.authorId == actor.id
-                                      ? MessageBubbleDirection.sent
-                                      : MessageBubbleDirection.received,
-                                  message: message.text,
-                                  senderName: actor.role == ChatRole.member
-                                      ? message.authorName
-                                      : null,
-                                  time: _koreanTime(message.sentAt),
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                top: AppSpacing.x5,
+                              ),
+                              child: Align(
+                                alignment: message.authorId == actor.id
+                                    ? Alignment.centerRight
+                                    : Alignment.centerLeft,
+                                child: Semantics(
+                                  key: ValueKey('chat_author_${message.id}'),
+                                  label:
+                                      '${message.authorName}, '
+                                      '${message.authorId == actor.id ? '내가 보냄' : '받은 메시지'}',
+                                  child: MessageBubble(
+                                    key: ValueKey(message.id),
+                                    direction: message.authorId == actor.id
+                                        ? MessageBubbleDirection.sent
+                                        : MessageBubbleDirection.received,
+                                    message: message.text,
+                                    senderName: actor.role == ChatRole.member
+                                        ? message.authorName
+                                        : null,
+                                    time: _koreanTime(message.sentAt),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                        ],
+                        if (widget.resultBuilder != null &&
+                            room.decisionAfterMessageId == null)
+                          widget.resultBuilder!(context, room),
                         SystemMessage(
                           message: '${room.target.title}에 문의를 시작했어요.',
                         ),

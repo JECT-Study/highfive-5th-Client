@@ -17,6 +17,7 @@ class FakeChatStore {
   final _roomIds = <(String, String, String), String>{};
   final _messages = <String, List<ChatMessage>>{};
   final _decisions = <String, InquiryDecision>{};
+  final _decisionAnchors = <String, String?>{};
   final _grants = <(String, String), ConcertMembershipGrant>{};
   final _updates = StreamController<void>.broadcast(sync: true);
   final _handles = <_FakeChatRepository>{};
@@ -44,6 +45,7 @@ class FakeChatStore {
     _roomIds.clear();
     _messages.clear();
     _decisions.clear();
+    _decisionAnchors.clear();
     _grants.clear();
     unawaited(_updates.close());
   }
@@ -78,6 +80,7 @@ class _FakeChatRepository implements ChatRepository {
       kind: ChatRoomKind.inquiry,
       messages: _store._messages[id]!,
       decision: _store._decisions[id] ?? InquiryDecision.pending,
+      decisionAfterMessageId: _store._decisionAnchors[id],
       membershipGrant: _store._decisions[id] == InquiryDecision.accepted
           ? _store._grants[(target.concertId, target.applicant.id)]
           : null,
@@ -225,6 +228,10 @@ class _FakeChatRepository implements ChatRepository {
       _store._messages[roomId]!.add(invitation);
     }
     _store._decisions[roomId] = decision;
+    final messages = _store._messages[roomId]!;
+    _store._decisionAnchors[roomId] = messages.isEmpty
+        ? null
+        : messages.last.id;
     final resolved = _room(roomId);
     _store._updates.add(null);
     return resolved;
