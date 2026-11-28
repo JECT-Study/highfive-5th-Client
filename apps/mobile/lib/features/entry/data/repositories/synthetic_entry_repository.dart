@@ -76,7 +76,7 @@ class SyntheticEntryRepository {
   final _tickets = <String, EntryTicket>{};
   final _entries = <String, DateTime>{};
   final _operators = <(String, String)>{('demo-concert', 'demo-operator')};
-  EntryScope _scope = const EntryScope('demo-concert', 'demo-operator', 0);
+  EntryScope _scope = EntryScope('demo-concert', 'demo-operator', 0);
   bool _disposed = false;
 
   EntryScope get scope => _scope;
@@ -100,9 +100,7 @@ class SyntheticEntryRepository {
 
   bool _allowed(EntryScope requested) =>
       !_disposed &&
-      requested.concertId == _scope.concertId &&
-      requested.actorId == _scope.actorId &&
-      requested.generation == _scope.generation &&
+      identical(requested, _scope) &&
       _operators.contains((requested.concertId, requested.actorId));
 
   EntryResult inspect(EntryScope requested, String ticketId) =>

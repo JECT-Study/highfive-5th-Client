@@ -1,4 +1,5 @@
-/// 합성 운영 세션의 임대 범위. 같은 계정으로 돌아와도 이전 화면은 재사용하지 않는다.
+/// 원장이 발급한 현재 객체만 허용하는 임대 범위. 필드가 같아도 다른 객체는 사용할 수 없다.
+/// 같은 계정으로 돌아와도 이전 화면이나 다른 원장의 범위를 재사용하지 않는다.
 class EntryScope {
   const EntryScope(this.concertId, this.actorId, this.generation);
 

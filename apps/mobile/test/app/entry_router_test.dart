@@ -86,31 +86,44 @@ void main() {
     });
   }
 
-  testWidgets('첫 페이지로 직접 연 입장에서 뒤로가면 빈 화면 대신 갤러리 경로로 이동한다', (tester) async {
-    final container = await _container(Flavor.dev, null);
-    addTearDown(container.dispose);
-    final router = container.read(routerProvider);
-    router.go(AppRoutes.devEntry);
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(router.canPop(), isFalse);
+  for (final systemBack in [false, true]) {
+    testWidgets(
+      '직접 진입의 ${systemBack ? '시스템' : '화면'} 뒤로가기는 빈 화면 대신 갤러리 경로로 이동한다',
+      (tester) async {
+        final container = await _container(Flavor.dev, null);
+        addTearDown(container.dispose);
+        final router = container.read(routerProvider);
+        router.go(AppRoutes.devEntry);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(
+              theme: AppTheme.light,
+              routerConfig: router,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(router.canPop(), isFalse);
 
-    await _tap(tester, 'entry_back');
+        if (systemBack) {
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        } else {
+          await _tap(tester, 'entry_back');
+        }
 
-    expect(find.byType(EntryDemoView), findsNothing);
-    final gallery = find.byType(WidgetGalleryView);
-    expect(gallery, findsOneWidget);
-    expect(
-      GoRouterState.of(tester.element(gallery)).matchedLocation,
-      AppRoutes.devWidgets,
+        expect(find.byType(EntryDemoView), findsNothing);
+        final gallery = find.byType(WidgetGalleryView);
+        expect(gallery, findsOneWidget);
+        expect(
+          GoRouterState.of(tester.element(gallery)).matchedLocation,
+          AppRoutes.devWidgets,
+        );
+        expect(tester.takeException(), isNull);
+      },
     );
-    expect(tester.takeException(), isNull);
-  });
+  }
 
   testWidgets('dev 갤러리의 명시적 링크로 합성 입장 흐름에 진입한다', (tester) async {
     final container = await _container(Flavor.dev, null);
@@ -131,7 +144,8 @@ void main() {
     expect(find.byType(EntryDemoView), findsOneWidget);
     final entryContext = tester.element(find.byType(EntryDemoView));
     expect(GoRouterState.of(entryContext).matchedLocation, AppRoutes.devEntry);
-    await _tap(tester, 'entry_back');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('entry_demo_link')), findsOneWidget);
     expect(find.byType(EntryDemoView), findsNothing);
     expect(
@@ -178,8 +192,10 @@ void main() {
         await _tap(tester, 'entry_case_guest_1');
         await _tap(tester, 'entry_confirm');
         expect(find.byKey(const ValueKey('entry_complete')), findsOneWidget);
-        await _tap(tester, 'entry_back');
-        router.pop();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(WidgetGalleryView), findsOneWidget);
+        await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
 
         if (denied) {

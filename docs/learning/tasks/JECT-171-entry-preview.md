@@ -5,7 +5,7 @@
 ## 구현 계약과 선택 이유
 
 - `EntryDemoView` → `EntryViewModel` → `SyntheticEntryRepository`. 공유 `AppTopBar`, `AppButton`, `AppNotice`, `AppBottomSheet`, `QrListCard`와 기존 theme 토큰을 사용한다.
-- `EntryScope`는 공연·합성 행위자·세대다. 조회와 입장 명령 모두 현재 범위와 입장 담당 권한을 다시 검사한다. 계정/공연을 바꿨다가 돌아와도 이전 세대의 결과로 입장할 수 없다. 입금 권한을 입장 권한으로 사용하지 않는다.
+- `EntryScope`는 공연·합성 행위자·세대를 담는, 원장이 발급한 범위 객체다. 각 원장의 초기 객체도 non-const로 따로 생성하며, 조회와 입장 명령은 현재 객체와 `identical`한 범위 및 최신 입장 담당 권한만 허용한다. 필드가 같아도 다른 원장의 범위나 재구성한 객체는 사용할 수 없다. 계정/공연을 바꿨다가 돌아와도 이전 세대의 결과로 입장할 수 없다. 입금 권한을 입장 권한으로 사용하지 않는다.
 - **명세 없는 합성 가정:** 신청과 티켓 단위를 나눈다. `demo-booking-pair`의 `demo-unit-1`, `demo-unit-2`는 각각 1명을 소비한다. 동일 단위 재실행은 최초 시각을 그대로 돌려주며 다른 단위를 막지 않는다. 실제 QR payload나 다매권 서버 정책은 정의하지 않는다.
 - 명령마다 최신 신청 상태·만료·사용 이력을 검사한다. `admit`은 시각을 한 번 받아 만료 검사와 사용 기록에 함께 쓰고, 검사와 기록 사이에 비동기 경계가 없다. 한 프로세스 메모리 원장에 대한 보장이며 서버/여러 단말의 원자성 보장이 아니다.
 - 기본 시계는 `2026-11-28 09:30:00 UTC`. 저장소 생성자의 `clock`으로 교체한다. 실시간 서버 시각을 가장하지 않는다.
@@ -23,7 +23,7 @@ dev에만 `AppRoutes.devEntry` (`/dev/entry`)를 등록한다. 로그인 전과 
 
 Figma `2217:124685`에서 확인한 중앙 정사각 스캔 영역을 **입력 기능이 없는 표시용 영역**으로 둔다. 내부에 카메라 미작동을 표시하고, 아래에는 안내와 기본 예시 티켓 동작을 둔다. 추가 fixture는 구분선 아래 `DEV · 합성 사례` 패널을 펼쳐야 나타난다. 대기와 결과의 패널은 기본 접힘이며, 대기로 돌아오면 다시 접힌다. 결과의 권한 상실 조작도 이 패널 안에 있다.
 
-뒤로가기는 앱이 제공한 콜백을 사용한다. 쌓인 경로가 있으면 pop, 첫 페이지로 직접 연 `/dev/entry`면 `AppRoutes.devWidgets`로 이동한다. 앱 콜백 없이 View만 쓰는 환경에서는 `maybePop`으로 첫 페이지를 무조건 제거하지 않는다.
+화면 뒤로가기 버튼은 앱이 제공한 콜백을 사용한다. 쌓인 경로가 있으면 pop, 첫 페이지로 직접 연 `/dev/entry`면 `AppRoutes.devWidgets`로 이동한다. 시스템 뒤로가기도 dev 라우트의 `BackButtonListener`에서 처리한다. pop 가능한 스택은 정상 라우터 처리를 위해 false를 반환하고, 직접 진입한 첫 페이지에서만 갤러리로 이동 후 true를 반환한다. 프리뷰별 중첩 ProviderScope는 유지하며 표시·레이아웃은 바꾸지 않는다. 앱 콜백 없이 View만 쓰는 환경에서는 `maybePop`으로 첫 페이지를 무조건 제거하지 않는다.
 
 키는 모두 명시적인 `ValueKey<String>`이다. 공유 버튼은 의미 있는 한글 라벨과 버튼 semantics를 제공한다.
 
@@ -54,10 +54,10 @@ Figma `2217:124685`에서 확인한 중앙 정사각 스캔 영역을 **입력 �
 
 ## 부모 QA에 넘기는 테스트
 
-- `test/features/entry/data/repositories/synthetic_entry_repository_test.dart`: 조회 무기록, 개별 단위 replay/최초 시각, 동일 신청의 별도 단위, 각 거절의 무기록, 조회 후 권한/취소/만료 변경, 공연/행위자 전환과 세대 폐기, 원장 종료.
+- `test/features/entry/data/repositories/synthetic_entry_repository_test.dart`: 조회 무기록, 개별 단위 replay/최초 시각, 동일 신청의 별도 단위, 각 거절의 무기록, 조회 후 권한/취소/만료 변경, 공연/행위자 전환과 세대 폐기, 원장 종료. 원장 A의 범위로 B에 확정하면 거절되며 B의 입장 0/확인 3·잔여 2·미사용 상태가 유지되는지도 검사한다.
 - `test/features/entry/presentation/view_models/entry_view_model_test.dart`: 연속 선택·확정, 확정 시 최신 취소로 과거 상세 폐기, 구독 종료 뒤 새 원장.
-- `test/features/entry/presentation/views/entry_demo_view_test.dart`: 중앙 정사각형·기본 접힘·패널 열기/닫기, 실제 버튼 경유 조회/닫기/확정/중복/별도 단위, 각 거절 UI, 결과 뒤 권한 상실, 320 폭에서 스크롤로 기본/추가 사례 확정과 재스캔 접근.
-- `test/app/entry_router_test.dart`: dev guest/약관 전 직접 진입, 직접 진입 뒤로가기의 갤러리 경로, 갤러리 push 후 뒤로가기, 동시 프리뷰의 원장/권한 격리와 첫 상태 복귀, 일반 경로 보호, prod 미등록.
+- `test/features/entry/presentation/views/entry_demo_view_test.dart`: 중앙 정사각형·기본 접힘·패널 열기/닫기, 실제 버튼 경유 조회/닫기/확정/중복/별도 단위, 각 거절 UI, 결과 뒤 권한 상실, 320 폭에서 스크롤로 기본/추가 사례 확정과 재스캔 접근. 성공과 중복 각각의 관객 상세에 기대 fixture 시각 `09:30:00`이 실제 표시되는지 검사하며 두 출력끼리만 비교하지 않는다.
+- `test/app/entry_router_test.dart`: dev guest/약관 전 직접 진입, 직접 진입의 화면 버튼 및 실제 `tester.binding.handlePopRoute()` 호출 후 갤러리 경로, 갤러리 push 후 시스템 뒤로가기, 동시 프리뷰의 원장/권한 격리와 시스템 뒤로가기로 첫 상태 복귀, 일반 경로 보호, prod 미등록.
 
 이번 UX/인스턴스 격리 수정의 테스트는 작성했지만 실행하지 않았다. 자동 편집기 진단도 최신 결과 대기 시간이 만료되어 컴파일·분석 통과 근거로 사용할 수 없다. 의존성 설정을 수정하거나 실행하지 않았다. 부모가 포맷·분석·import 검사·테스트를 수행해야 한다.
 

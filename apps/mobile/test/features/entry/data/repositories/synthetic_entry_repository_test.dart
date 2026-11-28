@@ -40,6 +40,23 @@ void main() {
     expect(repository.totals(scope)!.entered, 1);
   });
 
+  test('독립 원장 A의 범위로 B에 입장할 수 없고 B의 이력과 잔여는 유지된다', () {
+    final other = SyntheticEntryRepository(clock: () => now);
+    addTearDown(other.dispose);
+
+    final result = other.admit(scope, 'demo-unit-1');
+
+    expect(result.verdict, EntryVerdict.denied);
+    expect(result.guest, isNull);
+    expect(result.enteredAt, isNull);
+    expect(other.totals(other.scope)!.entered, 0);
+    expect(other.totals(other.scope)!.confirmed, 3);
+    final untouched = other.inspect(other.scope, 'demo-unit-1');
+    expect(untouched.verdict, EntryVerdict.ready);
+    expect(untouched.guest!.remaining, 2);
+    expect(untouched.enteredAt, isNull);
+  });
+
   test('같은 신청의 다른 단위는 별도로 입장하고 소진 후 양쪽 모두 중복이다', () {
     repository.admit(scope, 'demo-unit-1');
     now = now.add(const Duration(minutes: 2));

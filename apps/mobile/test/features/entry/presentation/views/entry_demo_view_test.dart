@@ -66,16 +66,24 @@ void main() {
     await _tap(tester, 'entry_case_guest_1');
     await _tap(tester, 'entry_confirm');
     expect(find.byKey(const ValueKey('entry_complete')), findsOneWidget);
-    final first = tester.widget<QrListCard>(find.byType(QrListCard));
-    final firstTime = first.rows.last.value;
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('entry_guest_details')),
+        matching: find.text('09:30:00'),
+      ),
+      findsOneWidget,
+    );
 
     await _tap(tester, 'entry_next_scan');
     await _tap(tester, 'entry_case_guest_1');
     expect(find.byKey(const ValueKey('entry_duplicate')), findsOneWidget);
     expect(find.byKey(const ValueKey('entry_confirm')), findsNothing);
     expect(
-      tester.widget<QrListCard>(find.byType(QrListCard)).rows.last.value,
-      firstTime,
+      find.descendant(
+        of: find.byKey(const ValueKey('entry_guest_details')),
+        matching: find.text('09:30:00'),
+      ),
+      findsOneWidget,
     );
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('entry_totals'))).data,
