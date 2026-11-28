@@ -55,6 +55,7 @@ class _EntryDemoNavigationState extends ConsumerState<_EntryDemoNavigation> {
     ref.watch(onsiteApplicationViewModelProvider);
     if (_onsite) {
       return OnsiteApplicationView(
+        isActive: () => mounted && _onsite,
         onBack: () => setState(() => _onsite = false),
         onLookup: () {
           final vm = ref.read(entryViewModelProvider.notifier);
@@ -69,6 +70,7 @@ class _EntryDemoNavigationState extends ConsumerState<_EntryDemoNavigation> {
       );
     }
     return EntryDemoView(
+      isActive: () => mounted && !_onsite,
       onBack: widget.onBack,
       canPop: widget.canPop,
       onOpenOnsite: () => setState(() => _onsite = true),
@@ -105,6 +107,9 @@ class EntryDemoView extends ConsumerWidget {
         context.mounted &&
         (isActive?.call() ?? true) &&
         ModalRoute.of(context)?.isCurrent == true;
+    VoidCallback guarded(VoidCallback command) => () {
+      if (foreground()) command();
+    };
     void back() {
       if (!foreground()) return;
       if (state.searching) {
@@ -145,16 +150,19 @@ class EntryDemoView extends ConsumerWidget {
               if (result == null && !state.searching && onOpenOnsite != null)
                 AppButton(
                   key: const ValueKey('entry_onsite_application'),
-                  label: 'DEV · 현장 신청 및 모의 입금 확인',
+                  label: 'DEV · 현장 신청 목록 및 모의 입금 확인',
                   variant: AppButtonVariant.weak,
-                  onPressed: onOpenOnsite,
+                  onPressed: guarded(() => onOpenOnsite?.call()),
                 ),
               if (result == null && state.searching)
                 EntryNameSearch(
                   query: state.query,
                   matches: state.matches,
-                  onChanged: vm.search,
+                  onChanged: (query) {
+                    if (foreground()) vm.search(query);
+                  },
                   onSelect: (bookingId) {
+                    if (!foreground()) return;
                     FocusScope.of(context).unfocus();
                     vm.selectBooking(bookingId);
                   },
@@ -162,9 +170,11 @@ class EntryDemoView extends ConsumerWidget {
               else if (result == null)
                 EntryScanWaiting(
                   key: const ValueKey('entry_scan'),
-                  onScan: vm.scan,
-                  onDenied: vm.revokePermission,
-                  onSearch: vm.openSearch,
+                  onScan: (id) {
+                    if (foreground()) vm.scan(id);
+                  },
+                  onDenied: guarded(vm.revokePermission),
+                  onSearch: guarded(vm.openSearch),
                 )
               else
                 AppBottomSheet(
@@ -212,9 +222,7 @@ class EntryDemoView extends ConsumerWidget {
                         AppButton(
                           key: const ValueKey('entry_confirm'),
                           label: '1명 입장 처리',
-                          onPressed: () {
-                            if (foreground()) vm.confirm(selection);
-                          },
+                          onPressed: guarded(() => vm.confirm(selection)),
                         ),
                       AppButton(
                         key: ValueKey(
@@ -230,7 +238,7 @@ class EntryDemoView extends ConsumerWidget {
                             ? '닫기'
                             : (state.searching ? '검색 결과로 돌아가기' : '다음 합성 스캔'),
                         variant: AppButtonVariant.weak,
-                        onPressed: deniedSearch ? back : vm.nextScan,
+                        onPressed: deniedSearch ? back : guarded(vm.nextScan),
                       ),
                       if (result.verdict == EntryVerdict.ready)
                         EntryDevCasesPanel(
@@ -238,7 +246,7 @@ class EntryDemoView extends ConsumerWidget {
                             key: const ValueKey('entry_revoke_before_confirm'),
                             label: 'DEV · 확정 직전 권한 상실 재현',
                             variant: AppButtonVariant.weak,
-                            onPressed: vm.revokePermission,
+                            onPressed: guarded(vm.revokePermission),
                           ),
                         ),
                     ],

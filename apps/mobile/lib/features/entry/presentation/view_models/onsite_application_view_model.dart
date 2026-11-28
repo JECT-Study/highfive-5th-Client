@@ -138,6 +138,17 @@ class OnsiteApplicationViewModel extends Notifier<OnsiteApplicationState> {
     _settle();
   }
 
+  /// 표면을 떠날 때 임시 접수/검토 권한만 폐기한다. 접수된 원장 행은 유지한다.
+  void discardDraft() {
+    if (state.request case final request?) {
+      _repository.closeOnsiteApplication(request);
+    }
+    if (state.review case final review?) {
+      _repository.closeSyntheticTransfer(review);
+    }
+    _settle();
+  }
+
   void confirmDeposit(SyntheticTransferReview review) {
     if (!identical(state.review, review)) return;
     final outcome = _repository.confirmOnsiteDeposit(review);

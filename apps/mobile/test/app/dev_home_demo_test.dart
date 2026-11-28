@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/app/dev_home_demo.dart';
 import 'package:highfive/app/env.dart';
+import 'package:highfive/app/main_shell.dart';
 import 'package:highfive/app/providers.dart';
 import 'package:highfive/app/router.dart';
 import 'package:highfive/app/routes.dart';
@@ -11,6 +12,8 @@ import 'package:highfive/features/auth/models/next_step.dart';
 import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/dev_gallery/presentation/views/widget_gallery_view.dart';
+import 'package:highfive/features/entry/models/entry_ticket.dart';
+import 'package:highfive/features/entry/models/onsite_application.dart';
 import 'package:highfive/features/entry/presentation/providers/entry_providers.dart';
 import 'package:highfive/features/entry/presentation/view_models/entry_view_model.dart';
 import 'package:highfive/features/entry/presentation/view_models/onsite_application_view_model.dart';
@@ -19,6 +22,7 @@ import 'package:highfive/features/entry/presentation/views/onsite_application_vi
 import 'package:highfive/features/home/models/home_show_phase.dart';
 import 'package:highfive/features/home/presentation/widgets/home_concert_card.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_bottom_nav_bar.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/home/home_show_card.dart';
 
@@ -41,6 +45,11 @@ Future<void> tap(WidgetTester tester, Finder target) async {
 }
 
 Future<void> keyTap(WidgetTester tester, String key) => tap(tester, keyed(key));
+
+Finder shellTab(int index) => find.descendant(
+  of: find.byType(AppBottomNavBar),
+  matching: find.text(MainShell.tabs[index].label),
+);
 
 Finder homeActions() => find.descendant(
   of: find.byType(HomeConcertCard),
@@ -147,6 +156,10 @@ void main() {
         session: const Session(accessToken: 'synthetic-home'),
         location: AppRoutes.home,
       );
+      await tap(tester, shellTab(0));
+      await tap(tester, shellTab(1));
+      await tap(tester, shellTab(1));
+      await tap(tester, shellTab(0));
       expect(
         find.byType(HomeConcertCard),
         flavor == Flavor.dev ? findsOneWidget : findsNothing,
@@ -526,4 +539,268 @@ void main() {
     expect(find.byType(EntryDemoView), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  for (final gallery in [true, false]) {
+    for (final stage in ['create', 'review', 'list', 'entry', 'scan']) {
+      testWidgets(
+        '${gallery ? '루트 갤러리' : '다른 탭'} 아래 $stage의 과거 UI 명령은 상태와 원장을 바꾸지 않는다',
+        (tester) async {
+          final container = await start(
+            tester,
+            session: const Session(accessToken: 'synthetic-home'),
+            location: AppRoutes.home,
+          );
+          final onsite = ['create', 'review', 'list'].contains(stage);
+          await tap(tester, onsite ? homeActions().first : homeActions().last);
+          if (stage == 'review' || stage == 'list') {
+            await keyTap(tester, 'onsite_create_pending');
+            if (stage == 'review') await rowAction(tester);
+          } else if (stage == 'entry') {
+            await keyTap(tester, 'entry_case_guest_1');
+          }
+          if (stage != 'create') {
+            await keyTap(tester, 'entry_dev_cases_toggle');
+          }
+          final scoped = ProviderScope.containerOf(
+            tester.element(
+              find.byType(onsite ? OnsiteApplicationView : EntryDemoView),
+            ),
+          );
+          final repository = scoped.read(entryRepositoryProvider);
+          final scope = repository.scope;
+          final keys = switch (stage) {
+            'create' => ['onsite_create_pending', 'onsite_close_sheet'],
+            'review' => [
+              'onsite_confirm_deposit',
+              'onsite_cancel_review',
+              'onsite_cancel_application',
+              'onsite_revoke_review',
+            ],
+            'list' => [
+              'onsite_open_sheet',
+              'onsite_lookup',
+              'onsite_close_sales',
+            ],
+            'entry' => [
+              'entry_confirm',
+              'entry_close_result',
+              'entry_revoke_before_confirm',
+            ],
+            _ => [
+              'entry_case_guest_1',
+              'entry_name_search',
+              'entry_case_denied',
+            ],
+          };
+          final commands = <({String key, VoidCallback run})>[
+            for (final key in keys)
+              (key: key, run: tester.widget<AppButton>(keyed(key)).onPressed!),
+            if (stage == 'list')
+              (
+                key: 'pending_row_review',
+                run: tester
+                    .widget<AppButton>(
+                      find.descendant(
+                        of: keyed('onsite_row_demo-onsite-1'),
+                        matching: find.byType(AppButton),
+                      ),
+                    )
+                    .onPressed!,
+              ),
+          ];
+          final router = container.read(routerProvider);
+          if (gallery) {
+            router.push(AppRoutes.devWidgets);
+            await tester.pumpAndSettle();
+          } else {
+            await tap(tester, shellTab(1));
+          }
+          final beforeEntry = scoped.read(entryViewModelProvider);
+          final beforeOnsite = scoped.read(onsiteApplicationViewModelProvider);
+
+          for (final command in commands) {
+            expect(command.run, returnsNormally, reason: command.key);
+            expect(
+              scoped.read(entryViewModelProvider),
+              same(beforeEntry),
+              reason: command.key,
+            );
+            expect(
+              scoped.read(onsiteApplicationViewModelProvider),
+              same(beforeOnsite),
+              reason: command.key,
+            );
+            expect(
+              repository.onsiteSalesOpen(scope),
+              isTrue,
+              reason: command.key,
+            );
+            expect(repository.totals(scope)!.entered, 0, reason: command.key);
+            expect(repository.totals(scope)!.confirmed, 3, reason: command.key);
+            expect(
+              repository.onsiteApplications(scope),
+              hasLength(stage == 'review' || stage == 'list' ? 1 : 0),
+              reason: command.key,
+            );
+          }
+          if (gallery) {
+            router.pop();
+            await tester.pumpAndSettle();
+          } else {
+            await tap(tester, shellTab(0));
+          }
+          expect(
+            keyed(switch (stage) {
+              'create' => 'onsite_application_sheet',
+              'review' => 'onsite_transfer_review',
+              'list' => 'onsite_page',
+              'entry' => 'entry_result',
+              _ => 'entry_scan',
+            }),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
+  for (final depositOnly in [false, true]) {
+    testWidgets(
+      '마감 후 ${depositOnly ? '입금 전용' : '입장 겸임'} 담당자는 같은 대기 신청을 확인하고 신규 접수는 못 한다',
+      (tester) async {
+        await start(
+          tester,
+          session: const Session(accessToken: 'synthetic-home'),
+          location: AppRoutes.home,
+        );
+        if (depositOnly) {
+          await keyTap(tester, 'entry_dev_cases_toggle');
+          await keyTap(tester, 'home_actor_demo-deposit-only');
+        }
+        await tap(tester, homeActions().first);
+        await keyTap(tester, 'onsite_create_pending');
+        final scoped = ProviderScope.containerOf(
+          tester.element(find.byType(OnsiteApplicationView)),
+        );
+        final repository = scoped.read(entryRepositoryProvider);
+        final scope = repository.scope;
+        await keyTap(tester, 'entry_dev_cases_toggle');
+        await keyTap(tester, 'onsite_close_sales');
+        await keyTap(tester, 'onsite_back');
+        expect(card(tester).key, const ValueKey('home_card_dayClosed'));
+        expect(card(tester).onSecondaryPressed, isNull);
+        expect(card(tester).onPrimaryPressed, isNotNull);
+
+        await tap(tester, homeActions().last);
+        if (!depositOnly) await keyTap(tester, 'entry_onsite_application');
+
+        final returned = ProviderScope.containerOf(
+          tester.element(find.byType(OnsiteApplicationView)),
+        );
+        expect(returned.read(entryRepositoryProvider), same(repository));
+        expect(repository.scope, same(scope));
+        expect(keyed('onsite_application_sheet'), findsNothing);
+        expect(
+          tester.widget<AppButton>(keyed('onsite_open_sheet')).onPressed,
+          isNull,
+        );
+        expect(repository.openOnsiteApplication(scope), isNull);
+        expect(
+          repository.onsiteApplications(scope)!.single.status,
+          EntryBookingStatus.pending,
+        );
+        await rowAction(tester);
+        await keyTap(tester, 'onsite_confirm_deposit');
+        expect(
+          repository.onsiteApplications(scope)!.single.status,
+          EntryBookingStatus.confirmed,
+        );
+        expect(repository.onsiteSalesOpen(scope), isFalse);
+        expect(repository.openOnsiteApplication(scope), isNull);
+        if (depositOnly) {
+          expect(
+            tester.widget<AppButton>(keyed('onsite_lookup')).onPressed,
+            isNull,
+          );
+        } else {
+          expect(repository.totals(scope)!.confirmed, 5);
+          expect(repository.totals(scope)!.entered, 0);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final stage in ['draft', 'review', 'selection']) {
+    testWidgets('인증 홈 탭 재선택은 $stage만 폐기하고 같은 원장으로 카드에 돌아온다', (tester) async {
+      await start(
+        tester,
+        session: const Session(accessToken: 'synthetic-home'),
+        location: AppRoutes.home,
+      );
+      await tap(
+        tester,
+        stage == 'selection' ? homeActions().last : homeActions().first,
+      );
+      if (stage == 'review') {
+        await keyTap(tester, 'onsite_create_pending');
+        await rowAction(tester);
+      } else if (stage == 'selection') {
+        await keyTap(tester, 'entry_case_guest_1');
+      }
+      final scoped = ProviderScope.containerOf(
+        tester.element(
+          find.byType(
+            stage == 'selection' ? EntryDemoView : OnsiteApplicationView,
+          ),
+        ),
+      );
+      final repository = scoped.read(entryRepositoryProvider);
+      final scope = repository.scope;
+      final before = scoped.read(onsiteApplicationViewModelProvider);
+      final stale = tester
+          .widget<AppButton>(
+            keyed(switch (stage) {
+              'draft' => 'onsite_create_pending',
+              'review' => 'onsite_confirm_deposit',
+              _ => 'entry_confirm',
+            }),
+          )
+          .onPressed!;
+
+      await tester.tap(shellTab(0));
+      stale();
+      await tester.pumpAndSettle();
+      stale();
+
+      expect(find.byType(HomeConcertCard), findsOneWidget);
+      final returned = ProviderScope.containerOf(
+        tester.element(find.byType(HomeConcertCard)),
+      );
+      expect(returned.read(entryRepositoryProvider), same(repository));
+      expect(repository.scope, same(scope));
+      final after = returned.read(onsiteApplicationViewModelProvider);
+      expect(after.request, isNull);
+      expect(after.review, isNull);
+      expect(after.outcome, isNull);
+      expect(returned.read(entryViewModelProvider).selection, isNull);
+      expect(returned.read(entryViewModelProvider).result, isNull);
+      expect(
+        repository.onsiteApplications(scope),
+        hasLength(stage == 'review' ? 1 : 0),
+      );
+      if (before.request case final request?) {
+        expect(
+          repository.createOnsiteApplication(request),
+          OnsiteVerdict.denied,
+        );
+      }
+      if (before.review case final review?) {
+        expect(repository.confirmOnsiteDeposit(review), OnsiteVerdict.denied);
+      }
+      expect(card(tester).stats.map((s) => s.value), ['0명', '3명']);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

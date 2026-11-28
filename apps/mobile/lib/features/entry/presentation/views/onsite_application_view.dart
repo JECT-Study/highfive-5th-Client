@@ -48,6 +48,9 @@ class OnsiteApplicationView extends ConsumerWidget {
         context.mounted &&
         (isActive?.call() ?? true) &&
         ModalRoute.of(context)?.isCurrent == true;
+    VoidCallback guarded(VoidCallback command) => () {
+      if (foreground()) command();
+    };
     void back() {
       if (!foreground()) return;
       if (request != null) {
@@ -138,14 +141,16 @@ class OnsiteApplicationView extends ConsumerWidget {
                           key: const ValueKey('onsite_create_pending'),
                           label: 'DEV · 합성 현장 신청 2매 접수',
                           onPressed: state.salesOpen == true
-                              ? () => vm.createPending(request)
+                              ? guarded(() => vm.createPending(request))
                               : null,
                         ),
                         AppButton(
                           key: const ValueKey('onsite_close_sheet'),
                           label: '닫기',
                           variant: AppButtonVariant.weak,
-                          onPressed: () => vm.closeApplicationSheet(request),
+                          onPressed: guarded(
+                            () => vm.closeApplicationSheet(request),
+                          ),
                         ),
                       ],
                     ),
@@ -178,13 +183,13 @@ class OnsiteApplicationView extends ConsumerWidget {
                         AppButton(
                           key: const ValueKey('onsite_confirm_deposit'),
                           label: '모의 입금 확인 (자기 밴드 담당)',
-                          onPressed: () => vm.confirmDeposit(review),
+                          onPressed: guarded(() => vm.confirmDeposit(review)),
                         ),
                         AppButton(
                           key: const ValueKey('onsite_cancel_review'),
                           label: '검토 취소',
                           variant: AppButtonVariant.weak,
-                          onPressed: () => vm.closeTransfer(review),
+                          onPressed: guarded(() => vm.closeTransfer(review)),
                         ),
                         EntryDevCasesPanel(
                           child: Column(
@@ -196,13 +201,14 @@ class OnsiteApplicationView extends ConsumerWidget {
                                   'onsite_cancel_application',
                                 ),
                                 label: 'DEV · 검토 중 신청 취소',
-                                onPressed: () =>
-                                    vm.cancelReviewedApplication(review),
+                                onPressed: guarded(
+                                  () => vm.cancelReviewedApplication(review),
+                                ),
                               ),
                               AppButton(
                                 key: const ValueKey('onsite_revoke_review'),
                                 label: 'DEV · 검토 중 담당 권한 회수',
-                                onPressed: vm.revokePermission,
+                                onPressed: guarded(vm.revokePermission),
                               ),
                             ],
                           ),
@@ -217,7 +223,7 @@ class OnsiteApplicationView extends ConsumerWidget {
                         ? '신청용 QR 자리표시자 열기'
                         : '현장 신청 마감',
                     onPressed: state.salesOpen == true
-                        ? vm.openApplicationSheet
+                        ? guarded(vm.openApplicationSheet)
                         : null,
                   ),
                   if (rows.isEmpty)
@@ -252,10 +258,10 @@ class OnsiteApplicationView extends ConsumerWidget {
                               ? '모의 이체 검토'
                               : '이 신청의 입장 정보 확인',
                           onAction: row.status == EntryBookingStatus.pending
-                              ? () => vm.reviewTransfer(row.id)
+                              ? guarded(() => vm.reviewTransfer(row.id))
                               : entry.totals == null
                               ? null
-                              : () => onInspectBooking(row.id),
+                              : guarded(() => onInspectBooking(row.id)),
                           checked: false,
                           onCheckedChanged: null,
                         ),
@@ -265,14 +271,16 @@ class OnsiteApplicationView extends ConsumerWidget {
                     key: const ValueKey('onsite_lookup'),
                     label: '기존 이름 검색 · 개별 티켓 입장',
                     variant: AppButtonVariant.weak,
-                    onPressed: entry.totals == null ? null : onLookup,
+                    onPressed: entry.totals == null ? null : guarded(onLookup),
                   ),
                   EntryDevCasesPanel(
                     child: AppButton(
                       key: const ValueKey('onsite_close_sales'),
                       label: 'DEV · 현장 신규 접수 마감',
                       variant: AppButtonVariant.weak,
-                      onPressed: state.salesOpen == true ? vm.closeSales : null,
+                      onPressed: state.salesOpen == true
+                          ? guarded(vm.closeSales)
+                          : null,
                     ),
                   ),
                 ],

@@ -21,9 +21,10 @@ import '../shared/widgets/home/home_show_card.dart';
 /// dev 라우터만 생성한다. 홈과 조작 화면은 같은 경로 소유 원장을 읽는다.
 /// 세션 통지 즉시 이전 원장을 폐기하고 다음 렌더에서 새 소유 범위를 만든다.
 class DevHomeDemo extends ConsumerWidget {
-  const DevHomeDemo({super.key, this.onBack});
+  const DevHomeDemo({super.key, this.onBack, this.homeReselections});
 
   final VoidCallback? onBack;
+  final Listenable? homeReselections;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -33,6 +34,7 @@ class DevHomeDemo extends ConsumerWidget {
       key: ObjectKey(session),
       onBack: onBack,
       isActive: isActive,
+      homeReselections: homeReselections,
     );
     if (router == null) return ledger(() => true);
     final pageKey = GoRouterState.of(context).pageKey;
@@ -49,10 +51,16 @@ class DevHomeDemo extends ConsumerWidget {
 }
 
 class _HomeLedgerOwner extends ConsumerStatefulWidget {
-  const _HomeLedgerOwner({super.key, this.onBack, required this.isActive});
+  const _HomeLedgerOwner({
+    super.key,
+    this.onBack,
+    required this.isActive,
+    this.homeReselections,
+  });
 
   final VoidCallback? onBack;
   final bool Function() isActive;
+  final Listenable? homeReselections;
 
   @override
   ConsumerState<_HomeLedgerOwner> createState() => _HomeLedgerOwnerState();
@@ -78,6 +86,7 @@ class _HomeLedgerOwnerState extends ConsumerState<_HomeLedgerOwner> {
         setNow: (now) => _now = now,
         onBack: widget.onBack,
         isActive: widget.isActive,
+        homeReselections: widget.homeReselections,
       ),
     );
   }
@@ -91,12 +100,14 @@ class _HomeNavigation extends ConsumerStatefulWidget {
     required this.setNow,
     required this.isActive,
     this.onBack,
+    this.homeReselections,
   });
 
   final DateTime Function() now;
   final ValueChanged<DateTime> setNow;
   final VoidCallback? onBack;
   final bool Function() isActive;
+  final Listenable? homeReselections;
 
   @override
   ConsumerState<_HomeNavigation> createState() => _HomeNavigationState();
@@ -113,6 +124,7 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
   void initState() {
     super.initState();
     _listen();
+    widget.homeReselections?.addListener(_returnHome);
   }
 
   void _listen() {
@@ -131,6 +143,7 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
 
   @override
   void dispose() {
+    widget.homeReselections?.removeListener(_returnHome);
     _unlisten();
     super.dispose();
   }
@@ -147,6 +160,13 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
     _surface = surface;
     _revision++;
   });
+
+  void _returnHome() {
+    if (!mounted || !widget.isActive()) return;
+    ref.read(onsiteApplicationViewModelProvider.notifier).discardDraft();
+    ref.read(entryViewModelProvider.notifier).closeSearch();
+    _move(_Surface.home);
+  }
 
   void _case(DateTime now, {bool open = true}) {
     widget.setNow(now);
@@ -172,8 +192,7 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
         identical(onsiteState, ref.read(onsiteApplicationViewModelProvider));
     void home() {
       if (!current()) return;
-      ref.read(entryViewModelProvider.notifier).closeSearch();
-      _move(_Surface.home);
+      _returnHome();
     }
 
     if (surface == _Surface.application) {
@@ -187,7 +206,8 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
       }
 
       return OnsiteApplicationView(
-        isActive: widget.isActive,
+        isActive: () =>
+            mounted && widget.isActive() && _surface == _Surface.application,
         onBack: home,
         onLookup: () {
           if (!ready()) return;
@@ -212,12 +232,26 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
       return EntryDemoView(
         onBack: home,
         canPop: false,
-        isActive: widget.isActive,
+        isActive: () =>
+            mounted && widget.isActive() && _surface == _Surface.entry,
+        onOpenOnsite: _repository.onsiteApplications(scope) == null
+            ? null
+            : () {
+                if (!current() ||
+                    _repository.onsiteApplications(scope) == null) {
+                  return;
+                }
+                _move(_Surface.application);
+              },
       );
     }
     final applications = _repository.applicationTotals(scope);
     final totals = _repository.totals(scope);
     final phase = _phase;
+    final existingListOnly =
+        phase == HomeShowPhase.dayClosed &&
+        totals == null &&
+        _repository.onsiteApplications(scope) != null;
     final day =
         phase == HomeShowPhase.dayOpen || phase == HomeShowPhase.dayClosed;
     final List<HomeShowStat> stats = day
@@ -256,6 +290,7 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
             ),
             canReadStatus: totals != null,
             canReadSales: _repository.onsiteSalesOpen(scope) != null,
+            entryLabel: existingListOnly ? '현장 신청 목록' : '현장 입장',
             onApplication:
                 phase == HomeShowPhase.dayOpen &&
                     _repository.onsiteSalesOpen(scope) == true
@@ -271,17 +306,21 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
                     _move(_Surface.application);
                   }
                 : null,
-            onEntry: totals == null
+            onEntry: totals == null && !existingListOnly
                 ? null
                 : () {
                     if (!current() ||
-                        _repository.totals(scope) == null ||
                         (_phase != HomeShowPhase.dayOpen &&
                             _phase != HomeShowPhase.dayClosed)) {
                       return;
                     }
-                    ref.read(entryViewModelProvider.notifier).closeSearch();
-                    _move(_Surface.entry);
+                    if (_repository.totals(scope) != null) {
+                      ref.read(entryViewModelProvider.notifier).closeSearch();
+                      _move(_Surface.entry);
+                    } else if (_phase == HomeShowPhase.dayClosed &&
+                        _repository.onsiteApplications(scope) != null) {
+                      _move(_Surface.application);
+                    }
                   },
           ),
         ],

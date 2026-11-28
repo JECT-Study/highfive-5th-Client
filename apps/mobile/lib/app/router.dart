@@ -68,6 +68,7 @@ String? sessionRedirect(
 final routerProvider = Provider<GoRouter>((ref) {
   // flavor는 앱 실행 중 바뀌지 않으므로 read로 한 번만 읽는다.
   final isDev = ref.read(appEnvProvider).isDev;
+  final homeReselections = isDev ? ValueNotifier<int>(0) : null;
   final session = ValueNotifier(ref.read(sessionProvider));
   ref.listen(sessionProvider, (_, next) => session.value = next);
 
@@ -137,15 +138,20 @@ final routerProvider = Provider<GoRouter>((ref) {
       // 하단 탭. 탭마다 스택을 따로 유지한다. 순서 = MainShell의 탭 순서.
       // 탭 안에서 이어지는 화면(예: /recruit/:postId)은 해당 branch의 routes 아래에 붙인다.
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            MainShell(navigationShell: navigationShell),
+        builder: (context, state, navigationShell) => MainShell(
+          navigationShell: navigationShell,
+          onReselectHome: homeReselections == null
+              ? null
+              : () => homeReselections.value++,
+        ),
         branches: [
           StatefulShellBranch(
             routes: [
               GoRoute(
                 path: AppRoutes.home,
-                builder: (context, state) =>
-                    isDev ? const DevHomeDemo() : const HomeView(),
+                builder: (context, state) => isDev
+                    ? DevHomeDemo(homeReselections: homeReselections)
+                    : const HomeView(),
               ),
             ],
           ),
@@ -181,6 +187,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
   ref.onDispose(() {
     router.dispose();
+    homeReselections?.dispose();
     session.dispose();
   });
   return router;

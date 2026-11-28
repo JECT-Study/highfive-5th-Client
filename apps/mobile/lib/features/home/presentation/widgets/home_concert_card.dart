@@ -17,6 +17,7 @@ class HomeConcertCard extends StatelessWidget {
     this.nextSchedule,
     this.onApplication,
     this.onEntry,
+    this.entryLabel = '현장 입장',
   });
 
   final HomeShowPhase phase;
@@ -29,6 +30,7 @@ class HomeConcertCard extends StatelessWidget {
   final HomeShowStat? nextSchedule;
   final VoidCallback? onApplication;
   final VoidCallback? onEntry;
+  final String entryLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -73,7 +75,7 @@ class HomeConcertCard extends StatelessWidget {
           ? (phase == HomeShowPhase.dayClosed ? '현장 신청 마감' : '현장 신청 QR')
           : null,
       onSecondaryPressed: phase == HomeShowPhase.dayOpen ? onApplication : null,
-      primaryLabel: day ? '현장 입장' : null,
+      primaryLabel: day ? entryLabel : null,
       onPrimaryPressed: day ? onEntry : null,
     );
   }

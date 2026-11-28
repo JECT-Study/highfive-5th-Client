@@ -152,3 +152,67 @@ prod 라우터와 prod 홈은 이번 수정에서 바꾸지 않았고 기존 dev
 
 판매 전·당일·판매 마감 카드와 정상 입장 후 홈 복귀의 수치/배치는 이번 수정으로
 바뀌지 않는다. 위 캡처들은 아직 생성하지 않았다.
+
+## 2차 지적 수정 인계
+
+부모가 일정 캡처를 이미 교체했다고 알렸다. 이번 수정은 일정 레이아웃과
+`home_next_schedule`/`home_next_schedule_value`를 변경하지 않는다.
+빌드·FVM·테스트·캡처·커밋은 이번에도 실행하지 않았다.
+
+### 호출 순간의 전경과 권한
+
+`features/entry/presentation/views/{entry_demo_view,onsite_application_view}.dart`의
+`guarded`는 콜백이 실제 호출될 때 mounted·전경 여부를 검사한다.
+접수/모의 입금/입장뿐 아니라 시트 닫기, 검토 시작·취소, 신청 취소, 권한 회수,
+판매 마감, 검색·선택·다음 스캔, 목록 이동에도 적용한다.
+`app/dev_home_demo.dart`는 전역 경로뿐 아니라 현재 내부 표면도 동적으로 비교한다.
+홈 탭을 누른 같은 프레임에 과거 화면이 아직 mounted여도 명령을 실행하지 않는다.
+원장의 권한·판매 상태·선택 토큰 재검사는 그대로 유지한다.
+
+### 마감 뒤 기존 신청 확인
+
+- 입장 겸임 담당자: 마감 홈의 기존 `현장 입장` → `entry_scan` 대기 화면의
+  기존 키 `entry_onsite_application` → `onsite_page` 목록.
+- 입금 전용 담당자: `home_card_dayClosed`의 주 버튼을 `현장 신청 목록`으로 표시하고
+  같은 `onsite_page` 목록으로 직접 이동한다. 입장 명령 권한은 추가하지 않는다.
+- 두 경로 모두 신청 시트를 새로 열지 않는다. `onsite_open_sheet`는 비활성이며
+  카드의 `현장 신청 마감`도 비활성이다. 기존 pending 행만 검토·확인할 수 있다.
+  `onsite_row_demo-onsite-1` → `onsite_transfer_review` → `onsite_confirm_deposit`는
+  같은 원장을 쓰고 입금 확인 후에도 입장은 0명이다.
+
+### 현재 홈 탭 재선택
+
+`app/main_shell.dart`의 `onReselectHome`은 현재 선택된 홈 탭을 다시 눌렀을 때만
+발생한다. `app/router.dart`는 dev `/home`에만 이벤트를 연결한다.
+다른 탭에서 홈으로 돌아오는 일반 이동은 내부 상태를 보존한다.
+prod는 콜백을 연결하지 않으며 기존 `goBranch` 동작을 유지한다.
+
+`DevHomeDemo._returnHome`은
+`OnsiteApplicationViewModel.discardDraft()`로 임시 request/review 토큰과 안내를 버리고,
+`EntryViewModel.closeSearch()`로 검색·선택·결과를 버린 뒤 홈 카드를 보여 준다.
+원장 객체, 이미 접수된 pending/confirmed 행, 입장 기록과 판매 마감은 유지한다.
+별도 `/dev/home` 프리뷰는 이 shell 이벤트에 연결하지 않는다.
+
+### 추가 회귀와 캡처 영향
+
+`apps/mobile/test/app/dev_home_demo_test.dart`에 다음을 추가했다. 모두 미실행이다.
+
+- 실제 인증 `/home`에서 루트 갤러리/다른 하단 탭으로 가린 상태의
+  create/review/list/entry/scan 콜백을 호출하고 VM·원장 불변을 확인한다.
+- 입장 겸임/입금 전용 담당자별로 홈→pending 접수→마감→홈→기존 행 검토·확인을
+  왕복하고 신규 접수 거부와 동일 원장 객체를 확인한다.
+- 실제 하단 홈 탭을 눌러 draft/review/selection을 폐기한다.
+  같은 프레임의 과거 콜백과 원장의 이전 토큰도 사용할 수 없어야 한다.
+  기존 dev/prod 테스트에서도 홈·다른 탭 재선택을 실제로 누른다.
+
+새 위젯 키는 추가하지 않았다. 변경/추가 캡처 대상은 다음과 같다.
+
+| 파일명 제안 | 키·조작·시각 변화 |
+|---|---|
+| `175-closed-deposit-only.png` | 입금 전용 담당자로 접수→마감→홈. `home_card_dayClosed`의 주 버튼이 활성 `현장 신청 목록`이다. 신청 QR을 활성화한 것이 아니다. |
+| `175-entry-waiting.png` | 입장 겸임 담당자의 홈→현장 입장. `entry_scan`에서 기존 `entry_onsite_application` 목록 이동 버튼이 보인다. 라벨은 `DEV · 현장 신청 목록 및 모의 입금 확인`이다. |
+| `175-closed-existing-list.png` | 위 경로로 `onsite_page`에 재진입. `onsite_open_sheet` 비활성, `onsite_row_demo-onsite-1`의 기존 pending 행과 모의 입금 검토는 활성이다. |
+| `175-home-tab-reset.png` | 인증 `/home`의 신청 시트/검토/입장 선택에서 하단 `홈` 재선택. `home_card_dayOpen` 복귀, 임시 시트·선택 없음, 이미 접수한 행과 집계는 유지한다. |
+
+판매 전·판매 중·일반 담당자의 당일/마감 카드 배치는 그대로다.
+이 캡처들은 부모가 최종 소스에서 생성해야 하며, 여기에는 새 렌더 검증 결과가 없다.
