@@ -26,8 +26,8 @@ class HomeView extends StatelessWidget {
                   spacing: AppSpacing.x4,
                   children: [
                     Text('홈', style: context.textStyles.head),
-                    if (concert case final card?) card,
-                    if (devControls case final controls?) controls,
+                    ?concert,
+                    ?devControls,
                   ],
                 ),
               ),
