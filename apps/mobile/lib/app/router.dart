@@ -13,8 +13,7 @@ import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import '../features/home/presentation/views/home_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
-import '../features/ticketing/models/ticket_role.dart';
-import '../features/ticketing/presentation/views/ticket_preview_workspace.dart';
+import '../features/ticketing/presentation/views/ticket_management_preview.dart';
 import 'main_shell.dart';
 import 'providers.dart';
 import 'routes.dart';
@@ -78,8 +77,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (isDev)
         GoRoute(
           path: AppRoutes.devTicketPage,
-          builder: (context, state) =>
-              const TicketPreviewWorkspace(role: TicketRole.organizer),
+          builder: (context, state) => const TicketManagementPreview(),
         ),
       if (isDev)
         GoRoute(

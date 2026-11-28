@@ -7,4 +7,4 @@ final ticketPageRepositoryProvider = Provider<TicketPageRepository>((ref) {
   final repository = PreviewTicketPageRepository();
   ref.onDispose(repository.dispose);
   return repository;
-});
+}, dependencies: const []);

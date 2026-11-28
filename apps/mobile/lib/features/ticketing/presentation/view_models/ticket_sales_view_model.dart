@@ -7,6 +7,7 @@ import '../../models/ticket_role.dart';
 import '../../models/ticket_sales_status.dart';
 import '../../models/ticket_schedule.dart';
 import '../../models/ticket_settings.dart';
+import '../providers/ticket_settings_providers.dart';
 
 // 명세 없음: 저장된 설정에서 가져온 일정과 현재 preview actor를 함께 묶는다.
 typedef TicketSalesScope = ({
@@ -15,12 +16,14 @@ typedef TicketSalesScope = ({
 });
 
 final ticketSalesRepositoryProvider = Provider<TicketSalesRepository>(
-  (ref) => TicketSalesRepository(now: DateTime.now),
+  (ref) => TicketSalesRepository(now: ref.watch(ticketSettingsClockProvider)),
+  dependencies: [ticketSettingsClockProvider],
 );
 
 final ticketSalesProvider = NotifierProvider.autoDispose
     .family<TicketSalesViewModel, TicketSalesStatus?, TicketSalesScope>(
       TicketSalesViewModel.new,
+      dependencies: [ticketSalesRepositoryProvider],
     );
 
 class TicketSalesViewModel extends Notifier<TicketSalesStatus?> {

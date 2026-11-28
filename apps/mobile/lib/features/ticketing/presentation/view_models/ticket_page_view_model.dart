@@ -9,6 +9,7 @@ import '../providers/ticket_page_providers.dart';
 final ticketPageViewModelProvider = AsyncNotifierProvider.autoDispose
     .family<TicketPageViewModel, TicketPageState, TicketPageScope>(
       TicketPageViewModel.new,
+      dependencies: [ticketPageRepositoryProvider],
       retry: (_, _) => null,
     );
 
