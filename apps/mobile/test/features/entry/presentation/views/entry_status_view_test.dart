@@ -279,6 +279,42 @@ void main() {
       final bounds = tester.getRect(display);
       expect(bounds.left, greaterThanOrEqualTo(0));
       expect(bounds.right, lessThanOrEqualTo(width));
+      final viewport = Offset.zero & Size(width, 844);
+      for (final childKey in ['entry_totals', 'entry_progress']) {
+        final child = tester.getRect(find.byKey(ValueKey(childKey)));
+        expect(child.width, greaterThan(0), reason: childKey);
+        expect(child.height, greaterThan(0), reason: childKey);
+        expect(
+          child.left,
+          greaterThanOrEqualTo(viewport.left),
+          reason: childKey,
+        );
+        expect(child.top, greaterThanOrEqualTo(viewport.top), reason: childKey);
+        expect(
+          child.right,
+          lessThanOrEqualTo(viewport.right),
+          reason: childKey,
+        );
+        expect(
+          child.bottom,
+          lessThanOrEqualTo(viewport.bottom),
+          reason: childKey,
+        );
+        expect(child.left, greaterThanOrEqualTo(bounds.left), reason: childKey);
+        expect(child.right, lessThanOrEqualTo(bounds.right), reason: childKey);
+        expect(child.top, greaterThanOrEqualTo(bounds.top), reason: childKey);
+        expect(
+          child.bottom,
+          lessThanOrEqualTo(bounds.bottom),
+          reason: childKey,
+        );
+      }
+      expect(
+        tester.getRect(find.byKey(const ValueKey('entry_totals'))).bottom,
+        lessThanOrEqualTo(
+          tester.getRect(find.byKey(const ValueKey('entry_progress'))).top,
+        ),
+      );
       expect(_progress(tester).value, closeTo(1 / 3, 0.0001));
       expect(tester.takeException(), isNull);
     });

@@ -40,6 +40,7 @@ class EntryState {
 /// 메모리 명령은 동기적으로 완료된다. 카메라/서버 요청 또는 지연된 응답은 없다.
 class EntryViewModel extends Notifier<EntryState> {
   late SyntheticEntryRepository _repository;
+  EntrySelection? _confirmingSelection;
 
   @override
   EntryState build() {
@@ -65,6 +66,12 @@ class EntryViewModel extends Notifier<EntryState> {
     if (previous.selection case final selection?) {
       // 검색 결과의 다음 잔여 티켓으로 바꾸지 않고 선택한 ID를 다시 읽는다.
       final latest = _repository.inspect(previous.scope, selection.ticketId);
+      // 자체 명령의 중간 duplicate는 내보내지 않고 통지 후 최종 결과를 기다린다.
+      // 취소/권한 상실은 이 분기를 지나 즉시 적용한다.
+      if (identical(selection, _confirmingSelection) &&
+          latest.verdict == EntryVerdict.duplicate) {
+        return;
+      }
       result =
           result?.verdict == EntryVerdict.admitted &&
               latest.verdict == EntryVerdict.duplicate
@@ -133,6 +140,7 @@ class EntryViewModel extends Notifier<EntryState> {
   }
 
   void confirm([EntrySelection? selection]) {
+    if (_confirmingSelection != null) return;
     final result = state.result;
     final currentSelection = state.selection;
     if (selection != null && !identical(selection, currentSelection)) return;
@@ -142,7 +150,13 @@ class EntryViewModel extends Notifier<EntryState> {
       return;
     }
     // 같은 선택의 표시 갱신은 허용하고, 입장 가능 여부는 최신 원장에서 재검사한다.
-    final outcome = _repository.admit(state.scope, currentSelection.ticketId);
+    late final EntryResult outcome;
+    _confirmingSelection = currentSelection;
+    try {
+      outcome = _repository.admit(state.scope, currentSelection.ticketId);
+    } finally {
+      _confirmingSelection = null;
+    }
     // 동기 변경 통지 중 권한/선택이 폐기되면 과거 명령 결과로 복구하지 않는다.
     if (!identical(state.selection, currentSelection)) return;
     _show(outcome, selection: currentSelection);

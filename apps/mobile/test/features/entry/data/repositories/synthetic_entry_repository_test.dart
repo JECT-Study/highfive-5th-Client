@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/entry/data/repositories/synthetic_entry_repository.dart';
 import 'package:highfive/features/entry/models/entry_ticket.dart';
@@ -14,6 +17,116 @@ void main() {
   });
 
   tearDown(() => repository.dispose());
+
+  test('같은 콜백의 각 구독은 독립적이고 과거 해제는 새 구독을 지우지 않는다', () {
+    var notifications = 0;
+    void listener() => notifications++;
+    final stopOld = repository.listenChanges(scope, listener);
+    final stopNew = repository.listenChanges(scope, listener);
+    addTearDown(stopOld);
+    addTearDown(stopNew);
+    repository.cancelBooking('demo-booking-pending');
+    expect(notifications, 2);
+
+    stopOld();
+    repository.admit(scope, 'demo-unit-1');
+    stopOld();
+    repository.admit(scope, 'demo-unit-2');
+    expect(notifications, 4);
+
+    stopNew();
+    repository.cancelBooking('demo-booking-pair');
+    expect(notifications, 4);
+  });
+
+  for (final change in ['revoke', 'dispose']) {
+    test('$change 통지의 첫 콜백 실패는 뒤 구독의 권한 폐기를 막거나 원본 예외를 보고하지 않는다', () async {
+      final reports = <FlutterErrorDetails>[];
+      final previousHandler = FlutterError.onError;
+      FlutterError.onError = reports.add;
+      addTearDown(() => FlutterError.onError = previousHandler);
+      final stopFailing = repository.listenChanges(scope, () {
+        throw StateError('private-callback-payload');
+      });
+      addTearDown(stopFailing);
+      final observed = <EntryTotals?>[];
+      final stopRemaining = repository.listenChanges(
+        scope,
+        () => observed.add(repository.totals(scope)),
+      );
+      addTearDown(stopRemaining);
+
+      expect(() {
+        if (change == 'dispose') {
+          repository.dispose();
+        } else {
+          repository.revokeOperator(scope);
+        }
+      }, returnsNormally);
+      stopFailing();
+
+      expect(observed, [null]);
+      expect(
+        repository.inspect(scope, 'demo-unit-1').verdict,
+        EntryVerdict.denied,
+      );
+      repository.cancelBooking('demo-booking-pair');
+      expect(observed, [null]);
+      await Future<void>.value();
+      expect(reports, hasLength(1));
+      expect(reports.single.library, 'entry');
+      expect(
+        reports.single.exceptionAsString(),
+        isNot(contains('private-callback-payload')),
+      );
+      expect(reports.single.stack, isNull);
+      expect(reports.single.informationCollector, isNull);
+    });
+  }
+
+  test('오류 보고 핸들러가 실패해도 이미 기록한 입장의 반환은 성공이고 재시도는 중복이다', () async {
+    final previousHandler = FlutterError.onError;
+    final reported = <FlutterErrorDetails>[];
+    final reporterFailure = StateError('reporter failed');
+    FlutterError.onError = (details) {
+      reported.add(details);
+      throw reporterFailure;
+    };
+    addTearDown(() => FlutterError.onError = previousHandler);
+    final stop = repository.listenChanges(scope, () {
+      throw StateError('private-callback-payload');
+    });
+    addTearDown(stop);
+    final reportingFailed = Completer<Object>();
+    late EntryResult result;
+
+    runZonedGuarded<void>(
+      () {
+        result = repository.admit(scope, 'demo-unit-1');
+      },
+      (error, _) {
+        reportingFailed.complete(error);
+      },
+    );
+    stop();
+
+    expect(result.verdict, EntryVerdict.admitted);
+    expect(result.guest!.remaining, 1);
+    expect(repository.totals(scope)!.entered, 1);
+    expect(
+      repository.admit(scope, 'demo-unit-1').verdict,
+      EntryVerdict.duplicate,
+    );
+    expect(
+      await reportingFailed.future.timeout(const Duration(seconds: 5)),
+      same(reporterFailure),
+    );
+    expect(reported, hasLength(1));
+    expect(
+      reported.single.exceptionAsString(),
+      isNot(contains('private-callback-payload')),
+    );
+  });
 
   test('입장 통지에서 다른 티켓도 입장하면 반환 상세는 최신 잔여와 최초 시각을 담는다', () {
     late void Function() stop;

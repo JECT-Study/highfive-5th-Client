@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
 import '../../models/entry_ticket.dart';
 
 /// JECT-171 dev 전용 메모리 원장. 네트워크·카메라·실제 QR·영속 저장소와 연결하지 않는다.
@@ -80,7 +84,7 @@ class SyntheticEntryRepository {
   final _tickets = <String, EntryTicket>{};
   final _entries = <String, DateTime>{};
   final _operators = <(String, String)>{('demo-concert', 'demo-operator')};
-  final _listeners = <void Function(), EntryScope>{};
+  final _listeners = <Object, ({EntryScope scope, void Function() callback})>{};
   EntryScope _scope = EntryScope('demo-concert', 'demo-operator', 0);
   bool _disposed = false;
 
@@ -93,19 +97,36 @@ class SyntheticEntryRepository {
     void Function() listener,
   ) {
     if (_disposed) return () {};
-    _listeners[listener] = requested;
+    final token = Object();
+    _listeners[token] = (scope: requested, callback: listener);
     return () {
-      _listeners.remove(listener);
+      _listeners.remove(token);
     };
   }
 
   void _notifyChanged({String? concertId}) {
     for (final subscription in _listeners.entries.toList()) {
       if (!_listeners.containsKey(subscription.key)) continue;
-      final requested = subscription.value;
+      final requested = subscription.value.scope;
       if (concertId == null ||
           (_allowed(requested) && requested.concertId == concertId)) {
-        subscription.key();
+        try {
+          subscription.value.callback();
+        } catch (_) {
+          // 원본 예외/스택은 관객 정보를 포함할 수 있어 보고하지 않는다.
+          // 보고 핸들러의 실패도 이미 기록한 명령의 실패로 오인되지 않게 분리한다.
+          scheduleMicrotask(() {
+            FlutterError.reportError(
+              FlutterErrorDetails(
+                exception: FlutterError('Entry change listener failed.'),
+                library: 'entry',
+                context: ErrorDescription(
+                  'while notifying local entry changes',
+                ),
+              ),
+            );
+          });
+        }
       }
     }
   }
@@ -249,11 +270,14 @@ class SyntheticEntryRepository {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    _notifyChanged();
-    _listeners.clear();
-    _entries.clear();
-    _tickets.clear();
-    _bookings.clear();
-    _operators.clear();
+    try {
+      _notifyChanged();
+    } finally {
+      _listeners.clear();
+      _entries.clear();
+      _tickets.clear();
+      _bookings.clear();
+      _operators.clear();
+    }
   }
 }

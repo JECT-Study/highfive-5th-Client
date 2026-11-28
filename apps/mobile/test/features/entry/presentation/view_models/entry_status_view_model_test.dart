@@ -28,6 +28,84 @@ void main() {
   });
 
   for (final mode in ['scan', 'search']) {
+    test('$mode 자체 확정은 재진입 호출에도 duplicate를 거치지 않고 최종 admitted만 알린다', () {
+      if (mode == 'search') {
+        vm.openSearch();
+        vm.search('가상');
+        vm.selectBooking('demo-booking-pair');
+      } else {
+        vm.scan('demo-unit-1');
+      }
+      final verdicts = <EntryVerdict?>[];
+      final subscription = container.listen(entryViewModelProvider, (_, next) {
+        verdicts.add(next.result?.verdict);
+      });
+      addTearDown(subscription.close);
+      final stop = repository.listenChanges(repository.scope, vm.confirm);
+      addTearDown(stop);
+
+      vm.confirm(current().selection);
+
+      expect(verdicts, [EntryVerdict.admitted]);
+      expect(current().totals!.entered, 1);
+      expect(current().result!.guest!.ticketId, 'demo-unit-1');
+    });
+  }
+
+  test('외부가 선택 티켓을 입장시키면 즉시 duplicate를 통지하고 자체 성공으로 바꾸지 않는다', () {
+    vm.scan('demo-unit-1');
+    final verdicts = <EntryVerdict?>[];
+    final subscription = container.listen(entryViewModelProvider, (_, next) {
+      verdicts.add(next.result?.verdict);
+    });
+    addTearDown(subscription.close);
+
+    repository.admit(repository.scope, 'demo-unit-1');
+    vm.confirm();
+
+    expect(verdicts, [EntryVerdict.duplicate]);
+    expect(current().totals!.entered, 1);
+  });
+
+  for (final change in ['revoke', 'cancel']) {
+    test('자체 확정 통지 중 $change는 중간 성공이나 중복 없이 계속 최종 상태다', () {
+      vm.scan('demo-unit-1');
+      final verdicts = <EntryVerdict?>[];
+      final subscription = container.listen(entryViewModelProvider, (_, next) {
+        verdicts.add(next.result?.verdict);
+      });
+      addTearDown(subscription.close);
+      late void Function() stop;
+      stop = repository.listenChanges(repository.scope, () {
+        stop();
+        if (change == 'revoke') {
+          repository.revokeOperator(repository.scope);
+        } else {
+          repository.cancelBooking('demo-booking-pair');
+        }
+      });
+      addTearDown(stop);
+
+      vm.confirm(current().selection);
+
+      final expected = change == 'revoke'
+          ? EntryVerdict.denied
+          : EntryVerdict.cancelled;
+      expect(verdicts, isNotEmpty);
+      expect(verdicts.toSet(), {expected});
+      expect(current().result!.verdict, expected);
+      expect(current().result!.guest, isNull);
+      if (change == 'revoke') {
+        expect(current().selection, isNull);
+        expect(current().totals, isNull);
+      } else {
+        expect(current().totals!.entered, 0);
+        expect(current().totals!.confirmed, 1);
+      }
+    });
+  }
+
+  for (final mode in ['scan', 'search']) {
     for (final sample in const [
       (
         ticket: 'demo-pending',
