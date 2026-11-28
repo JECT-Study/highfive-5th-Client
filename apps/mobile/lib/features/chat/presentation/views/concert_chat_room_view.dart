@@ -35,20 +35,54 @@ class ConcertChatRoomView extends ConsumerStatefulWidget {
 
 class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
   final _draft = TextEditingController();
-  final _scaffold = GlobalKey<ScaffoldState>();
   final _scroll = ScrollController();
-  bool _drawerOpen = false;
+  final _viewport = GlobalKey();
+  final _bubbles = <String, GlobalKey>{};
+
+  /// 레이아웃 뒤 목록 영역 안에 전부 보이는 가장 최신 말풍선.
+  String? _visibleThrough;
 
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(() => setState(() {}));
+    _scroll.addListener(_measureAfterLayout);
+  }
+
+  /// 스크롤 직후에는 이전 배치가 남아 있으므로 다음 레이아웃 뒤에 쟰다.
+  void _measureAfterLayout() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _measureVisible();
+    });
   }
 
   @override
   void didUpdateWidget(ConcertChatRoomView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.roomId != widget.roomId) _draft.clear();
+    if (oldWidget.roomId != widget.roomId) {
+      _draft.clear();
+      _bubbles.clear();
+      _visibleThrough = null;
+    }
+  }
+
+  void _measureVisible() {
+    final viewport = _viewport.currentContext?.findRenderObject();
+    if (viewport is! RenderBox || !viewport.hasSize) return;
+    final top = viewport.localToGlobal(Offset.zero).dy;
+    final bottom = top + viewport.size.height;
+    final messages =
+        ref.read(chatRoomProvider(widget.roomId)).value?.messages ?? const [];
+    String? newest;
+    for (final message in messages.reversed) {
+      final box = _bubbles[message.id]?.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+      final y = box.localToGlobal(Offset.zero).dy;
+      if (y >= top - 0.5 && y + box.size.height <= bottom + 0.5) {
+        newest = message.id;
+        break;
+      }
+    }
+    if (newest != _visibleThrough) setState(() => _visibleThrough = newest);
   }
 
   @override
@@ -106,27 +140,19 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
         final actorId = repository.actor.id;
         final actorTeamId = repository.actor.teamId;
         if (widget.showParticipants) {
-          return Scaffold(
-            appBar: AppBar(leading: BackButton(onPressed: widget.onBack)),
-            body: Align(
-              alignment: Alignment.centerRight,
-              child: ConcertChatParticipants(
-                room: room,
-                onClose: widget.onBack,
-              ),
-            ),
+          // Figma 1332:4123: 투명 경로 위에서 방을 dim 처리하고 오른쪽 패널만 그린다.
+          return Align(
+            alignment: Alignment.centerRight,
+            child: ConcertChatParticipants(room: room, onClose: widget.onBack),
           );
         }
+        _measureAfterLayout();
         return ChatReadBoundary(
           roomId: room.id,
-          // reverse 목록의 하단 여백 안에 있으면 최신 메시지가 모두 보인다.
-          enabled:
-              !_drawerOpen &&
-              (!_scroll.hasClients || _scroll.offset <= AppSpacing.x5),
+          // 화면에 전부 보인 가장 최신 말풍선까지만 읽는다.
+          enabled: _visibleThrough != null,
+          throughMessageId: _visibleThrough,
           child: Scaffold(
-            key: _scaffold,
-            endDrawer: ConcertChatParticipants(room: room),
-            onEndDrawerChanged: (open) => setState(() => _drawerOpen = open),
             appBar: ChatTopBar(
               type: ChatTopBarType.jointPerformanceChat,
               title: room.target.title,
@@ -136,29 +162,30 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
               moreTooltip: '더보기',
               onMore: null,
               membersTooltip: '참여자 보기',
-              onMembers:
-                  widget.onMembers ??
-                  () => _scaffold.currentState?.openEndDrawer(),
+              onMembers: widget.onMembers,
             ),
             body: Column(
               key: const ValueKey('concert_chat_room'),
               children: [
                 // Figma 1608:9330: 짧은 대화는 상단부터, 긴 대화는 최신 메시지부터 보인다.
                 Expanded(
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: ListView(
-                      key: const ValueKey('concert_chat_messages'),
-                      controller: _scroll,
-                      reverse: true,
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.all(AppSpacing.x5),
-                      // 오래된 순서로 만든 뒤 reverse 목록에 맞춰 뒤집는다.
-                      children: _timeline(
-                        room,
-                        actorId,
-                        actorTeamId,
-                      ).reversed.toList(),
+                  child: KeyedSubtree(
+                    key: _viewport,
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ListView(
+                        key: const ValueKey('concert_chat_messages'),
+                        controller: _scroll,
+                        reverse: true,
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.all(AppSpacing.x5),
+                        // 오래된 순서로 만든 뒤 reverse 목록에 맞춰 뒤집는다.
+                        children: _timeline(
+                          room,
+                          actorId,
+                          actorTeamId,
+                        ).reversed.toList(),
+                      ),
                     ),
                   ),
                 ),
@@ -189,17 +216,20 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
     for (final message in room.messages) ...[
       Padding(
         padding: const EdgeInsets.only(top: AppSpacing.x5),
-        child: MessageBubble(
-          key: ValueKey('concert_message_${message.id}'),
-          direction: message.authorId == actorId
-              ? MessageBubbleDirection.sent
-              : MessageBubbleDirection.received,
-          message: message.text,
-          senderName: message.authorId == actorId ? null : message.authorName,
-          bandLabel: message.teamId == actorTeamId
-              ? null
-              : '${room.teams.firstWhere((team) => team.id == message.teamId).name} 대표',
-          time: _time(message.sentAt),
+        child: KeyedSubtree(
+          key: _bubbles.putIfAbsent(message.id, GlobalKey.new),
+          child: MessageBubble(
+            key: ValueKey('concert_message_${message.id}'),
+            direction: message.authorId == actorId
+                ? MessageBubbleDirection.sent
+                : MessageBubbleDirection.received,
+            message: message.text,
+            senderName: message.authorId == actorId ? null : message.authorName,
+            bandLabel: message.teamId == actorTeamId
+                ? null
+                : '${room.teams.firstWhere((team) => team.id == message.teamId).name} 대표',
+            time: _time(message.sentAt),
+          ),
         ),
       ),
       for (final join in room.joins)

@@ -20,31 +20,42 @@ import 'package:highfive/features/chat/presentation/views/chat_list_view.dart';
 import 'package:highfive/features/chat/presentation/views/concert_chat_room_view.dart';
 import 'package:highfive/shared/widgets/message/message_input_bar.dart';
 
+import '../features/chat/presentation/chat_capture.dart';
+
 class _Session extends SessionViewModel {
   @override
   Future<Session?> build() async => const Session(accessToken: 'fake-test');
 }
 
 void main() {
+  setUpAll(loadChatCaptureFonts);
+
   testWidgets('수신함 공연방을 누르면 기존 경로로 열고 표시한 메시지만 읽는다', (tester) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          appEnvProvider.overrideWithValue(
-            const AppEnv(
-              flavor: Flavor.dev,
-              chatFakeEnabled: true,
-              apiBaseUrl: '',
-              kakaoNativeAppKey: '',
-              googleIosClientId: '',
-              googleServerClientId: '',
+      RepaintBoundary(
+        key: const ValueKey('capture'),
+        child: ProviderScope(
+          overrides: [
+            appEnvProvider.overrideWithValue(
+              const AppEnv(
+                flavor: Flavor.dev,
+                chatFakeEnabled: true,
+                apiBaseUrl: '',
+                kakaoNativeAppKey: '',
+                googleIosClientId: '',
+                googleServerClientId: '',
+              ),
             ),
-          ),
-          sessionProvider.overrideWith(_Session.new),
-          sessionExpiryProvider.overrideWithValue(SessionExpiry()),
-        ],
-        child: const HighfiveApp(),
+            sessionProvider.overrideWith(_Session.new),
+            sessionExpiryProvider.overrideWithValue(SessionExpiry()),
+          ],
+          child: const HighfiveApp(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -157,8 +168,23 @@ void main() {
             .showParticipants,
         isTrue,
       );
+      // 참여자 패널이 방을 덮는 동안 도착한 메시지는 읽지 않는다.
+      final roomScope = ProviderScope.containerOf(
+        tester.element(find.byType(ConcertChatRoomView).first),
+      );
+      int unread() => roomScope
+          .read(chatRoomProvider(selected.id))
+          .requireValue
+          .unreadCount;
+      await tester.runAsync(() => host.send(selected.id, '패널 뒤 $concertId'));
+      await tester.pumpAndSettle();
+      expect(unread(), 1);
+      if (concertId == 'A/B') {
+        await captureChatWidget(tester, 'concert-participants');
+      }
       await tester.tap(find.byTooltip('참여자 닫기'));
       await tester.pumpAndSettle();
+      expect(unread(), 0);
       // 참여자 목록을 닫으면 같은 방 화면으로 돌아와 초안을 유지한다.
       expect(find.text('보존할 초안 $concertId'), findsOneWidget);
       await tester.enterText(find.byType(TextField), '');

@@ -18,6 +18,7 @@ import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import '../features/home/presentation/views/home_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
+import '../shared/theme/app_colors.dart';
 import 'main_shell.dart';
 import 'chat_composition.dart';
 import 'providers.dart';
@@ -184,13 +185,29 @@ final routerProvider = Provider<GoRouter>((ref) {
                       GoRoute(
                         path: AppRoutes.chatMembersSegment,
                         parentNavigatorKey: rootNavigator,
-                        builder: (context, state) => ChatComposition(
-                          builder: (context, controls, target) =>
-                              ConcertChatRoomView(
-                                roomId: state.pathParameters['roomId']!,
-                                showParticipants: true,
-                                onBack: () => context.pop(),
-                              ),
+                        // Figma 1332:4123: 방 위에 dim과 오른쪽 패널을 띄운다.
+                        pageBuilder: (context, state) => CustomTransitionPage(
+                          key: state.pageKey,
+                          opaque: false,
+                          barrierDismissible: true,
+                          barrierColor: context.colors.materialDimmer,
+                          transitionsBuilder:
+                              (context, animation, secondary, child) =>
+                                  SlideTransition(
+                                    position: Tween(
+                                      begin: const Offset(1, 0),
+                                      end: Offset.zero,
+                                    ).animate(animation),
+                                    child: child,
+                                  ),
+                          child: ChatComposition(
+                            builder: (context, controls, target) =>
+                                ConcertChatRoomView(
+                                  roomId: state.pathParameters['roomId']!,
+                                  showParticipants: true,
+                                  onBack: () => context.pop(),
+                                ),
+                          ),
                         ),
                       ),
                     ],

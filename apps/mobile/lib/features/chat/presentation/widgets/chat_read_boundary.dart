@@ -11,11 +11,15 @@ class ChatReadBoundary extends ConsumerStatefulWidget {
     required this.roomId,
     required this.child,
     this.enabled = true,
+    this.throughMessageId,
   });
 
   final String roomId;
   final Widget child;
   final bool enabled;
+
+  /// 화면에 보인 가장 최신 메시지. null이면 마지막 메시지까지 읽는다.
+  final String? throughMessageId;
 
   @override
   ConsumerState<ChatReadBoundary> createState() => _ChatReadBoundaryState();
@@ -61,7 +65,7 @@ class _ChatReadBoundaryState extends ConsumerState<ChatReadBoundary>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_visible || room.id != widget.roomId) return;
         if (!identical(repository, ref.read(chatRepositoryProvider))) return;
-        viewModel.markVisible(room);
+        viewModel.markVisible(room, throughMessageId: widget.throughMessageId);
       });
     }
     return widget.child;

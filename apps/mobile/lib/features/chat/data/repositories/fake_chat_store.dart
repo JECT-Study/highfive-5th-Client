@@ -268,6 +268,16 @@ class _FakeChatRepository implements ChatRepository {
     if (room.decision != InquiryDecision.pending) {
       throw const ChatException(ChatFailure.decisionConflict);
     }
+    // 명세 없음: 공연당 주최팀은 하나다. 다른 주최팀의 수락은
+    // 참가 권한·합류 이력을 기록하기 전에 거부한다.
+    if (decision == InquiryDecision.accepted &&
+        _store._grants.values.any(
+          (grant) =>
+              grant.concertId == room.target.concertId &&
+              grant.hostTeamId != room.target.host.id,
+        )) {
+      throw const ChatException(ChatFailure.forbidden);
+    }
 
     // await 없이 한 번에 commit하고 알린다. 구독자는 결정/권한/메시지를 함께 본다.
     // 시간 공급자가 실패해도 일부 상태를 남기지 않도록 메시지를 먼저 구성한다.

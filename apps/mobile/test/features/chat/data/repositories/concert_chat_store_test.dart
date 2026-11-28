@@ -217,6 +217,36 @@ void main() {
     );
   });
 
+  test('공연방이 생긴 뒤 다른 주최팀의 수락은 권한·합류 기록 전에 거부한다', () async {
+    final third = store.bind(thirdLeader.id);
+    final other = await third.openInquiry(
+      InquiryTarget(
+        postId: 'other-host',
+        concertId: ChatDemoFixture.target.concertId,
+        title: '다른 주최',
+        details: const [],
+        host: ChatDemoFixture.target.applicant,
+        applicant: const InquiryTeam(id: 'third', name: '세 번째 밴드'),
+      ),
+    );
+    final right = await applicant.openInquiry(ChatDemoFixture.target);
+    await host.decideInquiry(right.id, InquiryDecision.accepted);
+    await expectLater(
+      applicant.decideInquiry(other.id, InquiryDecision.accepted),
+      throwsA(
+        isA<ChatException>().having(
+          (error) => error.reason,
+          'reason',
+          ChatFailure.forbidden,
+        ),
+      ),
+    );
+    final room = await performance(host);
+    expect(room.joins.map((join) => join.team.id), ['fake-applicant']);
+    expect(room.teams.map((team) => team.id), ['fake-host', 'fake-applicant']);
+    expect((await applicant.watchRoom(other.id).first).membershipGrant, isNull);
+  });
+
   test('늦게 합류한 밴드 안내는 기존 대화 뒤 합류 당시 인원으로 기록된다', () async {
     final initial = await applicant.openInquiry(ChatDemoFixture.target);
     await host.decideInquiry(initial.id, InquiryDecision.accepted);

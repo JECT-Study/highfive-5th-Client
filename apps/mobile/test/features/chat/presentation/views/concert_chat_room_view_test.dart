@@ -51,7 +51,11 @@ void main() {
   Future<void> send(WidgetTester tester, String text) =>
       tester.runAsync(() => host.send(roomId, text));
 
-  Future<void> mount(WidgetTester tester, ChatRepository repository) async {
+  Future<void> mount(
+    WidgetTester tester,
+    ChatRepository repository, {
+    bool showParticipants = false,
+  }) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [chatRepositoryProvider.overrideWithValue(repository)],
@@ -59,7 +63,12 @@ void main() {
           theme: AppTheme.light,
           home: RepaintBoundary(
             key: const ValueKey('capture'),
-            child: ConcertChatRoomView(roomId: roomId, onBack: () {}),
+            child: ConcertChatRoomView(
+              roomId: roomId,
+              onBack: () {},
+              onMembers: () {},
+              showParticipants: showParticipants,
+            ),
           ),
         ),
       ),
@@ -101,8 +110,8 @@ void main() {
     expect(find.byType(MessageBubble), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
     expect(find.byType(MessageInputBar), findsNothing);
-    await tester.tap(find.byTooltip('참여자 보기'));
-    await tester.pumpAndSettle();
+    // 실제 참여자 경로는 라우터 테스트에서 검증하고, 여기서는 같은 화면의 명단을 본다.
+    await mount(tester, member, showParticipants: true);
     expect(find.byType(ConcertChatParticipants), findsOneWidget);
     for (final actor in ChatDemoFixture.actors) {
       expect(
@@ -110,8 +119,6 @@ void main() {
         findsOneWidget,
       );
     }
-    await tester.tap(find.byTooltip('참여자 닫기'));
-    await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
   });
 
@@ -139,7 +146,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('과거 대화를 보거나 참여자 패널이 덮이면 새 메시지를 읽지 않는다', (tester) async {
+  testWidgets('화면에 전부 보인 가장 최신 말풍선까지만 읽는다', (tester) async {
     await prepare(tester);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     for (var index = 0; index < 30; index++) {
@@ -160,9 +167,27 @@ void main() {
     final position = tester.state<ScrollableState>(scrollable).position;
     position.jumpTo(position.maxScrollExtent);
     await tester.pumpAndSettle();
-    await send(tester, '과거 대화 열람 중 도착');
+    for (final text in ['과거 대화 열람 중 도착 1', '도착 2', '도착 3']) {
+      await send(tester, text);
+    }
     await tester.pumpAndSettle();
-    expect(unread(), 1);
+    expect(unread(), 3);
+    // 새 메시지 중 첫 번째만 화면 하단에 보이면 그 메시지까지만 읽는다.
+    final arrived = scope
+        .read(chatRoomProvider(roomId))
+        .requireValue
+        .messages
+        .reversed
+        .elementAt(2);
+    final arrivedBubble = find.byKey(ValueKey('concert_message_${arrived.id}'));
+    // 멀리 있는 말풍선은 아직 만들어지지 않으므로 최신 쪽으로 조금씩 옮긴다.
+    while (arrivedBubble.evaluate().isEmpty) {
+      position.jumpTo(position.pixels - 200);
+      await tester.pump();
+    }
+    await Scrollable.ensureVisible(tester.element(arrivedBubble));
+    await tester.pumpAndSettle();
+    expect(unread(), 2);
     position.jumpTo(0);
     await tester.pumpAndSettle();
     expect(unread(), 0);
@@ -174,17 +199,9 @@ void main() {
     expect(unread(), 0);
     position.jumpTo(0);
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('참여자 보기'));
-    await tester.pumpAndSettle();
-    await send(tester, '패널 뒤에서 도착');
-    await tester.pumpAndSettle();
-    expect(unread(), 1);
-    await tester.tap(find.byTooltip('참여자 닫기'));
-    await tester.pumpAndSettle();
-    expect(unread(), 0);
   });
 
-  testWidgets('실제 저장소의 대표자·멤버·참여자 패널을 375 폭으로 캡처한다', (tester) async {
+  testWidgets('실제 저장소의 대표자·멤버 화면을 375 폭으로 캡처한다', (tester) async {
     await prepare(tester);
     tester.view.physicalSize = const Size(375, 812);
     tester.view.devicePixelRatio = 1;
@@ -193,11 +210,6 @@ void main() {
     await send(tester, '안녕하세요! 리허설은 오후 여섯 시예요.');
     await mount(tester, store.bind(ChatDemoFixture.applicant.id));
     await captureChatWidget(tester, 'concert-leader');
-    await tester.tap(find.byTooltip('참여자 보기'));
-    await tester.pumpAndSettle();
-    await captureChatWidget(tester, 'concert-participants');
-    await tester.tap(find.byTooltip('참여자 닫기'));
-    await tester.pumpAndSettle();
     // 새 ProviderScope로 actor를 바꿔 실제 멤버 권한을 다시 조회한다.
     await tester.pumpWidget(const SizedBox.shrink());
     await mount(tester, store.bind(ChatDemoFixture.member.id));
