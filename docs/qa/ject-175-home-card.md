@@ -108,3 +108,47 @@ acceptance/handoff를 표시 계약으로 사용했다. 픽셀 일치는 미검�
 실패 시 `applicationTotals`의 건수 단위 → 기존 `totals`의 매수 단위 →
 `DevHomeDemo`의 경로/세션 소유권 → 최신 scope/revision 가드 순서로 확인한다.
 UI는 공통 카드와 토큰만 재사용했으나 320 폭의 글자 생략과 접근성은 실제 렌더 확인이 필요하다.
+
+## 1차 지적 수정 인계
+
+이번 수정도 빌드·FVM·테스트·캡처를 실행하지 않았다. 부모가 정리한 lint 변경을
+기준으로 수정했다. 자동 LSP는 여러 파일에서 새 진단 대기 시간이 초과되었고,
+shared 카드에는 기존 `?body` 구문의 진단을 반환했다. 실제 SDK 분석 결과는 아니다.
+
+- `app/dev_home_demo.dart`: 홈 복귀 전에 `closeSearch()`로 입장 선택과 결과를 버린다.
+  원장은 유지하므로 입금·입장 집계는 보존한다. `ready()`는 mounted/current 확인을
+  통과한 뒤에만 provider를 읽는다.
+- 같은 파일에서 실제 GoRouter 최상위 leaf의 `pageKey`와 자기 경로 인스턴스를
+  비교한다. delegate 변경은 `ListenableBuilder`로 관찰하며, 기능 화면에는
+  `isActive` 콜백만 전달한다. 다른 탭이나 루트 갤러리 아래의 홈은 뒤로가기를 소비하지 않는다.
+  설치된 `go_router-18.1.2/lib/src/match.dart`의 `lastOrNull`/`pageKey`를 읽어
+  shell 내부 leaf 및 push 인스턴스 식별을 확인했다. 새 경로는 추가하지 않았다.
+- `features/entry/presentation/views/{entry_demo_view,onsite_application_view}.dart`:
+  시스템 뒤로가기와 오래된 화면 콜백은 mounted와 전경 여부를 검사한다.
+  자기 밴드 입금은 계속 허용하고, 입장 권한이 없으면 `onsite_lookup`과
+  확인된 현장 행의 입장 버튼을 비활성화한다.
+- `shared/widgets/home/home_show_card.dart`와 `home_concert_card.dart`:
+  다음 일정은 숫자 3등분 칸에서 제거하고, 카드 내부의 독립 Wrap 줄에 표시한다.
+  `home_next_schedule`과 `home_next_schedule_value`로 캡처 대상을 식별한다.
+  shared 옵션 `nextSchedule`의 기본값은 null이며 기존 소비자의 렌더는 유지한다.
+
+`apps/mobile/test/app/dev_home_demo_test.dart`에 같은 프레임/폐기 후 확정 콜백,
+다른 탭·폐기된 경로의 이동 콜백, 입금 전용 담당자의 버튼, 실제 `MaterialApp.router`의
+인증 홈→신청 시트/입장 선택→루트 갤러리→시스템 뒤로가기 회귀를 추가했다.
+320 폭 판매 상태는 실제 `RenderParagraph.didExceedMaxLines`, 마지막 글자의
+렌더 박스와 카드 안의 경계를 검사한다. 데이터 필드만 검사하는 테스트가 아니다.
+prod 라우터와 prod 홈은 이번 수정에서 바꾸지 않았고 기존 dev/prod 분기 테스트도 유지했다.
+실행 통과는 부모가 확인해야 한다.
+
+바뀐 캡처와 새 회귀 증거:
+
+| 파일 | 변화/정확한 조작 |
+|---|---|
+| `175-selling.png` (320 폭 재캡처) | 신청/대기 두 숫자 칸 아래 `home_next_schedule_value`의 일정 전체가 보여야 한다. 빈 일정 사례도 같은 줄에서 확인한다. |
+| `175-onsite-deposit-only.png` (추가) | `home_actor_demo-deposit-only`→신청 QR→접수→모의 입금 확인 후 `onsite_row_demo-onsite-1`의 입장 버튼과 `onsite_lookup`이 비활성이다. 모의 입금 버튼은 그 전 단계에서 활성이다. |
+| `175-home-discarded-selection.png` (추가) | 새 원장에서 현장 입장→`entry_case_guest_1`→확정하지 않고 `entry_back`. 홈은 0명/3명이며 과거 확정 콜백을 호출해도 유지한다. |
+| `175-home-overlay-return.png` (추가) | 인증된 `/home`→신청 QR 시트→DEV 갤러리 push→시스템 뒤로가기 1회. `onsite_application_sheet`가 같은 request로 남는다. 다음 뒤로가기에서만 시트가 닫힌다. |
+| `175-entry-overlay-return.png` (추가) | 인증된 `/home`→현장 입장→예시 티켓 선택→DEV 갤러리 push→시스템 뒤로가기. `entry_result`와 동일 선택이 남는다. |
+
+판매 전·당일·판매 마감 카드와 정상 입장 후 홈 복귀의 수치/배치는 이번 수정으로
+바뀌지 않는다. 위 캡처들은 아직 생성하지 않았다.

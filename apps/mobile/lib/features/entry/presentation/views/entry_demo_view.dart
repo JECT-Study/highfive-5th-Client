@@ -85,11 +85,13 @@ class EntryDemoView extends ConsumerWidget {
     this.onBack,
     this.canPop = true,
     this.onOpenOnsite,
+    this.isActive,
   });
 
   final VoidCallback? onBack;
   final bool canPop;
   final VoidCallback? onOpenOnsite;
+  final bool Function()? isActive;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -99,7 +101,12 @@ class EntryDemoView extends ConsumerWidget {
     final selection = state.selection;
     final deniedSearch =
         state.searching && result?.verdict == EntryVerdict.denied;
+    bool foreground() =>
+        context.mounted &&
+        (isActive?.call() ?? true) &&
+        ModalRoute.of(context)?.isCurrent == true;
     void back() {
+      if (!foreground()) return;
       if (state.searching) {
         FocusScope.of(context).unfocus();
         vm.closeSearch();
@@ -205,7 +212,9 @@ class EntryDemoView extends ConsumerWidget {
                         AppButton(
                           key: const ValueKey('entry_confirm'),
                           label: '1명 입장 처리',
-                          onPressed: () => vm.confirm(selection),
+                          onPressed: () {
+                            if (foreground()) vm.confirm(selection);
+                          },
                         ),
                       AppButton(
                         key: ValueKey(
@@ -241,11 +250,9 @@ class EntryDemoView extends ConsumerWidget {
       ),
     );
     final page = PopScope<Object?>(
-      canPop: canPop && !state.searching,
+      canPop: !foreground() || (canPop && !state.searching),
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop &&
-            ModalRoute.of(context)?.isCurrent == true &&
-            (state.searching || onBack != null)) {
+        if (!didPop && foreground() && (state.searching || onBack != null)) {
           back();
         }
       },
@@ -255,7 +262,7 @@ class EntryDemoView extends ConsumerWidget {
     if (onBack == null || Router.maybeOf(context) == null) return page;
     return BackButtonListener(
       onBackButtonPressed: () async {
-        if (ModalRoute.of(context)?.isCurrent != true) return false;
+        if (!foreground()) return false;
         if (state.searching || !canPop) {
           back();
           return true;

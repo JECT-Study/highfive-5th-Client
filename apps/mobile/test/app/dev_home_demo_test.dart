@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/app/dev_home_demo.dart';
@@ -9,7 +10,10 @@ import 'package:highfive/app/routes.dart';
 import 'package:highfive/features/auth/models/next_step.dart';
 import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
+import 'package:highfive/features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import 'package:highfive/features/entry/presentation/providers/entry_providers.dart';
+import 'package:highfive/features/entry/presentation/view_models/entry_view_model.dart';
+import 'package:highfive/features/entry/presentation/view_models/onsite_application_view_model.dart';
 import 'package:highfive/features/entry/presentation/views/entry_demo_view.dart';
 import 'package:highfive/features/entry/presentation/views/onsite_application_view.dart';
 import 'package:highfive/features/home/models/home_show_phase.dart';
@@ -95,7 +99,28 @@ void main() {
         expect(shown.bands, hasLength(2));
         expect(shown.stats, isEmpty);
       } else if (phase == HomeShowPhase.selling) {
-        expect(shown.stats.map((s) => s.value), ['3건', '1건', '11.28 리허설']);
+        expect(shown.stats.map((s) => s.value), ['3건', '1건']);
+        final value = keyed('home_next_schedule_value');
+        await tester.ensureVisible(value);
+        final paragraph = tester.renderObject<RenderParagraph>(value);
+        expect(paragraph.text.toPlainText(), shown.nextSchedule!.value);
+        expect(paragraph.didExceedMaxLines, isFalse);
+        expect(paragraph.maxLines, isNull);
+        final cardBounds = tester.getRect(find.byType(HomeShowCard));
+        final textBounds = tester.getRect(value);
+        expect(textBounds.left, greaterThanOrEqualTo(cardBounds.left));
+        expect(textBounds.right, lessThanOrEqualTo(cardBounds.right));
+        expect(textBounds.bottom, lessThanOrEqualTo(cardBounds.bottom));
+        final text = paragraph.text.toPlainText();
+        final lastGlyph = paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: text.length - 1, extentOffset: text.length),
+        );
+        expect(lastGlyph, hasLength(1));
+        expect(lastGlyph.single.right, lessThanOrEqualTo(paragraph.size.width));
+        expect(
+          lastGlyph.single.bottom,
+          lessThanOrEqualTo(paragraph.size.height),
+        );
       } else {
         expect(shown.stats.map((s) => s.value), ['0명', '3명']);
         expect(shown.onPrimaryPressed, isNotNull);
@@ -108,7 +133,7 @@ void main() {
     }
     await keyTap(tester, 'home_case_selling');
     await keyTap(tester, 'home_empty_schedule');
-    expect(card(tester).stats.last.value, '일정 없음');
+    expect(card(tester).nextSchedule!.value, '일정 없음');
     await keyTap(tester, 'home_case_midnight');
     expect(card(tester).type, HomeShowCardType.dDay);
     expect(tester.takeException(), isNull);
@@ -214,7 +239,8 @@ void main() {
     expect(card(tester).stats.map((s) => s.value), ['1명', '5명']);
     await keyTap(tester, 'entry_dev_cases_toggle');
     await keyTap(tester, 'home_case_selling');
-    expect(card(tester).stats.map((s) => s.value), ['4건', '1건', '11.28 리허설']);
+    expect(card(tester).stats.map((s) => s.value), ['4건', '1건']);
+    expect(keyed('home_next_schedule_value'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -253,6 +279,166 @@ void main() {
     await keyTap(tester, 'onsite_close_sheet');
     await keyTap(tester, 'onsite_back');
     expect(card(tester).stats.map((s) => s.value), ['0명', '3명']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('홈으로 떠난 선택은 같은 프레임의 과거 입장 확정으로 소비되지 않는다', (tester) async {
+    await start(tester);
+    await tap(tester, homeActions().last);
+    await keyTap(tester, 'entry_case_guest_1');
+    final scoped = ProviderScope.containerOf(
+      tester.element(find.byType(EntryDemoView)),
+    );
+    final staleConfirm = tester
+        .widget<AppButton>(keyed('entry_confirm'))
+        .onPressed!;
+
+    await tester.tap(keyed('entry_back'));
+    staleConfirm();
+    await tester.pumpAndSettle();
+    staleConfirm();
+
+    expect(scoped.read(entryViewModelProvider).selection, isNull);
+    expect(scoped.read(entryViewModelProvider).result, isNull);
+    expect(card(tester).stats.map((s) => s.value), ['0명', '3명']);
+    await tap(tester, homeActions().last);
+    await keyTap(tester, 'entry_case_guest_1');
+    expect(keyed('entry_result'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final application in [true, false]) {
+    testWidgets(
+      '인증 홈 ${application ? '신청 시트' : '입장 선택'} 위 루트 갤러리는 시스템 뒤로가기로만 닫히고 상태는 유지한다',
+      (tester) async {
+        final container = await start(
+          tester,
+          session: const Session(accessToken: 'synthetic-home'),
+          location: AppRoutes.home,
+        );
+        await tap(
+          tester,
+          application ? homeActions().first : homeActions().last,
+        );
+        if (!application) await keyTap(tester, 'entry_case_guest_1');
+        final scoped = ProviderScope.containerOf(
+          tester.element(
+            find.byType(application ? OnsiteApplicationView : EntryDemoView),
+          ),
+        );
+        final request = scoped.read(onsiteApplicationViewModelProvider).request;
+        final selection = scoped.read(entryViewModelProvider).selection;
+        final repository = scoped.read(entryRepositoryProvider);
+        container.read(routerProvider).push(AppRoutes.devWidgets);
+        await tester.pumpAndSettle();
+        expect(find.byType(WidgetGalleryView), findsOneWidget);
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(WidgetGalleryView), findsNothing);
+        expect(
+          keyed(application ? 'onsite_application_sheet' : 'entry_result'),
+          findsOneWidget,
+        );
+        expect(
+          scoped.read(onsiteApplicationViewModelProvider).request,
+          same(request),
+        );
+        expect(scoped.read(entryViewModelProvider).selection, same(selection));
+        expect(scoped.read(entryRepositoryProvider), same(repository));
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        if (application) {
+          expect(keyed('onsite_application_sheet'), findsNothing);
+          expect(keyed('onsite_page'), findsOneWidget);
+        } else {
+          expect(find.byType(HomeConcertCard), findsOneWidget);
+          expect(scoped.read(entryViewModelProvider).selection, isNull);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('다른 탭 전경에서 과거 현장 이동 콜백과 시스템 뒤로가기는 홈 상태를 소비하지 않는다', (
+    tester,
+  ) async {
+    final container = await start(
+      tester,
+      session: const Session(accessToken: 'synthetic-home'),
+      location: AppRoutes.home,
+    );
+    await tap(tester, homeActions().first);
+    await keyTap(tester, 'onsite_close_sheet');
+    final previous = tester.widget<OnsiteApplicationView>(
+      find.byType(OnsiteApplicationView),
+    );
+    final router = container.read(routerProvider);
+    router.go(AppRoutes.recruit);
+    await tester.pumpAndSettle();
+
+    expect(previous.onLookup, returnsNormally);
+    expect(
+      () => previous.onInspectBooking('demo-booking-pair'),
+      returnsNormally,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    router.go(AppRoutes.home);
+    await tester.pumpAndSettle();
+
+    expect(keyed('onsite_page'), findsOneWidget);
+    expect(find.byType(EntryDemoView), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('폐기된 홈 경로의 현장 이동 콜백은 provider를 읽지 않는다', (tester) async {
+    final container = await start(tester);
+    await tap(tester, homeActions().first);
+    await keyTap(tester, 'onsite_close_sheet');
+    final previous = tester.widget<OnsiteApplicationView>(
+      find.byType(OnsiteApplicationView),
+    );
+    container.read(routerProvider).go(AppRoutes.devWidgets);
+    await tester.pumpAndSettle();
+
+    expect(previous.onLookup, returnsNormally);
+    expect(
+      () => previous.onInspectBooking('demo-booking-pair'),
+      returnsNormally,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(WidgetGalleryView), findsOneWidget);
+    expect(find.byType(EntryDemoView), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('자기 밴드 입금 담당은 입금을 확인할 수 있지만 이름 찾기와 확인 행 입장은 비활성이다', (
+    tester,
+  ) async {
+    await start(tester);
+    await keyTap(tester, 'entry_dev_cases_toggle');
+    await keyTap(tester, 'home_actor_demo-deposit-only');
+    await tap(tester, homeActions().first);
+    await keyTap(tester, 'onsite_create_pending');
+    expect(tester.widget<AppButton>(keyed('onsite_lookup')).onPressed, isNull);
+    await rowAction(tester);
+    expect(
+      tester.widget<AppButton>(keyed('onsite_confirm_deposit')).onPressed,
+      isNotNull,
+    );
+    await keyTap(tester, 'onsite_confirm_deposit');
+
+    final action = find.descendant(
+      of: keyed('onsite_row_demo-onsite-1'),
+      matching: find.byType(AppButton),
+    );
+    expect(tester.widget<AppButton>(action).onPressed, isNull);
+    expect(tester.widget<AppButton>(keyed('onsite_lookup')).onPressed, isNull);
+    expect(keyed('onsite_outcome_confirmed'), findsOneWidget);
+    expect(find.byType(EntryDemoView), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

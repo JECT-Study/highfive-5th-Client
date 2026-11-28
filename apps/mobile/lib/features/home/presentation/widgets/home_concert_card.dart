@@ -14,6 +14,7 @@ class HomeConcertCard extends StatelessWidget {
     required this.stats,
     required this.canReadStatus,
     required this.canReadSales,
+    this.nextSchedule,
     this.onApplication,
     this.onEntry,
   });
@@ -25,6 +26,7 @@ class HomeConcertCard extends StatelessWidget {
   final List<HomeShowStat> stats;
   final bool canReadStatus;
   final bool canReadSales;
+  final HomeShowStat? nextSchedule;
   final VoidCallback? onApplication;
   final VoidCallback? onEntry;
 
@@ -64,6 +66,9 @@ class HomeConcertCard extends StatelessWidget {
       stats: canReadStatus && phase != HomeShowPhase.beforeSales
           ? stats
           : const [],
+      nextSchedule: canReadStatus && phase == HomeShowPhase.selling
+          ? nextSchedule
+          : null,
       secondaryLabel: day
           ? (phase == HomeShowPhase.dayClosed ? '현장 신청 마감' : '현장 신청 QR')
           : null,

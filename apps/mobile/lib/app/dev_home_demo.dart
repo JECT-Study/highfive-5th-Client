@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../features/auth/presentation/view_models/session_view_model.dart';
 import '../features/entry/data/repositories/synthetic_entry_repository.dart';
@@ -27,14 +28,31 @@ class DevHomeDemo extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionProvider);
-    return _HomeLedgerOwner(key: ObjectKey(session), onBack: onBack);
+    final router = GoRouter.maybeOf(context);
+    Widget ledger(bool Function() isActive) => _HomeLedgerOwner(
+      key: ObjectKey(session),
+      onBack: onBack,
+      isActive: isActive,
+    );
+    if (router == null) return ledger(() => true);
+    final pageKey = GoRouterState.of(context).pageKey;
+    bool isActive() =>
+        context.mounted &&
+        router.routerDelegate.currentConfiguration.lastOrNull?.pageKey ==
+            pageKey;
+    // 홈 branch의 ModalRoute는 루트 갤러리나 다른 탭 아래에서도 current일 수 있다.
+    return ListenableBuilder(
+      listenable: router.routerDelegate,
+      builder: (context, child) => ledger(isActive),
+    );
   }
 }
 
 class _HomeLedgerOwner extends ConsumerStatefulWidget {
-  const _HomeLedgerOwner({super.key, this.onBack});
+  const _HomeLedgerOwner({super.key, this.onBack, required this.isActive});
 
   final VoidCallback? onBack;
+  final bool Function() isActive;
 
   @override
   ConsumerState<_HomeLedgerOwner> createState() => _HomeLedgerOwnerState();
@@ -59,6 +77,7 @@ class _HomeLedgerOwnerState extends ConsumerState<_HomeLedgerOwner> {
         now: () => _now,
         setNow: (now) => _now = now,
         onBack: widget.onBack,
+        isActive: widget.isActive,
       ),
     );
   }
@@ -67,11 +86,17 @@ class _HomeLedgerOwnerState extends ConsumerState<_HomeLedgerOwner> {
 enum _Surface { home, application, entry }
 
 class _HomeNavigation extends ConsumerStatefulWidget {
-  const _HomeNavigation({required this.now, required this.setNow, this.onBack});
+  const _HomeNavigation({
+    required this.now,
+    required this.setNow,
+    required this.isActive,
+    this.onBack,
+  });
 
   final DateTime Function() now;
   final ValueChanged<DateTime> setNow;
   final VoidCallback? onBack;
+  final bool Function() isActive;
 
   @override
   ConsumerState<_HomeNavigation> createState() => _HomeNavigationState();
@@ -139,26 +164,30 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
     final surface = _surface;
     bool current() =>
         mounted &&
+        widget.isActive() &&
         identical(scope, _repository.scope) &&
         revision == _revision &&
         surface == _surface &&
         identical(entryState, ref.read(entryViewModelProvider)) &&
         identical(onsiteState, ref.read(onsiteApplicationViewModelProvider));
     void home() {
-      if (current()) _move(_Surface.home);
+      if (!current()) return;
+      ref.read(entryViewModelProvider.notifier).closeSearch();
+      _move(_Surface.home);
     }
 
     if (surface == _Surface.application) {
       bool ready() {
+        if (!current()) return false;
         final onsite = ref.read(onsiteApplicationViewModelProvider);
-        return current() &&
-            identical(onsite.scope, scope) &&
+        return identical(onsite.scope, scope) &&
             onsite.request == null &&
             onsite.review == null &&
             _repository.totals(scope) != null;
       }
 
       return OnsiteApplicationView(
+        isActive: widget.isActive,
         onBack: home,
         onLookup: () {
           if (!ready()) return;
@@ -180,7 +209,11 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
       );
     }
     if (surface == _Surface.entry) {
-      return EntryDemoView(onBack: home, canPop: false);
+      return EntryDemoView(
+        onBack: home,
+        canPop: false,
+        isActive: widget.isActive,
+      );
     }
     final applications = _repository.applicationTotals(scope);
     final totals = _repository.totals(scope);
@@ -198,7 +231,6 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
             if (applications != null) ...[
               (label: '신청', value: '${applications.applications}건'),
               (label: '입금 대기', value: '${applications.pending}건'),
-              (label: '다음 일정', value: _emptySchedule ? '일정 없음' : '11.28 리허설'),
             ],
           ];
     return HomeView(
@@ -218,6 +250,10 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
               (name: '예시 밴드', image: null),
             ],
             stats: stats,
+            nextSchedule: (
+              label: '다음 일정',
+              value: _emptySchedule ? '일정 없음' : '11.28 리허설',
+            ),
             canReadStatus: totals != null,
             canReadSales: _repository.onsiteSalesOpen(scope) != null,
             onApplication:

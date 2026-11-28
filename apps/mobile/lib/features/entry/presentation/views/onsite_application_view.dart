@@ -28,11 +28,13 @@ class OnsiteApplicationView extends ConsumerWidget {
     required this.onBack,
     required this.onLookup,
     required this.onInspectBooking,
+    this.isActive,
   });
 
   final VoidCallback onBack;
   final VoidCallback onLookup;
   final ValueChanged<String> onInspectBooking;
+  final bool Function()? isActive;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -42,7 +44,12 @@ class OnsiteApplicationView extends ConsumerWidget {
     final request = state.request;
     final review = state.review;
     final rows = state.rows;
+    bool foreground() =>
+        context.mounted &&
+        (isActive?.call() ?? true) &&
+        ModalRoute.of(context)?.isCurrent == true;
     void back() {
+      if (!foreground()) return;
       if (request != null) {
         vm.closeApplicationSheet(request);
       } else if (review != null) {
@@ -53,9 +60,9 @@ class OnsiteApplicationView extends ConsumerWidget {
     }
 
     final page = PopScope<Object?>(
-      canPop: false,
+      canPop: !foreground(),
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && ModalRoute.of(context)?.isCurrent == true) back();
+        if (!didPop && foreground()) back();
       },
       child: Scaffold(
         key: const ValueKey('onsite_page'),
@@ -246,6 +253,8 @@ class OnsiteApplicationView extends ConsumerWidget {
                               : '이 신청의 입장 정보 확인',
                           onAction: row.status == EntryBookingStatus.pending
                               ? () => vm.reviewTransfer(row.id)
+                              : entry.totals == null
+                              ? null
                               : () => onInspectBooking(row.id),
                           checked: false,
                           onCheckedChanged: null,
@@ -256,7 +265,7 @@ class OnsiteApplicationView extends ConsumerWidget {
                     key: const ValueKey('onsite_lookup'),
                     label: '기존 이름 검색 · 개별 티켓 입장',
                     variant: AppButtonVariant.weak,
-                    onPressed: onLookup,
+                    onPressed: entry.totals == null ? null : onLookup,
                   ),
                   EntryDevCasesPanel(
                     child: AppButton(
@@ -276,7 +285,7 @@ class OnsiteApplicationView extends ConsumerWidget {
     if (Router.maybeOf(context) == null) return page;
     return BackButtonListener(
       onBackButtonPressed: () async {
-        if (ModalRoute.of(context)?.isCurrent != true) return false;
+        if (!foreground()) return false;
         back();
         return true;
       },
