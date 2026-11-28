@@ -12,6 +12,7 @@ import 'package:highfive/features/auth/presentation/view_models/session_view_mod
 import 'package:highfive/features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import 'package:highfive/features/entry/presentation/views/entry_demo_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_top_bar.dart';
 
 class _PreviewSession extends SessionViewModel {
   _PreviewSession(this.session);
@@ -187,7 +188,12 @@ void main() {
             '가상',
           );
           await tester.pumpAndSettle();
-          final detail = find.byTooltip('가짜 0001 신청 확인');
+          final detail = find.descendant(
+            of: find.byKey(
+              const ValueKey('entry_search_booking_demo-booking-pair'),
+            ),
+            matching: find.byType(AppIconButton),
+          );
           await tester.ensureVisible(detail);
           await tester.tap(detail);
           await tester.pumpAndSettle();

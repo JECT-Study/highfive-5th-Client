@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/entry/presentation/views/entry_demo_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/qr/qr_list_card.dart';
 import 'package:highfive/shared/widgets/show/entry_attendee_row.dart';
 
@@ -20,6 +21,28 @@ Future<void> _tap(WidgetTester tester, String key) async {
 }
 
 void main() {
+  testWidgets('콜백 없는 단독 루트가 pop을 막아도 툴바·시스템 뒤로가기는 재귀하지 않는다', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const EntryDemoRoot(canPop: false),
+        ),
+      ),
+    );
+    expect(
+      ModalRoute.of(tester.element(find.byType(EntryDemoView)))!.popDisposition,
+      RoutePopDisposition.doNotPop,
+    );
+
+    await _tap(tester, 'entry_back');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('entry_scan')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Router 없는 단독 프리뷰도 툴바 뒤로가기 콜백을 유지한다', (tester) async {
     var backs = 0;
     await tester.pumpWidget(
@@ -182,7 +205,10 @@ void main() {
       const ValueKey('entry_search_booking_demo-booking-pair'),
     );
     await tester.ensureVisible(pair);
-    final detail = find.byTooltip('가짜 0001 신청 확인');
+    final detail = find.descendant(
+      of: pair,
+      matching: find.byType(AppIconButton),
+    );
     await tester.ensureVisible(detail);
     await tester.tap(detail);
     await tester.pumpAndSettle();

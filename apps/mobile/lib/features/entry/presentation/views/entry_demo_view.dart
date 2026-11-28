@@ -192,7 +192,11 @@ class EntryDemoView extends ConsumerWidget {
     final page = PopScope<Object?>(
       canPop: canPop && !state.searching,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && ModalRoute.of(context)?.isCurrent == true) back();
+        if (!didPop &&
+            ModalRoute.of(context)?.isCurrent == true &&
+            (state.searching || onBack != null)) {
+          back();
+        }
       },
       child: scaffold,
     );

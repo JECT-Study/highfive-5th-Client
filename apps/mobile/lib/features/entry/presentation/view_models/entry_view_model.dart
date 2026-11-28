@@ -94,7 +94,10 @@ class EntryViewModel extends Notifier<EntryState> {
   }
 
   /// DEV 조작도 외부 권한 변경과 같은 원장 통지 경로를 거친다.
-  void revokePermission() => _repository.revokeOperator();
+  void revokePermission() {
+    _repository.revokeOperator(state.scope);
+    _show(const EntryResult(EntryVerdict.denied));
+  }
 
   void nextScan() {
     if (state.searching) {

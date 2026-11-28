@@ -6,6 +6,7 @@ import 'package:highfive/features/entry/presentation/view_models/entry_view_mode
 import 'package:highfive/features/entry/presentation/views/entry_demo_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/show/entry_attendee_row.dart';
 
 Future<void> _tap(WidgetTester tester, Finder target) async {
@@ -15,6 +16,11 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 }
 
 Finder _key(String value) => find.byKey(ValueKey(value));
+
+Finder _detail(String bookingId) => find.descendant(
+  of: _key('entry_search_booking_$bookingId'),
+  matching: find.byType(AppIconButton),
+);
 
 Future<void> _query(WidgetTester tester, String value) async {
   await tester.enterText(_key('entry_search_query'), value);
@@ -63,7 +69,7 @@ void main() {
 
       switch (change) {
         case 'revoke':
-          repository.revokeOperator();
+          repository.revokeOperator(repository.scope);
         case 'scope':
           repository.activate('demo-other-concert', 'demo-other-operator');
         case 'sameActor':
@@ -112,9 +118,9 @@ void main() {
   });
 
   for (final sample in const [
-    (query: '입금 대기', suffix: '0003', result: 'entry_unpaid'),
-    (query: '취소', suffix: '0004', result: 'entry_cancelled'),
-    (query: '가상', suffix: '0002', result: 'entry_expired'),
+    (query: '입금 대기', booking: 'demo-booking-pending', result: 'entry_unpaid'),
+    (query: '취소', booking: 'demo-booking-cancelled', result: 'entry_cancelled'),
+    (query: '가상', booking: 'demo-booking-confirmed', result: 'entry_expired'),
   ]) {
     testWidgets('${sample.result} 행은 쓰기 없이 이유를 확인하고 같은 검색으로 복귀한다', (
       tester,
@@ -122,15 +128,14 @@ void main() {
       await _start(tester);
       await _query(tester, sample.query);
       final row = tester.widget<EntryAttendeeRow>(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is EntryAttendeeRow &&
-              widget.phone == '가짜 ${sample.suffix}',
+        find.descendant(
+          of: _key('entry_search_booking_${sample.booking}'),
+          matching: find.byType(EntryAttendeeRow),
         ),
       );
       expect(row.onEnter, isNull);
 
-      await _tap(tester, find.byTooltip('가짜 ${sample.suffix} 신청 확인'));
+      await _tap(tester, _detail(sample.booking));
 
       expect(_key(sample.result), findsOneWidget);
       expect(_key('entry_confirm'), findsNothing);
@@ -155,7 +160,7 @@ void main() {
     );
     expect(_key('entry_result'), findsNothing);
     expect(tester.widget<Text>(_key('entry_totals')).data, contains('입장 0'));
-    await _tap(tester, find.byTooltip('가짜 0001 신청 확인'));
+    await _tap(tester, _detail('demo-booking-pair'));
     expect(_key('entry_result'), findsOneWidget);
     expect(tester.widget<Text>(_key('entry_totals')).data, contains('입장 0'));
 
@@ -168,12 +173,12 @@ void main() {
       tester.widget<Text>(_key('entry_search_status_demo-booking-pair')).data,
       contains('부분 입장'),
     );
-    await _tap(tester, find.byTooltip('가짜 0001 신청 확인'));
+    await _tap(tester, _detail('demo-booking-pair'));
     await _tap(tester, _key('entry_confirm'));
     await _tap(tester, _key('entry_next_scan'));
     expect(_pair(tester).enterLabel, '0명');
     expect(_pair(tester).onEnter, isNull);
-    await _tap(tester, find.byTooltip('가짜 0001 신청 확인'));
+    await _tap(tester, _detail('demo-booking-pair'));
     expect(_key('entry_duplicate'), findsOneWidget);
     expect(tester.widget<Text>(_key('entry_totals')).data, contains('입장 2'));
   });
@@ -219,7 +224,7 @@ void main() {
   ) async {
     await _start(tester);
     await _query(tester, '가상');
-    await _tap(tester, find.byTooltip('가짜 0001 신청 확인'));
+    await _tap(tester, _detail('demo-booking-pair'));
     await _tap(tester, _key('entry_dev_cases_toggle'));
 
     await _tap(tester, _key('entry_revoke_before_confirm'));

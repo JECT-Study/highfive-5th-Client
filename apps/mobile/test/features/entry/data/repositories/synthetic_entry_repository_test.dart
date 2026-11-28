@@ -48,7 +48,7 @@ void main() {
     expect(repository.search(scope, '가상'), isNull);
     expect(repository.search(fresh, '가상')!.length, 2);
 
-    repository.revokeOperator();
+    repository.revokeOperator(fresh);
 
     expect(repository.search(fresh, ''), isNull);
     expect(repository.search(fresh, '가상'), isNull);
@@ -138,7 +138,7 @@ void main() {
       repository.inspect(scope, 'demo-unit-1').verdict,
       EntryVerdict.ready,
     );
-    repository.revokeOperator();
+    repository.revokeOperator(scope);
 
     final result = repository.admit(scope, 'demo-unit-1');
 

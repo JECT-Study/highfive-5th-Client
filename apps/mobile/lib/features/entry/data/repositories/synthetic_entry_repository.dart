@@ -107,8 +107,9 @@ class SyntheticEntryRepository {
     return _scope;
   }
 
-  void revokeOperator() {
-    if (_operators.remove((_scope.concertId, _scope.actorId))) {
+  void revokeOperator(EntryScope requested) {
+    if (!_allowed(requested)) return;
+    if (_operators.remove((requested.concertId, requested.actorId))) {
       _notifyAuthorityChanged();
     }
   }

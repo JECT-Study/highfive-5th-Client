@@ -115,7 +115,7 @@ void main() {
         case 'concert':
           repository.activate('another-concert', 'demo-operator');
         case 'role':
-          repository.revokeOperator();
+          repository.revokeOperator(repository.scope);
       }
 
       final state = container.read(entryViewModelProvider);
@@ -135,7 +135,7 @@ void main() {
     closedContainer.listen(entryViewModelProvider, (_, _) {});
     closedContainer.dispose();
 
-    expect(repository.revokeOperator, returnsNormally);
+    expect(() => repository.revokeOperator(repository.scope), returnsNormally);
 
     expect(
       container.read(entryViewModelProvider).result!.verdict,
@@ -156,7 +156,7 @@ void main() {
   });
 
   test('과거 행을 눌러도 현재 권한을 다시 읽어 명단과 검색어를 버린다', () {
-    repository.revokeOperator();
+    repository.revokeOperator(repository.scope);
 
     vm.selectBooking('demo-booking-pair');
 
@@ -178,6 +178,35 @@ void main() {
     expect(state.result!.verdict, EntryVerdict.expired);
     expect(state.totals!.entered, 0);
     expect(state.matches.first.remaining, 2);
+  });
+
+  test('과거 VM의 권한 회수는 새 현재 범위의 권한과 입장을 막지 않는다', () {
+    final originalScope = container.read(entryViewModelProvider).scope;
+    final fresh = repository.activate('demo-concert', 'demo-operator');
+
+    vm.revokePermission();
+
+    final state = container.read(entryViewModelProvider);
+    expect(state.scope, same(originalScope));
+    expect(state.result!.verdict, EntryVerdict.denied);
+    expect(repository.totals(fresh)!.confirmed, 3);
+    expect(
+      repository.admit(fresh, 'demo-unit-1').verdict,
+      EntryVerdict.admitted,
+    );
+  });
+
+  test('이미 회수된 권한의 DEV 시나리오도 다시 거절 결과를 표시한다', () {
+    vm.revokePermission();
+    vm.closeSearch();
+    expect(container.read(entryViewModelProvider).result, isNull);
+
+    vm.revokePermission();
+
+    final state = container.read(entryViewModelProvider);
+    expect(state.result!.verdict, EntryVerdict.denied);
+    expect(state.result!.guest, isNull);
+    expect(state.totals, isNull);
   });
 
   test('검색 닫기는 입력과 선택을 지우고 같은 원장의 입장 이력만 보존한다', () {
