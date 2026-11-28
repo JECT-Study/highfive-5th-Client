@@ -36,18 +36,45 @@ class EntryViewModel extends Notifier<EntryState> {
   EntryState build() {
     _repository = ref.watch(entryRepositoryProvider);
     final scope = _repository.scope;
-    ref.onDispose(
-      _repository.listenAuthorityChanges(() {
-        // 현재 화면이 빌린 범위를 폐기할 뿐 새 공연/행위자의 범위로 바꾸지 않는다.
-        state = EntryState(
-          scope: scope,
-          totals: null,
-          searching: state.searching,
-          result: const EntryResult(EntryVerdict.denied),
-        );
-      }),
-    );
+    ref.onDispose(_repository.listenChanges(scope, _refresh));
     return EntryState(scope: scope, totals: _repository.totals(scope));
+  }
+
+  void _refresh() {
+    final previous = state;
+    if (_repository.totals(previous.scope) == null) {
+      // 새 공연/계정의 범위를 빌리지 않는다. 과거 선택과 검색어도 폐기한다.
+      state = EntryState(
+        scope: previous.scope,
+        totals: null,
+        searching: previous.searching,
+        result: const EntryResult(EntryVerdict.denied),
+      );
+      return;
+    }
+    var result = previous.result;
+    if (result?.guest case final guest?) {
+      // 검색 결과의 다음 잔여 티켓으로 바꾸지 않고 선택한 ID를 다시 읽는다.
+      final latest = _repository.inspect(previous.scope, guest.ticketId);
+      result =
+          result!.verdict == EntryVerdict.admitted &&
+              latest.verdict == EntryVerdict.duplicate
+          ? EntryResult(
+              EntryVerdict.admitted,
+              guest: latest.guest,
+              enteredAt: latest.enteredAt,
+            )
+          : latest;
+    }
+    if (previous.searching) {
+      _showSearch(previous.query, result: result);
+    } else {
+      state = EntryState(
+        scope: previous.scope,
+        totals: _repository.totals(previous.scope),
+        result: result,
+      );
+    }
   }
 
   void scan(String ticketId) {
@@ -87,10 +114,15 @@ class EntryViewModel extends Notifier<EntryState> {
     );
   }
 
-  void confirm() {
+  void confirm([EntryResult? selection]) {
     final result = state.result;
+    if (selection != null && !identical(selection, result)) return;
     if (result == null || result.verdict != EntryVerdict.ready) return;
-    _show(_repository.admit(state.scope, result.guest!.ticketId));
+    final ticketId = result.guest!.ticketId;
+    final outcome = _repository.admit(state.scope, ticketId);
+    // 동기 변경 통지 중 권한/선택이 폐기되면 과거 명령 결과로 복구하지 않는다.
+    if (state.result?.guest?.ticketId != ticketId) return;
+    _show(outcome);
   }
 
   /// DEV 조작도 외부 권한 변경과 같은 원장 통지 경로를 거친다.
@@ -111,6 +143,10 @@ class EntryViewModel extends Notifier<EntryState> {
   }
 
   void _show(EntryResult result) {
+    if (_repository.totals(state.scope) == null) {
+      _refresh();
+      return;
+    }
     if (state.searching) {
       _showSearch(state.query, result: result);
       return;

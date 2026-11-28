@@ -80,44 +80,57 @@ class SyntheticEntryRepository {
   final _tickets = <String, EntryTicket>{};
   final _entries = <String, DateTime>{};
   final _operators = <(String, String)>{('demo-concert', 'demo-operator')};
-  final _authorityListeners = <void Function()>{};
+  final _listeners = <void Function(), EntryScope>{};
   EntryScope _scope = EntryScope('demo-concert', 'demo-operator', 0);
   bool _disposed = false;
 
   EntryScope get scope => _scope;
 
-  /// 이 원장의 권한 변경만 동기 통지한다. 반환한 함수로 화면 수명에 맞춰 해제한다.
-  void Function() listenAuthorityChanges(void Function() listener) {
-    _authorityListeners.add(listener);
+  /// 같은 원장의 범위별 로컬 변경 통지다. 네트워크 실시간 구독이 아니다.
+  /// 권한 변경은 과거 범위에도 알리고, 데이터 변경은 현재 공연 범위에만 알린다.
+  void Function() listenChanges(
+    EntryScope requested,
+    void Function() listener,
+  ) {
+    if (_disposed) return () {};
+    _listeners[listener] = requested;
     return () {
-      _authorityListeners.remove(listener);
+      _listeners.remove(listener);
     };
   }
 
-  void _notifyAuthorityChanged() {
-    for (final listener in _authorityListeners.toList()) {
-      if (_authorityListeners.contains(listener)) listener();
+  void _notifyChanged({String? concertId}) {
+    for (final subscription in _listeners.entries.toList()) {
+      if (!_listeners.containsKey(subscription.key)) continue;
+      final requested = subscription.value;
+      if (concertId == null ||
+          (identical(requested, _scope) && requested.concertId == concertId)) {
+        subscription.key();
+      }
     }
   }
 
   /// 합성 계정/공연 전환. 이전 세션의 결과를 확정할 수 없도록 세대를 바꾼다.
   EntryScope activate(String concertId, String actorId) {
+    if (_disposed) return _scope;
     _scope = EntryScope(concertId, actorId, _scope.generation + 1);
-    _notifyAuthorityChanged();
+    _notifyChanged();
     return _scope;
   }
 
   void revokeOperator(EntryScope requested) {
     if (!_allowed(requested)) return;
     if (_operators.remove((requested.concertId, requested.actorId))) {
-      _notifyAuthorityChanged();
+      _notifyChanged();
     }
   }
 
   void cancelBooking(String bookingId) {
+    if (_disposed) return;
     final booking = _bookings[bookingId];
-    if (booking != null) {
+    if (booking != null && booking.status != EntryBookingStatus.cancelled) {
       _bookings[bookingId] = booking.withStatus(EntryBookingStatus.cancelled);
+      _notifyChanged(concertId: booking.concertId);
     }
   }
 
@@ -206,6 +219,7 @@ class SyntheticEntryRepository {
     final latest = _inspect(requested, ticketId, enteredAt);
     if (latest.verdict != EntryVerdict.ready) return latest;
     _entries[ticketId] = enteredAt;
+    _notifyChanged(concertId: requested.concertId);
     final guest = latest.guest!;
     return EntryResult(
       EntryVerdict.admitted,
@@ -235,8 +249,10 @@ class SyntheticEntryRepository {
   }
 
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
-    _authorityListeners.clear();
+    _notifyChanged();
+    _listeners.clear();
     _entries.clear();
     _tickets.clear();
     _bookings.clear();

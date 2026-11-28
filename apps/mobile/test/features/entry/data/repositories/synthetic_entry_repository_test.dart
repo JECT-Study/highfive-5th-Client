@@ -15,6 +15,93 @@ void main() {
 
   tearDown(() => repository.dispose());
 
+  test('실제 입장과 취소만 현재 공연 구독에 통지하고 조회와 재시도는 통지하지 않는다', () {
+    final observed = <(int, int)>[];
+    final stop = repository.listenChanges(scope, () {
+      final totals = repository.totals(scope)!;
+      observed.add((totals.entered, totals.confirmed));
+    });
+    addTearDown(stop);
+
+    repository.inspect(scope, 'demo-unit-1');
+    repository.search(scope, '가상');
+    repository.totals(scope);
+    repository.admit(scope, 'demo-other');
+    repository.admit(scope, 'demo-pending');
+    repository.admit(scope, 'demo-cancelled');
+    repository.cancelBooking('demo-booking-other');
+    repository.cancelBooking('missing');
+    expect(observed, isEmpty);
+
+    repository.admit(scope, 'demo-unit-1');
+    repository.admit(scope, 'demo-unit-1');
+    repository.cancelBooking('demo-booking-pair');
+    repository.cancelBooking('demo-booking-pair');
+    expect(observed, [(1, 3), (0, 1)]);
+
+    stop();
+    repository.cancelBooking('demo-booking-confirmed');
+    expect(observed, [(1, 3), (0, 1)]);
+    expect(repository.totals(scope)!.progress, 0);
+    expect(repository.totals(scope)!.confirmed, 0);
+  });
+
+  test('집계는 신청 건수나 잔여가 아니라 확인된 각 티켓이며 0부터 전체까지 계산한다', () {
+    now = DateTime.utc(2026, 11, 28, 7);
+    expect(repository.totals(scope)!.progress, 0);
+    repository.admit(scope, 'demo-unit-1');
+    expect(repository.totals(scope)!.progress, closeTo(1 / 3, 0.0001));
+    repository.admit(scope, 'demo-unit-2');
+    repository.admit(scope, 'demo-expired');
+    expect(repository.totals(scope)!.entered, 3);
+    expect(repository.totals(scope)!.confirmed, 3);
+    expect(repository.totals(scope)!.progress, 1);
+    repository.cancelBooking('demo-booking-pair');
+    repository.cancelBooking('demo-booking-confirmed');
+    expect(repository.totals(scope)!.entered, 0);
+    expect(repository.totals(scope)!.confirmed, 0);
+    expect(repository.totals(scope)!.progress.isFinite, isTrue);
+    expect(repository.totals(scope)!.progress, 0);
+  });
+
+  test('권한 변경은 과거 범위를 무효화하며 새 범위의 쓰기는 과거 구독에 통지하지 않는다', () {
+    final observed = <EntryTotals?>[];
+    repository.listenChanges(
+      scope,
+      () => observed.add(repository.totals(scope)),
+    );
+    final fresh = repository.activate('demo-concert', 'demo-operator');
+    expect(observed, [null]);
+    repository.admit(fresh, 'demo-unit-1');
+    expect(observed, [null]);
+
+    final current = <EntryTotals?>[];
+    final stop = repository.listenChanges(
+      fresh,
+      () => current.add(repository.totals(fresh)),
+    );
+    repository.revokeOperator(scope);
+    expect(current, isEmpty);
+    repository.revokeOperator(fresh);
+    repository.revokeOperator(fresh);
+    expect(current, [null]);
+    stop();
+  });
+
+  test('폐기는 살아 있는 구독에 거절을 한 번 알리고 이후 명령은 통지하지 않는다', () {
+    final observed = <EntryTotals?>[];
+    repository.listenChanges(
+      scope,
+      () => observed.add(repository.totals(scope)),
+    );
+    repository.dispose();
+    repository.dispose();
+    repository.activate('demo-concert', 'demo-operator');
+    repository.cancelBooking('demo-booking-pair');
+    repository.admit(scope, 'demo-unit-1');
+    expect(observed, [null]);
+  });
+
   test('빈 이름은 명단을 노출하지 않고 결과 건수는 신청 수이며 가짜 뒷자리는 고유하다', () {
     expect(repository.search(scope, '   '), isEmpty);
     expect(repository.search(scope, '없는 가명'), isEmpty);

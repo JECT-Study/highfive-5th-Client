@@ -15,6 +15,7 @@ import '../view_models/entry_view_model.dart';
 import '../widgets/entry_dev_cases_panel.dart';
 import '../widgets/entry_name_search.dart';
 import '../widgets/entry_scan_waiting.dart';
+import '../widgets/entry_status_display.dart';
 
 /// 각 라우트 인스턴스의 소유 범위. 같은 프리뷰 안의 View들은 이 원장과 VM을 공유한다.
 class EntryDemoRoot extends StatelessWidget {
@@ -44,7 +45,6 @@ class EntryDemoView extends ConsumerWidget {
     final state = ref.watch(entryViewModelProvider);
     final vm = ref.read(entryViewModelProvider.notifier);
     final result = state.result;
-    final totals = state.totals;
     final deniedSearch =
         state.searching && result?.verdict == EntryVerdict.denied;
     void back() {
@@ -82,16 +82,7 @@ class EntryDemoView extends ConsumerWidget {
                   color: context.colors.labelNormal,
                 ),
               ),
-              Text(
-                totals == null
-                    ? '입장 현황을 볼 권한이 없습니다'
-                    : '입장 ${totals.entered} / 입금 확인 ${totals.confirmed}명',
-                key: const ValueKey('entry_totals'),
-                textAlign: TextAlign.center,
-                style: context.textStyles.body1Medium.copyWith(
-                  color: context.colors.labelNormal,
-                ),
-              ),
+              EntryStatusDisplay(totals: state.totals),
               if (result == null && state.searching)
                 EntryNameSearch(
                   query: state.query,
@@ -154,7 +145,7 @@ class EntryDemoView extends ConsumerWidget {
                         AppButton(
                           key: const ValueKey('entry_confirm'),
                           label: '1명 입장 처리',
-                          onPressed: vm.confirm,
+                          onPressed: () => vm.confirm(result),
                         ),
                       AppButton(
                         key: ValueKey(
