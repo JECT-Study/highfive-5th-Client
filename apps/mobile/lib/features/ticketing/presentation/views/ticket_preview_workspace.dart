@@ -15,6 +15,7 @@ import '../widgets/ticket_settings_section.dart';
 import '../widgets/ticket_sharing_entry.dart';
 import '../widgets/ticket_sales_section.dart';
 import '../widgets/ticket_description_section.dart';
+import 'ticket_account_owner_view.dart';
 import 'ticket_page_view.dart';
 
 /// 명세 없음: 경로의 설정 폼과 합성 dev 세션 메모리의 생성 상태를 연결한다.
@@ -182,6 +183,11 @@ class _ScopedWorkspaceState extends ConsumerState<_ScopedWorkspace> {
                               ),
                               TicketSharingEntry(
                                 scope: widget.scope,
+                                isCurrent: () => _model.canEdit,
+                              ),
+                              TicketAccountOwnerEntry(
+                                concertId: widget.scope.concertId,
+                                actorId: widget.scope.actorId,
                                 isCurrent: () => _model.canEdit,
                               ),
                             ],
