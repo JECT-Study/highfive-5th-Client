@@ -12,10 +12,12 @@ class ChatInboxList extends StatelessWidget {
     super.key,
     required this.items,
     required this.onOpenRoom,
+    this.tab = ChatInboxTab.all,
   });
 
   final List<ChatInboxItem> items;
   final ValueChanged<String> onOpenRoom;
+  final ChatInboxTab tab;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +27,12 @@ class ChatInboxList extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.x5),
           child: Text(
-            '아직 대화가 없어요.\n모집 공고에서 문의를 시작해 보세요.',
+            switch (tab) {
+              ChatInboxTab.all ||
+              ChatInboxTab.sent => '아직 대화가 없어요.\n모집 공고에서 문의를 시작해 보세요.',
+              ChatInboxTab.received => '아직 받은 문의가 없어요.\n공고에 문의가 오면 여기에 표시돼요.',
+              ChatInboxTab.concert => '아직 공연 채팅이 없어요.\n참여 중인 공연의 채팅이 여기에 표시돼요.',
+            },
             textAlign: TextAlign.center,
             style: context.textStyles.body1Regular.copyWith(
               color: context.colors.labelAlternative,

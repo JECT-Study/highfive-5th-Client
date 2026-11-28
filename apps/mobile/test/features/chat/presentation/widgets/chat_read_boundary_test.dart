@@ -16,7 +16,11 @@ Future<void> _show(
   String roomId, {
   GlobalKey<NavigatorState>? navigatorKey,
   ValueNotifier<bool>? active,
+  bool resumed = true,
 }) async {
+  if (resumed) {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  }
   final room = ChatReadBoundary(
     roomId: roomId,
     child: ChatRoomView(roomId: roomId, onBack: () {}),
@@ -67,6 +71,18 @@ void main() {
     room = await applicant.openInquiry(ChatDemoFixture.target);
   });
   tearDown(() => store.dispose());
+
+  testWidgets('초기 lifecycle 미확인 때는 남기고 첫 resumed 이후에만 읽는다', (tester) async {
+    tester.binding.resetInternalState();
+    await host.send(room.id, '초기 수신');
+    await _show(tester, applicant, room.id, resumed: false);
+    expect(tester.binding.lifecycleState, isNull);
+    expect(await _unread(tester, applicant, room.id), 1);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(await _unread(tester, applicant, room.id), 0);
+  });
 
   testWidgets('현재 방을 그린 뒤에만 읽고 다른 방은 그대로 남긴다', (tester) async {
     final other = await applicant.openInquiry(

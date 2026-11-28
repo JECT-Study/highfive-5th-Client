@@ -44,6 +44,7 @@ Future<void> _select(WidgetTester tester, int index) async {
 
 void main() {
   testWidgets('탭 필터·방 진입·복귀가 연결되고 다른 방은 미확인으로 남는다', (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final store = FakeChatStore(actors: ChatDemoFixture.actors);
     addTearDown(store.dispose);
     final applicant = store.bind(ChatDemoFixture.applicant.id);

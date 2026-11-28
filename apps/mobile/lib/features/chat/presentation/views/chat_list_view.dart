@@ -98,6 +98,7 @@ class _ChatListViewState extends ConsumerState<ChatListView> {
                   ),
                 ),
                 data: (items) => ChatInboxList(
+                  tab: _tab,
                   items: [
                     for (final item in items)
                       if (_tab == ChatInboxTab.all || item.tab == _tab) item,
