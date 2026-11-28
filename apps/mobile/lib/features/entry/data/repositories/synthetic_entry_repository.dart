@@ -19,8 +19,12 @@ class SyntheticEntryRepository {
           EntryBooking(
             id: 'demo-booking-${status.name}',
             concertId: 'demo-concert',
-            name: '예시 관객',
-            phoneSuffix: '0002',
+            name: switch (status) {
+              EntryBookingStatus.confirmed => '가상 관객',
+              EntryBookingStatus.pending => '입금 대기 가명',
+              EntryBookingStatus.cancelled => '취소 가명',
+            },
+            phoneSuffix: '000${status.index + 2}',
             band: '합성 밴드',
             status: status,
           ),
@@ -105,6 +109,40 @@ class SyntheticEntryRepository {
 
   EntryResult inspect(EntryScope requested, String ticketId) =>
       _inspect(requested, ticketId, clock());
+
+  /// null은 권한/범위 거절, 빈 목록은 미검색 또는 일치 없음이다.
+  /// 이름만 검색하며 가짜 뒷자리는 동명이인 행을 식별하는 표시값이다.
+  List<EntrySearchRow>? search(EntryScope requested, String query) {
+    if (!_allowed(requested)) return null;
+    final name = query.trim();
+    if (name.isEmpty) return const [];
+    final now = clock();
+    return [
+      for (final booking in _bookings.values)
+        if (booking.concertId == requested.concertId &&
+            booking.name.contains(name))
+          _searchRow(requested, booking, now),
+    ];
+  }
+
+  EntrySearchRow _searchRow(
+    EntryScope requested,
+    EntryBooking booking,
+    DateTime now,
+  ) {
+    final units = _tickets.values
+        .where((unit) => unit.bookingId == booking.id)
+        .toList();
+    final unused = units.where((unit) => !_entries.containsKey(unit.id));
+    // 선택 시에만 다음 미사용 단위를 고른다. 확정/재시도는 이 ID를 그대로 쓴다.
+    final selected = unused.isEmpty ? units.first : unused.first;
+    return EntrySearchRow(
+      booking: booking,
+      quantity: units.length,
+      remaining: unused.length,
+      result: _inspect(requested, selected.id, now),
+    );
+  }
 
   EntryResult _inspect(EntryScope requested, String ticketId, DateTime now) {
     if (!_allowed(requested)) return const EntryResult(EntryVerdict.denied);

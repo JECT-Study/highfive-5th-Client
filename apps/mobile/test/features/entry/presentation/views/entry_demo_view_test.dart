@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/entry/presentation/views/entry_demo_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
-import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/qr/qr_list_card.dart';
+import 'package:highfive/shared/widgets/show/entry_attendee_row.dart';
 
 Future<void> _start(WidgetTester tester) => tester.pumpWidget(
   ProviderScope(
@@ -146,16 +146,34 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await _start(tester);
-    final search = tester.widget<AppButton>(
-      find.byKey(const ValueKey('entry_name_search')),
-    );
-    expect(search.onPressed, isNull);
     final placeholder = find.byKey(const ValueKey('entry_scan_placeholder'));
     final size = tester.getSize(placeholder);
     expect(size.width, size.height);
     expect(tester.getCenter(placeholder).dx, 160);
     expect(size.width, lessThanOrEqualTo(320));
     expect(find.byKey(const ValueKey('entry_case_guest_2')), findsNothing);
+    await _tap(tester, 'entry_name_search');
+    await tester.enterText(
+      find.byKey(const ValueKey('entry_search_query')),
+      '가상',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(EntryAttendeeRow), findsNWidgets(2));
+    final pair = find.byKey(
+      const ValueKey('entry_search_booking_demo-booking-pair'),
+    );
+    await tester.ensureVisible(pair);
+    final detail = find.byTooltip('가짜 0001 신청 확인');
+    await tester.ensureVisible(detail);
+    await tester.tap(detail);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('entry_result')), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('entry_totals'))).data,
+      contains('입장 0'),
+    );
+    await _tap(tester, 'entry_search_back');
+    expect(find.byKey(const ValueKey('entry_scan')), findsOneWidget);
     await _tap(tester, 'entry_case_guest_1');
     await _tap(tester, 'entry_confirm');
 

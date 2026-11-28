@@ -15,6 +15,45 @@ void main() {
 
   tearDown(() => repository.dispose());
 
+  test('빈 이름은 명단을 노출하지 않고 결과 건수는 신청 수이며 가짜 뒷자리는 고유하다', () {
+    expect(repository.search(scope, '   '), isEmpty);
+    expect(repository.search(scope, '없는 가명'), isEmpty);
+    final single = repository.search(scope, '입금 대기')!;
+    expect(single.single.booking.id, 'demo-booking-pending');
+    expect(single.single.result.verdict, EntryVerdict.unpaid);
+
+    final sameName = repository.search(scope, '  가상 관객  ')!;
+    expect(sameName.map((row) => row.booking.id), [
+      'demo-booking-pair',
+      'demo-booking-confirmed',
+    ]);
+    expect(sameName.map((row) => row.booking.phoneSuffix), ['0001', '0002']);
+    expect(sameName.map((row) => row.quantity), [2, 1]);
+    expect(sameName.map((row) => row.remaining), [2, 1]);
+    expect(sameName.map((row) => row.result.verdict), [
+      EntryVerdict.ready,
+      EntryVerdict.expired,
+    ]);
+    expect(
+      repository.search(scope, '취소')!.single.result.verdict,
+      EntryVerdict.cancelled,
+    );
+    expect(repository.search(scope, '다른 공연'), isEmpty);
+    expect(repository.totals(scope)!.entered, 0);
+    expect(repository.totals(scope)!.confirmed, 3);
+  });
+
+  test('검색은 오래된 범위와 권한 상실을 빈 결과와 구별하고 명단을 주지 않는다', () {
+    final fresh = repository.activate('demo-concert', 'demo-operator');
+    expect(repository.search(scope, '가상'), isNull);
+    expect(repository.search(fresh, '가상')!.length, 2);
+
+    repository.revokeOperator();
+
+    expect(repository.search(fresh, ''), isNull);
+    expect(repository.search(fresh, '가상'), isNull);
+  });
+
   test('조회는 입장 수와 잔여를 바꾸지 않는다', () {
     final result = repository.inspect(scope, 'demo-unit-1');
 

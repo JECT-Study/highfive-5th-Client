@@ -1,0 +1,151 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/features/entry/presentation/views/entry_demo_view.dart';
+import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/show/entry_attendee_row.dart';
+
+Future<void> _tap(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Finder _key(String value) => find.byKey(ValueKey(value));
+
+Future<void> _query(WidgetTester tester, String value) async {
+  await tester.enterText(_key('entry_search_query'), value);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _start(WidgetTester tester) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      child: MaterialApp(theme: AppTheme.light, home: const EntryDemoRoot()),
+    ),
+  );
+  await _tap(tester, _key('entry_name_search'));
+}
+
+EntryAttendeeRow _pair(WidgetTester tester) => tester.widget<EntryAttendeeRow>(
+  find.descendant(
+    of: _key('entry_search_booking_demo-booking-pair'),
+    matching: find.byType(EntryAttendeeRow),
+  ),
+);
+
+int _count(WidgetTester tester) => int.parse(
+  RegExp(r'\d+')
+      .firstMatch(tester.widget<Text>(_key('entry_search_count')).data!)![0]!,
+);
+
+void main() {
+  testWidgets('검색 전과 0건·1건·동명이인 여러 건을 구별하고 실제 신청 수를 표시한다', (tester) async {
+    await _start(tester);
+    expect(_key('entry_search_initial'), findsOneWidget);
+    expect(find.byType(EntryAttendeeRow), findsNothing);
+    await _query(tester, '   ');
+    expect(_key('entry_search_initial'), findsOneWidget);
+    await _query(tester, '없는 가명');
+    expect(_key('entry_search_empty'), findsOneWidget);
+    expect(find.byType(EntryAttendeeRow), findsNothing);
+    expect(_count(tester), 0);
+
+    await _query(tester, '입금 대기');
+    expect(find.byType(EntryAttendeeRow), findsOneWidget);
+    expect(_count(tester), 1);
+    await _query(tester, '가상');
+    expect(find.byType(EntryAttendeeRow), findsNWidgets(2));
+    expect(_count(tester), 2);
+    expect(
+      tester
+          .widgetList<EntryAttendeeRow>(find.byType(EntryAttendeeRow))
+          .map((row) => row.phone),
+      ['가짜 0001', '가짜 0002'],
+    );
+  });
+
+  for (final sample in const [
+    (query: '입금 대기', suffix: '0003', result: 'entry_unpaid'),
+    (query: '취소', suffix: '0004', result: 'entry_cancelled'),
+    (query: '가상', suffix: '0002', result: 'entry_expired'),
+  ]) {
+    testWidgets('${sample.result} 행은 쓰기 없이 이유를 확인하고 같은 검색으로 복귀한다', (
+      tester,
+    ) async {
+      await _start(tester);
+      await _query(tester, sample.query);
+      final row = tester.widget<EntryAttendeeRow>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is EntryAttendeeRow &&
+              widget.phone == '가짜 ${sample.suffix}',
+        ),
+      );
+      expect(row.onEnter, isNull);
+
+      await _tap(tester, find.byTooltip('가짜 ${sample.suffix} 신청 확인'));
+
+      expect(_key(sample.result), findsOneWidget);
+      expect(_key('entry_confirm'), findsNothing);
+      expect(tester.widget<Text>(_key('entry_totals')).data, contains('입장 0'));
+      await _tap(tester, _key('entry_next_scan'));
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        sample.query,
+      );
+    });
+  }
+
+  testWidgets('행 본문은 소비하지 않고 명시적 확정 뒤 부분·완료 잔여가 같은 목록에 반영된다', (tester) async {
+    await _start(tester);
+    await _query(tester, '가상');
+    await _tap(
+      tester,
+      find.descendant(
+        of: _key('entry_search_booking_demo-booking-pair'),
+        matching: find.text('가상 관객'),
+      ),
+    );
+    expect(_key('entry_result'), findsNothing);
+    expect(tester.widget<Text>(_key('entry_totals')).data, contains('입장 0'));
+    await _tap(tester, find.byTooltip('가짜 0001 신청 확인'));
+    expect(_key('entry_result'), findsOneWidget);
+    expect(tester.widget<Text>(_key('entry_totals')).data, contains('입장 0'));
+
+    await _tap(tester, _key('entry_confirm'));
+    expect(_key('entry_complete'), findsOneWidget);
+    await _tap(tester, _key('entry_next_scan'));
+    expect(_pair(tester).enterLabel, '1명');
+    expect(_pair(tester).onEnter, isNotNull);
+    expect(
+      tester.widget<Text>(_key('entry_search_status_demo-booking-pair')).data,
+      contains('부분 입장'),
+    );
+    await _tap(tester, find.byTooltip('가짜 0001 신청 확인'));
+    await _tap(tester, _key('entry_confirm'));
+    await _tap(tester, _key('entry_next_scan'));
+    expect(_pair(tester).enterLabel, '0명');
+    expect(_pair(tester).onEnter, isNull);
+    await _tap(tester, find.byTooltip('가짜 0001 신청 확인'));
+    expect(_key('entry_duplicate'), findsOneWidget);
+    expect(tester.widget<Text>(_key('entry_totals')).data, contains('입장 2'));
+  });
+
+  testWidgets('확정 전 권한 상실은 검색어와 명단을 폐기하며 재진입에도 명단을 노출하지 않는다', (tester) async {
+    await _start(tester);
+    await _query(tester, '가상');
+    await _tap(tester, find.byTooltip('가짜 0001 신청 확인'));
+    await _tap(tester, _key('entry_dev_cases_toggle'));
+
+    await _tap(tester, _key('entry_revoke_before_confirm'));
+
+    expect(_key('entry_denied'), findsOneWidget);
+    expect(find.byType(EntryAttendeeRow), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    await _tap(tester, _key('entry_search_back'));
+    await _tap(tester, _key('entry_name_search'));
+    expect(_key('entry_denied'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+  });
+}

@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show BackButtonListener, PopScope;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -90,30 +89,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (isDev)
         GoRoute(
           path: AppRoutes.devEntry,
-          builder: (context, state) => BackButtonListener(
-            onBackButtonPressed: () async {
-              // 쌓인 화면은 라우터의 정상 pop에 맡긴다. 직접 진입만 소비한다.
-              if (context.canPop()) return false;
-              context.go(AppRoutes.devWidgets);
-              return true;
+          builder: (context, state) => EntryDemoRoot(
+            canPop: context.canPop(),
+            onBack: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go(AppRoutes.devWidgets);
+              }
             },
-            child: PopScope<Object?>(
-              canPop: context.canPop(),
-              onPopInvokedWithResult: (didPop, _) {
-                if (!didPop && !context.canPop()) {
-                  context.go(AppRoutes.devWidgets);
-                }
-              },
-              child: EntryDemoRoot(
-                onBack: () {
-                  if (context.canPop()) {
-                    context.pop();
-                  } else {
-                    context.go(AppRoutes.devWidgets);
-                  }
-                },
-              ),
-            ),
           ),
         ),
       GoRoute(

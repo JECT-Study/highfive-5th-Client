@@ -161,6 +161,86 @@ void main() {
     );
   });
 
+  for (final direct in [false, true]) {
+    for (final systemBack in [false, true]) {
+      testWidgets(
+        '${direct ? '직접' : '갤러리'} 진입 검색의 ${systemBack ? '시스템' : '상단'} 뒤로가기는 같은 원장의 스캔으로 복귀하고 종료 후 상태를 버린다',
+        (tester) async {
+          final container = await _container(Flavor.dev, null);
+          addTearDown(container.dispose);
+          final router = container.read(routerProvider);
+          router.go(direct ? AppRoutes.devEntry : AppRoutes.devWidgets);
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp.router(
+                theme: AppTheme.light,
+                routerConfig: router,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          if (!direct) await _tap(tester, 'entry_demo_link');
+          await _tap(tester, 'entry_name_search');
+          await tester.enterText(
+            find.byKey(const ValueKey('entry_search_query')),
+            '가상',
+          );
+          await tester.pumpAndSettle();
+          final detail = find.byTooltip('가짜 0001 신청 확인');
+          await tester.ensureVisible(detail);
+          await tester.tap(detail);
+          await tester.pumpAndSettle();
+          await _tap(tester, 'entry_confirm');
+          expect(_visibleTotals(tester), [1, 3]);
+          await _tap(tester, 'entry_next_scan');
+          expect(find.byKey(const ValueKey('entry_search')), findsOneWidget);
+          expect(
+            ModalRoute.of(tester.element(find.byType(EntryDemoView)))!
+                .popDisposition,
+            RoutePopDisposition.doNotPop,
+          );
+
+          if (systemBack) {
+            await tester.binding.handlePopRoute();
+            await tester.pumpAndSettle();
+          } else {
+            await _tap(tester, 'entry_search_back');
+          }
+
+          expect(find.byKey(const ValueKey('entry_scan')), findsOneWidget);
+          expect(_visibleTotals(tester), [1, 3]);
+          await _tap(tester, 'entry_name_search');
+          expect(
+            find.byKey(const ValueKey('entry_search_initial')),
+            findsOneWidget,
+          );
+          expect(
+            tester.widget<TextField>(find.byType(TextField)).controller!.text,
+            isEmpty,
+          );
+          await _tap(tester, 'entry_search_back');
+          await _tap(tester, 'entry_case_guest_1');
+          expect(find.byKey(const ValueKey('entry_duplicate')), findsOneWidget);
+          await _tap(tester, 'entry_back');
+          expect(find.byType(WidgetGalleryView), findsOneWidget);
+          await _tap(tester, 'entry_demo_link');
+          expect(_visibleTotals(tester), [0, 3]);
+          await _tap(tester, 'entry_name_search');
+          expect(
+            find.byKey(const ValueKey('entry_search_initial')),
+            findsOneWidget,
+          );
+          expect(
+            tester.widget<TextField>(find.byType(TextField)).controller!.text,
+            isEmpty,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
   for (final denied in [false, true]) {
     testWidgets(
       '동시에 연 입장 프리뷰는 ${denied ? '권한 상실' : '1/3 입장'} 상태를 섞지 않고 복귀 시 보존한다',
