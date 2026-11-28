@@ -1,0 +1,110 @@
+# JECT-175 홈 카드: 부모 세션의 직렬 QA 인계
+
+기준은 공개된 #34 `09844a3`이다. 이 문서는 실행 결과가 아니다.
+빌드, FVM, 테스트, 시뮬레이터, 캡처를 이 작업에서 실행하지 않았다.
+자동 첨부된 LSP는 이 워크트리의 Flutter 패키지를 찾지 못했다.
+포맷·분석·단위/위젯/라우터 테스트 및 시각 대조는 부모 세션이 수행한다.
+
+## 연결과 선택 이유
+
+- `apps/mobile/lib/app/router.dart`: 인증된 dev `/home`은 `DevHomeDemo`,
+  prod `/home`은 기존 빈 `HomeView`이다. 일반 경로의 인증 redirect는 유지한다.
+  인증 없는 프리뷰는 dev에만 등록한 `/dev/home`이다.
+  `/dev/widgets`의 `home_demo_link`로도 접근한다.
+- `apps/mobile/lib/app/dev_home_demo.dart`: 경로 인스턴스별 원장 소유자,
+  인증 세션별 폐기, 홈/현장 신청/입장 콜백 조립을 담당한다.
+  화면 이동은 같은 원장 안의 표면 전환이다. 다른 경로 인스턴스는 공유하지 않는다.
+  세션 통지는 기존 원장을 렌더 전에 폐기한다.
+  원장 변경, 공연·담당자 변경 및 표면 전환은 이전 홈 콜백을 무효화한다.
+- `apps/mobile/lib/features/home/presentation/views/home_view.dart`:
+  카드와 dev 조작 슬롯만 받는다. entry 기능을 import하지 않는다.
+- `apps/mobile/lib/features/home/presentation/widgets/home_concert_card.dart`:
+  기존 shared `HomeShowCard`의 ticket/summary/dDay를 재사용한다.
+  판매 전은 밴드, 판매 중은 신청 **건수**/대기 **건수**/다음 일정,
+  당일은 입장/입금 확인 **인원**과 두 동작을 표시한다.
+- `apps/mobile/lib/features/home/models/home_show_phase.dart`:
+  주입된 UTC 시각에 9시간을 더해 KST 날짜를 비교한다.
+  기기 현재 시각·시간대·타이머를 사용하지 않는다.
+- `apps/mobile/lib/features/entry/data/repositories/synthetic_entry_repository.dart`:
+  새 `applicationTotals`는 기존 원장에서 취소를 제외한 신청과 대기를 센다.
+  기존 `totals`, 현장 접수, 모의 입금, 개별 티켓 입장 명령을 그대로 공유한다.
+  전체 현황 권한은 기존 입장 담당 범위를 따른다는 **합성 정책**이다.
+  자기 밴드의 현장 입금 권한만 가진 담당자에게 전체 집계를 제공하지 않는다.
+
+Layout: 기존 홈 제목 아래 공통 카드 하나, 별도 접이식 DEV 사례 조작.
+실제 운영 카드에는 시안 외 메뉴를 추가하지 않는다.
+서버·카메라·실제 QR·계좌·결제·영속 저장은 연결하지 않는다.
+프리뷰 종료 시 원장을 버리며, 실제 서버 권한표나 날짜 정책을 확정하지 않는다.
+
+## 캡처 키와 정확한 상태
+
+각 캡처는 부모가 최종 변경 소스의 실제 렌더를 확인한 뒤 생성한다.
+최소 320 폭에서 네 상태를 확인한다. 캡처 전 사례 패널을 접고 카드가 보이도록
+위로 스크롤한다. 공통 펼침/접힘 키는 `entry_dev_cases_toggle`이다.
+
+| 파일명 제안 | 사례 버튼 키 | 카드 키 | 고정 UTC → KST | 기대 |
+|---|---|---|---|---|
+| `175-before-sales.png` | `home_case_beforeSales` | `home_card_beforeSales` | 2026-11-19 00:00 → 09:00 | 두 합성 밴드와 프로필 자리, 집계 없음 |
+| `175-selling.png` | `home_case_selling` | `home_card_selling` | 2026-11-27 14:59 → 23:59 | 신청 3건, 대기 1건, 11.28 리허설 |
+| `175-day-open.png` | `home_case_dayOpen` | `home_card_dayOpen` | 2026-11-28 09:30 → 18:30 | 공연 19:00, 입장 18:00, 입장 0명/확인 3명, 두 동작 |
+| `175-day-closed.png` | `home_case_dayClosed` | `home_card_dayClosed` | 위와 같음 | 신청 마감 비활성, 현장 입장 활성 |
+| `175-home-return.png` | 아래 왕복 절차 | `home_card_dayOpen` | 위와 같음 | 입장 1명/확인 5명 |
+
+판매 전후 프레임은 각각 `2217:123781`, `2217:123548`,
+당일/마감 프레임은 `2217:123815`, `2217:123872`다.
+이 작업에서 Figma를 재캡처하지 않았으며 부모가 조사한 프레임과
+acceptance/handoff를 표시 계약으로 사용했다. 픽셀 일치는 미검증이다.
+
+기존 J171 원장의 확인 티켓 3매에는 만료 사례 1매가 포함된다.
+따라서 이 기준 HEAD의 분모는 2가 아닌 **3**이다. 만료 티켓은 입장할 수 없지만
+기존 집계의 확인 상태 정책은 바꾸지 않았다.
+
+## 홈 → 모의 입금 → 입장 → 홈
+
+1. 새 dev `/dev/home` 또는 인증된 dev `/home`에 진입한다.
+   초기 `home_card_dayOpen`은 0명/3명이다.
+2. 카드의 약한 버튼 `현장 신청 QR`을 누른다.
+   `onsite_application_sheet`와 `onsite_qr_placeholder`만 열린다.
+   표식을 열거나 닫아도 신청/확인/입장 수는 바뀌지 않는다.
+3. `onsite_create_pending`으로 합성 신청 2매를 접수한다.
+   `onsite_row_demo-onsite-1` 행의 버튼으로 모의 이체 검토를 연다.
+   아직 확인 인원은 3명, 입장 인원은 0명이다.
+4. `onsite_confirm_deposit`을 누른다. 확인 인원만 5명이 된다.
+   같은 행의 버튼으로 해당 신청의 입장 상세를 연다.
+5. `entry_confirm`으로 한 매를 입장 처리한다. `entry_complete`가 보인다.
+   `entry_search_back`으로 검색을 닫고 `entry_back`으로 홈에 돌아온다.
+   `home_card_dayOpen`은 1명/5명이다. 같은 확정 콜백을 다시 호출해도 유지한다.
+6. 판매 중 사례로 바꾸면 신청 4건/대기 1건이다.
+   신청 하나의 2매를 2건으로 세지 않는지 확인한다.
+
+## 경계·권한·격리
+
+- `home_case_selling`의 KST 23:59에서 `home_case_midnight`의
+  UTC 2026-11-27 15:00/KST 11-28 00:00으로 바꾸면 당일 카드가 된다.
+- 판매 중 `home_empty_schedule`을 누르면 다음 일정만 `일정 없음`이다.
+- `home_actor_demo-deposit-only`: 전체 수치 없음, 신청 QR 가능, 현장 입장 불가.
+  `home_actor_demo-denied`: 수치 없음, 두 동작 불가.
+  `home_actor_demo-operator`: 전체 현황과 두 동작 복구.
+- `home_other_concert`: 이전 공연 수치가 사라지고 권한 없는 다른 공연이 보인다.
+  같은 버튼으로 복귀해도 이전 콜백은 현재 범위의 권한이 아니다.
+- 열린 신청에서 기존 `onsite_close_sales` 사례를 실행하거나 홈 마감 사례로 바꾼다.
+  신규 접수는 막히고 이미 확인된 티켓 입장은 가능해야 한다.
+- `/home`에서 변경 후 별도 `/dev/home`을 push하면 새 0명/3명 원장이다.
+  pop하면 기존 홈의 변경 수치가 유지된다. 별도 `/dev/entry`도 독립 원장이다.
+  로그아웃/계정 변경/인증 상태 갱신 시 기존 원장은 폐기한다.
+- prod `/home`, prod `/dev/home`, prod `/dev/entry`에는 합성 카드·원장을 노출하지 않는다.
+  로그아웃 상태의 일반 `/home` 및 `/shows/.../entry`는 기존 인증 흐름을 따른다.
+
+## 부모가 실행할 검증과 문제 확인 순서
+
+새 테스트:
+
+- `apps/mobile/test/features/home/models/home_show_phase_test.dart`
+- `apps/mobile/test/features/entry/data/repositories/home_application_totals_test.dart`
+- `apps/mobile/test/app/dev_home_demo_test.dart`
+
+기존 entry 원장/VM/위젯/라우터 회귀와 함께 포맷, import 검사, analyze를 순차 실행한다.
+새 테스트의 실행·red/green·화면 검증은 모두 미확인이다.
+실패 시 `applicationTotals`의 건수 단위 → 기존 `totals`의 매수 단위 →
+`DevHomeDemo`의 경로/세션 소유권 → 최신 scope/revision 가드 순서로 확인한다.
+UI는 공통 카드와 토큰만 재사용했으나 320 폭의 글자 생략과 접근성은 실제 렌더 확인이 필요하다.

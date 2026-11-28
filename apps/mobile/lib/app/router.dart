@@ -14,6 +14,7 @@ import '../features/entry/presentation/views/entry_demo_view.dart';
 import '../features/home/presentation/views/home_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
+import 'dev_home_demo.dart';
 import 'main_shell.dart';
 import 'providers.dart';
 import 'routes.dart';
@@ -41,6 +42,7 @@ String? sessionRedirect(
   // dev 위젯 모음은 로그인과 상관없이 연다 (dev flavor 라우터에만 등록된다).
   if (location == AppRoutes.devWidgets) return null;
   if (allowDevEntry && location == AppRoutes.devEntry) return null;
+  if (allowDevEntry && location == AppRoutes.devHome) return null;
   if (session.isLoading && !session.hasValue && !session.hasError) {
     return location == AppRoutes.splash ? null : AppRoutes.splash;
   }
@@ -84,6 +86,20 @@ final routerProvider = Provider<GoRouter>((ref) {
           builder: (context, state) => WidgetGalleryView(
             initialFolder: state.uri.queryParameters['folder'],
             onOpenEntry: () => context.push(AppRoutes.devEntry),
+            onOpenHome: () => context.push(AppRoutes.devHome),
+          ),
+        ),
+      if (isDev)
+        GoRoute(
+          path: AppRoutes.devHome,
+          builder: (context, state) => DevHomeDemo(
+            onBack: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go(AppRoutes.devWidgets);
+              }
+            },
           ),
         ),
       if (isDev)
@@ -128,7 +144,8 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.home,
-                builder: (context, state) => const HomeView(),
+                builder: (context, state) =>
+                    isDev ? const DevHomeDemo() : const HomeView(),
               ),
             ],
           ),

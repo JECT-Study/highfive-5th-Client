@@ -450,6 +450,21 @@ class SyntheticEntryRepository {
     );
   }
 
+  EntryApplicationTotals? applicationTotals(EntryScope requested) {
+    if (!_allowed(requested)) return null;
+    final rows = _bookings.values.where(
+      (booking) =>
+          booking.concertId == requested.concertId &&
+          booking.status != EntryBookingStatus.cancelled,
+    );
+    return EntryApplicationTotals(
+      applications: rows.length,
+      pending: rows
+          .where((booking) => booking.status == EntryBookingStatus.pending)
+          .length,
+    );
+  }
+
   void dispose() {
     if (_disposed) return;
     _disposed = true;
