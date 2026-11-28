@@ -102,11 +102,14 @@ class _WidgetGalleryViewState extends State<WidgetGalleryView> {
               )
             : null,
       ),
-      body: Column(
+      body: ListView(
+        // 링크·폴더·입력 예시가 키보드 위의 같은 스크롤 영역을 사용한다.
+        key: ValueKey(_folder),
+        padding: const EdgeInsets.all(AppSpacing.x4),
         children: [
           if (widget.onOpenHome case final onOpenHome?)
             Padding(
-              padding: const EdgeInsets.all(AppSpacing.x4),
+              padding: const EdgeInsets.only(bottom: AppSpacing.x4),
               child: AppButton(
                 key: const ValueKey('home_demo_link'),
                 label: 'DEV · 합성 홈 카드',
@@ -115,7 +118,7 @@ class _WidgetGalleryViewState extends State<WidgetGalleryView> {
             ),
           if (widget.onOpenEntry case final onOpenEntry?)
             Padding(
-              padding: const EdgeInsets.all(AppSpacing.x4),
+              padding: const EdgeInsets.only(bottom: AppSpacing.x4),
               child: AppButton(
                 key: const ValueKey('entry_demo_link'),
                 label: 'DEV · 합성 입장 흐름',
@@ -124,10 +127,7 @@ class _WidgetGalleryViewState extends State<WidgetGalleryView> {
             ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.x4,
-              vertical: AppSpacing.x2,
-            ),
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.x2),
             child: Row(
               spacing: AppSpacing.x2,
               children: [
@@ -145,23 +145,14 @@ class _WidgetGalleryViewState extends State<WidgetGalleryView> {
               ],
             ),
           ),
-          Expanded(
-            child: ListView(
-              // 폴더를 바꾸면 맨 위부터 다시 보여준다.
-              key: ValueKey(_folder),
-              padding: const EdgeInsets.all(AppSpacing.x4),
-              children: [
-                for (final folder in _GalleryFolder.values)
-                  if (_folder == null || _folder == folder) ...[
-                    GalleryFolderHeader(
-                      folder: folder.path,
-                      figmaSection: folder.figmaSection,
-                    ),
-                    ..._sections(context, folder),
-                  ],
-              ],
-            ),
-          ),
+          for (final folder in _GalleryFolder.values)
+            if (_folder == null || _folder == folder) ...[
+              GalleryFolderHeader(
+                folder: folder.path,
+                figmaSection: folder.figmaSection,
+              ),
+              ..._sections(context, folder),
+            ],
         ],
       ),
     );

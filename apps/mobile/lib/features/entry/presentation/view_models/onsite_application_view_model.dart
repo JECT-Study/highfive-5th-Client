@@ -159,7 +159,10 @@ class OnsiteApplicationViewModel extends Notifier<OnsiteApplicationState> {
 
   void closeSales() => _repository.setOnsiteSalesOpen(state.scope, open: false);
 
-  void revokePermission() => _repository.revokeOperator(state.scope);
+  void revokePermission(SyntheticTransferReview review) {
+    if (!identical(state.review, review)) return;
+    _repository.revokeOperator(review.scope);
+  }
 
   void cancelReviewedApplication(SyntheticTransferReview review) {
     if (_cancellingReview != null || !identical(state.review, review)) return;

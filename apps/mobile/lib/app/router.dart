@@ -94,6 +94,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         GoRoute(
           path: AppRoutes.devHome,
           builder: (context, state) => DevHomeDemo(
+            canPop: context.canPop(),
             onBack: () {
               if (context.canPop()) {
                 context.pop();

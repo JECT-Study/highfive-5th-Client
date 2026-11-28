@@ -31,6 +31,62 @@ Future<void> _pumpApp(WidgetTester tester, Flavor flavor) async {
 }
 
 void main() {
+  testWidgets('320x568의 갤러리 링크는 내용과 스크롤하고 IME 300에서도 입력이 보인다', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: WidgetGalleryView(
+          initialFolder: 'generic',
+          onOpenHome: () {},
+          onOpenEntry: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final homeLink = find.byKey(const ValueKey('home_demo_link'));
+    final entryLink = find.byKey(const ValueKey('entry_demo_link'));
+    final homeTop = tester.getTopLeft(homeLink).dy;
+    final entryTop = tester.getTopLeft(entryLink).dy;
+    final list = find.byType(ListView).first;
+
+    await tester.drag(list, const Offset(0, -48));
+    await tester.pumpAndSettle();
+
+    expect(tester.getTopLeft(homeLink).dy, lessThan(homeTop));
+    expect(tester.getTopLeft(entryLink).dy, lessThan(entryTop));
+    final input = find.byType(TextField).first;
+    await tester.scrollUntilVisible(
+      input,
+      200,
+      scrollable: find
+          .descendant(of: list, matching: find.byType(Scrollable))
+          .first,
+    );
+    await tester.showKeyboard(input);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(input);
+    await tester.pumpAndSettle();
+    await tester.enterText(input, 'synthetic');
+    await tester.pumpAndSettle();
+
+    expect(tester.testTextInput.isVisible, isTrue);
+    final editable = tester.widget<EditableText>(
+      find.byType(EditableText).first,
+    );
+    expect(editable.focusNode.hasFocus, isTrue);
+    expect(editable.controller.text, 'synthetic');
+    final inputBounds = tester.getRect(input);
+    final viewport = tester.getRect(list);
+    expect(inputBounds.top, greaterThanOrEqualTo(viewport.top));
+    expect(inputBounds.bottom, lessThanOrEqualTo(viewport.bottom));
+    expect(inputBounds.bottom, lessThanOrEqualTo(268));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('dev에서 DEV 띠를 길게 누르면 위젯 모음이 열린다', (tester) async {
     await _pumpApp(tester, Flavor.dev);
 

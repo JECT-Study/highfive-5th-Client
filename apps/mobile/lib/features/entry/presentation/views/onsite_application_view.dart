@@ -208,7 +208,9 @@ class OnsiteApplicationView extends ConsumerWidget {
                               AppButton(
                                 key: const ValueKey('onsite_revoke_review'),
                                 label: 'DEV · 검토 중 담당 권한 회수',
-                                onPressed: guarded(vm.revokePermission),
+                                onPressed: guarded(
+                                  () => vm.revokePermission(review),
+                                ),
                               ),
                             ],
                           ),

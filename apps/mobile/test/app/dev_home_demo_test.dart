@@ -93,6 +93,112 @@ Future<void> rowAction(WidgetTester tester) => tap(
 );
 
 void main() {
+  for (final pushed in [false, true]) {
+    testWidgets(
+      '${pushed ? 'push한' : '직접 진입한'} 홈 프리뷰는 predictive pop 정책에 따라 갤러리로 한 번만 돌아간다',
+      (tester) async {
+        final container = await start(
+          tester,
+          location: pushed ? AppRoutes.devEntry : AppRoutes.devHome,
+        );
+        final router = container.read(routerProvider);
+        if (pushed) {
+          router.push(AppRoutes.devWidgets);
+          await tester.pumpAndSettle();
+          await keyTap(tester, 'home_demo_link');
+        }
+        final route = ModalRoute.of(
+          tester.element(find.byType(HomeConcertCard)),
+        )!;
+        expect(
+          route.popDisposition,
+          pushed ? RoutePopDisposition.pop : RoutePopDisposition.doNotPop,
+        );
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(WidgetGalleryView), findsOneWidget);
+        expect(find.byType(HomeConcertCard), findsNothing);
+        expect(
+          router.routerDelegate.currentConfiguration.last.matchedLocation,
+          AppRoutes.devWidgets,
+        );
+        if (pushed) {
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(find.byType(EntryDemoView), findsOneWidget);
+          expect(find.byType(WidgetGalleryView), findsNothing);
+        } else {
+          expect(router.canPop(), isFalse);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final fromEntry in [false, true]) {
+    for (final systemBack in [false, true]) {
+      testWidgets(
+        '${fromEntry ? '입장 대기' : '홈'}에서 연 현장 목록은 ${systemBack ? '시스템' : '화면'} 뒤로가기로 원점에 복귀한다',
+        (tester) async {
+          await start(tester);
+          if (fromEntry) {
+            await tap(tester, homeActions().last);
+            await keyTap(tester, 'entry_case_guest_1');
+            await keyTap(tester, 'entry_close_result');
+            await keyTap(tester, 'entry_onsite_application');
+            await keyTap(tester, 'onsite_open_sheet');
+          } else {
+            await tap(tester, homeActions().first);
+          }
+          await keyTap(tester, 'onsite_create_pending');
+          final scoped = ProviderScope.containerOf(
+            tester.element(find.byType(OnsiteApplicationView)),
+          );
+          final repository = scoped.read(entryRepositoryProvider);
+          await rowAction(tester);
+          for (var step = 0; step < 2; step++) {
+            if (systemBack) {
+              await tester.binding.handlePopRoute();
+              await tester.pumpAndSettle();
+            } else {
+              await keyTap(tester, 'onsite_back');
+            }
+            if (step == 0) {
+              expect(keyed('onsite_transfer_review'), findsNothing);
+              expect(keyed('onsite_page'), findsOneWidget);
+            }
+          }
+
+          expect(
+            fromEntry ? keyed('entry_scan') : find.byType(HomeConcertCard),
+            findsOneWidget,
+          );
+          expect(find.byType(OnsiteApplicationView), findsNothing);
+          expect(scoped.read(entryRepositoryProvider), same(repository));
+          expect(scoped.read(entryViewModelProvider).selection, isNull);
+          expect(scoped.read(entryViewModelProvider).result, isNull);
+          expect(scoped.read(entryViewModelProvider).searching, isFalse);
+          expect(
+            scoped.read(onsiteApplicationViewModelProvider).request,
+            isNull,
+          );
+          expect(
+            scoped.read(onsiteApplicationViewModelProvider).review,
+            isNull,
+          );
+          expect(
+            repository.onsiteApplications(repository.scope)!.single.status,
+            EntryBookingStatus.pending,
+          );
+          expect(repository.totals(repository.scope)!.entered, 0);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
   testWidgets('320 폭에서 네 카드 상태와 빈 일정 및 KST 날짜 전환을 표시한다', (tester) async {
     tester.view.physicalSize = const Size(320, 900);
     tester.view.devicePixelRatio = 1;

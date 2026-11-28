@@ -21,10 +21,16 @@ import '../shared/widgets/home/home_show_card.dart';
 /// dev 라우터만 생성한다. 홈과 조작 화면은 같은 경로 소유 원장을 읽는다.
 /// 세션 통지 즉시 이전 원장을 폐기하고 다음 렌더에서 새 소유 범위를 만든다.
 class DevHomeDemo extends ConsumerWidget {
-  const DevHomeDemo({super.key, this.onBack, this.homeReselections});
+  const DevHomeDemo({
+    super.key,
+    this.onBack,
+    this.homeReselections,
+    this.canPop = true,
+  });
 
   final VoidCallback? onBack;
   final Listenable? homeReselections;
+  final bool canPop;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,6 +41,7 @@ class DevHomeDemo extends ConsumerWidget {
       onBack: onBack,
       isActive: isActive,
       homeReselections: homeReselections,
+      canPop: canPop,
     );
     if (router == null) return ledger(() => true);
     final pageKey = GoRouterState.of(context).pageKey;
@@ -56,11 +63,13 @@ class _HomeLedgerOwner extends ConsumerStatefulWidget {
     this.onBack,
     required this.isActive,
     this.homeReselections,
+    required this.canPop,
   });
 
   final VoidCallback? onBack;
   final bool Function() isActive;
   final Listenable? homeReselections;
+  final bool canPop;
 
   @override
   ConsumerState<_HomeLedgerOwner> createState() => _HomeLedgerOwnerState();
@@ -87,6 +96,7 @@ class _HomeLedgerOwnerState extends ConsumerState<_HomeLedgerOwner> {
         onBack: widget.onBack,
         isActive: widget.isActive,
         homeReselections: widget.homeReselections,
+        canPop: widget.canPop,
       ),
     );
   }
@@ -101,6 +111,7 @@ class _HomeNavigation extends ConsumerStatefulWidget {
     required this.isActive,
     this.onBack,
     this.homeReselections,
+    required this.canPop,
   });
 
   final DateTime Function() now;
@@ -108,6 +119,7 @@ class _HomeNavigation extends ConsumerStatefulWidget {
   final VoidCallback? onBack;
   final bool Function() isActive;
   final Listenable? homeReselections;
+  final bool canPop;
 
   @override
   ConsumerState<_HomeNavigation> createState() => _HomeNavigationState();
@@ -117,6 +129,7 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
   late final _repository = ref.read(entryRepositoryProvider);
   late void Function() _unlisten;
   _Surface _surface = _Surface.home;
+  _Surface _applicationOrigin = _Surface.home;
   int _revision = 0;
   bool _emptySchedule = false;
 
@@ -136,6 +149,7 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
         ref.invalidate(entryViewModelProvider);
         ref.invalidate(onsiteApplicationViewModelProvider);
         _surface = _Surface.home;
+        _applicationOrigin = _Surface.home;
       }
       if (mounted) setState(() => _revision++);
     });
@@ -165,6 +179,7 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
     if (!mounted || !widget.isActive()) return;
     ref.read(onsiteApplicationViewModelProvider.notifier).discardDraft();
     ref.read(entryViewModelProvider.notifier).closeSearch();
+    _applicationOrigin = _Surface.home;
     _move(_Surface.home);
   }
 
@@ -208,7 +223,12 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
       return OnsiteApplicationView(
         isActive: () =>
             mounted && widget.isActive() && _surface == _Surface.application,
-        onBack: home,
+        onBack: () {
+          if (!current()) return;
+          ref.read(onsiteApplicationViewModelProvider.notifier).discardDraft();
+          ref.read(entryViewModelProvider.notifier).closeSearch();
+          _move(_applicationOrigin);
+        },
         onLookup: () {
           if (!ready()) return;
           final vm = ref.read(entryViewModelProvider.notifier);
@@ -241,6 +261,8 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
                     _repository.onsiteApplications(scope) == null) {
                   return;
                 }
+                ref.read(entryViewModelProvider.notifier).closeSearch();
+                _applicationOrigin = _Surface.entry;
                 _move(_Surface.application);
               },
       );
@@ -267,7 +289,7 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
               (label: '입금 대기', value: '${applications.pending}건'),
             ],
           ];
-    return HomeView(
+    final page = HomeView(
       concert: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.x4,
@@ -303,6 +325,7 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
                     ref
                         .read(onsiteApplicationViewModelProvider.notifier)
                         .openApplicationSheet();
+                    _applicationOrigin = _Surface.home;
                     _move(_Surface.application);
                   }
                 : null,
@@ -319,6 +342,7 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
                       _move(_Surface.entry);
                     } else if (_phase == HomeShowPhase.dayClosed &&
                         _repository.onsiteApplications(scope) != null) {
+                      _applicationOrigin = _Surface.home;
                       _move(_Surface.application);
                     }
                   },
@@ -422,6 +446,28 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
           ],
         ),
       ),
+    );
+    final onBack = widget.onBack;
+    if (onBack == null) return page;
+    void exitPreview() {
+      if (current() && !widget.canPop) onBack();
+    }
+
+    final popPage = PopScope<Object?>(
+      canPop: !widget.isActive() || widget.canPop,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) exitPreview();
+      },
+      child: page,
+    );
+    if (Router.maybeOf(context) == null) return popPage;
+    return BackButtonListener(
+      onBackButtonPressed: () async {
+        if (!current() || widget.canPop) return false;
+        exitPreview();
+        return true;
+      },
+      child: popPage,
     );
   }
 }
