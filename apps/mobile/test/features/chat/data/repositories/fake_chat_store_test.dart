@@ -65,6 +65,7 @@ void main() {
     final second = await applicant.openInquiry(
       InquiryTarget(
         postId: 'another-post',
+        concertId: original.concertId,
         title: original.title,
         details: original.details,
         host: original.host,

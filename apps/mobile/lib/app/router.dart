@@ -9,7 +9,7 @@ import '../features/auth/presentation/views/login_view.dart';
 import '../features/auth/presentation/views/splash_view.dart';
 import '../features/auth/presentation/views/terms_detail_view.dart';
 import '../features/chat/presentation/views/chat_list_view.dart';
-import '../features/chat/presentation/views/chat_room_view.dart';
+import '../features/chat/presentation/views/inquiry_chat_view.dart';
 import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import '../features/home/presentation/views/home_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
@@ -143,10 +143,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                     builder: (context, state) => ChatComposition(
                       builder: (context, controls, _) {
                         final onPost = ref.read(chatPostNavigationProvider);
-                        return ChatRoomView(
+                        return InquiryChatView(
                           roomId: state.pathParameters['roomId']!,
                           demoControls: controls,
                           onBack: () => context.go(AppRoutes.chat),
+                          onBrowseRecruitments: () =>
+                              context.go(AppRoutes.recruit),
                           onViewPost: onPost == null
                               ? null
                               : (target) => onPost(context, target),

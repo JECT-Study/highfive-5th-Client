@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../models/chat_room.dart';
+import '../../models/inquiry_decision.dart';
 import 'chat_repository.dart';
 
 /// 명세 없음: 네트워크·영속 저장 없이 한 로그인 동안만 쓰는 fake 저장소.
@@ -15,6 +16,8 @@ class FakeChatStore {
   final _targets = <String, InquiryTarget>{};
   final _roomIds = <(String, String, String), String>{};
   final _messages = <String, List<ChatMessage>>{};
+  final _decisions = <String, InquiryDecision>{};
+  final _grants = <(String, String), ConcertMembershipGrant>{};
   final _updates = StreamController<void>.broadcast(sync: true);
   final _handles = <_FakeChatRepository>{};
   bool _disposed = false;
@@ -40,6 +43,8 @@ class FakeChatStore {
     _targets.clear();
     _roomIds.clear();
     _messages.clear();
+    _decisions.clear();
+    _grants.clear();
     unawaited(_updates.close());
   }
 }
@@ -72,10 +77,17 @@ class _FakeChatRepository implements ChatRepository {
       target: target,
       kind: ChatRoomKind.inquiry,
       messages: _store._messages[id]!,
+      decision: _store._decisions[id] ?? InquiryDecision.pending,
+      membershipGrant: _store._decisions[id] == InquiryDecision.accepted
+          ? _store._grants[(target.concertId, target.applicant.id)]
+          : null,
       access: ChatRoomAccess(
         canSend: current.role == ChatRole.leader,
         canDecide:
-            current.role == ChatRole.leader && current.teamId == target.host.id,
+            current.role == ChatRole.leader &&
+            current.teamId == target.host.id &&
+            (_store._decisions[id] ?? InquiryDecision.pending) ==
+                InquiryDecision.pending,
       ),
     );
   }
@@ -97,6 +109,7 @@ class _FakeChatRepository implements ChatRepository {
     _store._roomIds[target.key] = id;
     _store._targets[id] = InquiryTarget(
       postId: target.postId,
+      concertId: target.concertId,
       title: target.title,
       details: List.unmodifiable(target.details),
       host: target.host,
@@ -165,6 +178,61 @@ class _FakeChatRepository implements ChatRepository {
     );
     _store._updates.add(null);
   }
+
+  @override
+  Future<ChatRoom> decideInquiry(
+    String roomId,
+    InquiryDecision decision,
+  ) async {
+    final room = _room(roomId);
+    final current = actor;
+    // canDecide는 확정 뒤 false여도 동일 결정의 재요청은 허용한다.
+    if (current.role != ChatRole.leader ||
+        current.teamId != room.target.host.id) {
+      throw const ChatException(ChatFailure.forbidden);
+    }
+    if (decision == InquiryDecision.pending) {
+      throw const ChatException(ChatFailure.decisionConflict);
+    }
+    if (room.decision == decision) return room;
+    if (room.decision != InquiryDecision.pending) {
+      throw const ChatException(ChatFailure.decisionConflict);
+    }
+
+    // await 없이 한 번에 commit하고 알린다. 구독자는 결정/권한/메시지를 함께 본다.
+    // 시간 공급자가 실패해도 일부 상태를 남기지 않도록 메시지를 먼저 구성한다.
+    final invitation = decision == InquiryDecision.accepted
+        ? ChatMessage(
+            id: 'fake-message-${_store._messageSequence + 1}',
+            authorId: current.id,
+            authorName: current.name,
+            teamId: current.teamId,
+            text: '${room.target.applicant.name} 밴드가 합동 공연에 합류했어요.',
+            sentAt: _store._clock(),
+            kind: ChatMessageKind.invitation,
+          )
+        : null;
+    if (invitation != null) {
+      _store._grants.putIfAbsent(
+        (room.target.concertId, room.target.applicant.id),
+        () => ConcertMembershipGrant(
+          concertId: room.target.concertId,
+          hostTeamId: room.target.host.id,
+          applicantTeamId: room.target.applicant.id,
+        ),
+      );
+      _store._messageSequence++;
+      _store._messages[roomId]!.add(invitation);
+    }
+    _store._decisions[roomId] = decision;
+    final resolved = _room(roomId);
+    _store._updates.add(null);
+    return resolved;
+  }
+
+  @override
+  Future<ConcertMembershipGrant?> membershipGrant(String roomId) async =>
+      _room(roomId).membershipGrant;
 
   @override
   void dispose() {

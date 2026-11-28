@@ -1,0 +1,111 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../shared/theme/app_spacing.dart';
+import '../../models/chat_room.dart';
+import '../../models/inquiry_decision.dart';
+import '../providers/chat_providers.dart';
+import '../view_models/inquiry_decision_view_model.dart';
+import '../widgets/chat_status.dart';
+import '../widgets/inquiry_decision_panel.dart';
+import 'chat_concert_participant_view.dart';
+import 'chat_room_view.dart';
+
+/// 문의 채팅에만 참가 결정을 조합한다. 실서비스 공연 라우트는 주입 경계다.
+class InquiryChatView extends ConsumerWidget {
+  const InquiryChatView({
+    super.key,
+    required this.roomId,
+    required this.onBack,
+    required this.onBrowseRecruitments,
+    this.onViewPost,
+    this.onMore,
+    this.demoControls,
+    this.onOpenConcert,
+  });
+
+  final String roomId;
+  final VoidCallback onBack;
+  final VoidCallback onBrowseRecruitments;
+  final ValueChanged<InquiryTarget>? onViewPost;
+  final VoidCallback? onMore;
+  final Widget? demoControls;
+
+  /// 운영 공연 상세가 연결되면 이 경계에서 서버 확인 후 이동한다.
+  /// 현재 기본 동작은 fake 세션의 참여 밴드만 보여주는 데모 화면이다.
+  final ValueChanged<ConcertMembershipGrant>? onOpenConcert;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final repository = ref.watch(chatRepositoryProvider);
+    final command = ref.watch(inquiryDecisionProvider(roomId));
+
+    Widget panel(ChatRoom room) => Padding(
+      padding: const EdgeInsets.all(AppSpacing.x5),
+      child: InquiryDecisionPanel(
+        key: ValueKey((repository, room.id)),
+        decision: room.decision,
+        applicantName: room.target.applicant.name,
+        canDecide: room.access.canDecide,
+        busy: command.isLoading,
+        onDecision: (decision) {
+          if (identical(repository, ref.read(chatRepositoryProvider))) {
+            ref
+                .read(inquiryDecisionProvider(room.id).notifier)
+                .decide(decision);
+          }
+        },
+        onOpenConcert: room.membershipGrant == null
+            ? null
+            : () async {
+                final grant = await ref
+                    .read(inquiryDecisionProvider(room.id).notifier)
+                    .membershipGrant();
+                if (!context.mounted ||
+                    !identical(repository, ref.read(chatRepositoryProvider)) ||
+                    grant == null) {
+                  return;
+                }
+                if (onOpenConcert case final open?) {
+                  open(grant);
+                } else {
+                  final container = ProviderScope.containerOf(context);
+                  await Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => UncontrolledProviderScope(
+                        container: container,
+                        child: ChatConcertParticipantView(
+                          roomId: room.id,
+                          repository: repository!,
+                          grant: grant,
+                        ),
+                      ),
+                    ),
+                  );
+                }
+              },
+        onBrowseRecruitments: onBrowseRecruitments,
+      ),
+    );
+
+    return ChatRoomView(
+      key: ValueKey((repository, roomId)),
+      roomId: roomId,
+      onBack: onBack,
+      onViewPost: onViewPost,
+      onMore: onMore,
+      demoControls: demoControls,
+      decisionBuilder: (context, room) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (room.decision == InquiryDecision.pending && room.access.canDecide)
+            panel(room),
+          if (command.hasError) ChatStatus(error: command.error!),
+        ],
+      ),
+      resultBuilder: (context, room) => room.decision == InquiryDecision.pending
+          ? const SizedBox.shrink()
+          : panel(room),
+    );
+  }
+}

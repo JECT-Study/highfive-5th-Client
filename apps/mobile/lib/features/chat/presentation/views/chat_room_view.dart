@@ -13,7 +13,7 @@ import '../view_models/chat_command_view_model.dart';
 import '../widgets/chat_status.dart';
 
 /// Layout: 상단 바/공고 띠, 메시지 ListView 하나, SafeArea 안의 입력창.
-/// JECT-156은 canDecide에 따라 decisionBuilder를 composition에서 전달한다.
+/// 문의 결정과 결과는 composition에서 주입하며 권한은 저장소가 판단한다.
 class ChatRoomView extends ConsumerStatefulWidget {
   const ChatRoomView({
     super.key,
@@ -23,6 +23,7 @@ class ChatRoomView extends ConsumerStatefulWidget {
     this.onMore,
     this.demoControls,
     this.decisionBuilder,
+    this.resultBuilder,
   });
   final String roomId;
   final VoidCallback onBack;
@@ -30,6 +31,7 @@ class ChatRoomView extends ConsumerStatefulWidget {
   final VoidCallback? onMore;
   final Widget? demoControls;
   final Widget Function(BuildContext, ChatRoom)? decisionBuilder;
+  final Widget Function(BuildContext, ChatRoom)? resultBuilder;
 
   @override
   ConsumerState<ChatRoomView> createState() => _ChatRoomViewState();
@@ -107,7 +109,7 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                   ),
                 if (!keyboardOpen && widget.demoControls != null)
                   widget.demoControls!,
-                if (room.access.canDecide && widget.decisionBuilder != null)
+                if (widget.decisionBuilder != null)
                   widget.decisionBuilder!(context, room),
                 Expanded(
                   child: Align(
@@ -119,7 +121,18 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                       shrinkWrap: true,
                       padding: const EdgeInsets.all(AppSpacing.x5),
                       children: [
+                        if (widget.resultBuilder != null)
+                          widget.resultBuilder!(context, room),
                         for (final message in room.messages.reversed)
+                          if (message.kind == ChatMessageKind.invitation)
+                            Padding(
+                              padding: const EdgeInsets.only(top: AppSpacing.x5),
+                              child: SystemMessage(
+                                key: ValueKey(message.id),
+                                message: message.text,
+                              ),
+                            )
+                          else
                           Padding(
                             padding: const EdgeInsets.only(top: AppSpacing.x5),
                             child: Align(
