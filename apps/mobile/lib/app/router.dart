@@ -10,6 +10,9 @@ import '../features/auth/presentation/views/splash_view.dart';
 import '../features/auth/presentation/views/terms_detail_view.dart';
 import '../features/chat/presentation/views/chat_list_view.dart';
 import '../features/chat/presentation/views/inquiry_chat_view.dart';
+import '../features/chat/models/chat_room.dart';
+import '../features/chat/presentation/providers/chat_providers.dart';
+import '../features/chat/presentation/views/concert_chat_room_view.dart';
 import '../features/chat/presentation/widgets/chat_read_boundary.dart';
 import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import '../features/home/presentation/views/home_view.dart';
@@ -146,21 +149,51 @@ final routerProvider = Provider<GoRouter>((ref) {
                       builder: (context, controls, _) {
                         final onPost = ref.read(chatPostNavigationProvider);
                         final roomId = state.pathParameters['roomId']!;
-                        return ChatReadBoundary(
-                          roomId: roomId,
-                          child: InquiryChatView(
-                            roomId: roomId,
-                            demoControls: controls,
-                            onBack: () => context.go(AppRoutes.chat),
-                            onBrowseRecruitments: () =>
-                                context.go(AppRoutes.recruit),
-                            onViewPost: onPost == null
-                                ? null
-                                : (target) => onPost(context, target),
-                          ),
+                        return Consumer(
+                          builder: (context, ref, _) {
+                            final room = ref.watch(chatRoomProvider(roomId));
+                            if (room.value?.kind == ChatRoomKind.performance) {
+                              return ConcertChatRoomView(
+                                roomId: roomId,
+                                onBack: () => context.go(AppRoutes.chat),
+                                onMembers: () => context.push(
+                                  AppRoutes.chatMembersOf(roomId),
+                                ),
+                              );
+                            }
+                            return ChatReadBoundary(
+                              roomId: roomId,
+                              child: InquiryChatView(
+                                roomId: roomId,
+                                demoControls: controls,
+                                onBack: () => context.go(AppRoutes.chat),
+                                onBrowseRecruitments: () =>
+                                    context.go(AppRoutes.recruit),
+                                onViewPost: onPost == null
+                                    ? null
+                                    : (target) => onPost(context, target),
+                              ),
+                            );
+                          },
                         );
                       },
                     ),
+                    routes: [
+                      // 방 경로의 하위라 직접 링크에서도 방 화면이 아래에 쌓인다.
+                      // 닫으면 같은 방으로 pop해 초안·스크롤을 유지한다.
+                      GoRoute(
+                        path: AppRoutes.chatMembersSegment,
+                        parentNavigatorKey: rootNavigator,
+                        builder: (context, state) => ChatComposition(
+                          builder: (context, controls, target) =>
+                              ConcertChatRoomView(
+                                roomId: state.pathParameters['roomId']!,
+                                showParticipants: true,
+                                onBack: () => context.pop(),
+                              ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

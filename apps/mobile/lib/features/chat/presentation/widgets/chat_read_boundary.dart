@@ -10,10 +10,12 @@ class ChatReadBoundary extends ConsumerStatefulWidget {
     super.key,
     required this.roomId,
     required this.child,
+    this.enabled = true,
   });
 
   final String roomId;
   final Widget child;
+  final bool enabled;
 
   @override
   ConsumerState<ChatReadBoundary> createState() => _ChatReadBoundaryState();
@@ -39,6 +41,7 @@ class _ChatReadBoundaryState extends ConsumerState<ChatReadBoundary>
   }
 
   bool get _visible =>
+      widget.enabled &&
       (ModalRoute.of(context)?.isCurrent ?? false) &&
       TickerMode.valuesOf(context).enabled &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
