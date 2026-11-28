@@ -245,10 +245,13 @@ class SyntheticEntryRepository {
     }
     _onsiteRequests[request] = id;
     _notifyChanged(concertId: requested.concertId);
-    return _onsiteBand(requested) != null &&
-            _bookings[id]!.status == EntryBookingStatus.pending
-        ? OnsiteVerdict.pending
-        : OnsiteVerdict.denied;
+    if (_onsiteBand(requested) == null) return OnsiteVerdict.denied;
+    // 접수 통지 중 입금 확인된 신청도 성공이다. 통지 전 pending을 고정하지 않는다.
+    return switch (_bookings[id]!.status) {
+      EntryBookingStatus.pending => OnsiteVerdict.pending,
+      EntryBookingStatus.confirmed => OnsiteVerdict.confirmed,
+      EntryBookingStatus.cancelled => OnsiteVerdict.denied,
+    };
   }
 
   /// 입금 목록은 같은 공연·자기 밴드의 현장 신청만 노출한다.
@@ -284,6 +287,24 @@ class SyntheticEntryRepository {
 
   void closeSyntheticTransfer(SyntheticTransferReview review) {
     _transferReviews.remove(review);
+  }
+
+  /// VM 통지보다 먼저 재진입해도 변경 직전의 원장 권한과 상태만 사용한다.
+  bool cancelReviewedApplication(SyntheticTransferReview review) {
+    if (!_transferReviews.contains(review)) return false;
+    final bandId = _onsiteBand(review.scope);
+    final booking = _bookings[review.bookingId];
+    if (bandId == null ||
+        booking == null ||
+        booking.concertId != review.scope.concertId ||
+        booking.bandId != bandId ||
+        booking.channel != EntryBookingChannel.onsite ||
+        booking.status != EntryBookingStatus.pending) {
+      return false;
+    }
+    _bookings[booking.id] = booking.withStatus(EntryBookingStatus.cancelled);
+    _notifyChanged(concertId: booking.concertId);
+    return true;
   }
 
   OnsiteVerdict confirmOnsiteDeposit(SyntheticTransferReview review) {

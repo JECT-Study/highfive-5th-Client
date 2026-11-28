@@ -89,10 +89,9 @@ class OnsiteApplicationViewModel extends Notifier<OnsiteApplicationState> {
     );
   }
 
-  void closeApplicationSheet() {
-    if (state.request case final request?) {
-      _repository.closeOnsiteApplication(request);
-    }
+  void closeApplicationSheet(OnsiteApplicationRequest request) {
+    if (!identical(state.request, request)) return;
+    _repository.closeOnsiteApplication(request);
     _settle();
   }
 
@@ -116,10 +115,9 @@ class OnsiteApplicationViewModel extends Notifier<OnsiteApplicationState> {
     );
   }
 
-  void closeTransfer() {
-    if (state.review case final review?) {
-      _repository.closeSyntheticTransfer(review);
-    }
+  void closeTransfer(SyntheticTransferReview review) {
+    if (!identical(state.review, review)) return;
+    _repository.closeSyntheticTransfer(review);
     _settle();
   }
 
@@ -137,7 +135,7 @@ class OnsiteApplicationViewModel extends Notifier<OnsiteApplicationState> {
 
   void cancelReviewedApplication(SyntheticTransferReview review) {
     if (!identical(state.review, review)) return;
-    _repository.cancelBooking(review.bookingId);
+    _repository.cancelReviewedApplication(review);
   }
 
   void _settle([OnsiteVerdict? outcome]) {

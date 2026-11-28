@@ -36,6 +36,61 @@ void main() {
     expect(repository.createOnsiteApplication(request), OnsiteVerdict.denied);
   });
 
+  test('발급한 현재 검토로 대기 신청만 한 번 취소한다', () {
+    final id = pending();
+    final review = repository.reviewSyntheticTransfer(scope, id)!;
+
+    expect(repository.cancelReviewedApplication(review), isTrue);
+    expect(repository.cancelReviewedApplication(review), isFalse);
+
+    expect(repository.onsiteApplications(scope), isEmpty);
+    expect(
+      repository.inspectBooking(scope, id).verdict,
+      EntryVerdict.cancelled,
+    );
+    expect(totals(), (0, 3));
+  });
+
+  test('위조·다른 원장·닫힌 검토와 이미 확인된 신청은 취소하지 않는다', () {
+    final id = pending();
+    final review = repository.reviewSyntheticTransfer(scope, id)!;
+    expect(
+      repository.cancelReviewedApplication(SyntheticTransferReview(scope, id)),
+      isFalse,
+    );
+    expect(
+      repository.cancelReviewedApplication(
+        SyntheticTransferReview(scope, 'demo-booking-pending'),
+      ),
+      isFalse,
+    );
+    final other = SyntheticEntryRepository(clock: repository.clock);
+    addTearDown(other.dispose);
+    other.createOnsiteApplication(other.openOnsiteApplication(other.scope)!);
+    final otherReview = other.reviewSyntheticTransfer(other.scope, id)!;
+    expect(repository.cancelReviewedApplication(otherReview), isFalse);
+    repository.closeSyntheticTransfer(review);
+    expect(repository.cancelReviewedApplication(review), isFalse);
+    expect(
+      repository.onsiteApplications(scope)!.single.status,
+      EntryBookingStatus.pending,
+    );
+
+    final confirmedReview = repository.reviewSyntheticTransfer(scope, id)!;
+    repository.confirmOnsiteDeposit(confirmedReview);
+
+    expect(repository.cancelReviewedApplication(confirmedReview), isFalse);
+    expect(
+      repository.onsiteApplications(scope)!.single.status,
+      EntryBookingStatus.confirmed,
+    );
+    expect(totals(), (0, 5));
+    expect(
+      repository.inspect(scope, 'demo-pending').verdict,
+      EntryVerdict.unpaid,
+    );
+  });
+
   test('같은 접수 의도를 재진입 호출해도 현장 대기 2매 한 건만 만든다', () {
     final request = repository.openOnsiteApplication(scope)!;
     final stop = repository.listenChanges(scope, () {
@@ -43,8 +98,8 @@ void main() {
     });
     addTearDown(stop);
 
-    repository.createOnsiteApplication(request);
-    repository.createOnsiteApplication(request);
+    expect(repository.createOnsiteApplication(request), OnsiteVerdict.pending);
+    expect(repository.createOnsiteApplication(request), OnsiteVerdict.pending);
 
     final booking = repository.onsiteApplications(scope)!.single;
     expect(booking.channel, EntryBookingChannel.onsite);
@@ -54,6 +109,34 @@ void main() {
     expect(row.remaining, 2);
     expect(repository.admit(scope, row.ticketId).verdict, EntryVerdict.unpaid);
     expect(totals(), (0, 3));
+  });
+
+  test('접수 통지 중 입금 확인되면 최신 confirmed를 반환하고 중복 집계하지 않는다', () {
+    final request = repository.openOnsiteApplication(scope)!;
+    OnsiteVerdict? confirmation;
+    final stop = repository.listenChanges(scope, () {
+      final row = repository.onsiteApplications(scope)!.single;
+      if (row.status != EntryBookingStatus.pending) return;
+      final review = repository.reviewSyntheticTransfer(scope, row.id)!;
+      confirmation = repository.confirmOnsiteDeposit(review);
+      repository.closeSyntheticTransfer(review);
+    });
+    addTearDown(stop);
+
+    final result = repository.createOnsiteApplication(request);
+
+    expect(confirmation, OnsiteVerdict.confirmed);
+    expect(result, OnsiteVerdict.confirmed);
+    expect(
+      repository.createOnsiteApplication(request),
+      OnsiteVerdict.confirmed,
+    );
+    expect(repository.onsiteApplications(scope), hasLength(1));
+    expect(
+      repository.onsiteApplications(scope)!.single.status,
+      EntryBookingStatus.confirmed,
+    );
+    expect(totals(), (0, 5));
   });
 
   test('증빙 검토와 취소는 입금을 확정하지 않으며 과거 증빙은 사용할 수 없다', () {

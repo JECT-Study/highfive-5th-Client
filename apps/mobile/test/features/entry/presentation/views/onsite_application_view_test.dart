@@ -10,6 +10,7 @@ import 'package:highfive/features/entry/presentation/views/entry_demo_view.dart'
 import 'package:highfive/features/entry/presentation/views/onsite_application_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/qr/qr_list_card.dart';
 import 'package:highfive/shared/widgets/show/entry_attendee_row.dart';
 
@@ -53,6 +54,74 @@ SyntheticEntryRepository repositoryOf(WidgetTester tester) =>
     ).read(entryRepositoryProvider);
 
 void main() {
+  for (final reviewing in [false, true]) {
+    testWidgets('과거 ${reviewing ? '검토' : '시트'}의 닫기와 뒤로가기 콜백은 새 단계를 닫지 않는다', (
+      tester,
+    ) async {
+      await start(tester);
+      if (reviewing) {
+        for (var index = 0; index < 2; index++) {
+          await tap(tester, 'onsite_open_sheet');
+          await tap(tester, 'onsite_create_pending');
+        }
+        await reviewFirst(tester);
+      } else {
+        await tap(tester, 'onsite_open_sheet');
+      }
+      final closeKey = reviewing
+          ? 'onsite_cancel_review'
+          : 'onsite_close_sheet';
+      final staleClose = tester.widget<AppButton>(keyed(closeKey)).onPressed!;
+      final staleBack = tester
+          .widget<AppIconButton>(keyed('onsite_back'))
+          .onPressed!;
+      await tap(tester, closeKey);
+      if (reviewing) {
+        final second = find.descendant(
+          of: keyed('onsite_row_demo-onsite-2'),
+          matching: find.byType(AppButton),
+        );
+        await tester.ensureVisible(second);
+        await tester.tap(second);
+        await tester.pumpAndSettle();
+      } else {
+        await tap(tester, 'onsite_open_sheet');
+      }
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(OnsiteApplicationView)),
+      );
+      final before = container.read(onsiteApplicationViewModelProvider);
+      final repository = repositoryOf(tester);
+
+      staleClose();
+      staleBack();
+      await tester.pumpAndSettle();
+
+      final after = container.read(onsiteApplicationViewModelProvider);
+      if (reviewing) {
+        expect(after.review, same(before.review));
+        expect(after.review!.bookingId, 'demo-onsite-2');
+        expect(keyed('onsite_transfer_review'), findsOneWidget);
+      } else {
+        expect(after.request, same(before.request));
+        expect(after.request, isNotNull);
+        expect(keyed('onsite_application_sheet'), findsOneWidget);
+      }
+      expect(repositoryOf(tester), same(repository));
+      expect(after.rows, hasLength(reviewing ? 2 : 0));
+      expect(visibleTotals(tester), [0, 3]);
+      await tap(tester, closeKey);
+      expect(
+        container.read(onsiteApplicationViewModelProvider).request,
+        isNull,
+      );
+      expect(container.read(onsiteApplicationViewModelProvider).review, isNull);
+      expect(keyed('onsite_page'), findsOneWidget);
+      expect(visibleTotals(tester), [0, 3]);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final sameBooking in [false, true]) {
     testWidgets('과거 A 취소 버튼은 ${sameBooking ? 'A의 새 검토' : 'B 검토'}를 취소하지 않는다', (
       tester,

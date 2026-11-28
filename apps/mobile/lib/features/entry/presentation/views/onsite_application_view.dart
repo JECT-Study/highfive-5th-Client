@@ -44,9 +44,9 @@ class OnsiteApplicationView extends ConsumerWidget {
     final rows = state.rows;
     void back() {
       if (request != null) {
-        vm.closeApplicationSheet();
+        vm.closeApplicationSheet(request);
       } else if (review != null) {
-        vm.closeTransfer();
+        vm.closeTransfer(review);
       } else {
         onBack();
       }
@@ -137,7 +137,7 @@ class OnsiteApplicationView extends ConsumerWidget {
                           key: const ValueKey('onsite_close_sheet'),
                           label: '닫기',
                           variant: AppButtonVariant.weak,
-                          onPressed: vm.closeApplicationSheet,
+                          onPressed: () => vm.closeApplicationSheet(request),
                         ),
                       ],
                     ),
@@ -176,7 +176,7 @@ class OnsiteApplicationView extends ConsumerWidget {
                           key: const ValueKey('onsite_cancel_review'),
                           label: '검토 취소',
                           variant: AppButtonVariant.weak,
-                          onPressed: vm.closeTransfer,
+                          onPressed: () => vm.closeTransfer(review),
                         ),
                         EntryDevCasesPanel(
                           child: Column(
