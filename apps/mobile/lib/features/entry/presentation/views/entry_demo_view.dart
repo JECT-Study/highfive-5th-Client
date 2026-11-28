@@ -45,6 +45,8 @@ class EntryDemoView extends ConsumerWidget {
     final vm = ref.read(entryViewModelProvider.notifier);
     final result = state.result;
     final totals = state.totals;
+    final deniedSearch =
+        state.searching && result?.verdict == EntryVerdict.denied;
     void back() {
       if (state.searching) {
         FocusScope.of(context).unfocus();
@@ -156,15 +158,19 @@ class EntryDemoView extends ConsumerWidget {
                         ),
                       AppButton(
                         key: ValueKey(
-                          result.verdict == EntryVerdict.ready
+                          deniedSearch
+                              ? 'entry_search_denied_back'
+                              : result.verdict == EntryVerdict.ready
                               ? 'entry_close_result'
                               : 'entry_next_scan',
                         ),
-                        label: result.verdict == EntryVerdict.ready
+                        label: deniedSearch
+                            ? '스캔으로 돌아가기'
+                            : result.verdict == EntryVerdict.ready
                             ? '닫기'
                             : (state.searching ? '검색 결과로 돌아가기' : '다음 합성 스캔'),
                         variant: AppButtonVariant.weak,
-                        onPressed: vm.nextScan,
+                        onPressed: deniedSearch ? back : vm.nextScan,
                       ),
                       if (result.verdict == EntryVerdict.ready)
                         EntryDevCasesPanel(
@@ -186,7 +192,7 @@ class EntryDemoView extends ConsumerWidget {
     final page = PopScope<Object?>(
       canPop: canPop && !state.searching,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) back();
+        if (!didPop && ModalRoute.of(context)?.isCurrent == true) back();
       },
       child: scaffold,
     );
@@ -194,6 +200,7 @@ class EntryDemoView extends ConsumerWidget {
     if (onBack == null) return page;
     return BackButtonListener(
       onBackButtonPressed: () async {
+        if (ModalRoute.of(context)?.isCurrent != true) return false;
         if (state.searching || !canPop) {
           back();
           return true;

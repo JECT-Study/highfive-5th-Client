@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/entry/presentation/views/entry_demo_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/show/entry_attendee_row.dart';
 
 Future<void> _tap(WidgetTester tester, Finder target) async {
@@ -38,6 +39,12 @@ int _count(WidgetTester tester) => int.parse(
   RegExp(r'\d+')
       .firstMatch(tester.widget<Text>(_key('entry_search_count')).data!)![0]!,
 );
+
+List<int> _totals(WidgetTester tester) =>
+    RegExp(r'\d+')
+        .allMatches(tester.widget<Text>(_key('entry_totals')).data!)
+        .map((match) => int.parse(match[0]!))
+        .toList();
 
 void main() {
   testWidgets('검색 전과 0건·1건·동명이인 여러 건을 구별하고 실제 신청 수를 표시한다', (tester) async {
@@ -132,7 +139,45 @@ void main() {
     expect(tester.widget<Text>(_key('entry_totals')).data, contains('입장 2'));
   });
 
-  testWidgets('확정 전 권한 상실은 검색어와 명단을 폐기하며 재진입에도 명단을 노출하지 않는다', (tester) async {
+  testWidgets('입장 가능한 행의 실제 인원 버튼은 조회만 하고 확정해야 정확히 한 명 입장한다', (tester) async {
+    await _start(tester);
+    await _query(tester, '가상');
+    final enterButton = find.descendant(
+      of: _key('entry_search_booking_demo-booking-pair'),
+      matching: find.byType(AppButton),
+    );
+
+    await _tap(tester, enterButton);
+
+    expect(_key('entry_result'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: _key('entry_guest_details'),
+        matching: find.text('0001'),
+      ),
+      findsOneWidget,
+    );
+    expect(_totals(tester), [0, 3]);
+
+    await _tap(tester, _key('entry_confirm'));
+
+    expect(_key('entry_complete'), findsOneWidget);
+    expect(_totals(tester), [1, 3]);
+    expect(
+      find.descendant(
+        of: _key('entry_guest_details'),
+        matching: find.text('demo-unit-1'),
+      ),
+      findsOneWidget,
+    );
+    await _tap(tester, _key('entry_next_scan'));
+    expect(_pair(tester).enterLabel, '1명');
+    expect(_totals(tester), [1, 3]);
+  });
+
+  testWidgets('권한 거절의 복귀 버튼은 검색을 닫고 스캔으로 돌아가며 재진입에도 명단을 노출하지 않는다', (
+    tester,
+  ) async {
     await _start(tester);
     await _query(tester, '가상');
     await _tap(tester, find.byTooltip('가짜 0001 신청 확인'));
@@ -143,7 +188,15 @@ void main() {
     expect(_key('entry_denied'), findsOneWidget);
     expect(find.byType(EntryAttendeeRow), findsNothing);
     expect(find.byType(TextField), findsNothing);
-    await _tap(tester, _key('entry_search_back'));
+    expect(_key('entry_next_scan'), findsNothing);
+
+    await _tap(tester, _key('entry_search_denied_back'));
+
+    expect(_key('entry_scan'), findsOneWidget);
+    expect(_key('entry_denied'), findsNothing);
+    expect(_key('entry_search_back'), findsNothing);
+    expect(_key('entry_search'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
     await _tap(tester, _key('entry_name_search'));
     expect(_key('entry_denied'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);

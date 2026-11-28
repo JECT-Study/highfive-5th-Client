@@ -241,6 +241,70 @@ void main() {
     }
   }
 
+  for (final direct in [false, true]) {
+    testWidgets(
+      '${direct ? '직접' : '갤러리'} 진입 검색 위 DEV 갤러리는 시스템 뒤로가기 한 번으로 닫히고 검색을 보존한다',
+      (tester) async {
+        final container = await _container(Flavor.dev, null);
+        addTearDown(container.dispose);
+        final router = container.read(routerProvider);
+        router.go(direct ? AppRoutes.devEntry : AppRoutes.devWidgets);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(
+              theme: AppTheme.light,
+              routerConfig: router,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (!direct) await _tap(tester, 'entry_demo_link');
+        await _tap(tester, 'entry_name_search');
+        await tester.enterText(
+          find.byKey(const ValueKey('entry_search_query')),
+          '가상',
+        );
+        await tester.pumpAndSettle();
+        // DEV 띠처럼 검색을 남겨 둔 채 갤러리를 위에 쌓는다.
+        router.push(AppRoutes.devWidgets);
+        await tester.pumpAndSettle();
+        expect(find.byType(WidgetGalleryView), findsOneWidget);
+        expect(find.byKey(const ValueKey('entry_search')), findsNothing);
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(WidgetGalleryView), findsNothing);
+        expect(find.byKey(const ValueKey('entry_search')), findsOneWidget);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          '가상',
+        );
+        expect(
+          find.byKey(const ValueKey('entry_search_booking_demo-booking-pair')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(
+            const ValueKey('entry_search_booking_demo-booking-confirmed'),
+          ),
+          findsOneWidget,
+        );
+        expect(_visibleTotals(tester), [0, 3]);
+        expect(
+          GoRouterState.of(tester.element(find.byType(EntryDemoView)))
+              .matchedLocation,
+          AppRoutes.devEntry,
+        );
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('entry_scan')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final denied in [false, true]) {
     testWidgets(
       '동시에 연 입장 프리뷰는 ${denied ? '권한 상실' : '1/3 입장'} 상태를 섞지 않고 복귀 시 보존한다',
