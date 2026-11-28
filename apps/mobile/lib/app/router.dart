@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show BackButtonListener;
+import 'package:flutter/widgets.dart' show BackButtonListener, PopScope;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -97,14 +97,22 @@ final routerProvider = Provider<GoRouter>((ref) {
               context.go(AppRoutes.devWidgets);
               return true;
             },
-            child: EntryDemoRoot(
-              onBack: () {
-                if (context.canPop()) {
-                  context.pop();
-                } else {
+            child: PopScope<Object?>(
+              canPop: context.canPop(),
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop && !context.canPop()) {
                   context.go(AppRoutes.devWidgets);
                 }
               },
+              child: EntryDemoRoot(
+                onBack: () {
+                  if (context.canPop()) {
+                    context.pop();
+                  } else {
+                    context.go(AppRoutes.devWidgets);
+                  }
+                },
+              ),
             ),
           ),
         ),

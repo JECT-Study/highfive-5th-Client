@@ -125,7 +125,10 @@ void main() {
   testWidgets('결과에서 권한을 잃으면 상세가 사라지고 권한 없는 현황을 0으로 표시하지 않는다', (tester) async {
     await _start(tester);
     await _tap(tester, 'entry_case_guest_1');
-
+    await _tap(tester, 'entry_confirm');
+    await _tap(tester, 'entry_next_scan');
+    await _tap(tester, 'entry_dev_cases_toggle');
+    await _tap(tester, 'entry_case_guest_2');
     await _tap(tester, 'entry_dev_cases_toggle');
     await _tap(tester, 'entry_revoke_before_confirm');
 
@@ -134,7 +137,7 @@ void main() {
     expect(find.byKey(const ValueKey('entry_confirm')), findsNothing);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('entry_totals'))).data,
-      isNot(contains('0')),
+      isNot(matches(RegExp(r'\d'))),
     );
   });
 

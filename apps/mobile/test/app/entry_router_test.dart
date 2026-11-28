@@ -105,6 +105,12 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(router.canPop(), isFalse);
+        // 시스템이 제스처 시작 전에 읽는 경로의 pop 정책도 확인한다.
+        expect(
+          ModalRoute.of(tester.element(find.byType(EntryDemoView)))!
+              .popDisposition,
+          RoutePopDisposition.doNotPop,
+        );
 
         if (systemBack) {
           await tester.binding.handlePopRoute();
