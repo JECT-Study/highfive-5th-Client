@@ -10,6 +10,7 @@ import '../../models/ticket_schedule.dart';
 import '../providers/ticket_settings_providers.dart';
 import '../view_models/ticket_settings_view_model.dart';
 import '../widgets/ticket_settings_section.dart';
+import '../widgets/ticket_sharing_entry.dart';
 import '../widgets/ticket_description_section.dart';
 import 'ticket_page_view.dart';
 
@@ -165,7 +166,12 @@ class _ScopedWorkspaceState extends ConsumerState<_ScopedWorkspace> {
                   : null,
               onConfigure: _configure,
               createdBuilder: widget.createdBuilder == null
-                  ? null
+                  ? widget.scope.role == TicketRole.organizer
+                        ? (context, page) => TicketSharingEntry(
+                            scope: widget.scope,
+                            isCurrent: () => _model.canEdit,
+                          )
+                        : null
                   : (context, page) => widget.createdBuilder!(
                       context,
                       page,
