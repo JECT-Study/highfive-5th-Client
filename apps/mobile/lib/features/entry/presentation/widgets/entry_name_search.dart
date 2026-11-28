@@ -91,6 +91,13 @@ class _EntryNameSearchState extends State<EntryNameSearch> {
                   color: context.colors.labelNormal,
                 ),
               ),
+              Text(
+                '합성 신청 ${row.booking.id}',
+                key: ValueKey('entry_search_identity_${row.booking.id}'),
+                style: context.textStyles.body1Regular.copyWith(
+                  color: context.colors.labelAlternative,
+                ),
+              ),
               EntryAttendeeRow(
                 name: row.booking.name,
                 phone: '가짜 ${row.booking.phoneSuffix}',
@@ -103,7 +110,8 @@ class _EntryNameSearchState extends State<EntryNameSearch> {
                 onEnter: row.result.verdict == EntryVerdict.ready
                     ? () => widget.onSelect(row.booking.id)
                     : null,
-                detailTooltip: '가짜 ${row.booking.phoneSuffix} 신청 확인',
+                detailTooltip:
+                    '${row.booking.id} · 가짜 ${row.booking.phoneSuffix} 신청 확인',
                 onDetail: () => widget.onSelect(row.booking.id),
               ),
             ],

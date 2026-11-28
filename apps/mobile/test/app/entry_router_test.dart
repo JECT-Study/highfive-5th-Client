@@ -10,8 +10,13 @@ import 'package:highfive/features/auth/models/next_step.dart';
 import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/dev_gallery/presentation/views/widget_gallery_view.dart';
+import 'package:highfive/features/entry/presentation/providers/entry_providers.dart';
+import 'package:highfive/features/entry/presentation/view_models/entry_view_model.dart';
+import 'package:highfive/features/entry/presentation/view_models/onsite_application_view_model.dart';
 import 'package:highfive/features/entry/presentation/views/entry_demo_view.dart';
+import 'package:highfive/features/entry/presentation/views/onsite_application_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_top_bar.dart';
 
 class _PreviewSession extends SessionViewModel {
@@ -52,6 +57,107 @@ List<int> _visibleTotals(WidgetTester tester) {
 }
 
 void main() {
+  for (final direct in [false, true]) {
+    for (final stage in ['application', 'review', 'selection']) {
+      testWidgets(
+        '${direct ? '직접' : '갤러리'} 진입 $stage 위 오버레이는 뒤로가기 한 번으로 닫히고 같은 원장의 단계를 보존한다',
+        (tester) async {
+          final container = await _container(Flavor.dev, null);
+          addTearDown(container.dispose);
+          final router = container.read(routerProvider);
+          router.go(direct ? AppRoutes.devEntry : AppRoutes.devWidgets);
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp.router(
+                theme: AppTheme.light,
+                routerConfig: router,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          if (!direct) await _tap(tester, 'entry_demo_link');
+          await _tap(tester, 'entry_onsite_application');
+          await _tap(tester, 'onsite_open_sheet');
+          if (stage != 'application') {
+            await _tap(tester, 'onsite_create_pending');
+            final action = find.descendant(
+              of: find.byKey(const ValueKey('onsite_row_demo-onsite-1')),
+              matching: find.byType(AppButton),
+            );
+            await tester.ensureVisible(action);
+            await tester.tap(action);
+            await tester.pumpAndSettle();
+            if (stage == 'selection') {
+              await _tap(tester, 'onsite_confirm_deposit');
+              await tester.ensureVisible(action);
+              await tester.tap(action);
+              await tester.pumpAndSettle();
+            }
+          }
+          final surface = stage == 'selection'
+              ? find.byType(EntryDemoView)
+              : find.byType(OnsiteApplicationView);
+          final scoped = ProviderScope.containerOf(tester.element(surface));
+          final repository = scoped.read(entryRepositoryProvider);
+          final scope = repository.scope;
+          final onsite = scoped.read(onsiteApplicationViewModelProvider);
+          final selection = scoped.read(entryViewModelProvider).selection;
+          final stageKey = switch (stage) {
+            'application' => 'onsite_application_sheet',
+            'review' => 'onsite_transfer_review',
+            _ => 'entry_result',
+          };
+          expect(find.byKey(ValueKey(stageKey)), findsOneWidget);
+          router.push(AppRoutes.devWidgets);
+          await tester.pumpAndSettle();
+          expect(find.byType(WidgetGalleryView), findsOneWidget);
+          expect(find.byKey(ValueKey(stageKey)), findsNothing);
+
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+
+          expect(find.byType(WidgetGalleryView), findsNothing);
+          expect(find.byKey(ValueKey(stageKey)), findsOneWidget);
+          expect(
+            ProviderScope.containerOf(tester.element(surface)),
+            same(scoped),
+          );
+          expect(scoped.read(entryRepositoryProvider), same(repository));
+          expect(repository.scope, same(scope));
+          expect(
+            scoped.read(onsiteApplicationViewModelProvider).request,
+            same(onsite.request),
+          );
+          expect(
+            scoped.read(onsiteApplicationViewModelProvider).review,
+            same(onsite.review),
+          );
+          expect(
+            scoped.read(entryViewModelProvider).selection,
+            same(selection),
+          );
+          expect(_visibleTotals(tester), [0, stage == 'selection' ? 5 : 3]);
+          expect(
+            GoRouterState.of(tester.element(surface)).matchedLocation,
+            AppRoutes.devEntry,
+          );
+          if (stage == 'selection') {
+            expect(selection!.bookingId, 'demo-onsite-1');
+            await _tap(tester, 'entry_close_result');
+            expect(find.byKey(const ValueKey('entry_search')), findsOneWidget);
+          } else {
+            await tester.binding.handlePopRoute();
+            await tester.pumpAndSettle();
+            expect(find.byKey(ValueKey(stageKey)), findsNothing);
+            expect(find.byKey(const ValueKey('onsite_page')), findsOneWidget);
+          }
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
   for (final session in const <Session?>[
     null,
     Session(accessToken: 'synthetic', nextStep: NextStep.terms),

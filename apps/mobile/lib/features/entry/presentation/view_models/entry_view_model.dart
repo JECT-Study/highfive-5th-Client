@@ -12,9 +12,10 @@ final entryViewModelProvider =
 
 /// 조회 결과와 별개인 한 번의 명시적 선택. 같은 티켓을 다시 골라도 새 객체다.
 class EntrySelection {
-  EntrySelection(this.ticketId);
+  EntrySelection(this.ticketId, {this.bookingId});
 
   final String ticketId;
+  final String? bookingId;
 }
 
 class EntryState {
@@ -116,6 +117,20 @@ class EntryViewModel extends Notifier<EntryState> {
     _showSearch(query);
   }
 
+  /// 확인 목록에서 선택한 신청을 즉시 조회하되, 입장은 기존 confirm에서만 수행한다.
+  void openBooking(String bookingId) {
+    if (state.result != null) return;
+    final result = _repository.inspectBooking(state.scope, bookingId);
+    final guest = result.guest;
+    _showSearch(
+      guest?.booking.name ?? '',
+      result: result,
+      selection: guest == null
+          ? null
+          : EntrySelection(guest.ticketId, bookingId: bookingId),
+    );
+  }
+
   void selectBooking(String bookingId) {
     if (!state.searching || state.result != null) return;
     final latest = _repository.search(state.scope, state.query);
@@ -129,7 +144,10 @@ class EntryViewModel extends Notifier<EntryState> {
       return;
     }
     final row = selected.single;
-    _show(row.result, selection: EntrySelection(row.ticketId));
+    _show(
+      row.result,
+      selection: EntrySelection(row.ticketId, bookingId: row.booking.id),
+    );
   }
 
   void closeSearch() {

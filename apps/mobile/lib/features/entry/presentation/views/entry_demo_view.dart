@@ -62,6 +62,10 @@ class _EntryDemoNavigationState extends ConsumerState<_EntryDemoNavigation> {
           vm.search('현장 합성 관객');
           setState(() => _onsite = false);
         },
+        onInspectBooking: (bookingId) {
+          ref.read(entryViewModelProvider.notifier).openBooking(bookingId);
+          setState(() => _onsite = false);
+        },
       );
     }
     return EntryDemoView(
@@ -173,6 +177,7 @@ class EntryDemoView extends ConsumerWidget {
                           key: const ValueKey('entry_guest_details'),
                           rows: [
                             (label: '예매자', value: guest.booking.name),
+                            (label: '합성 신청', value: guest.booking.id),
                             (label: '가짜 뒷자리', value: guest.booking.phoneSuffix),
                             (label: '신청 수량', value: '${guest.quantity}매'),
                             (label: '남은 인원', value: '${guest.remaining}명'),

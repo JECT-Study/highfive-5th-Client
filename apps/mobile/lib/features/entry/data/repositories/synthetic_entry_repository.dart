@@ -314,6 +314,17 @@ class SyntheticEntryRepository {
   EntryResult inspect(EntryScope requested, String ticketId) =>
       _inspect(requested, ticketId, clock());
 
+  /// 현장 확인 행의 ID를 그대로 조회한다. 이름 검색 결과의 순서로 대상을 고르지 않는다.
+  EntryResult inspectBooking(EntryScope requested, String bookingId) {
+    if (!_allowed(requested)) return const EntryResult(EntryVerdict.denied);
+    final booking = _bookings[bookingId];
+    if (booking == null) return const EntryResult(EntryVerdict.unknown);
+    if (booking.concertId != requested.concertId) {
+      return const EntryResult(EntryVerdict.wrongConcert);
+    }
+    return _searchRow(requested, booking, clock()).result;
+  }
+
   /// null은 권한/범위 거절, 빈 목록은 미검색 또는 일치 없음이다.
   /// 이름만 검색하며 가짜 뒷자리는 동명이인 행을 식별하는 표시값이다.
   List<EntrySearchRow>? search(EntryScope requested, String query) {

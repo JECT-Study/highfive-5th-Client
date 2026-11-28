@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/entry/data/repositories/synthetic_entry_repository.dart';
+import 'package:highfive/features/entry/models/entry_ticket.dart';
 import 'package:highfive/features/entry/presentation/providers/entry_providers.dart';
+import 'package:highfive/features/entry/presentation/view_models/entry_view_model.dart';
+import 'package:highfive/features/entry/presentation/view_models/onsite_application_view_model.dart';
 import 'package:highfive/features/entry/presentation/views/entry_demo_view.dart';
 import 'package:highfive/features/entry/presentation/views/onsite_application_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/qr/qr_list_card.dart';
 import 'package:highfive/shared/widgets/show/entry_attendee_row.dart';
 
 Finder keyed(String key) => find.byKey(ValueKey(key));
@@ -49,6 +53,149 @@ SyntheticEntryRepository repositoryOf(WidgetTester tester) =>
     ).read(entryRepositoryProvider);
 
 void main() {
+  for (final sameBooking in [false, true]) {
+    testWidgets('과거 A 취소 버튼은 ${sameBooking ? 'A의 새 검토' : 'B 검토'}를 취소하지 않는다', (
+      tester,
+    ) async {
+      await start(tester);
+      for (var index = 0; index < 2; index++) {
+        await tap(tester, 'onsite_open_sheet');
+        await tap(tester, 'onsite_create_pending');
+      }
+      await reviewFirst(tester);
+      await tap(tester, 'entry_dev_cases_toggle');
+      final staleCancel = tester
+          .widget<AppButton>(keyed('onsite_cancel_application'))
+          .onPressed!;
+      await tap(tester, 'onsite_cancel_review');
+      final targetId = sameBooking ? 'demo-onsite-1' : 'demo-onsite-2';
+      final target = find.descendant(
+        of: keyed('onsite_row_$targetId'),
+        matching: find.byType(AppButton),
+      );
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+      await tap(tester, 'entry_dev_cases_toggle');
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(OnsiteApplicationView)),
+      );
+      final currentReview = container
+          .read(onsiteApplicationViewModelProvider)
+          .review!;
+      final currentCancel = tester
+          .widget<AppButton>(keyed('onsite_cancel_application'))
+          .onPressed!;
+      final repository = repositoryOf(tester);
+
+      staleCancel();
+      await tester.pumpAndSettle();
+
+      expect(
+        container.read(onsiteApplicationViewModelProvider).review,
+        same(currentReview),
+      );
+      expect(keyed('onsite_transfer_review'), findsOneWidget);
+      final rows = repository.onsiteApplications(repository.scope)!;
+      expect(rows, hasLength(2));
+      expect(
+        rows.every((row) => row.status == EntryBookingStatus.pending),
+        isTrue,
+      );
+      expect(visibleTotals(tester), [0, 3]);
+      currentCancel();
+      currentCancel();
+      await tester.pumpAndSettle();
+      final remaining = repository.onsiteApplications(repository.scope)!;
+      expect(remaining, hasLength(1));
+      expect(
+        remaining.single.id,
+        sameBooking ? 'demo-onsite-2' : 'demo-onsite-1',
+      );
+      expect(keyed('onsite_transfer_review'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final firstConfirmed in [false, true]) {
+    testWidgets(
+      '첫 신청이 ${firstConfirmed ? '확인' : '대기'}여도 두 번째 확인 행은 해당 신청의 한 매만 입장시킨다',
+      (tester) async {
+        await start(tester);
+        await tap(tester, 'onsite_open_sheet');
+        await tap(tester, 'onsite_create_pending');
+        if (firstConfirmed) {
+          await reviewFirst(tester);
+          await tap(tester, 'onsite_confirm_deposit');
+        }
+        await tap(tester, 'onsite_open_sheet');
+        await tap(tester, 'onsite_create_pending');
+        final secondAction = find.descendant(
+          of: keyed('onsite_row_demo-onsite-2'),
+          matching: find.byType(AppButton),
+        );
+        await tester.ensureVisible(secondAction);
+        await tester.tap(secondAction);
+        await tester.pumpAndSettle();
+        await tap(tester, 'onsite_confirm_deposit');
+        final repository = repositoryOf(tester);
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(OnsiteApplicationView)),
+        );
+
+        await tester.ensureVisible(secondAction);
+        await tester.tap(secondAction);
+        await tester.pumpAndSettle();
+
+        expect(keyed('entry_result'), findsOneWidget);
+        final selected = container.read(entryViewModelProvider);
+        expect(selected.selection!.bookingId, 'demo-onsite-2');
+        expect(selected.selection!.ticketId, 'demo-onsite-2-unit-1');
+        expect(
+          tester.widget<QrListCard>(keyed('entry_guest_details')).rows,
+          contains((label: '합성 신청', value: 'demo-onsite-2')),
+        );
+        final confirm = tester
+            .widget<AppButton>(keyed('entry_confirm'))
+            .onPressed!;
+        confirm();
+        confirm();
+        await tester.pumpAndSettle();
+
+        expect(keyed('entry_complete'), findsOneWidget);
+        expect(visibleTotals(tester), [1, firstConfirmed ? 7 : 5]);
+        final scope = repository.scope;
+        final rows = repository.search(scope, '현장 합성 관객')!;
+        final first = rows.singleWhere(
+          (row) => row.booking.id == 'demo-onsite-1',
+        );
+        final second = rows.singleWhere(
+          (row) => row.booking.id == 'demo-onsite-2',
+        );
+        expect(first.remaining, 2);
+        expect(
+          first.booking.status,
+          firstConfirmed
+              ? EntryBookingStatus.confirmed
+              : EntryBookingStatus.pending,
+        );
+        expect(second.remaining, 1);
+        expect(
+          repository.inspect(scope, 'demo-onsite-2-unit-1').verdict,
+          EntryVerdict.duplicate,
+        );
+        await tap(tester, 'entry_next_scan');
+        for (final id in ['demo-onsite-1', 'demo-onsite-2']) {
+          expect(
+            tester.widget<Text>(keyed('entry_search_identity_$id')).data,
+            contains(id),
+          );
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('개발 CTA에서 표식 열기·시스템 닫기는 신청 없이 같은 원장으로 돌아간다', (tester) async {
     await start(tester);
     final repository = repositoryOf(tester);

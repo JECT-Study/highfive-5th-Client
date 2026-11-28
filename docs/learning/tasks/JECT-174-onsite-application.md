@@ -29,10 +29,21 @@
 - `presentation/view_models/onsite_application_view_model.dart`가 열린 시트/검토의
   객체를 보관하며 오래된 버튼 콜백을 현재 단계와 비교한다. 원장 변경 통지를 받아
   권한 상실·계정/공연 전환·취소 시 상세와 검토 객체를 즉시 폐기한다.
+  신청 취소도 표시 당시의 검토 객체를 전달한다. A의 오래된 버튼은 B 또는 같은
+  신청의 새 검토를 취소하지 못한다.
 - `presentation/views/entry_demo_view.dart`의 `EntryDemoRoot` 아래 전환 조립부가
   현장 화면과 기존 입장/검색 화면을 연결한다. 두 VM은 같은 라우트의 ProviderScope와
   원장을 계속 사용한다. J175 당일 카드도 이 조립부의 화면 전환 콜백에 연결하면 된다.
   별도 GoRoute나 독립 데모 저장소를 만들지 않았고 기존 dev 전용 경계도 그대로다.
+- 확인 행의 액션은 `row.id`를 루트의 `onInspectBooking`에 전달한다.
+  `EntryViewModel.openBooking` → 원장의 `inspectBooking`이 그 신청만 조회하고,
+  `EntrySelection`은 해당 bookingId와 선택한 ticketId를 함께 보관한다.
+  같은 이름의 첫 행으로 대체하지 않는다. 조회 결과 닫기/입장 후에는 기존 검색으로
+  돌아가며, 일반 검색은 각 행에 합성 신청 ID를 줄바꿈 가능한 텍스트로 표시한다.
+  이름·가짜 뒷자리·기본 fixture는 변경하지 않는다.
+- 입금 완료 안내는 입장 여부를 단정하지 않는다. 현황은 계속 같은 원장에서 읽는다.
+  실제 Router의 다른 화면이 위에 올라와 있으면 현장 화면의 PopScope도 그 화면의
+  뒤로가기를 처리하지 않는다.
 - `presentation/views/onsite_application_view.dart`는 기존 `AppBottomSheet`,
   `AppModalHeader`, `AppButton`, `AppNotice`, `QrListCard`, `DepositCheckCard`,
   `EntryStatusDisplay`와 theme 토큰을 사용한다.
@@ -42,7 +53,7 @@
 명령은 `apps/mobile`에서 부모가 하나씩 실행한다. 이 문서는 통과 기록이 아니다.
 
 ```bash
-fvm dart format lib/features/entry test/features/entry
+fvm dart format lib/features/entry test/features/entry test/app/entry_router_test.dart
 fvm flutter analyze
 fvm dart run tool/check_imports.dart
 fvm flutter test test/features/entry/data/repositories/onsite_application_repository_test.dart
@@ -56,6 +67,13 @@ fvm flutter test test/features/entry test/app/entry_router_test.dart
 입금 전파와 개별 입장, 통지 중 권한 회수, 마감 후 기존 입장을 다룬다.
 위젯 테스트는 루트 CTA 연결·동일 원장 유지·반복 버튼·즉시 상세 폐기·뒤로가기를 다룬다.
 기존 테스트를 변경하거나 약화하지 않았다.
+
+첫 리뷰 수정에서는 `onsite_application_view_test.dart`에 두 신청 중 두 번째 확인 행의
+정확한 조회/1매 입장(첫 신청 대기/확인 각각)과 과거 취소 콜백(A→B/A→새 A) 사례를 추가했다.
+`test/app/entry_router_test.dart`에는 실제 `MaterialApp.router`에서 신청 표식·증빙 검토·
+입장 선택 위 DEV 갤러리를 push한 뒤 시스템 뒤로가기로 원래 객체·원장·범위·선택을
+보존하는 사례를 추가했다(직접 진입/갤러리 진입 각각). 이번 수정의 테스트·포맷·
+분석도 실행하지 않았다. 부모가 순차 QA를 수행한다.
 
 ## 캡처 절차와 안정된 키
 
@@ -72,7 +90,8 @@ fvm flutter test test/features/entry test/app/entry_router_test.dart
 | 명시적 합성 접수 | `onsite_create_pending` → `onsite_outcome_pending` | `onsite_row_demo-onsite-1` 1건, 2매 입금 대기, 0/3 |
 | 모의 증빙 열기 | 위 행 안의 `DepositCheckCard` 액션 → `onsite_transfer_review` | 합성 증빙임을 표시, 입금 자동 확인 없음, 0/3 |
 | 검토 취소 | `onsite_cancel_review` | 대기 상태, 0/3 |
-| 모의 입금 확인 | 검토 다시 열기 → `onsite_confirm_deposit` | `onsite_outcome_confirmed`, 아직 미입장, 0/5 |
+| 모의 입금 확인 | 검토 다시 열기 → `onsite_confirm_deposit` | `onsite_outcome_confirmed`, 입장 여부는 단정하지 않음. 이 새 시나리오에서는 0/5 |
+| 해당 신청 직접 조회 | `onsite_row_demo-onsite-1` 안의 확인 행 액션 → `entry_result`, `entry_guest_details` | 합성 신청 ID가 `demo-onsite-1`. 입장은 아직 실행하지 않으며 닫기/완료 후 기존 검색으로 복귀 |
 | 이름 검색 | `onsite_lookup` → `entry_search` | 검색어 현장 합성 관객, `entry_search_booking_demo-onsite-1`, 0/5 |
 | 개별 티켓 선택 | 위 검색 행의 상세/입장 액션 → `entry_result` | 선택만으로는 0/5 |
 | 1매 입장 | `entry_confirm` → `entry_complete` | 1/5, 최초 입장 시각 기록 |
@@ -81,6 +100,26 @@ fvm flutter test test/features/entry test/app/entry_router_test.dart
 | 신규 접수 마감 | 현장 목록 `entry_dev_cases_toggle` → `onsite_close_sales` | `onsite_open_sheet` 비활성, 기존 확인 행과 `onsite_lookup` 유지 |
 | 검토 중 회수 | 검토 `entry_dev_cases_toggle` → `onsite_revoke_review` | `onsite_denied`, 가명/검토 상세 제거, 과거 확인 콜백 무효 |
 | 검토 중 취소 | 새 라우트에서 접수/검토 → DEV 패널 → `onsite_cancel_application` | 검토와 취소 행 제거, 0/3, 과거 확인 콜백 무효 |
+
+두 신청 구분 캡처는 새 라우트에서 `onsite_open_sheet` → `onsite_create_pending`를
+두 번 수행한다. `onsite_identity_demo-onsite-1`과 `onsite_identity_demo-onsite-2`가
+같은 가명/가짜 뒷자리인 두 신청을 구분한다. 두 번째 행의 모의 증빙을 검토하고
+`onsite_confirm_deposit`를 누른 뒤, **두 번째 확인 행 안의**
+`이 신청의 입장 정보 확인` 액션을 누른다. `entry_result`의 `entry_guest_details`에서
+합성 신청 `demo-onsite-2`, 티켓 `demo-onsite-2-unit-1`을 확인한다.
+`entry_confirm` 한 번/같은 콜백 재호출 후 두 번째 신청만 1매 소비되어야 한다.
+`entry_next_scan`으로 돌아온 일반 검색의
+`entry_search_identity_demo-onsite-1`/`entry_search_identity_demo-onsite-2`와
+`entry_search_status_demo-onsite-1`/`entry_search_status_demo-onsite-2`를 함께 캡처한다.
+첫 신청은 잔여 2명 그대로다. 첫 신청이 대기라면 현황 1/5, 둘 다 확인했다면 1/7이다.
+일반 검색 버튼 `onsite_lookup`도 유지하며, 여기서는 ID가 표시된 검색 행을 직접 고른다.
+
+오버레이 뒤로가기 캡처는 신청 표식/검토/선택 중 하나를 연 상태에서 기존 DEV 갤러리를
+그 위로 push한다(앱 DEV 띠 또는 부모의 Router 테스트). 시스템 뒤로가기 **한 번**으로
+위 갤러리만 닫히고 `onsite_application_sheet`/`onsite_transfer_review`/`entry_result`와
+현황이 그대로 남아야 한다. 다음 뒤로가기는 표식/검토를 닫고 현장 화면을 유지한다.
+입장 선택은 기존 `entry_close_result`로 닫으면 같은 검색으로 돌아간다.
+과거 A 취소 콜백 재호출은 자동 위젯 테스트에서 보관한 버튼 콜백으로 재현한다.
 
 각 독립 거절/마감 사례를 초기화하려면 dev 입장 라우트를 나갔다가 다시 진입한다.
 앱 전체의 로그인이나 실제 데이터를 초기화하는 절차는 아니다.

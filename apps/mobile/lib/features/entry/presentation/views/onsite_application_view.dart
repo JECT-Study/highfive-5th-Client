@@ -27,10 +27,12 @@ class OnsiteApplicationView extends ConsumerWidget {
     super.key,
     required this.onBack,
     required this.onLookup,
+    required this.onInspectBooking,
   });
 
   final VoidCallback onBack;
   final VoidCallback onLookup;
+  final ValueChanged<String> onInspectBooking;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -53,7 +55,7 @@ class OnsiteApplicationView extends ConsumerWidget {
     final page = PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) back();
+        if (!didPop && ModalRoute.of(context)?.isCurrent == true) back();
       },
       child: Scaffold(
         key: const ValueKey('onsite_page'),
@@ -83,7 +85,7 @@ class OnsiteApplicationView extends ConsumerWidget {
                     message: switch (outcome) {
                       OnsiteVerdict.pending => '현장 신청 2매 접수 · 입금 대기 · 입장 불가',
                       OnsiteVerdict.confirmed =>
-                        '입금 확인 완료 · 아직 미입장 · 이름 검색에서 개별 입장',
+                        '입금 확인 완료 · 입장 여부는 티켓별 현황에서 확인하세요.',
                       OnsiteVerdict.denied => '현재 권한이나 신청 상태로는 처리할 수 없습니다.',
                       OnsiteVerdict.closed =>
                         '현장 접수 마감 · 기존 확인 티켓은 별도로 입장할 수 있습니다.',
@@ -186,7 +188,8 @@ class OnsiteApplicationView extends ConsumerWidget {
                                   'onsite_cancel_application',
                                 ),
                                 label: 'DEV · 검토 중 신청 취소',
-                                onPressed: vm.cancelReviewedApplication,
+                                onPressed: () =>
+                                    vm.cancelReviewedApplication(review),
                               ),
                               AppButton(
                                 key: const ValueKey('onsite_revoke_review'),
@@ -215,25 +218,38 @@ class OnsiteApplicationView extends ConsumerWidget {
                       message: '자기 밴드의 합성 현장 신청이 없습니다.',
                     ),
                   for (final row in rows)
-                    DepositCheckCard(
+                    Column(
                       key: ValueKey('onsite_row_${row.id}'),
-                      status: row.status == EntryBookingStatus.pending
-                          ? DepositCheckStatus.unconfirmed
-                          : DepositCheckStatus.confirmed,
-                      name: row.name,
-                      amount: 'DEV 2매',
-                      details: [row.band, row.phoneSuffix],
-                      tagLabel: row.status == EntryBookingStatus.pending
-                          ? '입금 대기'
-                          : '입금 확인',
-                      actionLabel: row.status == EntryBookingStatus.pending
-                          ? '모의 이체 검토'
-                          : '이름 검색으로 입장',
-                      onAction: row.status == EntryBookingStatus.pending
-                          ? () => vm.reviewTransfer(row.id)
-                          : onLookup,
-                      checked: false,
-                      onCheckedChanged: null,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: AppSpacing.x2,
+                      children: [
+                        Text(
+                          '합성 신청 ${row.id}',
+                          key: ValueKey('onsite_identity_${row.id}'),
+                          style: context.textStyles.body1Regular.copyWith(
+                            color: context.colors.labelAlternative,
+                          ),
+                        ),
+                        DepositCheckCard(
+                          status: row.status == EntryBookingStatus.pending
+                              ? DepositCheckStatus.unconfirmed
+                              : DepositCheckStatus.confirmed,
+                          name: row.name,
+                          amount: 'DEV 2매',
+                          details: [row.band, row.phoneSuffix],
+                          tagLabel: row.status == EntryBookingStatus.pending
+                              ? '입금 대기'
+                              : '입금 확인',
+                          actionLabel: row.status == EntryBookingStatus.pending
+                              ? '모의 이체 검토'
+                              : '이 신청의 입장 정보 확인',
+                          onAction: row.status == EntryBookingStatus.pending
+                              ? () => vm.reviewTransfer(row.id)
+                              : () => onInspectBooking(row.id),
+                          checked: false,
+                          onCheckedChanged: null,
+                        ),
+                      ],
                     ),
                   AppButton(
                     key: const ValueKey('onsite_lookup'),

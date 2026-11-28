@@ -135,10 +135,9 @@ class OnsiteApplicationViewModel extends Notifier<OnsiteApplicationState> {
 
   void revokePermission() => _repository.revokeOperator(state.scope);
 
-  void cancelReviewedApplication() {
-    if (state.review case final review?) {
-      _repository.cancelBooking(review.bookingId);
-    }
+  void cancelReviewedApplication(SyntheticTransferReview review) {
+    if (!identical(state.review, review)) return;
+    _repository.cancelBooking(review.bookingId);
   }
 
   void _settle([OnsiteVerdict? outcome]) {
