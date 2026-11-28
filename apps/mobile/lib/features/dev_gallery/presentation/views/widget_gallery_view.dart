@@ -324,7 +324,10 @@ class _WidgetGalleryViewState extends State<WidgetGalleryView> {
         spacing: AppSpacing.x3,
         children: [
           GalleryCaption('Property = Weak → 입력하면 Fill'),
-          AppTextField(hintText: '이름을 입력해 주세요.'),
+          AppTextField(
+            key: ValueKey('gallery_name_input'),
+            hintText: '이름을 입력해 주세요.',
+          ),
           GalleryCaption('Property = 2Fill (검색 아이콘) · 단위 = 원'),
           AppTextField(hintText: '검색', prefix: AppIcon(AppIcons.search)),
           AppTextField(hintText: '대관비', suffix: Text('원')),

@@ -57,7 +57,7 @@ void main() {
 
     expect(tester.getTopLeft(homeLink).dy, lessThan(homeTop));
     expect(tester.getTopLeft(entryLink).dy, lessThan(entryTop));
-    final input = find.byType(TextField).first;
+    final input = find.byKey(const ValueKey('gallery_name_input'));
     await tester.scrollUntilVisible(
       input,
       200,
@@ -75,7 +75,7 @@ void main() {
 
     expect(tester.testTextInput.isVisible, isTrue);
     final editable = tester.widget<EditableText>(
-      find.byType(EditableText).first,
+      find.descendant(of: input, matching: find.byType(EditableText)),
     );
     expect(editable.focusNode.hasFocus, isTrue);
     expect(editable.controller.text, 'synthetic');
