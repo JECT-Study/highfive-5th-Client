@@ -30,8 +30,8 @@ class InquiryDecisionPanel extends StatelessWidget {
 
   String _withParticle(String vowel, String consonant) {
     final last = applicantName.runes.last;
-    final hasFinal = last >= 0xAC00 && last <= 0xD7A3 &&
-        (last - 0xAC00) % 28 != 0;
+    final hasFinal =
+        last >= 0xAC00 && last <= 0xD7A3 && (last - 0xAC00) % 28 != 0;
     return '$applicantName${hasFinal ? consonant : vowel}';
   }
 

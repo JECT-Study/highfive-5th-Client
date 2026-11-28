@@ -24,6 +24,7 @@ class ChatRoomView extends ConsumerStatefulWidget {
     this.demoControls,
     this.decisionBuilder,
     this.resultBuilder,
+    this.commandStatus,
   });
   final String roomId;
   final VoidCallback onBack;
@@ -32,6 +33,7 @@ class ChatRoomView extends ConsumerStatefulWidget {
   final Widget? demoControls;
   final Widget Function(BuildContext, ChatRoom)? decisionBuilder;
   final Widget Function(BuildContext, ChatRoom)? resultBuilder;
+  final Widget? commandStatus;
 
   @override
   ConsumerState<ChatRoomView> createState() => _ChatRoomViewState();
@@ -109,7 +111,9 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                   ),
                 if (!keyboardOpen && widget.demoControls != null)
                   widget.demoControls!,
-                if (widget.decisionBuilder != null)
+                if (!keyboardOpen &&
+                    room.access.canDecide &&
+                    widget.decisionBuilder != null)
                   widget.decisionBuilder!(context, room),
                 Expanded(
                   child: Align(
@@ -166,6 +170,7 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                   ),
                 ),
                 if (command.hasError) ChatStatus(error: command.error!),
+                if (widget.commandStatus != null) widget.commandStatus!,
                 Padding(
                   padding: const EdgeInsets.all(AppSpacing.x5),
                   child: Semantics(

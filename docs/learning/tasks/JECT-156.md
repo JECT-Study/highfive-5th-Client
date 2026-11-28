@@ -36,3 +36,10 @@ Layout: 상단 채팅 바와 공고 띠, 하나의 메시지 ListView, 하단 Sa
 권한/중복/상반 결정/다른 방/세션 초기화는 저장소 테스트, 시트 확인·취소/컨트롤 표시/바로가기는 위젯 테스트로 확인한다. 실제 위젯 캡처는 320·375 폭에서 생성한다. 시뮬레이터·브라우저는 실행하지 않는다.
 
 문제가 나면 `FakeChatStore`의 actor 검증 → 결정 상태 → 합류 key → UI가 구독하는 room과 repository 수명 순서로 확인한다. fake 성공은 서버 인증·운영 권한 검증을 증명하지 않는다. 사용자 직접 UI 확인과 이해 여부는 미확인이다.
+
+## 리뷰와 장애 확인 근거
+
+- 1차 읽기 전용 Codex 리뷰: P1 0, P2 4. 폐기 직후 핸들의 응답을 actor getter로 재검증하고, 바로가기 응답에 원래 라우트의 `isCurrent`를 확인한다. `ChatRoomView`의 `canDecide` 보호를 복구하고 키보드가 열린 작은 폰에서는 결정 카드를 숨긴다. 각 경로에 회귀 테스트를 추가했다.
+- 2차 리뷰: 최초 네 P2 수정 확인. 같은 라우트에서 방 ID가 바뀌는 경우는 부모 context가 유지되므로 방별 key를 가진 자식 context의 `mounted`를 확인하도록 수정했다.
+- 위젯 테스트에서 `watchRoom().first` 직후 다음 await가 재개되지 않는 현상을 추적했다. 구독 취소 Future와 가상 비동기 영역의 경계를 기다리고 있었다. 권한 여부를 확인하는 단언은 저장소의 직접 `membershipGrant()`를 사용하며, 방 스냅샷 조회가 필요한 단언은 `tester.runAsync`에서 구독한다.
+- 정적 분석은 한글 경로의 analysis server 파싱 오류가 있어 영문 임시 스냅샷에서 수행한다. 원본 코드는 이 티켓 worktree에서만 수정한다. 모든 Flutter 무거운 명령은 `/tmp/highfive-concert-heavy.lock`의 `fcntl.flock(LOCK_EX)` 안에서 실행한다.

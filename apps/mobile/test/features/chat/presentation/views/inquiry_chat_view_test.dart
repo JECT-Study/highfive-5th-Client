@@ -12,9 +12,12 @@ import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/message/invitation_card.dart';
 import 'package:highfive/shared/widgets/message/join_result_card.dart';
+import 'package:highfive/shared/widgets/message/message_input_bar.dart';
+import 'package:highfive/shared/widgets/message/post_link_bar.dart';
 import 'package:highfive/shared/widgets/message/system_message.dart';
 
 import '../chat_capture.dart';
+import '../../data/repositories/held_decision_repository.dart';
 
 void main() {
   setUpAll(loadChatCaptureFonts);
@@ -35,7 +38,14 @@ void main() {
     WidgetTester tester,
     ChatRepository repository, {
     VoidCallback? browse,
+    ValueChanged<ConcertMembershipGrant>? onOpenConcert,
+    ValueChanged<InquiryTarget>? onViewPost,
+    Size viewport = const Size(375, 812),
   }) async {
+    tester.view.physicalSize = viewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       RepaintBoundary(
         key: const ValueKey('capture'),
@@ -48,6 +58,8 @@ void main() {
               roomId: room.id,
               onBack: () {},
               onBrowseRecruitments: browse ?? () {},
+              onOpenConcert: onOpenConcert,
+              onViewPost: onViewPost,
             ),
           ),
         ),
@@ -72,7 +84,7 @@ void main() {
           .last,
     );
     await tester.pumpAndSettle();
-    expect((await host.watchRoom(room.id).first).membershipGrant, isNull);
+    expect(await host.membershipGrant(room.id), isNull);
     await captureChatWidget(tester, 'room-confirmation');
     await tester.tap(find.byKey(const ValueKey('inquiry_invitation_confirm')));
     await tester.pumpAndSettle();
@@ -172,7 +184,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('inquiry_invitation_confirm')));
     await tester.pumpAndSettle();
     expect(
-      (await host.watchRoom(room.id).first).decision,
+      (await applicant.openInquiry(ChatDemoFixture.target)).decision,
       InquiryDecision.pending,
     );
     expect(await host.membershipGrant(room.id), isNull);
@@ -223,9 +235,127 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('inquiry_invitation_confirm')));
     await tester.pumpAndSettle();
     for (final id in [room.id, other.id]) {
-      final unchanged = await host.watchRoom(id).first;
-      expect(unchanged.decision, InquiryDecision.pending);
+      final unchanged = await tester.runAsync(() => host.watchRoom(id).first);
+      expect(unchanged!.decision, InquiryDecision.pending);
       expect(unchanged.membershipGrant, isNull);
     }
+  });
+
+  testWidgets('다른 방을 위에 열면 이전 바로가기의 늦은 권한으로 이동하지 않는다', (tester) async {
+    await host.decideInquiry(room.id, InquiryDecision.accepted);
+    final target = ChatDemoFixture.target;
+    final other = await applicant.openInquiry(
+      InquiryTarget(
+        postId: 'other-post',
+        concertId: 'other-concert',
+        title: target.title,
+        details: target.details,
+        host: target.host,
+        applicant: target.applicant,
+      ),
+    );
+    final held = HeldDecisionRepository(host, holdMembership: true);
+    var opened = 0;
+    await pump(
+      tester,
+      held,
+      onOpenConcert: (_) => opened++,
+      onViewPost: (_) {
+        Navigator.of(tester.element(find.byType(InquiryChatView))).push<void>(
+          MaterialPageRoute(
+            builder: (context) => ProviderScope(
+              overrides: [chatRepositoryProvider.overrideWithValue(held)],
+              child: InquiryChatView(
+                key: const ValueKey('other_room_view'),
+                roomId: other.id,
+                onBack: () => Navigator.of(context).pop(),
+                onBrowseRecruitments: () {},
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byType(JoinResultCard),
+        matching: find.byType(AppButton),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byType(PostLinkBar));
+    await tester.pumpAndSettle();
+    held.membershipGate.complete();
+    await tester.pumpAndSettle();
+    expect(opened, 0);
+    expect(find.byKey(const ValueKey('other_room_view')), findsOneWidget);
+  });
+
+  for (final width in [320.0, 375.0]) {
+    testWidgets('주최자의 키보드가 열려도 폭 $width 작은 화면의 입력창이 보인다', (tester) async {
+      tester.view.physicalSize = Size(width, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await pump(tester, host, viewport: Size(width, 568));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(InvitationCard), findsNothing);
+      expect(find.byType(MessageInputBar), findsOneWidget);
+      await captureChatWidget(tester, 'room-keyboard-${width.toInt()}');
+    });
+  }
+
+  testWidgets('같은 라우트에서 방 ID가 교체돼도 이전 권한으로 바로가지 않는다', (tester) async {
+    await host.decideInquiry(room.id, InquiryDecision.accepted);
+    final target = ChatDemoFixture.target;
+    final other = await applicant.openInquiry(
+      InquiryTarget(
+        postId: 'same-route-other',
+        concertId: 'other-concert',
+        title: target.title,
+        details: target.details,
+        host: target.host,
+        applicant: target.applicant,
+      ),
+    );
+    final held = HeldDecisionRepository(host, holdMembership: true);
+    final selected = ValueNotifier(room.id);
+    addTearDown(selected.dispose);
+    var opened = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: ProviderScope(
+          overrides: [chatRepositoryProvider.overrideWithValue(held)],
+          child: ValueListenableBuilder(
+            valueListenable: selected,
+            builder: (context, id, child) => InquiryChatView(
+              roomId: id,
+              onBack: () {},
+              onBrowseRecruitments: () {},
+              onOpenConcert: (_) => opened++,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(JoinResultCard),
+        matching: find.byType(AppButton),
+      ),
+    );
+    await tester.pump();
+    selected.value = other.id;
+    // 한 프레임에서 이전 자식을 제거하고 autoDispose 유예 중 응답을 전달한다.
+    await tester.pump();
+    held.membershipGate.complete();
+    await tester.pumpAndSettle();
+    expect(opened, 0);
+    expect(find.byType(InvitationCard), findsOneWidget);
   });
 }

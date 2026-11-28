@@ -1,46 +1,12 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart';
-import 'package:highfive/features/chat/data/repositories/chat_repository.dart';
 import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
-import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/models/inquiry_decision.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/chat/presentation/view_models/inquiry_decision_view_model.dart';
 
-class _HeldDecisionRepository implements ChatRepository {
-  _HeldDecisionRepository(this.delegate);
-  final ChatRepository delegate;
-  final gate = Completer<void>();
-
-  @override
-  ChatActor get actor => delegate.actor;
-  @override
-  Future<ChatRoom> openInquiry(InquiryTarget target) =>
-      delegate.openInquiry(target);
-  @override
-  Stream<List<ChatRoom>> rooms() => delegate.rooms();
-  @override
-  Stream<ChatRoom> watchRoom(String roomId) => delegate.watchRoom(roomId);
-  @override
-  Future<void> send(String roomId, String text) => delegate.send(roomId, text);
-  @override
-  Future<ChatRoom> decideInquiry(
-    String roomId,
-    InquiryDecision decision,
-  ) async {
-    await gate.future;
-    return delegate.decideInquiry(roomId, decision);
-  }
-
-  @override
-  Future<ConcertMembershipGrant?> membershipGrant(String roomId) =>
-      delegate.membershipGrant(roomId);
-  @override
-  void dispose() => delegate.dispose();
-}
+import '../../data/repositories/held_decision_repository.dart';
 
 void main() {
   test('기본 연결은 결정과 공연 권한 조회를 차단한다', () async {
@@ -60,7 +26,7 @@ void main() {
     addTearDown(store.dispose);
     final applicant = store.bind(ChatDemoFixture.applicant.id);
     final room = await applicant.openInquiry(ChatDemoFixture.target);
-    final held = _HeldDecisionRepository(store.bind(ChatDemoFixture.host.id));
+    final held = HeldDecisionRepository(store.bind(ChatDemoFixture.host.id));
     final container = ProviderContainer(
       overrides: [chatRepositoryProvider.overrideWithValue(held)],
     );
@@ -89,9 +55,7 @@ void main() {
     addTearDown(nextStore.dispose);
     final oldApplicant = oldStore.bind(ChatDemoFixture.applicant.id);
     final room = await oldApplicant.openInquiry(ChatDemoFixture.target);
-    final held = _HeldDecisionRepository(
-      oldStore.bind(ChatDemoFixture.host.id),
-    );
+    final held = HeldDecisionRepository(oldStore.bind(ChatDemoFixture.host.id));
     final container = ProviderContainer(
       overrides: [chatRepositoryProvider.overrideWithValue(held)],
     );
@@ -122,5 +86,24 @@ void main() {
       await container.read(chatRepositoryProvider)!.rooms().first,
       isEmpty,
     );
+  });
+  test('override가 같아도 조회 직후 폐기한 핸들의 합류 권한은 전달하지 않는다', () async {
+    final store = FakeChatStore(actors: ChatDemoFixture.actors);
+    addTearDown(store.dispose);
+    final applicant = store.bind(ChatDemoFixture.applicant.id);
+    final host = store.bind(ChatDemoFixture.host.id);
+    final room = await applicant.openInquiry(ChatDemoFixture.target);
+    await host.decideInquiry(room.id, InquiryDecision.accepted);
+    final container = ProviderContainer(
+      overrides: [chatRepositoryProvider.overrideWithValue(host)],
+    );
+    addTearDown(container.dispose);
+    final provider = inquiryDecisionProvider(room.id);
+    final subscription = container.listen(provider, (previous, next) {});
+    addTearDown(subscription.close);
+    final grant = container.read(provider.notifier).membershipGrant();
+    host.dispose();
+    expect(await grant, isNull);
+    expect(container.read(provider).hasError, isTrue);
   });
 }

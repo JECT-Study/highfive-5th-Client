@@ -36,10 +36,15 @@ class InquiryDecisionViewModel extends Notifier<AsyncValue<void>> {
     }
     state = const AsyncLoading();
     try {
+      final actorId = repository.actor.id;
       final result = await command(repository);
       if (!ref.mounted ||
           !identical(repository, ref.read(chatRepositoryProvider))) {
         return null;
+      }
+      // override 재빌드보다 먼저 핸들이 폐기될 수 있다. 동일 인스턴스도 재검증한다.
+      if (repository.actor.id != actorId) {
+        throw const ChatException(ChatFailure.sessionEnded);
       }
       state = const AsyncData(null);
       return result;
@@ -56,5 +61,7 @@ class InquiryDecisionViewModel extends Notifier<AsyncValue<void>> {
       _run((repository) => repository.decideInquiry(roomId, decision));
 
   Future<ConcertMembershipGrant?> membershipGrant() =>
-      _run((repository) => repository.membershipGrant(roomId));
+      _run<ConcertMembershipGrant?>(
+        (repository) => repository.membershipGrant(roomId),
+      );
 }

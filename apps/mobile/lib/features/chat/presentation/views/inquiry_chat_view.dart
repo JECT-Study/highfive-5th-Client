@@ -40,8 +40,10 @@ class InquiryChatView extends ConsumerWidget {
     final repository = ref.watch(chatRepositoryProvider);
     final command = ref.watch(inquiryDecisionProvider(roomId));
 
-    Widget panel(ChatRoom room) => Padding(
-      padding: const EdgeInsets.all(AppSpacing.x5),
+    Widget panel(BuildContext roomContext, ChatRoom room) => Padding(
+      padding: room.decision == InquiryDecision.pending
+          ? const EdgeInsets.all(AppSpacing.x5)
+          : const EdgeInsets.only(top: AppSpacing.x6),
       child: InquiryDecisionPanel(
         key: ValueKey((repository, room.id)),
         decision: room.decision,
@@ -58,25 +60,26 @@ class InquiryChatView extends ConsumerWidget {
         onOpenConcert: room.membershipGrant == null
             ? null
             : () async {
+                final route = ModalRoute.of(roomContext);
                 final grant = await ref
                     .read(inquiryDecisionProvider(room.id).notifier)
                     .membershipGrant();
-                if (!context.mounted ||
+                if (!roomContext.mounted ||
                     !identical(repository, ref.read(chatRepositoryProvider)) ||
+                    route?.isCurrent != true ||
                     grant == null) {
                   return;
                 }
                 if (onOpenConcert case final open?) {
                   open(grant);
                 } else {
-                  final container = ProviderScope.containerOf(context);
-                  await Navigator.of(context).push<void>(
+                  final container = ProviderScope.containerOf(roomContext);
+                  await Navigator.of(roomContext).push<void>(
                     MaterialPageRoute(
                       builder: (_) => UncontrolledProviderScope(
                         container: container,
                         child: ChatConcertParticipantView(
                           roomId: room.id,
-                          repository: repository!,
                           grant: grant,
                         ),
                       ),
@@ -95,17 +98,19 @@ class InquiryChatView extends ConsumerWidget {
       onViewPost: onViewPost,
       onMore: onMore,
       demoControls: demoControls,
+      commandStatus: command.hasError
+          ? ChatStatus(error: command.error!)
+          : null,
       decisionBuilder: (context, room) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (room.decision == InquiryDecision.pending && room.access.canDecide)
-            panel(room),
-          if (command.hasError) ChatStatus(error: command.error!),
+            panel(context, room),
         ],
       ),
       resultBuilder: (context, room) => room.decision == InquiryDecision.pending
           ? const SizedBox.shrink()
-          : panel(room),
+          : panel(context, room),
     );
   }
 }

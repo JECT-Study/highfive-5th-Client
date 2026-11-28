@@ -28,6 +28,18 @@ const _stranger = ChatActor(
   name: '다른 팀 대표',
   role: ChatRole.leader,
 );
+const _successor = ChatActor(
+  id: 'another-applicant-leader',
+  teamId: 'applicant',
+  name: '참여팀 다른 대표',
+  role: ChatRole.leader,
+);
+const _otherBand = ChatActor(
+  id: 'other-band-leader',
+  teamId: 'other-band',
+  name: '다른 참여팀 대표',
+  role: ChatRole.leader,
+);
 
 InquiryTarget _target({String postId = 'post', String concertId = 'concert'}) =>
     InquiryTarget(
@@ -46,7 +58,9 @@ void main() {
   late ChatRoom room;
 
   setUp(() async {
-    store = FakeChatStore(actors: [_host, _applicant, _member, _stranger]);
+    store = FakeChatStore(
+      actors: [_host, _applicant, _member, _stranger, _successor, _otherBand],
+    );
     host = store.bind(_host.id);
     applicant = store.bind(_applicant.id);
     room = await applicant.openInquiry(_target());
@@ -90,7 +104,7 @@ void main() {
     expect(accepted.messages.single.kind, ChatMessageKind.invitation);
     expect(accepted.membershipGrant!.concertId, 'concert');
     expect(accepted.membershipGrant!.applicantTeamId, 'applicant');
-    expect(accepted.access.canDecide, isFalse);
+    expect((await host.watchRoom(room.id).first).access.canDecide, isFalse);
     final again = await host.decideInquiry(room.id, InquiryDecision.accepted);
     expect(again.messages.length, 1);
     expect(again.membershipGrant, same(accepted.membershipGrant));
@@ -138,12 +152,31 @@ void main() {
   });
 
   test('합류 권한의 동일성은 사람이나 공고가 아니라 공연과 참여 밴드다', () async {
-    final other = await applicant.openInquiry(_target(postId: 'second-post'));
+    final successor = store.bind(_successor.id);
+    final other = await successor.openInquiry(_target(postId: 'second-post'));
     await host.decideInquiry(room.id, InquiryDecision.accepted);
     await host.decideInquiry(other.id, InquiryDecision.accepted);
     expect(
       await host.membershipGrant(other.id),
       same(await applicant.membershipGrant(room.id)),
+    );
+    final otherBand = store.bind(_otherBand.id);
+    final independent = await otherBand.openInquiry(
+      InquiryTarget(
+        postId: 'third-post',
+        concertId: 'concert',
+        title: '공연',
+        details: const [],
+        host: const InquiryTeam(id: 'host', name: '주최 밴드'),
+        applicant: const InquiryTeam(id: 'other-band', name: '다른 밴드'),
+      ),
+    );
+    await host.decideInquiry(independent.id, InquiryDecision.accepted);
+    final independentGrant = await otherBand.membershipGrant(independent.id);
+    expect(independentGrant!.applicantTeamId, 'other-band');
+    expect(
+      independentGrant,
+      isNot(same(await applicant.membershipGrant(room.id))),
     );
   });
 
