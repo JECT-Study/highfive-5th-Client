@@ -10,6 +10,7 @@ import 'package:highfive/features/ticketing/data/repositories/ticket_page_reposi
 import 'package:highfive/features/ticketing/data/repositories/local_ticket_account_owner_repository.dart';
 import 'package:highfive/features/ticketing/data/repositories/ticket_sales_repository.dart';
 import 'package:highfive/features/ticketing/data/repositories/ticket_settings_repository.dart';
+import 'package:highfive/features/ticketing/data/repositories/fixture_ticket_roster_repository.dart';
 import 'package:highfive/features/ticketing/models/ticket_sales_status.dart';
 import 'package:highfive/features/ticketing/models/ticket_account_owner.dart';
 import 'package:highfive/features/ticketing/models/ticket_application_page.dart';
@@ -39,6 +40,8 @@ void main() {
     addTearDown(pages.dispose);
     final owners = LocalTicketAccountOwnerRepository();
     addTearDown(owners.dispose);
+    final roster = FixtureTicketRosterRepository(owners);
+    addTearDown(roster.dispose);
     session = TicketPreviewSession(
       pages,
       TicketSettingsStore((
@@ -48,6 +51,7 @@ void main() {
       )),
       owners,
       TicketSalesRepository(now: () => now),
+      roster,
       now: () => now,
     );
   });
