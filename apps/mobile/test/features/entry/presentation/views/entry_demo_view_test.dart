@@ -20,6 +20,25 @@ Future<void> _tap(WidgetTester tester, String key) async {
 }
 
 void main() {
+  testWidgets('Router 없는 단독 프리뷰도 툴바 뒤로가기 콜백을 유지한다', (tester) async {
+    var backs = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: EntryDemoRoot(onBack: () => backs++),
+        ),
+      ),
+    );
+    expect(find.byType(BackButtonListener), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await _tap(tester, 'entry_back');
+
+    expect(backs, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('기본 대기는 중앙 정사각 표시와 예시 동작을 먼저 보여주고 DEV 사례는 접혀 있다', (tester) async {
     await _start(tester);
     final placeholder = find.byKey(const ValueKey('entry_scan_placeholder'));

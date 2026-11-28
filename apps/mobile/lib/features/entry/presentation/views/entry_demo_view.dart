@@ -197,7 +197,7 @@ class EntryDemoView extends ConsumerWidget {
       child: scaffold,
     );
     // Router의 직접 진입도 자식 검색을 먼저 닫는다. 루트 폴백과 한 곳에서 판단한다.
-    if (onBack == null) return page;
+    if (onBack == null || Router.maybeOf(context) == null) return page;
     return BackButtonListener(
       onBackButtonPressed: () async {
         if (ModalRoute.of(context)?.isCurrent != true) return false;

@@ -53,6 +53,7 @@ void main() {
     vm.confirm();
     final enteredAt = container.read(entryViewModelProvider).result!.enteredAt;
 
+    now = now.add(const Duration(minutes: 5));
     vm.closeSearch();
     vm.scan('demo-unit-1');
     vm.confirm();
@@ -60,6 +61,7 @@ void main() {
     final state = container.read(entryViewModelProvider);
     expect(state.result!.verdict, EntryVerdict.duplicate);
     expect(state.result!.enteredAt, enteredAt);
+    expect(state.result!.enteredAt, isNot(now));
     expect(state.result!.guest!.remaining, 1);
     expect(state.totals!.entered, 1);
   });
@@ -104,7 +106,8 @@ void main() {
   });
 
   for (final change in ['actor', 'concert', 'role']) {
-    test('$change 변경 뒤 과거 검색 확정은 정보와 검색어를 폐기하고 쓰지 않는다', () {
+    test('$change 외부 변경만으로 과거 선택과 검색어·현황을 폐기하고 범위를 유지한다', () {
+      final originalScope = container.read(entryViewModelProvider).scope;
       vm.selectBooking('demo-booking-pair');
       switch (change) {
         case 'actor':
@@ -115,9 +118,8 @@ void main() {
           repository.revokeOperator();
       }
 
-      vm.confirm();
-
       final state = container.read(entryViewModelProvider);
+      expect(state.scope, same(originalScope));
       expect(state.result!.verdict, EntryVerdict.denied);
       expect(state.result!.guest, isNull);
       expect(state.query, isEmpty);
@@ -125,6 +127,21 @@ void main() {
       expect(state.totals, isNull);
     });
   }
+
+  test('폐기된 VM의 구독은 살아 있는 원장의 후속 권한 변경에서 호출되지 않는다', () {
+    final closedContainer = ProviderContainer(
+      overrides: [entryRepositoryProvider.overrideWithValue(repository)],
+    );
+    closedContainer.listen(entryViewModelProvider, (_, _) {});
+    closedContainer.dispose();
+
+    expect(repository.revokeOperator, returnsNormally);
+
+    expect(
+      container.read(entryViewModelProvider).result!.verdict,
+      EntryVerdict.denied,
+    );
+  });
 
   test('검색 이후 취소된 신청은 선택 시 최신 상태로 거절한다', () {
     repository.cancelBooking('demo-booking-pair');

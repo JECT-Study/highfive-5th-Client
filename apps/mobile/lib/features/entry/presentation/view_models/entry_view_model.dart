@@ -36,6 +36,17 @@ class EntryViewModel extends Notifier<EntryState> {
   EntryState build() {
     _repository = ref.watch(entryRepositoryProvider);
     final scope = _repository.scope;
+    ref.onDispose(
+      _repository.listenAuthorityChanges(() {
+        // 현재 화면이 빌린 범위를 폐기할 뿐 새 공연/행위자의 범위로 바꾸지 않는다.
+        state = EntryState(
+          scope: scope,
+          totals: null,
+          searching: state.searching,
+          result: const EntryResult(EntryVerdict.denied),
+        );
+      }),
+    );
     return EntryState(scope: scope, totals: _repository.totals(scope));
   }
 
@@ -82,16 +93,8 @@ class EntryViewModel extends Notifier<EntryState> {
     _show(_repository.admit(state.scope, result.guest!.ticketId));
   }
 
-  /// 합성 권한 상실도 실제 확정과 같은 저장소 경로를 거친다.
-  void revokePermission() {
-    _repository.revokeOperator();
-    final selected = state.result?.guest?.ticketId;
-    _show(
-      selected == null
-          ? _repository.inspect(state.scope, 'demo-unit-1')
-          : _repository.admit(state.scope, selected),
-    );
-  }
+  /// DEV 조작도 외부 권한 변경과 같은 원장 통지 경로를 거친다.
+  void revokePermission() => _repository.revokeOperator();
 
   void nextScan() {
     if (state.searching) {

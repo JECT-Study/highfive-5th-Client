@@ -80,19 +80,37 @@ class SyntheticEntryRepository {
   final _tickets = <String, EntryTicket>{};
   final _entries = <String, DateTime>{};
   final _operators = <(String, String)>{('demo-concert', 'demo-operator')};
+  final _authorityListeners = <void Function()>{};
   EntryScope _scope = EntryScope('demo-concert', 'demo-operator', 0);
   bool _disposed = false;
 
   EntryScope get scope => _scope;
 
+  /// 이 원장의 권한 변경만 동기 통지한다. 반환한 함수로 화면 수명에 맞춰 해제한다.
+  void Function() listenAuthorityChanges(void Function() listener) {
+    _authorityListeners.add(listener);
+    return () {
+      _authorityListeners.remove(listener);
+    };
+  }
+
+  void _notifyAuthorityChanged() {
+    for (final listener in _authorityListeners.toList()) {
+      if (_authorityListeners.contains(listener)) listener();
+    }
+  }
+
   /// 합성 계정/공연 전환. 이전 세션의 결과를 확정할 수 없도록 세대를 바꾼다.
   EntryScope activate(String concertId, String actorId) {
     _scope = EntryScope(concertId, actorId, _scope.generation + 1);
+    _notifyAuthorityChanged();
     return _scope;
   }
 
   void revokeOperator() {
-    _operators.remove((_scope.concertId, _scope.actorId));
+    if (_operators.remove((_scope.concertId, _scope.actorId))) {
+      _notifyAuthorityChanged();
+    }
   }
 
   void cancelBooking(String bookingId) {
@@ -217,6 +235,7 @@ class SyntheticEntryRepository {
 
   void dispose() {
     _disposed = true;
+    _authorityListeners.clear();
     _entries.clear();
     _tickets.clear();
     _bookings.clear();

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/features/entry/presentation/providers/entry_providers.dart';
+import 'package:highfive/features/entry/presentation/view_models/entry_view_model.dart';
 import 'package:highfive/features/entry/presentation/views/entry_demo_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
@@ -47,6 +49,43 @@ List<int> _totals(WidgetTester tester) =>
         .toList();
 
 void main() {
+  for (final change in ['revoke', 'scope', 'sameActor']) {
+    testWidgets('$change 외부 변경은 사용자 조작 없이 검색어·명단·현황을 지운다', (tester) async {
+      await _start(tester);
+      await _query(tester, '가상');
+      expect(find.byType(EntryAttendeeRow), findsNWidgets(2));
+      expect(_totals(tester), [0, 3]);
+      final entryContainer = ProviderScope.containerOf(
+        tester.element(find.byType(EntryDemoView)),
+      );
+      final repository = entryContainer.read(entryRepositoryProvider);
+      final originalScope = repository.scope;
+
+      switch (change) {
+        case 'revoke':
+          repository.revokeOperator();
+        case 'scope':
+          repository.activate('demo-other-concert', 'demo-other-operator');
+        case 'sameActor':
+          repository.activate('demo-concert', 'demo-operator');
+      }
+      await tester.pumpAndSettle();
+
+      expect(_key('entry_denied'), findsOneWidget);
+      expect(_key('entry_search_count'), findsNothing);
+      expect(find.byType(EntryAttendeeRow), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(_totals(tester), isEmpty);
+      final state = entryContainer.read(entryViewModelProvider);
+      expect(state.scope, same(originalScope));
+      expect(state.query, isEmpty);
+      expect(state.matches, isEmpty);
+      expect(state.result!.guest, isNull);
+      expect(state.totals, isNull);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('검색 전과 0건·1건·동명이인 여러 건을 구별하고 실제 신청 수를 표시한다', (tester) async {
     await _start(tester);
     expect(_key('entry_search_initial'), findsOneWidget);
