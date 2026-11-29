@@ -25,6 +25,7 @@ class BandStartView extends ConsumerStatefulWidget {
     required this.onCreate,
     required this.onJoined,
     this.onBack,
+    this.showSteps = true,
   });
 
   /// 새 밴드 만들기. 라우터가 밴드 정보 1을 위에 쌓는다.
@@ -35,6 +36,9 @@ class BandStartView extends ConsumerStatefulWidget {
 
   /// 이전. 온보딩에서는 null이라 꺼진다. 마이페이지에서 열면 라우터가 닫기를 넣는다.
   final VoidCallback? onBack;
+
+  /// 온보딩 단계 표시(진행 막대·"n / 3 단계"). 마이페이지에서 열면 false다.
+  final bool showSteps;
 
   static const createCardKey = ValueKey('band_start_create');
   static const codeFieldKey = ValueKey('band_start_code');
@@ -120,13 +124,15 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: AppSpacing.x5),
-              const AppStepProgress(current: 2, total: 3),
-              Text(
-                '2 / 3 단계',
-                style: textStyles.caption1Regular.copyWith(
-                  color: colors.labelAlternative,
+              if (widget.showSteps) ...[
+                const AppStepProgress(current: 2, total: 3),
+                Text(
+                  '2 / 3 단계',
+                  style: textStyles.caption1Regular.copyWith(
+                    color: colors.labelAlternative,
+                  ),
                 ),
-              ),
+              ],
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(

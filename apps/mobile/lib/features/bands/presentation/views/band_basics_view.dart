@@ -24,13 +24,21 @@ import '../widgets/band_option_section.dart';
 /// 칩은 서버 코드 목록(`GET /api/v1/codes`)으로 그린다. 색은 공통 토큰·위젯을 그대로 쓴다.
 /// "다음"을 누르면 밴드 정보 2가 이 화면 위에 쌓인다.
 class BandBasicsView extends ConsumerStatefulWidget {
-  const BandBasicsView({super.key, required this.onBack, required this.onNext});
+  const BandBasicsView({
+    super.key,
+    required this.onBack,
+    required this.onNext,
+    this.showSteps = true,
+  });
 
   /// 밴드 시작(만들기·합류 고르기) 화면으로 돌아간다.
   final VoidCallback onBack;
 
   /// 이 화면을 다 채웠다. 라우터가 밴드 정보 2를 위에 쌓는다.
   final VoidCallback onNext;
+
+  /// 온보딩 단계 표시(진행 막대·"n / 3 단계"). 마이페이지에서 열면 false다.
+  final bool showSteps;
 
   static const nameFieldKey = ValueKey('band_name');
   static const checkButtonKey = ValueKey('band_check_name');
@@ -89,13 +97,15 @@ class _BandBasicsViewState extends ConsumerState<BandBasicsView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: AppSpacing.x5),
-              const AppStepProgress(current: 3, total: 3),
-              Text(
-                '3 / 3 단계',
-                style: textStyles.caption1Regular.copyWith(
-                  color: colors.labelAlternative,
+              if (widget.showSteps) ...[
+                const AppStepProgress(current: 3, total: 3),
+                Text(
+                  '3 / 3 단계',
+                  style: textStyles.caption1Regular.copyWith(
+                    color: colors.labelAlternative,
+                  ),
                 ),
-              ),
+              ],
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(

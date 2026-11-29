@@ -15,6 +15,7 @@ import 'package:highfive/features/bands/presentation/widgets/band_joined_dialog.
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
+import 'package:highfive/shared/widgets/app_progress_bar.dart';
 
 /// 화면을 띄우고 "새 밴드 만들기"·합류 완료가 알려진 기록을 돌려받는다.
 /// 저장소는 dev 가짜 목록(`K7QX` 합류 가능, `AB12` 이미 합류)을 쓴다.
@@ -87,6 +88,40 @@ String _fieldText(WidgetTester tester) => tester
     .text;
 
 void main() {
+  testWidgets('온보딩에서는 단계 표시가 있고 이전이 꺼진다', (tester) async {
+    await _pump(tester);
+
+    expect(find.byType(AppStepProgress), findsOneWidget);
+    final back = tester.widgetList<AppButton>(find.byType(AppButton)).first;
+    expect(back.onPressed, isNull);
+  });
+
+  testWidgets('마이페이지에서 열면 단계 표시를 빼고 이전으로 닫는다', (tester) async {
+    final calls = <String>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bandJoinRepositoryProvider.overrideWithValue(
+            FakeBandJoinRepository(),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: BandStartView(
+            onCreate: () {},
+            onJoined: () {},
+            onBack: () => calls.add('back'),
+            showSteps: false,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(AppStepProgress), findsNothing);
+    await tester.tap(find.byType(AppButton).first);
+    expect(calls, ['back']);
+  });
+
   testWidgets('새 밴드 만들기를 누르면 알린다', (tester) async {
     final calls = await _pump(tester);
 

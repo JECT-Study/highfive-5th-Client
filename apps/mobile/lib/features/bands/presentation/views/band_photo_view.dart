@@ -33,6 +33,7 @@ class BandPhotoView extends ConsumerWidget {
     required this.onBack,
     required this.onNameTaken,
     required this.onCreated,
+    this.showSteps = true,
   });
 
   /// 밴드 정보 2로 돌아간다.
@@ -43,6 +44,9 @@ class BandPhotoView extends ConsumerWidget {
 
   /// 밴드를 만들고 방 코드 팝업을 닫았다. 라우터가 홈으로 옮긴다.
   final ValueChanged<CreatedBand> onCreated;
+
+  /// 온보딩 단계 표시(진행 막대·"n / 3 단계"). 마이페이지에서 열면 false다.
+  final bool showSteps;
 
   static const pickButtonKey = ValueKey('band_pick_photo');
   static const submitButtonKey = ValueKey('band_photo_submit');
@@ -74,13 +78,15 @@ class BandPhotoView extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: AppSpacing.x5),
-                const AppStepProgress(current: 3, total: 3),
-                Text(
-                  '3 / 3 단계',
-                  style: textStyles.caption1Regular.copyWith(
-                    color: colors.labelAlternative,
+                if (showSteps) ...[
+                  const AppStepProgress(current: 3, total: 3),
+                  Text(
+                    '3 / 3 단계',
+                    style: textStyles.caption1Regular.copyWith(
+                      color: colors.labelAlternative,
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: AppSpacing.x8 + AppSpacing.x4),
                 Text(
                   '프로필 사진을 선택해주세요!',

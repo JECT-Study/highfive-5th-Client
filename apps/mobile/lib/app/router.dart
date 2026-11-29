@@ -205,7 +205,7 @@ GoRoute bandProfileRoute() => GoRoute(
 );
 
 /// 마이페이지 내 밴드가 비었을 때 여는 새 밴드 만들기(`/bands/new`…)와 코드로 합류하기(`/bands/join`).
-/// 기능명세서 49. 마이페이지에서 여는 화면 시안이 없어 온보딩 화면을 그대로 쓴다.
+/// 기능명세서 49. 온보딩과 같은 화면을 쓰고 단계 표시만 뺀다.
 /// 만들거나 합류하면 마이페이지로 돌아가 내 밴드를 다시 읽는다. 세션의 nextStep은 이미 홈이라 바꾸지 않는다.
 List<GoRoute> myBandStartRoutes(Ref ref) {
   void done(BuildContext context) {
@@ -219,6 +219,7 @@ List<GoRoute> myBandStartRoutes(Ref ref) {
       builder: (context, state) => BandBasicsView(
         onBack: () => _leave(context),
         onNext: () => context.push(AppRoutes.bandNewDetails),
+        showSteps: false,
       ),
       routes: [
         GoRoute(
@@ -226,6 +227,7 @@ List<GoRoute> myBandStartRoutes(Ref ref) {
           builder: (context, state) => BandDetailsView(
             onBack: () => context.pop(),
             onNext: () => context.push(AppRoutes.bandNewPhoto),
+            showSteps: false,
           ),
           routes: [
             GoRoute(
@@ -237,6 +239,7 @@ List<GoRoute> myBandStartRoutes(Ref ref) {
                   ..pop()
                   ..pop(),
                 onCreated: (_) => done(context),
+                showSteps: false,
               ),
             ),
           ],
@@ -249,6 +252,7 @@ List<GoRoute> myBandStartRoutes(Ref ref) {
         onCreate: () => context.push(AppRoutes.bandNew),
         onJoined: () => done(context),
         onBack: () => _leave(context),
+        showSteps: false,
       ),
     ),
   ];

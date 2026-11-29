@@ -27,6 +27,7 @@ class BandDetailsView extends ConsumerStatefulWidget {
     super.key,
     required this.onBack,
     required this.onNext,
+    this.showSteps = true,
   });
 
   /// 밴드 정보 1로 돌아간다.
@@ -34,6 +35,9 @@ class BandDetailsView extends ConsumerStatefulWidget {
 
   /// 이 화면을 다 채웠다. 라우터가 사진 화면을 위에 쌓는다.
   final VoidCallback onNext;
+
+  /// 온보딩 단계 표시(진행 막대·"n / 3 단계"). 마이페이지에서 열면 false다.
+  final bool showSteps;
 
   static const optionsRetryKey = ValueKey('band_details_options_retry');
   static const positionCustomFieldKey = ValueKey('band_position_custom');
@@ -87,13 +91,15 @@ class _BandDetailsViewState extends ConsumerState<BandDetailsView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: AppSpacing.x5),
-              const AppStepProgress(current: 3, total: 3),
-              Text(
-                '3 / 3 단계',
-                style: textStyles.caption1Regular.copyWith(
-                  color: colors.labelAlternative,
+              if (widget.showSteps) ...[
+                const AppStepProgress(current: 3, total: 3),
+                Text(
+                  '3 / 3 단계',
+                  style: textStyles.caption1Regular.copyWith(
+                    color: colors.labelAlternative,
+                  ),
                 ),
-              ),
+              ],
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(
