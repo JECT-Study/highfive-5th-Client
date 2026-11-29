@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/app_toast.dart';
+import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/show/show_meta_text.dart';
 import '../../models/band_profile.dart';
 import '../providers/band_profile_providers.dart';
@@ -30,6 +34,20 @@ Future<void> shareBandInviteCode(
       );
 }
 
+/// 합류 코드를 클립보드에 넣고 토스트로 알린다 (Figma 2216:137976).
+/// 실패하면 다시 시도하라고 안내한다 (기능명세서 49 비고).
+Future<void> copyBandInviteCode(BuildContext context, String code) async {
+  try {
+    await Clipboard.setData(ClipboardData(text: code));
+  } on PlatformException {
+    if (context.mounted) {
+      showAppToast(context, message: '코드를 복사하지 못했어요. 다시 시도해 주세요.');
+    }
+    return;
+  }
+  if (context.mounted) showAppToast(context, message: '코드 $code가 복사됐어요.');
+}
+
 /// Figma `Profile`(2216:137737)과 내 밴드의 버튼 줄 `Row`(2292:34218).
 ///
 /// 사진·이름 아래 정보 두 줄은 Figma가 화면마다 다르다.
@@ -48,6 +66,7 @@ class BandProfileHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final imageUrl = profile.profileImageUrl;
+    final inviteCode = profile.inviteCode;
     final genres = profile.genres.join('/');
     final (firstLine, secondLine) = profile.isMyBand
         ? (
@@ -105,6 +124,29 @@ class BandProfileHeader extends ConsumerWidget {
                 ],
               ),
             ),
+            if (profile.isMyBand)
+              Align(
+                alignment: Alignment.topCenter,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.backgroundNormal,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Builder(
+                    builder: (buttonContext) => AppIconButton(
+                      icon: const AppIcon(AppIcons.share),
+                      tooltip: '코드 공유하기',
+                      onPressed: inviteCode == null
+                          ? null
+                          : () => shareBandInviteCode(
+                              buttonContext,
+                              ref,
+                              profile,
+                            ),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
         if (profile.isMyBand)
@@ -120,16 +162,13 @@ class BandProfileHeader extends ConsumerWidget {
                 ),
               ),
               Expanded(
-                child: Builder(
-                  builder: (buttonContext) => AppButton(
-                    label: '코드 공유하기',
-                    variant: AppButtonVariant.weak,
-                    size: AppButtonSize.medium,
-                    onPressed: profile.inviteCode == null
-                        ? null
-                        : () =>
-                              shareBandInviteCode(buttonContext, ref, profile),
-                  ),
+                child: AppButton(
+                  label: '코드 복사하기',
+                  variant: AppButtonVariant.weak,
+                  size: AppButtonSize.medium,
+                  onPressed: inviteCode == null
+                      ? null
+                      : () => copyBandInviteCode(context, inviteCode),
                 ),
               ),
             ],
