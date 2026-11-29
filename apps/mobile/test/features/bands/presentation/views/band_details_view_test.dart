@@ -106,14 +106,18 @@ void main() {
     );
   });
 
-  testWidgets('포지션·지역을 고르면 소개 없이도 다음으로 간다', (tester) async {
+  testWidgets('포지션·지역·소개를 모두 채워야 다음으로 간다', (tester) async {
     final (calls, _) = await _pump(tester);
 
     await tester.tap(find.text('보컬'));
-    await tester.pump();
+    await _pickRegion(tester, '서울');
     expect(_next(tester).onPressed, isNull);
 
-    await _pickRegion(tester, '서울');
+    await tester.enterText(
+      find.byKey(BandDetailsView.introductionFieldKey),
+      '홍대 인디 밴드',
+    );
+    await tester.pump();
     await tester.tap(find.byKey(BandDetailsView.nextButtonKey));
 
     expect(calls, ['next']);
@@ -137,6 +141,10 @@ void main() {
   testWidgets('포지션 직접입력을 고르면 입력칸이 나오고, 값을 채워야 다음으로 갈 수 있다', (tester) async {
     await _pump(tester);
     await _pickRegion(tester, '서울');
+    await tester.enterText(
+      find.byKey(BandDetailsView.introductionFieldKey),
+      '홍대 인디 밴드',
+    );
     await tester.tap(find.text('직접입력'));
     await tester.pump();
 

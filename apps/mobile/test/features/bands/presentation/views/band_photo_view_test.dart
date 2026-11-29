@@ -61,7 +61,8 @@ Future<List<Object>> _pump(
       ..toggleGenre('ROCK')
       ..selectCareerLevel('Y1_TO_3')
       ..togglePosition('VOCAL')
-      ..selectRegion('SEOUL');
+      ..selectRegion('SEOUL')
+      ..changeIntroduction('홍대 인디 밴드');
     await viewModel.checkName();
   }
   await tester.pumpWidget(

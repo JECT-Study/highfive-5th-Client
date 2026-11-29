@@ -20,7 +20,7 @@ import '../widgets/region_picker_sheet.dart';
 /// (Figma `온보딩-밴드정보 입력2`, node `2216:139667`). docs/api/band-create.md
 ///
 /// 활동 지역은 시·도 하나만 고른다. Figma의 구 단위 칩은 서버가 받지 않아 그리지 않는다.
-/// 밴드 소개는 서버가 선택으로 받아 비어도 "다음"을 누를 수 있다 ("확인 필요").
+/// 밴드 소개는 기능명세서대로 필수다 (서버는 선택으로 받는다, "확인 필요").
 /// 밴드 정보 1 위에 쌓이고, "다음"을 누르면 사진 화면이 이 위에 쌓인다.
 class BandDetailsView extends ConsumerStatefulWidget {
   const BandDetailsView({
@@ -171,6 +171,7 @@ class _BandDetailsViewState extends ConsumerState<BandDetailsView> {
                       const SizedBox(height: AppSpacing.x8),
                       AppFormSection(
                         title: '밴드 소개',
+                        required: true,
                         children: [
                           AppTextArea(
                             key: BandDetailsView.introductionFieldKey,

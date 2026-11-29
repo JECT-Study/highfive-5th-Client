@@ -405,6 +405,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('서울').last);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(BandDetailsView.introductionFieldKey),
+    );
+    await tester.enterText(
+      find.byKey(BandDetailsView.introductionFieldKey),
+      '홍대 인디 밴드',
+    );
+    await tester.pump();
     await tester.tap(find.byKey(BandDetailsView.nextButtonKey));
     await tester.pumpAndSettle();
 

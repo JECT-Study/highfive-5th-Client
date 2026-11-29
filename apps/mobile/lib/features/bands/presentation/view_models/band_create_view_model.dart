@@ -53,7 +53,7 @@ abstract class BandCreateState with _$BandCreateState {
     /// 시·도 하나.
     String? regionCode,
 
-    /// 선택. 최대 200자.
+    /// 필수. 최대 200자.
     @Default('') String introduction,
 
     /// 만드는 중. 버튼은 로딩으로 보이고 다시 눌리지 않는다.
@@ -93,11 +93,12 @@ abstract class BandCreateState with _$BandCreateState {
       careerLevel != null;
 
   /// 밴드 정보 2의 "다음". 포지션 1개 이상(직접입력이면 그 값도 규칙에 맞게), 지역 선택,
-  /// 소개는 200자 이하 (비어도 된다, docs/api/band-create.md "확인 필요").
+  /// 소개는 1~200자 (기능명세서 4 필수. 서버는 선택으로 받는다, docs/api/band-create.md "확인 필요").
   bool get canProceedDetails =>
       positionCodes.isNotEmpty &&
       (!positionCustomSelected || isValidCustomName(positionCustomName)) &&
       regionCode != null &&
+      introduction.trim().isNotEmpty &&
       introduction.length <= introductionMaxLength;
 
   /// 생성할 수 있다: 두 정보 화면을 모두 채웠다.

@@ -19,7 +19,7 @@ mixin _$BandDraft {
  List<String> get genreCodes; String? get genreCustomName;/// 고른 순서대로. [positionCustomCode]가 있으면 [positionCustomName]을 보낸다.
  List<String> get positionCodes; String? get positionCustomName; String get careerLevel;/// 1~20.
  int get memberCount;/// 시·도 코드.
- String get regionCode;/// 선택. 비어 있으면 보내지 않는다(null).
+ String get regionCode;/// 화면에서는 필수(기능명세서 4). 서버는 선택이라 비어 있으면 null로 보낸다.
  String? get introduction;/// 업로드한 사진 주소. 건너뛰면 null (기본 이미지).
  String? get profileImageUrl;
 /// Create a copy of BandDraft
@@ -256,7 +256,7 @@ class _BandDraft implements BandDraft {
 @override final  int memberCount;
 /// 시·도 코드.
 @override final  String regionCode;
-/// 선택. 비어 있으면 보내지 않는다(null).
+/// 화면에서는 필수(기능명세서 4). 서버는 선택이라 비어 있으면 null로 보낸다.
 @override final  String? introduction;
 /// 업로드한 사진 주소. 건너뛰면 null (기본 이미지).
 @override final  String? profileImageUrl;
