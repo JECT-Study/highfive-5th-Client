@@ -154,8 +154,10 @@ class ConcertManagementViewModel extends Notifier<ConcertManagementState> {
             ? Set.unmodifiable({...removed, ?bandId})
             : removed,
       );
-      if (failure == ConcertManagementFailure.forbidden ||
-          failure == ConcertManagementFailure.sellingStarted ||
+      if (failure == ConcertManagementFailure.concertNotFound ||
+          failure == ConcertManagementFailure.forbidden) {
+        ref.invalidate(concertDetailProvider(concertId), asReload: true);
+      } else if (failure == ConcertManagementFailure.sellingStarted ||
           failure == ConcertManagementFailure.unknownStatus) {
         ref.invalidate(concertDetailProvider(concertId));
       }

@@ -68,6 +68,24 @@ Future<ProviderContainer> _container(
 }
 
 void main() {
+  test('관리 요청 중 공연 삭제 응답을 받으면 열려 있는 수정 폼의 상세도 다시 읽는다', () async {
+    final commands = _Commands();
+    final container = await _container(_host, commands);
+    final provider = concertDetailProvider(12);
+    final original = container.read(provider.future);
+    final command = container
+        .read(concertManagementViewModelProvider(12).notifier)
+        .deleteConcert();
+    commands.pending.completeError(
+      const ApiException(statusCode: 404, code: 'CONCERT_001'),
+    );
+    await command;
+    final reload = container.read(provider.future);
+    expect(reload, isNot(same(original)));
+    expect(container.read(provider).isReloading, isTrue);
+    await reload;
+  });
+
   test('이미 빠졌다는 응답 뒤 새 명단에 같은 밴드가 돌아오면 임시 차단을 푼다', () async {
     final commands = _Commands();
     final response = Completer<List<ConcertParticipant>>();
