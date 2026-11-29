@@ -24,7 +24,7 @@ mixin _$BandCreateState implements DiagnosticableTreeMixin {
  List<String> get genreCodes; String get genreCustomName;/// 하나만 고른다.
  String? get careerLevel; int get memberCount;/// 고른 순서대로.
  List<String> get positionCodes; String get positionCustomName;/// 시·도 하나.
- String? get regionCode;/// 선택. 최대 200자.
+ String? get regionCode;/// 필수. 최대 200자.
  String get introduction;/// 만드는 중. 버튼은 로딩으로 보이고 다시 눌리지 않는다.
  bool get creating;/// 마지막 생성이 실패한 이유. 화면은 이 값이 생길 때 안내를 띄운다.
  BandFailureReason? get failure;/// 만든 밴드 (방 코드 포함). 화면은 이 값이 생기면 방 코드 안내로 넘어간다.
@@ -283,7 +283,7 @@ class _BandCreateState extends BandCreateState with DiagnosticableTreeMixin {
 @override@JsonKey() final  String positionCustomName;
 /// 시·도 하나.
 @override final  String? regionCode;
-/// 선택. 최대 200자.
+/// 필수. 최대 200자.
 @override@JsonKey() final  String introduction;
 /// 만드는 중. 버튼은 로딩으로 보이고 다시 눌리지 않는다.
 @override@JsonKey() final  bool creating;

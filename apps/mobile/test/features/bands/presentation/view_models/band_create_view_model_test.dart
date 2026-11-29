@@ -91,7 +91,8 @@ Future<ProviderContainer> _filled(
   final container = await _basicsFilled(repository, expiry);
   _viewModel(container)
     ..togglePosition('VOCAL')
-    ..selectRegion('SEOUL');
+    ..selectRegion('SEOUL')
+    ..changeIntroduction('홍대 인디 밴드');
   return container;
 }
 
@@ -283,12 +284,17 @@ void main() {
   });
 
   group('밴드 정보 2', () {
-    test('포지션·지역을 채우면 다음으로 갈 수 있고, 소개는 비어도 된다', () {
+    test('포지션·지역·소개를 모두 채워야 다음으로 갈 수 있다', () {
       final container = _container(_FakeBandRepository());
-      _viewModel(container).togglePosition('VOCAL');
+      _viewModel(container)
+        ..togglePosition('VOCAL')
+        ..selectRegion('SEOUL');
       expect(_state(container).canProceedDetails, isFalse);
 
-      _viewModel(container).selectRegion('SEOUL');
+      _viewModel(container).changeIntroduction('   ');
+      expect(_state(container).canProceedDetails, isFalse);
+
+      _viewModel(container).changeIntroduction('홍대 인디 밴드');
 
       expect(_state(container).canProceedDetails, isTrue);
     });
@@ -311,7 +317,8 @@ void main() {
       final container = _container(_FakeBandRepository());
       _viewModel(container)
         ..togglePosition(BandDraft.positionCustomCode)
-        ..selectRegion('SEOUL');
+        ..selectRegion('SEOUL')
+        ..changeIntroduction('홍대 인디 밴드');
       expect(_state(container).canProceedDetails, isFalse);
 
       _viewModel(container).changePositionCustomName('하모니카');
