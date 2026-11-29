@@ -11,6 +11,7 @@ import '../../models/band_failure.dart';
 import '../../models/band_profile.dart';
 import '../providers/band_profile_providers.dart';
 import '../widgets/band_profile_header.dart';
+import '../widgets/band_profile_sections.dart';
 
 /// 밴드 프로필 (기능명세서 6, 읽기 전용).
 ///
@@ -85,8 +86,19 @@ class _Profile extends StatelessWidget {
         AppSpacing.x5,
       ),
       children: [
-        BandProfileHeader(profile: profile),
-        // TODO(JECT-186): 섹션 위젯을 붙인다.
+        // Figma: 헤더 아래 27, 섹션 사이 30 → 가까운 토큰 32로 맞춘다.
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.x8,
+          children: [
+            BandProfileHeader(profile: profile),
+            if (profile.intro.isNotEmpty)
+              BandIntroSection(intro: profile.intro),
+            // TODO(JECT-186): 사진·영상, 우리 밴드 공연, 팀원 섹션을 붙인다.
+            if (profile.snsLinks.isNotEmpty)
+              BandSnsSection(links: profile.snsLinks),
+          ],
+        ),
       ],
     );
   }
