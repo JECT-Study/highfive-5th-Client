@@ -28,3 +28,20 @@ bool isValidCustomName(String value) {
   return trimmed.length <= customNameMaxLength &&
       _allowedCustomName.hasMatch(trimmed);
 }
+
+/// 방 코드 길이. 영문 대문자+숫자 4자리 (docs/api/band-join.md).
+const inviteCodeLength = 4;
+
+final _inviteCodeDisallowed = RegExp('[^A-Z0-9]');
+
+/// 입력을 방 코드 모양으로 맞춘다: 대문자로 바꾸고, 영문·숫자가 아닌 글자는 빼고, 4자리까지만.
+String normalizeInviteCode(String value) {
+  final code = value.toUpperCase().replaceAll(_inviteCodeDisallowed, '');
+  return code.length > inviteCodeLength
+      ? code.substring(0, inviteCodeLength)
+      : code;
+}
+
+/// 4자리가 다 찼다. 있는 코드인지는 서버가 본다.
+bool isCompleteInviteCode(String code) =>
+    code.length == inviteCodeLength && !_inviteCodeDisallowed.hasMatch(code);
