@@ -29,13 +29,21 @@ class _FakeAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-Future<List<String>> _logsOf(int statusCode, Map<String, Object?> body) async {
+Future<List<String>> _logsOf(
+  int statusCode,
+  Map<String, Object?> body, {
+  bool omitBody = false,
+}) async {
   final logs = <String>[];
   final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))
     ..httpClientAdapter = _FakeAdapter(statusCode, body)
     ..interceptors.add(ApiLogInterceptor(log: logs.add));
   try {
-    await dio.post<Object?>('/login', data: {'token': 'social-secret'});
+    await dio.post<Object?>(
+      '/login',
+      data: {'token': 'social-secret', 'title': 'private-input'},
+      options: Options(extra: {ApiLogInterceptor.omitBody: omitBody}),
+    );
   } on DioException {
     // 오류 응답도 로그만 본다.
   }
@@ -43,6 +51,16 @@ Future<List<String>> _logsOf(int statusCode, Map<String, Object?> body) async {
 }
 
 void main() {
+  test('본문을 숨긴 호출은 요청·성공·실패 모두 상태와 경로만 기록한다', () async {
+    for (final status in [200, 403]) {
+      final logs = (await _logsOf(status, {
+        'message': 'private-response',
+      }, omitBody: true)).join('\n');
+      expect(logs, contains('$status POST /login'));
+      expect(logs, isNot(contains('private-input')));
+      expect(logs, isNot(contains('private-response')));
+    }
+  });
   test('요청·응답을 찍되 토큰 값은 가리고 나머지는 그대로 둔다', () async {
     final logs = await _logsOf(200, {
       'code': 'COMMON_000',
