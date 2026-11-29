@@ -1,0 +1,93 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_typography.dart';
+import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/empty_view.dart';
+import '../../../../shared/widgets/error_view.dart';
+import '../../../../shared/widgets/loading_view.dart';
+import '../../models/band_failure.dart';
+import '../../models/band_profile.dart';
+import '../providers/band_profile_providers.dart';
+
+/// 밴드 프로필 (기능명세서 6, 읽기 전용).
+///
+/// 서버가 준 [BandProfile.isMyBand]로 두 Figma 중 하나를 그린다.
+/// 내 밴드는 `내 밴드`(2216:137727, 팀원 없음 2216:137806), 다른 팀은 `밴드 프로필`(2217:124048)이다.
+class BandProfileView extends ConsumerWidget {
+  const BandProfileView({
+    super.key,
+    required this.bandId,
+    required this.onClose,
+  });
+
+  /// 주소에서 읽은 밴드 ID. 잘못된 주소면 null이고 '찾을 수 없음'을 보인다.
+  final int? bandId;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bandId = this.bandId;
+    final profile = bandId == null
+        ? const AsyncData<BandProfile?>(null)
+        : ref.watch(bandProfileProvider(bandId));
+    final isMyBand = profile.value?.isMyBand ?? false;
+    return Scaffold(
+      appBar: AppTopBar(
+        title: isMyBand ? '내 밴드' : '밴드 프로필',
+        leading: AppIconButton(
+          icon: const AppIcon(AppIcons.close),
+          tooltip: '닫기',
+          onPressed: onClose,
+        ),
+      ),
+      body: SafeArea(
+        child: profile.when(
+          loading: () => const LoadingView(),
+          error: (error, _) => ErrorView(
+            message: switch (error) {
+              BandFailure(reason: BandFailureReason.network) =>
+                '네트워크 상태를 확인하고 다시 시도해 주세요.',
+              _ => '밴드 프로필을 불러오지 못했어요. 다시 시도해 주세요.',
+            },
+            actionLabel: '다시 시도',
+            loading: profile.isLoading,
+            onAction: () {
+              if (bandId == null || profile.isLoading) return;
+              ref.invalidate(bandProfileProvider(bandId));
+            },
+          ),
+          data: (profile) => profile == null
+              ? const EmptyView(message: '밴드를 찾을 수 없어요. 해체됐거나 주소가 바뀌었을 수 있어요.')
+              : _Profile(profile: profile),
+        ),
+      ),
+    );
+  }
+}
+
+/// 프로필 본문. 섹션은 Figma 순서대로 아래에 하나씩 붙인다.
+class _Profile extends StatelessWidget {
+  const _Profile({required this.profile});
+
+  final BandProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      // Figma: 상단 바 아래 4, 좌우 20.
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.x5,
+        AppSpacing.x1,
+        AppSpacing.x5,
+        AppSpacing.x5,
+      ),
+      children: [
+        // TODO(JECT-186): 헤더·섹션 위젯으로 바꾼다.
+        Text(profile.name, style: context.textStyles.title1Bold),
+      ],
+    );
+  }
+}
