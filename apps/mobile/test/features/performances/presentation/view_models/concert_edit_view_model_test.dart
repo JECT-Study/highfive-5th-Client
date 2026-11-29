@@ -201,6 +201,27 @@ void main() {
     expect(details.fetches, 1);
   });
 
+  for (final reason in [
+    ConcertEditFailureReason.forbidden,
+    ConcertEditFailureReason.missing,
+  ]) {
+    test('PUT $reason 뒤에는 이전 상세를 확정값으로 쓰지 않고 GET으로 다시 확인한다', () async {
+      final details = _HeldConfirmation();
+      final edits = _Edits((_) async => throw ConcertEditFailure(reason));
+      final container = await _open(details, edits);
+      final provider = concertDetailProvider(12);
+      await _viewModel(container).save(_update);
+      final next = container.read(provider.future);
+      expect(container.read(provider).isReloading, isTrue);
+      final error = reason == ConcertEditFailureReason.missing
+          ? const ApiException(statusCode: 404, code: 'CONCERT_001')
+          : const ApiException(statusCode: 403, code: 'AUTH_005');
+      details.response.completeError(error);
+      await expectLater(next, throwsA(same(error)));
+      expect(edits.calls, hasLength(1));
+    });
+  }
+
   group('응답을 받지 못하면 상세의 version으로 저장 여부를 가린다', () {
     test('결과 미확인 상태에서 다시 누르면 PUT 없이 GET으로만 확인한다', () async {
       final details = _Details();
