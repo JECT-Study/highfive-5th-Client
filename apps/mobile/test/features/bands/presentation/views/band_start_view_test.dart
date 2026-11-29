@@ -11,11 +11,12 @@ import 'package:highfive/features/bands/presentation/providers/band_providers.da
 import 'package:highfive/features/bands/presentation/views/band_start_view.dart';
 import 'package:highfive/features/bands/presentation/widgets/band_invite_sheet.dart';
 import 'package:highfive/features/bands/presentation/widgets/band_invite_summary.dart';
+import 'package:highfive/features/bands/presentation/widgets/band_joined_dialog.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
 
-/// 화면을 띄우고 "새 밴드 만들기"가 눌린 기록을 돌려받는다.
+/// 화면을 띄우고 "새 밴드 만들기"·합류 완료가 알려진 기록을 돌려받는다.
 /// 저장소는 dev 가짜 목록(`K7QX` 합류 가능, `AB12` 이미 합류)을 쓴다.
 Future<List<String>> _pump(
   WidgetTester tester, [
@@ -34,7 +35,10 @@ Future<List<String>> _pump(
       ],
       child: MaterialApp(
         theme: AppTheme.light,
-        home: BandStartView(onCreate: () => calls.add('create')),
+        home: BandStartView(
+          onCreate: () => calls.add('create'),
+          onJoined: () => calls.add('joined'),
+        ),
       ),
     ),
   );
@@ -159,6 +163,30 @@ void main() {
     expect(repository.joinCount, 1);
     join.complete((id: 1, name: '소음공장'));
     await tester.pump();
+  });
+
+  testWidgets('합류하면 시트를 닫고 완료 팝업을 띄우고, 홈으로 가기를 누르면 알린다', (tester) async {
+    final calls = await _pump(tester);
+    await _find(tester, 'K7QX');
+
+    await tester.tap(find.byKey(BandInviteSheet.joinButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BandInviteSheet), findsNothing);
+    expect(find.byType(BandJoinedPopup), findsOneWidget);
+    expect(
+      tester
+          .widget<AppButton>(find.byKey(BandJoinedPopup.profileButtonKey))
+          .onPressed,
+      isNull,
+    );
+    expect(calls, isEmpty);
+
+    await tester.tap(find.byKey(BandJoinedPopup.homeButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BandJoinedPopup), findsNothing);
+    expect(calls, ['joined']);
   });
 
   testWidgets('합류 때 이미 합류한 밴드면 시트를 닫고 입력칸 아래 안내', (tester) async {

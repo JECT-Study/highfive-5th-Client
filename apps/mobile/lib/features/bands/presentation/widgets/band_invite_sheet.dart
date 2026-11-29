@@ -43,6 +43,11 @@ class BandInviteSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.listen(bandJoinViewModelProvider, (previous, next) {
+      // 합류했다: 시트를 닫으면 밴드 시작 화면이 완료 팝업을 띄운다.
+      if (previous?.joined == null && next.joined != null) {
+        Navigator.of(context).pop();
+        return;
+      }
       if (previous?.invite != null && next.invite == null) {
         // 이미 닫히는 중(다시 입력하기 → dismissInvite)이면 한 번 더 닫으면 밴드 시작 화면이 닫힌다.
         if (ModalRoute.of(context)?.isCurrent ?? false) {
