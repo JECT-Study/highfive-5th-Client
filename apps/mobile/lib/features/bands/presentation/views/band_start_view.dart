@@ -24,6 +24,7 @@ class BandStartView extends ConsumerStatefulWidget {
     super.key,
     required this.onCreate,
     required this.onJoined,
+    this.onBack,
   });
 
   /// 새 밴드 만들기. 라우터가 밴드 정보 1을 위에 쌓는다.
@@ -31,6 +32,9 @@ class BandStartView extends ConsumerStatefulWidget {
 
   /// 코드로 합류했고 완료 팝업도 닫혔다. 라우터가 홈으로 보낸다.
   final VoidCallback onJoined;
+
+  /// 이전. 온보딩에서는 null이라 꺼진다. 마이페이지에서 열면 라우터가 닫기를 넣는다.
+  final VoidCallback? onBack;
 
   static const createCardKey = ValueKey('band_start_create');
   static const codeFieldKey = ValueKey('band_start_code');
@@ -191,12 +195,12 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
                 child: Row(
                   spacing: AppSpacing.x2_5,
                   children: [
-                    // 앞 단계(개인 프로필)는 이미 저장되어 되돌릴 수 없다. 기획 확인 전까지 막아 둔다.
-                    const Expanded(
+                    // 온보딩: 앞 단계(개인 프로필)는 이미 저장되어 되돌릴 수 없다. 기획 확인 전까지 막아 둔다.
+                    Expanded(
                       child: AppButton(
                         label: '이전',
                         variant: AppButtonVariant.weak,
-                        onPressed: null,
+                        onPressed: widget.onBack,
                       ),
                     ),
                     // 코드로 합류하기용. 4자리가 다 차야 켜진다.

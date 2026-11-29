@@ -87,6 +87,12 @@ abstract final class AppRoutes {
       '/shows/$showId/entry/search';
 
   // 밴드
+  // 마이페이지 내 밴드가 비었을 때: 새 밴드 만들기 1 → 2 → 사진 (push로 쌓는다), 코드로 합류하기.
+  // `/bands/:bandId`보다 먼저 등록한다. 아니면 `new`·`join`이 bandId로 잡힌다.
+  static const bandNew = '/bands/new';
+  static const bandNewDetails = '/bands/new/details';
+  static const bandNewPhoto = '/bands/new/details/photo';
+  static const bandJoin = '/bands/join';
   static const band = '/bands/:bandId';
   static String bandOf(String bandId) => '/bands/$bandId';
   static const bandEdit = '/bands/:bandId/edit';

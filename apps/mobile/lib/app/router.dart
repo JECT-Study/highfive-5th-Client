@@ -204,6 +204,56 @@ GoRoute bandProfileRoute() => GoRoute(
   ),
 );
 
+/// 마이페이지 내 밴드가 비었을 때 여는 새 밴드 만들기(`/bands/new`…)와 코드로 합류하기(`/bands/join`).
+/// 기능명세서 49. 마이페이지에서 여는 화면 시안이 없어 온보딩 화면을 그대로 쓴다.
+/// 만들거나 합류하면 마이페이지로 돌아가 내 밴드를 다시 읽는다. 세션의 nextStep은 이미 홈이라 바꾸지 않는다.
+List<GoRoute> myBandStartRoutes(Ref ref) {
+  void done(BuildContext context) {
+    ref.invalidate(myBandsProvider);
+    context.go(AppRoutes.my);
+  }
+
+  return [
+    GoRoute(
+      path: AppRoutes.bandNew,
+      builder: (context, state) => BandBasicsView(
+        onBack: () => _leave(context),
+        onNext: () => context.push(AppRoutes.bandNewDetails),
+      ),
+      routes: [
+        GoRoute(
+          path: 'details',
+          builder: (context, state) => BandDetailsView(
+            onBack: () => context.pop(),
+            onNext: () => context.push(AppRoutes.bandNewPhoto),
+          ),
+          routes: [
+            GoRoute(
+              path: 'photo',
+              builder: (context, state) => BandPhotoView(
+                onBack: () => context.pop(),
+                // 사진·정보 2를 닫고 정보 1로 돌아가 이름을 다시 확인한다.
+                onNameTaken: () => context
+                  ..pop()
+                  ..pop(),
+                onCreated: (_) => done(context),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+    GoRoute(
+      path: AppRoutes.bandJoin,
+      builder: (context, state) => BandStartView(
+        onCreate: () => context.push(AppRoutes.bandNew),
+        onJoined: () => done(context),
+        onBack: () => _leave(context),
+      ),
+    ),
+  ];
+}
+
 /// 밴드 프로필 수정(`/bands/:bandId/edit`, 기능명세서 50). 프로필의 "프로필 수정하기"가 push한다.
 /// 잘못된 주소는 없는 밴드(-1)로 보고 화면이 "수정할 수 없음"을 보인다.
 GoRoute bandEditRoute() => GoRoute(
@@ -415,6 +465,8 @@ final routerProvider = Provider<GoRouter>(
                         MyBandsSection(
                           onOpenBand: (id) =>
                               context.push(AppRoutes.bandOf('$id')),
+                          onCreateBand: () => context.push(AppRoutes.bandNew),
+                          onJoinBand: () => context.push(AppRoutes.bandJoin),
                         ),
                         MyConcertsSection(
                           onOpenConcert: (id) async {
@@ -435,6 +487,7 @@ final routerProvider = Provider<GoRouter>(
         // 고정 하위 경로(`/shows/new`)는 이보다 먼저 등록한다. 아니면 `new`가 showId로 잡힌다.
         concertShowRoute(),
         concertBandRoute(),
+        ...myBandStartRoutes(ref),
         bandProfileRoute(),
         bandEditRoute(),
       ],
