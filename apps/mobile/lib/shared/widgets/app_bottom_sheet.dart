@@ -15,6 +15,7 @@ Future<T?> showAppBottomSheet<T>(
   bool isDismissible = true,
   bool enableDrag = true,
   double horizontalPadding = AppBottomSheetTokens.paddingX,
+  bool scrollable = false,
 }) {
   return showModalBottomSheet<T>(
     context: context,
@@ -29,10 +30,13 @@ Future<T?> showAppBottomSheet<T>(
       ),
     ),
     barrierColor: context.colors.materialDimmer,
-    builder: (context) => AppBottomSheet(
-      horizontalPadding: horizontalPadding,
-      child: builder(context),
-    ),
+    builder: (context) {
+      final sheet = AppBottomSheet(
+        horizontalPadding: horizontalPadding,
+        child: builder(context),
+      );
+      return scrollable ? SingleChildScrollView(child: sheet) : sheet;
+    },
   );
 }
 
