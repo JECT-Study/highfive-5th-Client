@@ -60,12 +60,11 @@ class ConcertParticipantRemoveButton extends ConsumerWidget {
                 context,
                 ref,
                 ShowConfirmPopup(
-                  title: '${participant.name}를 공연에서 뺄까요?',
-                  message: '빼면 아래 내용이 함께 정리돼요.',
-                  notice:
-                      '라인업과 셋리스트에서 빠져요.\n대표자 채팅방에서 나가요.\n${participant.name} 대표자에게 알림이 가요.',
+                  title: '이 세션에서 ${participant.name}를 숨길까요?',
+                  message: '현재 로그인한 앱의 목록에서만 숨겨요.',
+                  notice: '서버의 라인업과 채팅방은 바뀌지 않고 알림도 보내지 않아요.',
                   cancelLabel: '취소',
-                  confirmLabel: '빼기',
+                  confirmLabel: '숨기기',
                   destructive: true,
                 ),
               );

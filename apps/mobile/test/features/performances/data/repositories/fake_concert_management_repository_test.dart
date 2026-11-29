@@ -151,9 +151,11 @@ void main() {
   });
 
   test('공연 삭제 뒤 상세와 참가자를 다시 읽어도 공연 없음이다', () async {
-    final repository = FakeConcertManagementRepository(_Details(), _Roster());
+    final details = _Details();
+    final repository = FakeConcertManagementRepository(details, _Roster());
 
     await repository.deleteConcert(12);
+    final readsAfterDelete = details.reads;
 
     await expectLater(
       repository.fetchDetail(12),
@@ -163,6 +165,7 @@ void main() {
       repository.fetchParticipants(12),
       throwsA(_code('CONCERT_001')),
     );
+    expect(details.reads, readsAfterDelete);
     await expectLater(
       repository.deleteConcert(12),
       throwsA(_code('CONCERT_001')),

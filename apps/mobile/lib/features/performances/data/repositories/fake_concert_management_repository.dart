@@ -51,6 +51,7 @@ class FakeConcertManagementRepository implements ConcertManagementRepository {
 
   @override
   Future<ConcertDetail> fetchDetail(int concertId) async {
+    _checkAvailable(concertId);
     final detail = await _details.fetchDetail(concertId);
     _checkAvailable(concertId);
     final removed = _removedBandIds[concertId];

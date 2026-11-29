@@ -24,7 +24,7 @@ class ConcertDeleteButton extends ConsumerWidget {
     final state = ref.watch(concertManagementViewModelProvider(concertId));
     return AppButton(
       key: const ValueKey('concert_delete'),
-      label: '공연 삭제하기',
+      label: '이 세션에서 공연 숨기기',
       variant: AppButtonVariant.danger,
       loading: state.submitting,
       onPressed: state.deleted
@@ -35,11 +35,11 @@ class ConcertDeleteButton extends ConsumerWidget {
                 context,
                 ref,
                 const ShowConfirmPopup(
-                  title: '공연을 삭제할까요?',
-                  message: '삭제하면 되돌릴 수 없어요.',
-                  notice: '모집 공고, 피드, 일정, 라인업이 함께 삭제돼요.\n참여 팀 모두에게 삭제 알림이 가요.',
+                  title: '이 세션에서 공연을 숨길까요?',
+                  message: '현재 로그인한 앱에서만 숨겨요.',
+                  notice: '서버의 공연은 삭제되지 않고 참여 팀에 알림도 보내지 않아요.',
                   cancelLabel: '취소',
-                  confirmLabel: '삭제하기',
+                  confirmLabel: '숨기기',
                   destructive: true,
                 ),
               );
