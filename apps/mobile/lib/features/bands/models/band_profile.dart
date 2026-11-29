@@ -51,6 +51,9 @@ abstract class BandConcert with _$BandConcert {
     String? startTime,
     String? region,
 
+    /// 공연에 참여하는 팀 수 (`· 3팀`). 모르면 숨긴다.
+    int? teamCount,
+
     /// 이 밴드가 주최 팀인지 (`주최` 배지).
     required bool isHost,
     required BandConcertTicketStatus ticketStatus,

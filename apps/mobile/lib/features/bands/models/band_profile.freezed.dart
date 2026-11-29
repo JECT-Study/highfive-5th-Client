@@ -655,7 +655,8 @@ as String?,
 /// @nodoc
 mixin _$BandConcert {
 
- int get concertId; String get title; String? get posterImageUrl; String get performDate; String? get startTime; String? get region;/// 이 밴드가 주최 팀인지 (`주최` 배지).
+ int get concertId; String get title; String? get posterImageUrl; String get performDate; String? get startTime; String? get region;/// 공연에 참여하는 팀 수 (`· 3팀`). 모르면 숨긴다.
+ int? get teamCount;/// 이 밴드가 주최 팀인지 (`주최` 배지).
  bool get isHost; BandConcertTicketStatus get ticketStatus;
 /// Create a copy of BandConcert
 /// with the given fields replaced by the non-null parameter values.
@@ -668,20 +669,20 @@ $BandConcertCopyWith<BandConcert> get copyWith => _$BandConcertCopyWithImpl<Band
 @override
 bool operator ==(Object other) {
   final _this = this as BandConcert;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BandConcert&&(identical(other.concertId, _this.concertId) || other.concertId == _this.concertId)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.posterImageUrl, _this.posterImageUrl) || other.posterImageUrl == _this.posterImageUrl)&&(identical(other.performDate, _this.performDate) || other.performDate == _this.performDate)&&(identical(other.startTime, _this.startTime) || other.startTime == _this.startTime)&&(identical(other.region, _this.region) || other.region == _this.region)&&(identical(other.isHost, _this.isHost) || other.isHost == _this.isHost)&&(identical(other.ticketStatus, _this.ticketStatus) || other.ticketStatus == _this.ticketStatus));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BandConcert&&(identical(other.concertId, _this.concertId) || other.concertId == _this.concertId)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.posterImageUrl, _this.posterImageUrl) || other.posterImageUrl == _this.posterImageUrl)&&(identical(other.performDate, _this.performDate) || other.performDate == _this.performDate)&&(identical(other.startTime, _this.startTime) || other.startTime == _this.startTime)&&(identical(other.region, _this.region) || other.region == _this.region)&&(identical(other.teamCount, _this.teamCount) || other.teamCount == _this.teamCount)&&(identical(other.isHost, _this.isHost) || other.isHost == _this.isHost)&&(identical(other.ticketStatus, _this.ticketStatus) || other.ticketStatus == _this.ticketStatus));
 }
 
 
 @override
 int get hashCode {
   final _this = this as BandConcert;
-  return Object.hash(runtimeType,_this.concertId,_this.title,_this.posterImageUrl,_this.performDate,_this.startTime,_this.region,_this.isHost,_this.ticketStatus);
+  return Object.hash(runtimeType,_this.concertId,_this.title,_this.posterImageUrl,_this.performDate,_this.startTime,_this.region,_this.teamCount,_this.isHost,_this.ticketStatus);
 }
 
 @override
 String toString() {
   final _this = this as BandConcert;
-  return 'BandConcert(concertId: ${_this.concertId}, title: ${_this.title}, posterImageUrl: ${_this.posterImageUrl}, performDate: ${_this.performDate}, startTime: ${_this.startTime}, region: ${_this.region}, isHost: ${_this.isHost}, ticketStatus: ${_this.ticketStatus})';
+  return 'BandConcert(concertId: ${_this.concertId}, title: ${_this.title}, posterImageUrl: ${_this.posterImageUrl}, performDate: ${_this.performDate}, startTime: ${_this.startTime}, region: ${_this.region}, teamCount: ${_this.teamCount}, isHost: ${_this.isHost}, ticketStatus: ${_this.ticketStatus})';
 }
 
 
@@ -692,7 +693,7 @@ abstract mixin class $BandConcertCopyWith<$Res>  {
   factory $BandConcertCopyWith(BandConcert value, $Res Function(BandConcert) _then) = _$BandConcertCopyWithImpl;
 @useResult
 $Res call({
- int concertId, String title, String? posterImageUrl, String performDate, String? startTime, String? region, bool isHost, BandConcertTicketStatus ticketStatus
+ int concertId, String title, String? posterImageUrl, String performDate, String? startTime, String? region, int? teamCount, bool isHost, BandConcertTicketStatus ticketStatus
 });
 
 
@@ -709,7 +710,7 @@ class _$BandConcertCopyWithImpl<$Res>
 
 /// Create a copy of BandConcert
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? concertId = null,Object? title = null,Object? posterImageUrl = freezed,Object? performDate = null,Object? startTime = freezed,Object? region = freezed,Object? isHost = null,Object? ticketStatus = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? concertId = null,Object? title = null,Object? posterImageUrl = freezed,Object? performDate = null,Object? startTime = freezed,Object? region = freezed,Object? teamCount = freezed,Object? isHost = null,Object? ticketStatus = null,}) {
   return _then(BandConcert(
 concertId: null == concertId ? _self.concertId : concertId // ignore: cast_nullable_to_non_nullable
 as int,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
@@ -717,7 +718,8 @@ as String,posterImageUrl: freezed == posterImageUrl ? _self.posterImageUrl : pos
 as String?,performDate: null == performDate ? _self.performDate : performDate // ignore: cast_nullable_to_non_nullable
 as String,startTime: freezed == startTime ? _self.startTime : startTime // ignore: cast_nullable_to_non_nullable
 as String?,region: freezed == region ? _self.region : region // ignore: cast_nullable_to_non_nullable
-as String?,isHost: null == isHost ? _self.isHost : isHost // ignore: cast_nullable_to_non_nullable
+as String?,teamCount: freezed == teamCount ? _self.teamCount : teamCount // ignore: cast_nullable_to_non_nullable
+as int?,isHost: null == isHost ? _self.isHost : isHost // ignore: cast_nullable_to_non_nullable
 as bool,ticketStatus: null == ticketStatus ? _self.ticketStatus : ticketStatus // ignore: cast_nullable_to_non_nullable
 as BandConcertTicketStatus,
   ));
@@ -804,10 +806,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int concertId,  String title,  String? posterImageUrl,  String performDate,  String? startTime,  String? region,  bool isHost,  BandConcertTicketStatus ticketStatus)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int concertId,  String title,  String? posterImageUrl,  String performDate,  String? startTime,  String? region,  int? teamCount,  bool isHost,  BandConcertTicketStatus ticketStatus)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _BandConcert() when $default != null:
-return $default(_that.concertId,_that.title,_that.posterImageUrl,_that.performDate,_that.startTime,_that.region,_that.isHost,_that.ticketStatus);case _:
+return $default(_that.concertId,_that.title,_that.posterImageUrl,_that.performDate,_that.startTime,_that.region,_that.teamCount,_that.isHost,_that.ticketStatus);case _:
   return orElse();
 
 }
@@ -825,10 +827,10 @@ return $default(_that.concertId,_that.title,_that.posterImageUrl,_that.performDa
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int concertId,  String title,  String? posterImageUrl,  String performDate,  String? startTime,  String? region,  bool isHost,  BandConcertTicketStatus ticketStatus)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int concertId,  String title,  String? posterImageUrl,  String performDate,  String? startTime,  String? region,  int? teamCount,  bool isHost,  BandConcertTicketStatus ticketStatus)  $default,) {final _that = this;
 switch (_that) {
 case _BandConcert():
-return $default(_that.concertId,_that.title,_that.posterImageUrl,_that.performDate,_that.startTime,_that.region,_that.isHost,_that.ticketStatus);case _:
+return $default(_that.concertId,_that.title,_that.posterImageUrl,_that.performDate,_that.startTime,_that.region,_that.teamCount,_that.isHost,_that.ticketStatus);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -845,10 +847,10 @@ return $default(_that.concertId,_that.title,_that.posterImageUrl,_that.performDa
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int concertId,  String title,  String? posterImageUrl,  String performDate,  String? startTime,  String? region,  bool isHost,  BandConcertTicketStatus ticketStatus)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int concertId,  String title,  String? posterImageUrl,  String performDate,  String? startTime,  String? region,  int? teamCount,  bool isHost,  BandConcertTicketStatus ticketStatus)?  $default,) {final _that = this;
 switch (_that) {
 case _BandConcert() when $default != null:
-return $default(_that.concertId,_that.title,_that.posterImageUrl,_that.performDate,_that.startTime,_that.region,_that.isHost,_that.ticketStatus);case _:
+return $default(_that.concertId,_that.title,_that.posterImageUrl,_that.performDate,_that.startTime,_that.region,_that.teamCount,_that.isHost,_that.ticketStatus);case _:
   return null;
 
 }
@@ -860,7 +862,7 @@ return $default(_that.concertId,_that.title,_that.posterImageUrl,_that.performDa
 
 
 class _BandConcert implements BandConcert {
-  const _BandConcert({required this.concertId, required this.title, this.posterImageUrl, required this.performDate, this.startTime, this.region, required this.isHost, required this.ticketStatus});
+  const _BandConcert({required this.concertId, required this.title, this.posterImageUrl, required this.performDate, this.startTime, this.region, this.teamCount, required this.isHost, required this.ticketStatus});
   
 
 @override final  int concertId;
@@ -869,6 +871,8 @@ class _BandConcert implements BandConcert {
 @override final  String performDate;
 @override final  String? startTime;
 @override final  String? region;
+/// 공연에 참여하는 팀 수 (`· 3팀`). 모르면 숨긴다.
+@override final  int? teamCount;
 /// 이 밴드가 주최 팀인지 (`주최` 배지).
 @override final  bool isHost;
 @override final  BandConcertTicketStatus ticketStatus;
@@ -883,18 +887,18 @@ _$BandConcertCopyWith<_BandConcert> get copyWith => __$BandConcertCopyWithImpl<_
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BandConcert&&(identical(other.concertId, concertId) || other.concertId == concertId)&&(identical(other.title, title) || other.title == title)&&(identical(other.posterImageUrl, posterImageUrl) || other.posterImageUrl == posterImageUrl)&&(identical(other.performDate, performDate) || other.performDate == performDate)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.region, region) || other.region == region)&&(identical(other.isHost, isHost) || other.isHost == isHost)&&(identical(other.ticketStatus, ticketStatus) || other.ticketStatus == ticketStatus));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BandConcert&&(identical(other.concertId, concertId) || other.concertId == concertId)&&(identical(other.title, title) || other.title == title)&&(identical(other.posterImageUrl, posterImageUrl) || other.posterImageUrl == posterImageUrl)&&(identical(other.performDate, performDate) || other.performDate == performDate)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.region, region) || other.region == region)&&(identical(other.teamCount, teamCount) || other.teamCount == teamCount)&&(identical(other.isHost, isHost) || other.isHost == isHost)&&(identical(other.ticketStatus, ticketStatus) || other.ticketStatus == ticketStatus));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,concertId,title,posterImageUrl,performDate,startTime,region,isHost,ticketStatus);
+    return Object.hash(runtimeType,concertId,title,posterImageUrl,performDate,startTime,region,teamCount,isHost,ticketStatus);
 }
 
 @override
 String toString() {
-    return 'BandConcert(concertId: $concertId, title: $title, posterImageUrl: $posterImageUrl, performDate: $performDate, startTime: $startTime, region: $region, isHost: $isHost, ticketStatus: $ticketStatus)';
+    return 'BandConcert(concertId: $concertId, title: $title, posterImageUrl: $posterImageUrl, performDate: $performDate, startTime: $startTime, region: $region, teamCount: $teamCount, isHost: $isHost, ticketStatus: $ticketStatus)';
 }
 
 
@@ -905,7 +909,7 @@ abstract mixin class _$BandConcertCopyWith<$Res> implements $BandConcertCopyWith
   factory _$BandConcertCopyWith(_BandConcert value, $Res Function(_BandConcert) _then) = __$BandConcertCopyWithImpl;
 @override @useResult
 $Res call({
- int concertId, String title, String? posterImageUrl, String performDate, String? startTime, String? region, bool isHost, BandConcertTicketStatus ticketStatus
+ int concertId, String title, String? posterImageUrl, String performDate, String? startTime, String? region, int? teamCount, bool isHost, BandConcertTicketStatus ticketStatus
 });
 
 
@@ -922,7 +926,7 @@ class __$BandConcertCopyWithImpl<$Res>
 
 /// Create a copy of BandConcert
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? concertId = null,Object? title = null,Object? posterImageUrl = freezed,Object? performDate = null,Object? startTime = freezed,Object? region = freezed,Object? isHost = null,Object? ticketStatus = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? concertId = null,Object? title = null,Object? posterImageUrl = freezed,Object? performDate = null,Object? startTime = freezed,Object? region = freezed,Object? teamCount = freezed,Object? isHost = null,Object? ticketStatus = null,}) {
   return _then(_BandConcert(
 concertId: null == concertId ? _self.concertId : concertId // ignore: cast_nullable_to_non_nullable
 as int,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
@@ -930,7 +934,8 @@ as String,posterImageUrl: freezed == posterImageUrl ? _self.posterImageUrl : pos
 as String?,performDate: null == performDate ? _self.performDate : performDate // ignore: cast_nullable_to_non_nullable
 as String,startTime: freezed == startTime ? _self.startTime : startTime // ignore: cast_nullable_to_non_nullable
 as String?,region: freezed == region ? _self.region : region // ignore: cast_nullable_to_non_nullable
-as String?,isHost: null == isHost ? _self.isHost : isHost // ignore: cast_nullable_to_non_nullable
+as String?,teamCount: freezed == teamCount ? _self.teamCount : teamCount // ignore: cast_nullable_to_non_nullable
+as int?,isHost: null == isHost ? _self.isHost : isHost // ignore: cast_nullable_to_non_nullable
 as bool,ticketStatus: null == ticketStatus ? _self.ticketStatus : ticketStatus // ignore: cast_nullable_to_non_nullable
 as BandConcertTicketStatus,
   ));
