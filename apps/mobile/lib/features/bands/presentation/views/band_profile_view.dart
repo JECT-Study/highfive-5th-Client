@@ -11,6 +11,7 @@ import '../../models/band_failure.dart';
 import '../../models/band_profile.dart';
 import '../providers/band_profile_providers.dart';
 import '../widgets/band_concerts_section.dart';
+import '../widgets/band_members_section.dart';
 import '../widgets/band_profile_header.dart';
 import '../widgets/band_profile_sections.dart';
 
@@ -122,7 +123,8 @@ class _Profile extends StatelessWidget {
                 today: today,
                 onConcertTap: onConcertTap,
               ),
-            // TODO(JECT-186): 팀원 섹션을 붙인다.
+            if (profile.members.isNotEmpty)
+              BandMembersSection(profile: profile),
             if (profile.snsLinks.isNotEmpty)
               BandSnsSection(links: profile.snsLinks),
           ],
