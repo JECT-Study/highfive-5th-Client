@@ -38,6 +38,7 @@ class ConcertEditService {
       final body = error.response?.data;
       throw ConcertUpdateErrorDto(
         mapDioException(error),
+        connectionTimedOut: error.type == DioExceptionType.connectionTimeout,
         fieldErrors: ConcertUpdateErrorDto.fieldErrorsOf(body),
       );
     }

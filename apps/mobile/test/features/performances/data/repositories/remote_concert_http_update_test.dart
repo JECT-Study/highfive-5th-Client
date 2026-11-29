@@ -192,4 +192,25 @@ void main() {
       expect(adapter.bodies.single, isA<Map<String, dynamic>>());
     });
   }
+
+  test('연결 전 시간 초과면 결과 재조회 잠금 없이 직접 재시도할 수 있다', () async {
+    adapter = ConcertHttpAdapter(
+      (request) => throw DioException(
+        requestOptions: request,
+        type: DioExceptionType.connectionTimeout,
+      ),
+    );
+    dio.httpClientAdapter = adapter;
+    await expectLater(
+      edits.update(84, _update),
+      throwsA(
+        isA<ConcertEditFailure>().having(
+          (e) => e.reason,
+          'reason',
+          ConcertEditFailureReason.failed,
+        ),
+      ),
+    );
+    expect(adapter.requests, hasLength(1));
+  });
 }

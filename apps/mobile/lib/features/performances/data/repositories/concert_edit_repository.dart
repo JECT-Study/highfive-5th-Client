@@ -41,6 +41,10 @@ class RemoteConcertEditRepository implements ConcertEditRepository {
       cause: error,
     );
 
+    // 연결을 맺지 못했으면 PUT은 도착하지 않았다. 같은 폼에서 직접 다시 저장할 수 있다.
+    if (error.connectionTimedOut) {
+      return ConcertEditFailure(ConcertEditFailureReason.failed, cause: error);
+    }
     return switch (error.error) {
       // 보낸 뒤 끊겼을 수도 있다. 저장 여부는 ViewModel이 상세를 다시 읽어 가린다.
       NetworkException() ||
