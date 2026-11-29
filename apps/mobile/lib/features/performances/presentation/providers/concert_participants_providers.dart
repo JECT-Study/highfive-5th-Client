@@ -18,6 +18,7 @@ final concertParticipantsProvider = FutureProvider.autoDispose
           .fetchParticipants(concertId),
       // 공연 상세와 같다: 없는 공연·참여하지 않은 공연은 재시도로 복구되지 않는다.
       retry: (count, error) => switch (error) {
+        ConcertLineupUnavailable() => null,
         ApiException(statusCode: 403 || 404) => null,
         _ => ProviderContainer.defaultRetry(count, error),
       },

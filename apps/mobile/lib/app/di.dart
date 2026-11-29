@@ -18,7 +18,6 @@ import '../features/performances/data/repositories/concert_creation_repository.d
 import '../features/performances/data/repositories/concert_edit_repository.dart';
 import '../features/performances/data/repositories/concert_participants_repository.dart';
 import '../features/performances/data/repositories/concert_repository.dart';
-import '../features/performances/data/repositories/fake_concert_participants_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
 import '../features/performances/data/repositories/local_concert_creation_repository.dart';
 import '../features/performances/data/services/concert_detail_service.dart';
@@ -70,7 +69,7 @@ void setupDi(AppEnv env) {
     ..registerLazySingleton(() => TermsRepository(getIt<TermsService>()))
     // 라인업 조회 초안도 아직 미배포. 실 API 연결 시 이 등록만 교체한다.
     ..registerLazySingleton<ConcertParticipantsRepository>(
-      FakeConcertParticipantsRepository.new,
+      UnavailableConcertParticipantsRepository.new,
     )
     ..registerLazySingleton(() => ConcertDetailService(getIt<Dio>()))
     ..registerLazySingleton(() => ConcertEditService(getIt<Dio>()))
