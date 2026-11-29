@@ -8,6 +8,7 @@ import '../features/auth/presentation/view_models/session_view_model.dart';
 import '../features/auth/presentation/views/login_view.dart';
 import '../features/auth/presentation/views/splash_view.dart';
 import '../features/auth/presentation/views/terms_detail_view.dart';
+import '../features/bands/presentation/views/band_profile_view.dart';
 import '../features/chat/presentation/views/chat_list_view.dart';
 import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import '../features/home/presentation/views/home_view.dart';
@@ -141,6 +142,24 @@ GoRoute concertBandRoute() => GoRoute(
       ),
     );
   },
+);
+
+/// 밴드 프로필(`/bands/:bandId`, 기능명세서 6). 하단 탭 밖에 등록해 어느 화면에서든 push로 연다.
+/// 공연 카드를 누르면 공연 페이지를 그 위에 쌓는다.
+/// 스택에 이전 화면이 없으면(`go`로 바로 연 경우 등) 닫기와 시스템 뒤로 가기 모두 홈으로 간다.
+GoRoute bandProfileRoute() => GoRoute(
+  path: AppRoutes.band,
+  builder: (context, state) => PopScope(
+    canPop: context.canPop(),
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) context.go(AppRoutes.home);
+    },
+    child: BandProfileView(
+      bandId: _positiveIdFrom(state.pathParameters['bandId']!),
+      onClose: () => _leave(context),
+      onConcertTap: (concertId) => context.push(AppRoutes.showOf('$concertId')),
+    ),
+  ),
 );
 
 /// 쌓인 화면이면 닫고, 바로 들어온 화면이면 홈으로 간다.
@@ -289,6 +308,7 @@ final routerProvider = Provider<GoRouter>(
         // 고정 하위 경로(`/shows/new`)는 이보다 먼저 등록한다. 아니면 `new`가 showId로 잡힌다.
         concertShowRoute(),
         concertBandRoute(),
+        bandProfileRoute(),
       ],
     );
     ref.onDispose(() {

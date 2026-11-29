@@ -81,3 +81,6 @@ abstract class BandSnsLink with _$BandSnsLink {
   const factory BandSnsLink({required String label, required String url}) =
       _BandSnsLink;
 }
+
+/// 마이페이지 `내 밴드`(2216:138534) 한 칸: 사진과 이름. 누르면 [bandId]의 프로필을 연다.
+typedef MyBand = ({int bandId, String name, String? profileImageUrl});

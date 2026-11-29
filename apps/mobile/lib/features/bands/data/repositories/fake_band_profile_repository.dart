@@ -144,4 +144,16 @@ class FakeBandProfileRepository implements BandProfileRepository {
 
   @override
   Future<BandProfile?> fetchProfile(int bandId) async => _profiles[bandId];
+
+  /// 샘플 중 `isMyBand`인 밴드. 밴드 목록 API도 없어 프로필 샘플에서 뽑는다.
+  @override
+  Future<List<MyBand>> fetchMyBands() async => [
+    for (final profile in _profiles.values)
+      if (profile.isMyBand)
+        (
+          bandId: profile.bandId,
+          name: profile.name,
+          profileImageUrl: profile.profileImageUrl,
+        ),
+  ];
 }

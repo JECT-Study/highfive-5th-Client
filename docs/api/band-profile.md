@@ -86,6 +86,32 @@ Authorization: Bearer {accessToken}
 
 `ticketStatus`는 `BEFORE_SALE`·`ON_SALE`·`CLOSED` 중 하나로 제안한다.
 
+## 내 밴드 목록 (제안)
+
+마이페이지 `내 활동` 탭의 `내 밴드`(Figma 2216:138534)가 쓴다. 칸을 누르면 위 프로필 조회로 간다.
+
+```
+GET /api/v1/users/me/bands
+Authorization: Bearer {accessToken}
+```
+
+```json
+{
+  "data": [
+    { "bandId": 3, "name": "새벽세시", "profileImageUrl": null },
+    { "bandId": 4, "name": "롹롹", "profileImageUrl": null }
+  ]
+}
+```
+
+| 응답 필드 | `MyBand` | null |
+| --- | --- | --- |
+| `[].bandId` | `bandId` | 불가 |
+| `[].name` | `name` | 불가 |
+| `[].profileImageUrl` | `profileImageUrl` | 허용 |
+
+속한 밴드가 없으면 빈 배열이다. `BandProfileRepository.fetchMyBands()`가 읽는다.
+
 ## 백엔드에 확인할 것
 
 1. **장르·연주 기간·지역·포지션을 표시 이름으로 줄 수 있는지.** "직접입력"(최대 10자) 값은 코드가 없어서,
