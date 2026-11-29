@@ -6,6 +6,7 @@ import '../core/di/locator.dart';
 import '../core/network/auth_interceptor.dart';
 import '../core/network/dio_client.dart';
 import '../core/network/session_expiry.dart';
+import '../core/sdk/link_opener.dart';
 import '../core/sdk/share_sheet.dart';
 import '../core/storage/secure_store.dart';
 import '../features/auth/data/repositories/auth_repository.dart';
@@ -116,5 +117,6 @@ void setupDi(AppEnv env) {
         profiles: env.isDev ? FakeBandProfileRepository.devProfiles : const {},
       ),
     )
-    ..registerLazySingleton(ShareSheet.new);
+    ..registerLazySingleton(ShareSheet.new)
+    ..registerLazySingleton(LinkOpener.new);
 }
