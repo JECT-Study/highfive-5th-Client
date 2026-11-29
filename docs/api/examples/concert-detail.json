@@ -15,17 +15,17 @@
     "region": "SEOUL",
     "rentalFee": 500000,
     "posterImageUrl": null,
-    "status": "RECRUITING",
+    "status": "PREPARING",
     "hostBandId": 3,
     "myBandIds": [3],
-    "myPermissions": { "isHostLeader": true, "isTeamLeader": true },
+    "myPermissions": { "isHostLeader": false, "isTeamLeader": false },
     "recruitment": {
       "recruitPostId": 5,
       "status": "RECRUITING",
       "deadline": "2026-12-01",
       "joinedTeamCount": 1,
       "recruitTeamCount": 3,
-      "newInquiryCount": 2
+      "newInquiryCount": 0
     },
     "version": 3,
     "updatedAt": "2026-11-11T14:02:00"
