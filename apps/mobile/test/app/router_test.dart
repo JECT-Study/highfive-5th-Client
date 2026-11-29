@@ -27,14 +27,21 @@ import 'package:highfive/features/auth/presentation/view_models/session_view_mod
 import 'package:highfive/features/auth/presentation/views/login_view.dart';
 import 'package:highfive/features/home/presentation/views/home_view.dart';
 import 'package:highfive/features/my_page/presentation/views/my_page_view.dart';
+import 'package:highfive/features/performances/data/repositories/concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_my_concerts_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_detail_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_participants_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/my_concerts_providers.dart';
 import 'package:highfive/features/performances/presentation/views/concert_detail_view.dart';
+import 'package:highfive/features/performances/presentation/views/concert_band_profile_view.dart';
 import 'package:highfive/features/performances/presentation/views/my_concerts_section.dart';
+import 'package:highfive/features/performances/models/concert_detail.dart';
+import 'package:highfive/features/performances/presentation/view_models/concert_management_view_model.dart';
+import 'package:highfive/shared/widgets/show/show_confirm_popup.dart';
+import 'package:highfive/shared/widgets/show/show_team_avatar.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_page_header.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/features/performances/data/repositories/host_band_repository.dart';
@@ -59,6 +66,19 @@ const _session = Session(accessToken: 'a');
 final _concerts = FakeConcertRepository(
   concerts: FakeMyConcertsRepository.samples,
 );
+
+/// 완료 순서만 제어하고 실제 숨김·권한·세션 처리는 기존 저장소에 맡긴다.
+class _HeldDeletionRepository extends FakeConcertManagementRepository {
+  _HeldDeletionRepository(super.details, super.participants, this.release);
+
+  final Completer<void> release;
+
+  @override
+  Future<void> deleteConcert(int concertId) async {
+    await release.future;
+    await super.deleteConcert(concertId);
+  }
+}
 
 /// 서버 대신 바로 로그인 응답을 돌려준다.
 class _FakeAuthService extends AuthService {
@@ -98,6 +118,8 @@ Future<void> _start(
   WidgetTester tester,
   Map<String, String> stored, {
   LocalConcertCreationRepository? local,
+  ConcertRepository? concerts,
+  Completer<void>? deletion,
 }) async {
   usePhoneSize(tester);
   addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
@@ -105,6 +127,24 @@ Future<void> _start(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        sessionConcertRepositoryProvider.overrideWith((ref) {
+          ref.watch(
+            sessionProvider.select((state) => state.value?.accessToken),
+          );
+          final details = ref.watch(concertRepositoryProvider);
+          final participants = ref.watch(concertParticipantsRepositoryProvider);
+          final repository = deletion == null
+              ? FakeConcertManagementRepository(details, participants)
+              : _HeldDeletionRepository(details, participants, deletion);
+          ref.listen(
+            sessionProvider.select((state) => state.value?.accessToken),
+            (previous, next) {
+              if (previous != next) repository.endSession();
+            },
+          );
+          ref.onDispose(repository.endSession);
+          return repository;
+        }),
         appEnvProvider.overrideWithValue(
           const AppEnv(
             flavor: Flavor.prod,
@@ -125,14 +165,18 @@ Future<void> _start(
             _FakeGoogleAuthService(),
           ),
         ),
-        concertRepositoryProvider.overrideWithValue(_concerts),
+        concertRepositoryProvider.overrideWithValue(concerts ?? _concerts),
         concertParticipantsRepositoryProvider.overrideWithValue(
           FakeConcertParticipantsRepository(
             participants: FakeMyConcertsRepository.participantSamples,
           ),
         ),
-        myConcertsRepositoryProvider.overrideWithValue(
-          FakeMyConcertsRepository(_concerts),
+        myConcertsRepositoryProvider.overrideWith(
+          (ref) => FakeMyConcertsRepository(
+            // 루트 override는 자동 scope되지 않는다. 상세 scope에 주입하는
+            // 동일한 세션 저장소를 직접 구독해 숨김 기록과 세션 수명을 공유한다.
+            ref.watch(sessionConcertRepositoryProvider),
+          ),
         ),
         myConcertsClockProvider.overrideWithValue(
           () => DateTime(2026, 11, 28, 12),
@@ -319,7 +363,7 @@ void main() {
     },
   );
 
-  testWidgets('마이페이지의 각 공연을 누르면 그 상세가 열리고 돌아오면 목록이 보인다', (tester) async {
+  testWidgets('마이페이지의 각 공연에서 밴드 프로필을 왕복하고 돌아오면 같은 목록이 보인다', (tester) async {
     await _start(tester, {SecureStore.accessTokenKey: 'a'});
     final router = ProviderScope.containerOf(
       tester.element(find.byType(HighfiveApp)),
@@ -348,11 +392,120 @@ void main() {
         findsWidgets,
       );
 
-      router.pop();
+      final band =
+          FakeMyConcertsRepository.participantSamples[concert.concertId]!.first;
+      final avatar = find.byWidgetPredicate(
+        (widget) =>
+            widget is ShowTeamAvatar &&
+            !widget.recruiting &&
+            widget.name == band.name,
+      );
+      await tester.ensureVisible(avatar);
       await tester.pumpAndSettle();
+      await tester.tap(avatar);
+      await tester.pumpAndSettle();
+      expect(
+        router.state.matchedLocation,
+        AppRoutes.showBandOf('${concert.concertId}', '${band.bandId}'),
+      );
+      expect(find.byType(ConcertBandProfileView), findsOneWidget);
+      expect(find.text(concert.title), findsOneWidget);
+      await tester.tap(find.byTooltip('닫기'));
+      await tester.pumpAndSettle();
+      expect(
+        router.state.matchedLocation,
+        AppRoutes.showOf('${concert.concertId}'),
+      );
+      expect(find.byType(ConcertDetailView), findsOneWidget);
+
+      await tester.tap(find.byTooltip('뒤로'));
+      await tester.pumpAndSettle();
+      expect(router.state.matchedLocation, AppRoutes.my);
       expect(find.byType(MyPageView), findsOneWidget);
+      expect(item, findsOneWidget);
+      expect(tester.takeException(), isNull);
     }
   });
+
+  for (final returnBeforeSuccess in [false, true]) {
+    testWidgets(
+      returnBeforeSuccess
+          ? '숨김 완료 전에 목록으로 돌아와 이전 카드가 보여도 늦은 성공 뒤 사라지고 목록에 머문다'
+          : '상세에서 숨김 완료 후 마이페이지를 다시 열면 숨긴 카드가 사라진다',
+      (tester) async {
+        final deletion = Completer<void>();
+        await _start(
+          tester,
+          {SecureStore.accessTokenKey: 'a'},
+          concerts: FakeConcertRepository(
+            concerts: [
+              FakeConcertRepository.sample.copyWith(
+                myPermissions: const ConcertPermissions(
+                  isHostLeader: true,
+                  isTeamLeader: true,
+                ),
+              ),
+              ...FakeMyConcertsRepository.samples.skip(1),
+            ],
+          ),
+          deletion: deletion,
+        );
+        final router = ProviderScope.containerOf(
+          tester.element(find.byType(HighfiveApp)),
+        ).read(routerProvider);
+        final card = find.byKey(MyConcertsSection.cardKey(12));
+        router.go(AppRoutes.my);
+        await tester.pumpAndSettle();
+        expect(card, findsOneWidget);
+        await tester.ensureVisible(card);
+        await tester.tap(card);
+        await tester.pumpAndSettle();
+        final scoped = ProviderScope.containerOf(
+          tester.element(find.byType(ConcertDetailView)),
+        );
+        final hide = find.byKey(const ValueKey('concert_delete'));
+        await tester.ensureVisible(hide);
+        await tester.pumpAndSettle();
+        await tester.tap(hide);
+        await tester.pumpAndSettle();
+        final popup = find.byType(ShowConfirmPopup);
+        final popupRoute = ModalRoute.of(tester.element(popup))!;
+        await tester.tap(
+          find.descendant(of: popup, matching: find.byType(AppButton)).at(1),
+        );
+        // 확인창의 역방향 전환만 끝낸다. 명령 진행 표시의 반복 애니메이션은 기다리지 않는다.
+        await tester.pump();
+        await tester.pump(popupRoute.reverseTransitionDuration);
+        expect(
+          scoped.read(concertManagementViewModelProvider(12)).submitting,
+          isTrue,
+        );
+
+        if (returnBeforeSuccess) {
+          await tester.tap(find.byTooltip('뒤로'));
+          await tester.pumpAndSettle();
+          expect(router.state.matchedLocation, AppRoutes.my);
+          // 복귀 재조회가 삭제보다 먼저 끝나 이전 카드가 남는 순서를 확정한다.
+          expect(card, findsOneWidget);
+        }
+        deletion.complete();
+        await tester.pumpAndSettle();
+        if (!returnBeforeSuccess) {
+          expect(router.state.matchedLocation, AppRoutes.home);
+          router.go(AppRoutes.my);
+          await tester.pumpAndSettle();
+        }
+
+        expect(router.state.matchedLocation, AppRoutes.my);
+        expect(find.byType(MyPageView), findsOneWidget);
+        expect(card, findsNothing);
+        expect(find.byKey(MyConcertsSection.cardKey(990001)), findsOneWidget);
+        expect(find.byKey(MyConcertsSection.failureKey), findsNothing);
+        expect(find.byType(ShowConfirmPopup), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('홈에서 공연 열고 팀 모집하기 → 주최 밴드를 고르면 공연 만들기가 열리고, 닫으면 홈이다', (
     tester,
