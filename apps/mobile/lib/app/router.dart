@@ -294,6 +294,11 @@ final routerProvider = Provider<GoRouter>(
           // push: 새 밴드 화면들을 차례로 쌓아 모두 같은 입력(BandCreateViewModel)을 본다.
           builder: (context, state) => BandStartView(
             onCreate: () => context.push(AppRoutes.onboardingBandNew),
+            // 밴드에 합류했다: 생성과 같이 다음은 홈이다 (docs/api/band-join.md).
+            // 세션이 바뀌면 redirect가 홈으로 옮긴다.
+            onJoined: () => ref
+                .read(sessionProvider.notifier)
+                .updateNextStep(NextStep.home),
           ),
           routes: [
             GoRoute(
