@@ -81,8 +81,10 @@ class _ConcertPageHeaderState extends State<ConcertPageHeader> {
   }
 }
 
-/// 공연 GET 초안의 상태 설명 그대로다. 앱이 모르는 새 상태는 태그를 보이지 않는다.
+/// 상세 GET과 미리보기에서 쓰는 상태. 앱이 모르는 새 상태는 태그를 보이지 않는다.
 String? _statusLabel(ConcertStatus status) => switch (status) {
+  ConcertStatus.preparing => '공연 준비 중',
+  ConcertStatus.ended => '공연 종료',
   ConcertStatus.beforeRecruit => '팀 모집 전',
   ConcertStatus.recruiting => '팀 모집 중',
   ConcertStatus.selling => '티켓 판매 중',

@@ -4,7 +4,7 @@ import '../../models/concert_status.dart';
 import '../../models/recruitment_status.dart';
 import 'concert_repository.dart';
 
-/// GET 미배포 동안 사용하는 메모리 구현. 네트워크·세션·저장소를 쓰지 않는다.
+/// 테스트·미리보기에서 명시적으로 주입하는 메모리 구현.
 class FakeConcertRepository implements ConcertRepository {
   FakeConcertRepository({
     Iterable<ConcertDetail> concerts = const [sample],
