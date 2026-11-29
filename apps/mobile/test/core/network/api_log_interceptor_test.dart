@@ -82,6 +82,28 @@ void main() {
     expect(all, contains('12'));
   });
 
+  test('업로드 주소는 서명이 든 쿼리만 가리고 저장소 주소·경로는 남긴다', () async {
+    final logs = await _logsOf(200, {
+      'code': 'COMMON_000',
+      'data': {
+        'uploadUrl':
+            'https://bucket.s3.ap-northeast-2.amazonaws.com/users/12/profile/a.jpg'
+            '?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=sig-secret',
+        'fileUrl': 'https://cdn.test/users/12/profile/a.jpg',
+      },
+    });
+    final all = logs.join('\n');
+
+    expect(all, isNot(contains('sig-secret')));
+    expect(
+      all,
+      contains(
+        'https://bucket.s3.ap-northeast-2.amazonaws.com/users/12/profile/a.jpg?***',
+      ),
+    );
+    expect(all, contains('https://cdn.test/users/12/profile/a.jpg'));
+  });
+
   test('오류 응답은 상태 코드와 서버 오류 코드를 찍는다', () async {
     final logs = await _logsOf(401, {'code': 'AUTH_006', 'message': '실패'});
     final all = logs.join('\n');

@@ -33,6 +33,8 @@ lib/
 │   │   ├── secure_store.dart        (있음) FlutterSecureStorage 래퍼 + 키 상수 (토큰)
 │   │   └── prefs_store.dart         SharedPreferencesAsync 래퍼 + 키 상수 (설정)
 │   ├── sdk/                         소셜 로그인·지도·푸시·QR 스캔 SDK 래퍼 (각 1파일)
+│   │   ├── photo_picker.dart        (있음) 앨범·카메라 사진 고르기 (image_picker)
+│   │   └── app_settings.dart        (있음) 이 앱의 iOS 설정 화면 열기 (거부한 권한 다시 켜기)
 │   └── webview/app_bridge.dart      웹 → 앱 명령 수신·검증 (출처·명령·버전)
 │
 ├── shared/                          공통 UI. 도메인 모델·데이터를 모른다 (값만 받아 그린다)
@@ -63,6 +65,7 @@ lib/
 └── features/
     └── <feature>/                   auth · bands · performances · recruitments · venues
         │                            · ticketing · payments · settlements · chat
+        │                            · uploads (사진을 저장소에 올리기. 개인·밴드 프로필이 repositories를 같이 쓴다)
         ├── models/                  도메인 모델. 화면이 쓰는 모양
         │   ├── performance.dart           freezed 클래스
         │   └── performance_status.dart    enum
@@ -339,8 +342,12 @@ Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까�
 | `/login` | 로그인 (소셜 로그인 버튼). 약관 동의 전(`nextStep` terms)이면 닫히지 않는 약관 동의 시트를 띄운다 | 계정-회원가입 (1372:6594), 약관 동의 시트 (1965:11471) |
 | `/terms/:termId` | 약관 상세 (`contentUrl` WebView). 약관 동의 시트 위에 push | 약관 상세 (1965:11556) |
 | `/signup` | 회원가입 | 계정-회원가입 |
-| `/onboarding/profile` | 프로필 정보 입력 | 온보딩-프로필정보 입력1 |
-| `/onboarding/band/new` | 새 밴드 만들기 (밴드 정보 입력 1·2단계) | 온보딩-계정생성-새밴드만들기, 온보딩-밴드정보 입력1·2 |
+| `/onboarding/profile` | 프로필 정보 입력 (닉네임·장르·포지션). `nextStep` profile인 동안 이 화면과 사진 화면만 열린다 | 온보딩-프로필정보 입력1 (2216:139626) |
+| `/onboarding/profile/photo` | 프로필 사진 (건너뛰기 가능). 정보 입력 위에 push, 여기서 한 번에 저장 | 온보딩-프로필정보 입력1 (2216:139829) |
+| `/onboarding/band` | 밴드 시작 (새 밴드 만들기·코드로 합류하기 고르기). `nextStep` bandStart인 동안 이 화면과 새 밴드 화면만 열린다. 코드로 합류하기는 합류 작업 전까지 꺼 둔다 | 온보딩-계정생성-새밴드만들기 (2216:140356) |
+| `/onboarding/band/new` | 새 밴드 만들기 1 (이름 중복 확인·장르·연주 기간·팀원 수). 밴드 시작 위에 push | 온보딩-밴드정보 입력1 (2216:140161) |
+| `/onboarding/band/new/details` | 새 밴드 만들기 2 (포지션·활동 지역(시·도)·소개). 1 위에 push | 온보딩-밴드정보 입력2 (2216:139667) |
+| `/onboarding/band/new/details/photo` | 밴드 사진. 2 위에 push, 여기서 만든다. 업로드 용도가 없어 건너뛰기만 된다. 만들면 방 코드 팝업(복사·공유) → "다음"으로 `nextStep` home이 되어 홈으로 | 온보딩 `popup` |
 | `/onboarding/band/join` | 코드로 밴드 합류 | 온보딩-계정생성-코드로합류, 온보딩-코드합류-밴드확인 |
 
 ### 하단 탭

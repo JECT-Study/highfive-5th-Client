@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/di/locator.dart';
@@ -7,17 +8,22 @@ import '../core/network/auth_interceptor.dart';
 import '../core/network/dio_client.dart';
 import '../core/network/session_expiry.dart';
 import '../core/sdk/link_opener.dart';
+import '../core/sdk/photo_picker.dart';
 import '../core/sdk/share_sheet.dart';
 import '../core/storage/secure_store.dart';
 import '../features/auth/data/repositories/auth_repository.dart';
 import '../features/auth/data/repositories/session_repository.dart';
+import '../features/auth/data/repositories/profile_repository.dart';
 import '../features/auth/data/repositories/terms_repository.dart';
 import '../features/auth/data/services/auth_service.dart';
 import '../features/auth/data/services/google_auth_service.dart';
 import '../features/auth/data/services/kakao_auth_service.dart';
+import '../features/auth/data/services/profile_service.dart';
 import '../features/auth/data/services/terms_service.dart';
 import '../features/bands/data/repositories/band_profile_repository.dart';
+import '../features/bands/data/repositories/band_repository.dart';
 import '../features/bands/data/repositories/fake_band_profile_repository.dart';
+import '../features/bands/data/services/band_service.dart';
 import '../features/performances/data/repositories/concert_creation_repository.dart';
 import '../features/performances/data/repositories/concert_edit_repository.dart';
 import '../features/performances/data/repositories/concert_participants_repository.dart';
@@ -29,6 +35,8 @@ import '../features/performances/data/repositories/local_concert_creation_reposi
 import '../features/performances/data/repositories/my_concerts_repository.dart';
 import '../features/performances/data/services/concert_detail_service.dart';
 import '../features/performances/data/services/concert_edit_service.dart';
+import '../features/uploads/data/repositories/upload_repository.dart';
+import '../features/uploads/data/services/upload_service.dart';
 import 'env.dart';
 
 /// 앱 공통 객체를 생성·연결한다. 앱 시작 시 한 번만 호출한다.
@@ -74,6 +82,16 @@ void setupDi(AppEnv env) {
     )
     ..registerLazySingleton(() => TermsService(getIt<Dio>()))
     ..registerLazySingleton(() => TermsRepository(getIt<TermsService>()))
+    ..registerLazySingleton(() => ProfileService(getIt<Dio>()))
+    ..registerLazySingleton(() => ProfileRepository(getIt<ProfileService>()))
+    ..registerLazySingleton(() => BandService(getIt<Dio>()))
+    ..registerLazySingleton(() => BandRepository(getIt<BandService>()))
+    ..registerLazySingleton(() => PhotoPicker(ImagePicker()))
+    ..registerLazySingleton(ShareSheet.new)
+    ..registerLazySingleton(
+      () => UploadService(getIt<Dio>(), createStorageDio()),
+    )
+    ..registerLazySingleton(() => UploadRepository(getIt<UploadService>()))
     // 라인업 조회 초안도 아직 미배포. 실 API 연결 시 이 등록만 교체한다.
     ..registerLazySingleton<ConcertParticipantsRepository>(
       UnavailableConcertParticipantsRepository.new,
@@ -117,6 +135,5 @@ void setupDi(AppEnv env) {
         profiles: env.isDev ? FakeBandProfileRepository.devProfiles : const {},
       ),
     )
-    ..registerLazySingleton(ShareSheet.new)
     ..registerLazySingleton(LinkOpener.new);
 }
