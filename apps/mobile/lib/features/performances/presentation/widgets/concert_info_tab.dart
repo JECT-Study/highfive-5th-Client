@@ -11,6 +11,7 @@ import '../../models/recruitment_status.dart';
 import 'concert_participants_preview.dart';
 import 'concert_recruitment_overview.dart';
 import 'concert_section.dart';
+import 'concert_delete_button.dart';
 
 /// 합동공연 페이지의 정보 탭 (Figma `정보탭_*`, 2217:122814·2217:123232).
 /// 모집 요약·공연 정보·참여 밴드를 보인다. 순서 변경·셋리스트는 라인업 기능이 다룬다.
@@ -87,6 +88,10 @@ class ConcertInfoTab extends StatelessWidget {
                   detail.status == ConcertStatus.preparing) &&
               detail.recruitment?.status == RecruitmentStatus.recruiting,
           onBandTap: onBandTap,
+        ),
+        Padding(
+          padding: const EdgeInsets.all(AppSpacing.x5),
+          child: ConcertDeleteButton(concertId: detail.concertId),
         ),
       ],
     );

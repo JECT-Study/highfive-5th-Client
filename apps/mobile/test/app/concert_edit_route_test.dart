@@ -13,6 +13,8 @@ import 'package:highfive/features/auth/data/repositories/session_repository.dart
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/home/presentation/views/home_view.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_edit_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_detail_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_edit_providers.dart';
@@ -43,14 +45,21 @@ Future<ProviderContainer> _start(
         sessionRepositoryProvider.overrideWithValue(
           SessionRepository(SecureStore(const FlutterSecureStorage())),
         ),
-        concertRepositoryProvider.overrideWithValue(repository),
+        sessionConcertRepositoryProvider.overrideWith((ref) {
+          final session = FakeConcertManagementRepository(
+            repository,
+            FakeConcertParticipantsRepository(),
+          );
+          ref.onDispose(session.endSession);
+          return session;
+        }),
         concertEditRepositoryProvider.overrideWithValue(repository),
       ],
       child: const HighfiveApp(),
     ),
   );
   await tester.pumpAndSettle();
-  return ProviderScope.containerOf(tester.element(find.byType(HighfiveApp)));
+  return ProviderScope.containerOf(tester.element(find.byType(HomeView)));
 }
 
 Finder _title() => find.descendant(

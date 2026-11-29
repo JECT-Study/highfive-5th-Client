@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:highfive/app/concert_session_scope.dart';
 import 'package:highfive/app/env.dart';
 import 'package:highfive/app/providers.dart';
 import 'package:highfive/app/router.dart';
@@ -15,6 +16,7 @@ import 'package:highfive/features/performances/data/repositories/concert_partici
 import 'package:highfive/features/performances/data/repositories/concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
 import 'package:highfive/features/performances/models/concert_participant.dart';
 import 'package:highfive/features/performances/models/concert_detail.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_detail_providers.dart';
@@ -73,6 +75,24 @@ class _RetryConcerts implements ConcertRepository {
   }
 }
 
+/// 두 canonical 조회의 완료 시점을 각각 제어하는 fixture다.
+/// 실제 세션 scope·수명과 관리 명령은 기존 fake를 사용한다.
+class _ControlledReads extends FakeConcertManagementRepository {
+  _ControlledReads(this.details, this.participants)
+    : super(details, participants);
+
+  final ConcertRepository details;
+  final ConcertParticipantsRepository participants;
+
+  @override
+  Future<ConcertDetail> fetchDetail(int concertId) =>
+      details.fetchDetail(concertId);
+
+  @override
+  Future<List<ConcertParticipant>> fetchParticipants(int concertId) =>
+      participants.fetchParticipants(concertId);
+}
+
 Future<GoRouter> _mount(
   WidgetTester tester, {
   String? location,
@@ -82,6 +102,12 @@ Future<GoRouter> _mount(
   tester.view.physicalSize = const Size(320, 812);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  final details = concerts ?? FakeConcertRepository();
+  final roster = participants ?? FakeConcertParticipantsRepository();
+  final store = concerts == null && participants == null
+      ? FakeConcertManagementRepository(details, roster)
+      : _ControlledReads(details, roster);
+  addTearDown(store.endSession);
   await tester.pumpWidget(
     ProviderScope(
       key: UniqueKey(),
@@ -96,17 +122,13 @@ Future<GoRouter> _mount(
           ),
         ),
         sessionProvider.overrideWith(_SignedInSession.new),
-        concertRepositoryProvider.overrideWithValue(
-          concerts ?? FakeConcertRepository(),
-        ),
-        concertParticipantsRepositoryProvider.overrideWithValue(
-          participants ?? FakeConcertParticipantsRepository(),
-        ),
+        sessionConcertRepositoryProvider.overrideWithValue(store),
       ],
       child: Consumer(
         builder: (context, ref, child) => MaterialApp.router(
           theme: AppTheme.light,
           routerConfig: ref.watch(routerProvider),
+          builder: (context, child) => ConcertSessionScope(child: child!),
         ),
       ),
     ),
@@ -449,6 +471,9 @@ void main() {
       );
       expect(find.byType(ConcertBandProfileView), findsNothing);
     }
+    // 중첩 scope의 해제 프레임도 테스트 수명 안에서 처리한다.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 
   testWidgets('접근 거부는 재시도 대신 이전 화면으로 이동한다', (tester) async {

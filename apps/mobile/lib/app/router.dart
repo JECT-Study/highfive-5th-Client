@@ -97,6 +97,7 @@ GoRoute concertShowRoute() => GoRoute(
       child: ConcertDetailView(
         concertId: _positiveIdFrom(showId),
         onBack: () => context.canPop() ? context.pop() : goHome(),
+        onDeleted: goHome,
         onEdit: canEdit
             ? () => context.push(AppRoutes.showEditOf(showId))
             : null,

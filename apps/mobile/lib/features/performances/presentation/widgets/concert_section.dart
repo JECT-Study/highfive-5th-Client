@@ -11,11 +11,13 @@ class ConcertSection extends StatelessWidget {
     super.key,
     required this.title,
     required this.child,
+    this.trailing,
     this.summary,
   });
 
   final String title;
   final Widget child;
+  final Widget? trailing;
   final String? summary;
 
   @override
@@ -26,26 +28,33 @@ class ConcertSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.x4,
         children: [
-          Wrap(
-            spacing: AppSpacing.x2,
-            runSpacing: AppSpacing.x2,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          Row(
             children: [
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.textStyles.title1Bold.copyWith(
-                  color: context.colors.labelNormal,
+              Expanded(
+                child: Wrap(
+                  spacing: AppSpacing.x2,
+                  runSpacing: AppSpacing.x2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.textStyles.title1Bold.copyWith(
+                        color: context.colors.labelNormal,
+                      ),
+                    ),
+                    if (summary case final summary?)
+                      Text(
+                        summary,
+                        style: context.textStyles.caption1Medium.copyWith(
+                          color: context.colors.labelAlternative,
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              if (summary case final summary?)
-                Text(
-                  summary,
-                  style: context.textStyles.caption1Medium.copyWith(
-                    color: context.colors.labelAlternative,
-                  ),
-                ),
+              ?trailing,
             ],
           ),
           child,
