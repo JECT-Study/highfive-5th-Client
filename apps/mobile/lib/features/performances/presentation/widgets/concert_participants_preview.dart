@@ -6,7 +6,7 @@ import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../../../shared/widgets/show/show_team_avatar.dart';
-import '../../data/repositories/concert_participants_repository.dart';
+import '../../models/concert_lineup_unavailable.dart';
 import '../providers/concert_participants_providers.dart';
 import 'concert_section.dart';
 

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/di/locator.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../data/repositories/concert_participants_repository.dart';
+import '../../models/concert_lineup_unavailable.dart';
 import '../../models/concert_participant.dart';
 
 final concertParticipantsRepositoryProvider =

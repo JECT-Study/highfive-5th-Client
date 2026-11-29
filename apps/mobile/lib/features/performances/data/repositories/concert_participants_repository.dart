@@ -1,3 +1,4 @@
+import '../../models/concert_lineup_unavailable.dart';
 import '../../models/concert_participant.dart';
 
 /// 참여 밴드 조회 계약. 라인업 조회 초안의 `teams[]`에서 밴드 ID·이름·주최 여부만 쓴다.
@@ -13,8 +14,4 @@ class UnavailableConcertParticipantsRepository
   @override
   Future<List<ConcertParticipant>> fetchParticipants(int concertId) async =>
       throw const ConcertLineupUnavailable();
-}
-
-class ConcertLineupUnavailable implements Exception {
-  const ConcertLineupUnavailable();
 }
