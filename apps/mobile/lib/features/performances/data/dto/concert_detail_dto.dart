@@ -6,7 +6,7 @@ import '../../models/recruitment_status.dart';
 
 part 'concert_detail_dto.g.dart';
 
-/// 공연 GET 초안 응답의 `data`. docs/api/concert-detail.md 참조.
+/// 공연 GET 응답의 `data` (`ConcertDetailResponse`).
 @JsonSerializable(createToJson: false, converters: [_IntegerConverter()])
 class ConcertDetailDto {
   const ConcertDetailDto({

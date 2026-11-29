@@ -1,7 +1,11 @@
 import 'package:json_annotation/json_annotation.dart';
 
-/// 공연 GET 초안의 상태. 서버 상태 전이와 티켓 상태는 별도 계약이다.
+/// 상세 GET의 상태. 기존 미리보기에서 쓰는 초안 값도 유지한다.
 enum ConcertStatus {
+  @JsonValue('PREPARING')
+  preparing,
+  @JsonValue('ENDED')
+  ended,
   @JsonValue('BEFORE_RECRUIT')
   beforeRecruit,
   @JsonValue('RECRUITING')

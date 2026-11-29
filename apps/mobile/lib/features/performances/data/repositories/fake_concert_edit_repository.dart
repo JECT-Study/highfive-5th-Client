@@ -6,11 +6,10 @@ import '../../models/concert_update.dart';
 import 'concert_edit_repository.dart';
 import 'fake_concert_repository.dart';
 
-/// 공연 GET이 미배포인 동안 쓰는 메모리 구현. 네트워크·세션·저장소를 쓰지 않는다.
+/// 네트워크 없이 조회·수정을 함께 검증하는 메모리 구현.
 ///
 /// [FakeConcertRepository]의 상세 위에 저장한 값을 덧씌워, 저장한 뒤 상세를 다시 읽으면
-/// 바뀐 값과 1 올라간 version이 보인다. 상세가 가짜인 동안 실서버 PUT을 보내면 가짜 공연 ID·version이
-/// 같은 ID의 다른 실제 공연을 덮어쓸 수 있어, GET과 PUT을 이 한 객체로 묶어 DI에 등록한다 (app/di.dart).
+/// 바뀐 값과 1 올라간 version이 보인다. 테스트에서는 조회·수정 양쪽에 같은 객체를 주입한다.
 class FakeConcertEditRepository extends FakeConcertRepository
     implements ConcertEditRepository {
   FakeConcertEditRepository({super.concerts, super.forbiddenConcertIds});
