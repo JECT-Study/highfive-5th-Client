@@ -53,6 +53,8 @@ Value? _$JsonConverterFromJson<Json, Value>(
 ) => json == null ? null : fromJson(json as Json);
 
 const _$ConcertStatusEnumMap = {
+  ConcertStatus.preparing: 'PREPARING',
+  ConcertStatus.ended: 'ENDED',
   ConcertStatus.beforeRecruit: 'BEFORE_RECRUIT',
   ConcertStatus.recruiting: 'RECRUITING',
   ConcertStatus.selling: 'SELLING',

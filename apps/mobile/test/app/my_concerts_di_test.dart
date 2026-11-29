@@ -6,8 +6,10 @@ import 'package:highfive/app/di.dart';
 import 'package:highfive/app/env.dart';
 import 'package:highfive/core/di/locator.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_my_concerts_repository.dart';
 import 'package:highfive/features/performances/models/concert_detail.dart';
+import 'package:highfive/features/performances/models/my_concert.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_detail_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_participants_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/my_concerts_providers.dart';
@@ -35,9 +37,39 @@ void main() {
   tearDown(() => getIt.reset());
 
   for (final flavor in Flavor.values) {
-    test('${flavor.name} 실제 DI에서 내 공연 카드마다 같은 ID의 공연 상세와 참여 밴드가 열린다', () async {
+    test('${flavor.name} 기본 목록은 상세 저장소로 샘플 ID를 보내지 않는다', () async {
       setupDi(AppEnv.forFlavorName(flavor.name));
-      final container = ProviderContainer();
+      final container = ProviderContainer(
+        overrides: [
+          concertRepositoryProvider.overrideWith(
+            (_) => throw StateError('상세 조회 금지'),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await expectLater(
+        container.read(myConcertsRepositoryProvider).fetchMyConcerts(),
+        throwsA(isA<MyConcertsUnavailable>()),
+      );
+    });
+
+    test('${flavor.name} 미리보기 카드마다 같은 ID의 공연 상세와 참여 밴드가 열린다', () async {
+      final details = FakeConcertRepository(
+        concerts: FakeMyConcertsRepository.samples,
+      );
+      final container = ProviderContainer(
+        overrides: [
+          concertRepositoryProvider.overrideWithValue(details),
+          concertParticipantsRepositoryProvider.overrideWithValue(
+            FakeConcertParticipantsRepository(
+              participants: FakeMyConcertsRepository.participantSamples,
+            ),
+          ),
+          myConcertsRepositoryProvider.overrideWithValue(
+            FakeMyConcertsRepository(details),
+          ),
+        ],
+      );
       addTearDown(container.dispose);
 
       final concerts = await container
@@ -95,6 +127,10 @@ void main() {
     final accountA = ProviderContainer(
       parent: root,
       overrides: [
+        myConcertsRepositoryProvider.overrideWith(
+          (ref) =>
+              FakeMyConcertsRepository(ref.watch(concertRepositoryProvider)),
+        ),
         concertRepositoryProvider.overrideWithValue(
           _DelayedConcertRepository(pending),
         ),
@@ -107,6 +143,10 @@ void main() {
     final accountB = ProviderContainer(
       parent: root,
       overrides: [
+        myConcertsRepositoryProvider.overrideWith(
+          (ref) =>
+              FakeMyConcertsRepository(ref.watch(concertRepositoryProvider)),
+        ),
         concertRepositoryProvider.overrideWithValue(
           FakeConcertRepository(
             concerts: [

@@ -8,3 +8,10 @@ abstract interface class MyConcertsRepository {
   /// 내 밴드가 주최하거나 참여하는 공연 전체. 진행 중·지난 공연을 함께 받는다.
   Future<List<MyConcert>> fetchMyConcerts();
 }
+
+/// 목록 API 미배포: 합성 ID로 실제 상세를 요청하지 않는다.
+class UnavailableMyConcertsRepository implements MyConcertsRepository {
+  @override
+  Future<List<MyConcert>> fetchMyConcerts() async =>
+      throw const MyConcertsUnavailable();
+}

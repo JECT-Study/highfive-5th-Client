@@ -4,6 +4,10 @@ import 'concert_status.dart';
 
 part 'my_concert.freezed.dart';
 
+class MyConcertsUnavailable implements Exception {
+  const MyConcertsUnavailable();
+}
+
 /// 마이페이지 '내 공연'·'공연 이력'에 보이는 공연 하나. 내 밴드가 주최하거나 참여하는 공연이다.
 ///
 /// 명세 없음: 내 공연 목록 API가 아직 없다(Swagger·Notion 모두 없음). 카드가 쓰는 값만 두고,

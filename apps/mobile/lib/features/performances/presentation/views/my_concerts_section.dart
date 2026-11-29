@@ -88,6 +88,20 @@ class _MyConcertsSectionState extends ConsumerState<MyConcertsSection> {
   Widget build(BuildContext context) {
     final concerts = ref.watch(myConcertsViewModelProvider);
     final add = widget.onAddConcert;
+    final addButton = AppButton(
+      label: '+ 공연 추가하기',
+      variant: AppButtonVariant.weak,
+      onPressed: add == null ? null : () => _open(add),
+    );
+    if (concerts.error is MyConcertsUnavailable) {
+      return _Section(
+        title: '내 공연',
+        children: [
+          const EmptyView.inline(message: '내 공연 목록은 준비 중이에요.'),
+          addButton,
+        ],
+      );
+    }
     return concerts.when(
       loading: () => const Padding(
         padding: EdgeInsets.symmetric(vertical: AppSpacing.x8),
@@ -121,11 +135,7 @@ class _MyConcertsSectionState extends ConsumerState<MyConcertsSection> {
                     onTap: () =>
                         _open(() => widget.onOpenConcert(concert.concertId)),
                   ),
-              AppButton(
-                label: '+ 공연 추가하기',
-                variant: AppButtonVariant.weak,
-                onPressed: add == null ? null : () => _open(add),
-              ),
+              addButton,
             ],
           ),
           _Section(
@@ -218,8 +228,10 @@ class _ConcertCard extends StatelessWidget {
   /// 판매 중지·마감·모르는 상태는 시안에 없어 태그를 달지 않는다.
   static AppBandCardTag? _statusTag(ConcertStatus status) => switch (status) {
     ConcertStatus.selling => (label: '티켓 판매 중', style: AppTagStyle.filled),
+    ConcertStatus.preparing ||
     ConcertStatus.beforeRecruit ||
     ConcertStatus.recruiting => (label: '티켓 전', style: AppTagStyle.outlined),
+    ConcertStatus.ended ||
     ConcertStatus.salePaused ||
     ConcertStatus.saleClosed ||
     ConcertStatus.unknown => null,

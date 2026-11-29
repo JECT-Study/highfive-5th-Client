@@ -6,6 +6,7 @@ import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../../../shared/widgets/show/show_team_avatar.dart';
+import '../../models/concert_lineup_unavailable.dart';
 import '../providers/concert_participants_providers.dart';
 import 'concert_section.dart';
 
@@ -38,7 +39,9 @@ class _ConcertParticipantsPreviewState
     final participants = ref.watch(provider);
     final teams = participants.value;
     final Widget content;
-    if (participants.hasError) {
+    if (participants.error is ConcertLineupUnavailable) {
+      content = const EmptyView(message: '참여 밴드 정보는 준비 중이에요');
+    } else if (participants.hasError) {
       // 자동 재시도를 기다리는 동안과 갱신이 실패한 뒤에도 이전 목록 대신 실패를 알리고 다시 시도하게 한다.
       content = ErrorView(
         message: '참여 밴드를 불러오지 못했어요. 다시 시도해 주세요.',

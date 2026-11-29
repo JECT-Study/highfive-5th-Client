@@ -14,12 +14,15 @@ import '../features/auth/data/services/auth_service.dart';
 import '../features/auth/data/services/google_auth_service.dart';
 import '../features/auth/data/services/kakao_auth_service.dart';
 import '../features/auth/data/services/terms_service.dart';
+import '../features/performances/data/repositories/concert_creation_repository.dart';
+import '../features/performances/data/repositories/concert_edit_repository.dart';
 import '../features/performances/data/repositories/concert_participants_repository.dart';
 import '../features/performances/data/repositories/concert_repository.dart';
-import '../features/performances/data/repositories/fake_concert_participants_repository.dart';
-import '../features/performances/data/repositories/fake_concert_repository.dart';
-import '../features/performances/data/repositories/fake_my_concerts_repository.dart';
+import '../features/performances/data/repositories/host_band_repository.dart';
+import '../features/performances/data/repositories/local_concert_creation_repository.dart';
 import '../features/performances/data/repositories/my_concerts_repository.dart';
+import '../features/performances/data/services/concert_detail_service.dart';
+import '../features/performances/data/services/concert_edit_service.dart';
 import 'env.dart';
 
 /// 앱 공통 객체를 생성·연결한다. 앱 시작 시 한 번만 호출한다.
@@ -65,18 +68,33 @@ void setupDi(AppEnv env) {
     )
     ..registerLazySingleton(() => TermsService(getIt<Dio>()))
     ..registerLazySingleton(() => TermsRepository(getIt<TermsService>()))
-    // 상세·참여 밴드·목록은 같은 예시 세트다. 실제 API로 전환할 때 세 등록을 함께 바꾼다.
-    // 153과 조합할 때는 이 상세 객체를 FakeConcertEditRepository로 만들어 수정에도 공유한다.
-    ..registerLazySingleton<ConcertRepository>(
-      () => FakeConcertRepository(concerts: FakeMyConcertsRepository.samples),
-    )
+    // 라인업 조회 초안도 아직 미배포. 실 API 연결 시 이 등록만 교체한다.
     ..registerLazySingleton<ConcertParticipantsRepository>(
-      () => FakeConcertParticipantsRepository(
-        participants: FakeMyConcertsRepository.participantSamples,
+      UnavailableConcertParticipantsRepository.new,
+    )
+    ..registerLazySingleton(() => ConcertDetailService(getIt<Dio>()))
+    ..registerLazySingleton<MyConcertsRepository>(
+      UnavailableMyConcertsRepository.new,
+    )
+    ..registerLazySingleton(() => ConcertEditService(getIt<Dio>()))
+    ..registerLazySingleton<ConcertRepository>(
+      () => RemoteConcertRepository(getIt<ConcertDetailService>()),
+    )
+    ..registerLazySingleton<ConcertEditRepository>(
+      () => RemoteConcertEditRepository(getIt<ConcertEditService>()),
+    )
+    ..registerLazySingleton(LocalConcertCreationRepository.new)
+    ..registerLazySingleton(
+      () => ConcertCreationRepository(
+        local: getIt<LocalConcertCreationRepository>(),
       ),
     )
-    // 명세 없음: 연결 Provider가 넘긴 현재 세션의 상세 저장소에서 목록을 만든다.
-    ..registerFactoryParam<MyConcertsRepository, ConcertRepository, void>(
-      (concerts, _) => FakeMyConcertsRepository(concerts),
+    // 명세 없음: 밴드 조회 API가 생기면 실제 구현으로 이 등록만 바꾼다.
+    // 기본 앱 실서버 POST 비활성, 인증된 dev 환경 미검증.
+    // 임시 밴드는 로컬 생성으로만 보낸다. prod에서는 임시 목록도 노출하지 않는다.
+    ..registerLazySingleton<HostBandRepository>(
+      () => FakeHostBandRepository(
+        bands: env.isDev ? FakeHostBandRepository.devBands : const [],
+      ),
     );
 }

@@ -7,7 +7,7 @@
 ## 읽는 순서
 
 `app/di.dart`의 `setupDi` → `ConcertParticipantsRepository.fetchParticipants(int concertId)`
-→ `FakeConcertParticipantsRepository` → `ConcertParticipant`.
+→ `UnavailableConcertParticipantsRepository`(기본 앱) 또는 `FakeConcertParticipantsRepository`(테스트).
 화면은 `features/performances/presentation/providers/concert_participants_providers.dart`의
 `concertParticipantsProvider(int concertId)`(`FutureProvider.autoDispose.family`)를 쓴다.
 참여 밴드를 바꾸는 쓰기(빼기 등)는 성공 후 이 family와 `concertDetailProvider`를 invalidate한다.
@@ -39,8 +39,8 @@
 
 ## 임시 구현과 교체
 
-- `app/di.dart`가 모든 flavor에서 `FakeConcertParticipantsRepository`를 등록한다. 네트워크·세션·저장소를 쓰지 않는다.
-- 기본 데이터는 공연 12 하나다. 주최 밴드 3(`새벽세시`)은 명세 예시이고 공연 상세 fake의 `hostBandId`·`myBandIds`와 같다.
+- 기본 앱의 상세 GET·수정 PUT은 실제 서버를 사용한다. 라인업은 미배포라 `ConcertLineupUnavailable`로 구분한다. 재시도나 404 처리 없이 라인업 영역만 준비 중으로 표시한다.
+- 테스트에서만 샘플 저장소를 주입한다. 샘플 데이터는 공연 12 하나다. 주최 밴드 3(`새벽세시`)은 명세 예시이고 공연 상세 fake의 `hostBandId`·`myBandIds`와 같다.
   두 번째 팀 9001(`오프비트`)은 합류 1팀(`recruitment.joinedTeamCount`)을 보이려고 만든 합성 데이터로, 실제 밴드가 아니다.
 - 실제 API가 배포되면 Service가 응답 `data`를 `ConcertParticipantsDto.fromJson`으로 읽고
   Repository가 `toModel()`로 바꾸는 구현을 추가한 뒤 DI 한 줄을 교체한다.

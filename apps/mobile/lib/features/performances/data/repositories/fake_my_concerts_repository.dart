@@ -11,9 +11,8 @@ import 'my_concerts_repository.dart';
 
 /// 목록 API가 생기기 전 메모리 구현. 네트워크·세션·저장소를 쓰지 않는다.
 ///
-/// 카드는 공연 상세 Repository에서 같은 ID로 읽어 만든다. `app/di.dart`가 [samples]와
-/// [participantSamples]를 공연 페이지가 쓰는 상세·참여 밴드 fake에도 넣으므로,
-/// 카드를 눌러 연 페이지가 그 카드의 공연을 보여 준다.
+/// 테스트는 [samples]와 [participantSamples]를 목록·상세·참여 밴드에 함께 주입한다.
+/// 합성 ID가 실제 서버로 나가지 않도록 기본 앱에는 등록하지 않는다.
 class FakeMyConcertsRepository implements MyConcertsRepository {
   FakeMyConcertsRepository(this._concerts, {Iterable<int>? concertIds})
     : _concertIds = List.unmodifiable(
