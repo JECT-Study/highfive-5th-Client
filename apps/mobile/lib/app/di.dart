@@ -15,6 +15,8 @@ import '../features/auth/data/services/google_auth_service.dart';
 import '../features/auth/data/services/kakao_auth_service.dart';
 import '../features/auth/data/services/terms_service.dart';
 import '../features/performances/data/repositories/concert_creation_repository.dart';
+import '../features/performances/data/repositories/concert_repository.dart';
+import '../features/performances/data/repositories/fake_concert_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
 import '../features/performances/data/repositories/local_concert_creation_repository.dart';
 import 'env.dart';
@@ -62,6 +64,8 @@ void setupDi(AppEnv env) {
     )
     ..registerLazySingleton(() => TermsService(getIt<Dio>()))
     ..registerLazySingleton(() => TermsRepository(getIt<TermsService>()))
+    // 상세 조회 실 API 연결은 후속 PR에서 등록한다.
+    ..registerLazySingleton<ConcertRepository>(FakeConcertRepository.new)
     ..registerLazySingleton(LocalConcertCreationRepository.new)
     ..registerLazySingleton(
       () => ConcertCreationRepository(
