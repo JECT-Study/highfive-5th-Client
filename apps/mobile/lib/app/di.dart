@@ -6,6 +6,7 @@ import '../core/di/locator.dart';
 import '../core/network/auth_interceptor.dart';
 import '../core/network/dio_client.dart';
 import '../core/network/session_expiry.dart';
+import '../core/sdk/share_sheet.dart';
 import '../core/storage/secure_store.dart';
 import '../features/auth/data/repositories/auth_repository.dart';
 import '../features/auth/data/repositories/session_repository.dart';
@@ -14,6 +15,8 @@ import '../features/auth/data/services/auth_service.dart';
 import '../features/auth/data/services/google_auth_service.dart';
 import '../features/auth/data/services/kakao_auth_service.dart';
 import '../features/auth/data/services/terms_service.dart';
+import '../features/bands/data/repositories/band_profile_repository.dart';
+import '../features/bands/data/repositories/fake_band_profile_repository.dart';
 import '../features/performances/data/repositories/concert_creation_repository.dart';
 import '../features/performances/data/repositories/concert_edit_repository.dart';
 import '../features/performances/data/repositories/concert_participants_repository.dart';
@@ -105,5 +108,13 @@ void setupDi(AppEnv env) {
       () => FakeHostBandRepository(
         bands: env.isDev ? FakeHostBandRepository.devBands : const [],
       ),
-    );
+    )
+    // 명세 없음: 밴드 프로필 API가 생기면 실제 구현으로 이 등록만 바꾼다 (docs/api/band-profile.md).
+    // prod에서는 가짜 밴드를 노출하지 않아 모든 밴드가 "찾을 수 없음"이다.
+    ..registerLazySingleton<BandProfileRepository>(
+      () => FakeBandProfileRepository(
+        profiles: env.isDev ? FakeBandProfileRepository.devProfiles : const {},
+      ),
+    )
+    ..registerLazySingleton(ShareSheet.new);
 }
