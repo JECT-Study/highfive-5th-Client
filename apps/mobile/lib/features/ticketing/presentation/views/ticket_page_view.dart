@@ -142,7 +142,8 @@ class _TicketPageViewState extends ConsumerState<TicketPageView> {
     return Scaffold(
       appBar: AppTopBar(
         title: '합동 공연',
-        leading: widget.onBack != null || Navigator.of(context).canPop()
+        leading:
+            widget.onBack != null || (ModalRoute.of(context)?.canPop ?? false)
             ? AppIconButton(
                 icon: const AppIcon(AppIcons.arrowBack),
                 tooltip: '뒤로가기',

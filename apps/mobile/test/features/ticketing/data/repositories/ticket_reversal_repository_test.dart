@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../roster_fixture.dart';
+
 import 'package:highfive/features/ticketing/data/repositories/fixture_ticket_roster_repository.dart';
 import 'package:highfive/features/ticketing/data/repositories/local_ticket_account_owner_repository.dart';
 import 'package:highfive/features/ticketing/data/repositories/ticket_roster_access.dart';
@@ -16,7 +19,7 @@ void main() {
 
   setUp(() {
     authority = LocalTicketAccountOwnerRepository();
-    repository = FixtureTicketRosterRepository(authority);
+    repository = rosterFixture(authority);
   });
   tearDown(() async {
     await repository.dispose();
@@ -347,7 +350,7 @@ void main() {
 
   test('다음 프레임 전에도 이전 행위자 핸들의 취소 명령은 현재 스코프 검사로 거절된다', () async {
     var selected = _host;
-    final scoped = FixtureTicketRosterRepository(
+    final scoped = rosterFixture(
       authority,
       isCurrent: (scope) => scope == selected,
     );

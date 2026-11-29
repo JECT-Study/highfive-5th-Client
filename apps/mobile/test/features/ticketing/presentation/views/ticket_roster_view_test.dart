@@ -1,3 +1,7 @@
+import 'package:highfive/features/ticketing/presentation/providers/ticket_roster_providers.dart';
+
+import '../../roster_fixture.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,9 +20,57 @@ const _host = (concertId: 'demo-concert', actorId: 'demo-host');
 const _member = (concertId: 'demo-concert', actorId: 'demo-member-a');
 
 void main() {
+  testWidgets('같은 권한의 행 갱신은 검색 선택·포커스를 유지한다', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [...rosterFixtureOverrides()],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(
+            body: SingleChildScrollView(
+              child: TicketRosterView(scope: _host, embedded: true),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(TicketRosterView)),
+    );
+    container
+        .read(ticketAccountOwnerRepositoryProvider)
+        .assign(_host, _host.actorId);
+    await tester.pumpAndSettle();
+    final field = find.byType(TextField);
+    await tester.tap(field);
+    await tester.enterText(field, '관객');
+    await tester.pump();
+    final controller = tester.widget<TextField>(field).controller!;
+    controller.selection = const TextSelection(baseOffset: 0, extentOffset: 1);
+    final before = tester.getRect(field);
+    await container
+        .read(ticketRosterStoreProvider)
+        .confirmDeposit(_host, 'demo-application-02');
+    await tester.pumpAndSettle();
+    expect(controller.text, '관객');
+    expect(
+      controller.selection,
+      const TextSelection(baseOffset: 0, extentOffset: 1),
+    );
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isTrue,
+    );
+    expect(tester.getRect(field), before);
+    await closeRosterFixtures(tester);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('기존 탭 스크롤 안에 넣어도 내부 세로 스크롤이나 높이 오류가 없다', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [...rosterFixtureOverrides()],
         child: MaterialApp(
           theme: AppTheme.light,
           home: Scaffold(
@@ -37,6 +89,7 @@ void main() {
       hasLength(1),
     );
     expect(find.byType(TicketApplicantRow), findsNWidgets(11));
+    await closeRosterFixtures(tester);
     expect(tester.takeException(), isNull);
   });
 
@@ -47,6 +100,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...rosterFixtureOverrides(),
           ticketAccountOwnerRepositoryProvider.overrideWithValue(authority),
         ],
         child: MaterialApp(
@@ -92,6 +146,7 @@ void main() {
       refreshed.every((row) => row.applicant.depositorLabel == null),
       isTrue,
     );
+    await closeRosterFixtures(tester);
     expect(tester.takeException(), isNull);
   });
 
@@ -103,6 +158,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...rosterFixtureOverrides(),
           ticketAccountOwnerRepositoryProvider.overrideWithValue(authority),
         ],
         child: MaterialApp(
@@ -144,12 +200,14 @@ void main() {
     );
     expect(rows, hasLength(5));
     expect(rows.every((row) => row.applicant.bandId == 'demo-band-b'), isTrue);
+    await closeRosterFixtures(tester);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('scope 교체와 재진입은 캐시된 자기 검색어를 표시한다', (tester) async {
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
+    final container = ProviderContainer(
+      overrides: [...rosterFixtureOverrides()],
+    );
     const memberB = (concertId: 'demo-concert', actorId: 'demo-member-b');
     container.listen(ticketRosterViewModelProvider(memberB), (_, _) {});
     final selectedScope = ValueNotifier(_host);
@@ -193,12 +251,14 @@ void main() {
       tester.widget<EditableText>(find.byType(EditableText)).controller.text,
       '관객 04',
     );
+    await closeRosterFixtures(tester);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('권한 없는 입금자 검색은 신청 행이나 입금자 표기를 노출하지 않는다', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [...rosterFixtureOverrides()],
         child: MaterialApp(
           theme: AppTheme.light,
           home: const Scaffold(body: TicketRosterView(scope: _member)),
@@ -215,12 +275,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(TicketApplicantRow), findsNothing);
+    await closeRosterFixtures(tester);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('외부인에게는 검색 입력과 명단을 그리지 않는다', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [...rosterFixtureOverrides()],
         child: MaterialApp(
           theme: AppTheme.light,
           home: const Scaffold(
@@ -235,6 +297,7 @@ void main() {
 
     expect(find.byType(TextField), findsNothing);
     expect(find.byType(TicketApplicantRow), findsNothing);
+    await closeRosterFixtures(tester);
     expect(tester.takeException(), isNull);
   });
 }

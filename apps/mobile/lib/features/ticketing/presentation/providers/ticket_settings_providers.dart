@@ -9,9 +9,11 @@ import '../view_models/ticket_settings_view_model.dart';
 // 명세 없음: 합성 dev 세션의 메모리만 사용한다. 경로 재진입 시 저장 일정을 복원한다.
 // 실제 로그인 세션·기기 저장소와 연결하지 않으며 role/actor/concert별로 분리한다.
 final ticketSettingsStoreProvider =
-    Provider.family<TicketSettingsStore, TicketPageScope>(
-      (ref, scope) => TicketSettingsStore(scope),
-    );
+    Provider.family<TicketSettingsStore, TicketPageScope>((ref, scope) {
+      final store = TicketSettingsStore(scope);
+      ref.onDispose(store.dispose);
+      return store;
+    });
 
 typedef TicketSettingsLeaseKey = ({
   TicketPageScope scope,

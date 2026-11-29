@@ -1,13 +1,20 @@
+import 'dart:async';
+
 import '../../models/ticket_role.dart';
 import '../../models/ticket_schedule.dart';
 import '../../models/ticket_settings.dart';
 
 /// 합성 dev 세션 메모리. 읽기/쓰기는 권한을 검증하는 경로별 저장소만 수행한다.
-class TicketSettingsStore {
+class TicketSettingsStore implements TicketScheduleSource {
   TicketSettingsStore(this.scope);
 
   final TicketPageScope scope;
   TicketSettings? _saved;
+  final _changes = StreamController<void>.broadcast(sync: true);
+  Stream<void> get changes => _changes.stream;
+  @override
+  TicketSchedule? readSchedule() => _saved?.schedule;
+  Future<void> dispose() => _changes.close();
 }
 
 /// 명세 없음: 네트워크·영속 저장 없이 한 행위자/공연 범위에서만 유지하는 미리보기 저장소.
@@ -79,6 +86,7 @@ class TicketSettingsRepository implements TicketScheduleSource {
       ),
     );
     _store._saved = saved;
+    _store._changes.add(null);
     return saved;
   }
 

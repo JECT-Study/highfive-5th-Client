@@ -37,6 +37,10 @@ class TicketPreviewSession extends ChangeNotifier
   final DateTime Function() now;
   String _actorId = 'demo-guest';
   bool _active = true;
+  Object _visitToken = Object();
+  bool Function()? _routeActive;
+
+  void bindRoute(bool Function() isActive) => _routeActive = isActive;
   int _generation = 0;
 
   final LocalTicketAccountOwnerRepository _ownerData;
@@ -54,11 +58,26 @@ class TicketPreviewSession extends ChangeNotifier
   TicketSalesRepository get sales => _sales ??= _SessionSales(this);
   TicketRosterAccess get roster {
     if (!_active) throw const TicketPreviewAccessDenied();
+    _rosterData.useSchedule(_settingsStore);
     final generation = _generation;
     final currentScope = scope;
+    _rosterData.useVisit(
+      _visitToken,
+      currentScope,
+      () =>
+          _generation == generation &&
+          isCurrent(currentScope) &&
+          (_routeActive?.call() ?? false),
+    );
+    final previous = _roster;
+    if (previous != null && !previous.isValid) {
+      unawaited(previous.dispose());
+      _roster = null;
+    }
     return _roster ??= TicketRosterAccess(
       _rosterData,
       scope: currentScope,
+      isVisitCurrent: () => _routeActive?.call() ?? false,
       isCurrent: () => _generation == generation && isCurrent(currentScope),
     );
   }
@@ -95,6 +114,8 @@ class TicketPreviewSession extends ChangeNotifier
       throw const TicketPreviewAccessDenied();
     }
     if (_actorId == id) return;
+    _rosterData.endVisit(_visitToken);
+    _visitToken = Object();
     _settings?.close();
     final roster = _roster;
     if (roster != null) unawaited(roster.dispose());
@@ -108,7 +129,8 @@ class TicketPreviewSession extends ChangeNotifier
     notifyListeners();
   }
 
-  bool isCurrent(TicketOwnerScope requested) => _active && requested == scope;
+  bool isCurrent(TicketOwnerScope requested) =>
+      _active && (_routeActive?.call() ?? true) && requested == scope;
 
   bool allows(TicketPageScope requested, {bool organizer = false}) =>
       isCurrent((concertId: requested.concertId, actorId: requested.actorId)) &&
@@ -131,10 +153,14 @@ class TicketPreviewSession extends ChangeNotifier
       settings.readSchedule() ??
       (throw const TicketPageFailure(TicketPageFailureReason.unavailable));
 
+  /// 재개 시 현재 방문이 공유하는 공연 저장소의 종료를 즉시 재판정한다.
+  void refreshLifetime() => _rosterData.refreshLifetime();
+
   /// 성공한 경로 pop은 퇴장 애니메이션보다 먼저 방문 권한을 폐기한다.
   void closeVisit() {
     if (!_active) return;
     _active = false;
+    _rosterData.endVisit(_visitToken);
     final roster = _roster;
     _roster = null;
     if (roster != null) unawaited(roster.dispose());

@@ -1,4 +1,9 @@
+import 'package:highfive/features/ticketing/presentation/providers/ticket_deposit_providers.dart';
+import 'package:highfive/features/ticketing/presentation/providers/ticket_reversal_providers.dart';
+
 import 'dart:async';
+
+import '../../roster_fixture.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,11 +37,20 @@ Future<void> _mount(
     ProviderScope(
       overrides: [
         ticketPreviewSessionProvider.overrideWith(
-          (ref) => createTicketPreviewSession(ref)..selectActor(scope.actorId),
+          (ref) => createTicketPreviewSession(ref)
+            ..bindRoute(() => true)
+            ..selectActor(scope.actorId),
         ),
         ticketRosterRepositoryProvider.overrideWithValue(repository),
+        if (repository is FixtureTicketRosterRepository) ...[
+          ticketDepositRepositoryProvider.overrideWithValue(repository),
+          ticketReversalRepositoryProvider.overrideWithValue(repository),
+        ],
         if (repository is FixtureTicketRosterRepository)
-          ticketRosterStoreProvider.overrideWithValue(repository),
+          ticketRosterStoreProvider.overrideWith((ref) {
+            ref.onDispose(repository.dispose);
+            return repository;
+          }),
         if (authority != null)
           ticketAccountOwnerRepositoryProvider.overrideWithValue(authority),
       ],
@@ -104,14 +118,13 @@ void main() {
   setUp(() {
     authority = LocalTicketAccountOwnerRepository();
     authority.assign(_host, _host.actorId);
-    repository = FixtureTicketRosterRepository(authority);
   });
   tearDown(() async {
-    await repository.dispose();
     await authority.dispose();
   });
 
   testWidgets('검색과 상태·팀 필터는 허용된 전체 명단의 합계를 바꾸지 않는다', (tester) async {
+    repository = rosterFixture(authority);
     await _mount(tester, repository, authority: authority);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(TicketRosterView)),
@@ -133,6 +146,7 @@ void main() {
   });
 
   testWidgets('실제 입금 확인 버튼은 같은 명단 스트림의 합계도 갱신한다', (tester) async {
+    repository = rosterFixture(authority);
     await _mount(tester, repository, authority: authority);
     await _tapAction(tester, 'ticketDeposit_confirm_demo-application-02');
     await _showTotals(tester);
@@ -156,6 +170,7 @@ void main() {
     ),
   ]) {
     testWidgets('${action.key} 후 취소·복원 금액은 합계에서 빠진다', (tester) async {
+      repository = rosterFixture(authority);
       await _mount(tester, repository, authority: authority);
       await _pressAndConfirm(tester, action.key);
 
@@ -168,6 +183,7 @@ void main() {
   }
 
   testWidgets('팀원 투영은 다른 팀 금액이나 팀 식별자를 합계에 넣지 않는다', (tester) async {
+    repository = rosterFixture(authority);
     await _mount(tester, repository, authority: authority, scope: _member);
     final totals = tester
         .widget<TicketTeamTotalsSection>(find.byType(TicketTeamTotalsSection))

@@ -1,3 +1,5 @@
+import '../../roster_fixture.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,8 +49,11 @@ void main() {
         addTearDown(pages.dispose);
         final owners = LocalTicketAccountOwnerRepository();
         addTearDown(owners.dispose);
-        final store = FixtureTicketRosterRepository(owners);
-        addTearDown(store.dispose);
+        final store = FixtureTicketRosterRepository(
+          owners,
+          isCurrent: (_) => true,
+          now: () => DateTime(2026, 11, 28),
+        );
         const hostPageScope = (
           concertId: ticketPreviewConcertId,
           actorId: ticketPreviewActorId,
@@ -90,7 +95,10 @@ void main() {
                   .overrideWithValue(settingsStore),
               ticketAccountOwnerRepositoryProvider.overrideWithValue(owners),
               ticketSalesRepositoryProvider.overrideWithValue(sales),
-              ticketRosterStoreProvider.overrideWithValue(store),
+              ticketRosterStoreProvider.overrideWith((ref) {
+                ref.onDispose(store.dispose);
+                return store;
+              }),
               ticketSettingsClockProvider.overrideWithValue(
                 () => DateTime(2026, 11, 28),
               ),
@@ -207,6 +215,7 @@ void main() {
           ),
         );
         expect(rendered.applicant.status, TicketApplicationStatus.confirmed);
+        await closeRosterFixtures(tester);
         expect(tester.takeException(), isNull);
       });
     }

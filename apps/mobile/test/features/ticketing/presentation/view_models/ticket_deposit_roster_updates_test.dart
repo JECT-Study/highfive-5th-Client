@@ -1,3 +1,5 @@
+import '../../roster_fixture.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -39,7 +41,9 @@ Future<TicketRosterState> _ready(ProviderContainer container) {
 void main() {
   for (final restore in [false, true]) {
     test('actor scope 없는 기본 입장 조회도 담당 변경 응답을 폐기한다: 복원=$restore', () async {
-      final container = ProviderContainer();
+      final container = ProviderContainer(
+        overrides: [...rosterFixtureOverrides()],
+      );
       addTearDown(container.dispose);
       final authority = container.read(ticketAccountOwnerRepositoryProvider);
       authority.assign(_host, 'demo-member-b');
@@ -74,7 +78,14 @@ void main() {
     ));
     addTearDown(actors.dispose);
     final container = ProviderContainer(
-      overrides: [ticketRosterActorScopeProvider.overrideWithValue(actors)],
+      overrides: [
+        ...rosterFixtureOverrides(
+          roster: false,
+          deposit: false,
+          reversal: false,
+        ),
+        ticketRosterActorScopeProvider.overrideWithValue(actors),
+      ],
     );
     addTearDown(container.dispose);
     container
@@ -111,7 +122,14 @@ void main() {
     ));
     addTearDown(actors.dispose);
     final container = ProviderContainer(
-      overrides: [ticketRosterActorScopeProvider.overrideWithValue(actors)],
+      overrides: [
+        ...rosterFixtureOverrides(
+          roster: false,
+          deposit: false,
+          reversal: false,
+        ),
+        ticketRosterActorScopeProvider.overrideWithValue(actors),
+      ],
     );
     addTearDown(container.dispose);
     container
@@ -149,7 +167,9 @@ void main() {
   for (final revokeDuringReload in [false, true]) {
     test('입금 재조회는 조건을 유지하고 담당 해제는 초기화한다: '
         '재조회 중 해제=$revokeDuringReload', () async {
-      final container = ProviderContainer();
+      final container = ProviderContainer(
+        overrides: [...rosterFixtureOverrides()],
+      );
       addTearDown(container.dispose);
       final authority = container.read(ticketAccountOwnerRepositoryProvider);
       authority.assign(_host, _host.actorId);

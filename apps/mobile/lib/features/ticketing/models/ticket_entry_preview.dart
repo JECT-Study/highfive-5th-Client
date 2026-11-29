@@ -5,12 +5,13 @@ import 'ticket_applicant.dart';
 /// snapshot은 권한 증명이 아니다. 입금 취소·환불 뒤에는 저장소에서 다시 읽어야 한다.
 class TicketEntryPreview {
   TicketEntryPreview.fromApplicant(TicketApplicant applicant)
-    : applicationId = applicant.id,
+    : _applicant = applicant,
+      applicationId = applicant.id,
       bandId = applicant.bandId,
       status = applicant.status,
       quantity = applicant.quantity,
       enteredCount = applicant.enteredCount,
-      qrEligible =
+      _eligible =
           (applicant.status == TicketApplicationStatus.confirmed ||
               applicant.status == TicketApplicationStatus.entered) &&
           applicant.cancellation == TicketCancellationStatus.none &&
@@ -21,7 +22,9 @@ class TicketEntryPreview {
   final TicketApplicationStatus status;
   final int quantity;
   final int enteredCount;
-  final bool qrEligible;
+  final TicketApplicant _applicant;
+  final bool _eligible;
+  bool get qrEligible => _applicant.isReadable && _eligible;
 
-  int get remainingCount => quantity - enteredCount;
+  int get remainingCount => _applicant.isReadable ? quantity - enteredCount : 0;
 }
