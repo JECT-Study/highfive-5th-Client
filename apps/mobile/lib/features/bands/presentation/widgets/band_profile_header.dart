@@ -60,6 +60,9 @@ class BandProfileHeader extends ConsumerWidget {
   /// 프로필 수정하기. null이면 버튼이 꺼진다.
   final VoidCallback? onEdit;
 
+  static const copyButtonKey = ValueKey('band_profile_copy_code');
+  static const shareButtonKey = ValueKey('band_profile_share_code');
+
   static const _avatarSize = 80.0; // Figma: 밴드 프로필 사진 지름
 
   @override
@@ -134,6 +137,7 @@ class BandProfileHeader extends ConsumerWidget {
                   ),
                   child: Builder(
                     builder: (buttonContext) => AppIconButton(
+                      key: shareButtonKey,
                       icon: const AppIcon(AppIcons.share),
                       tooltip: '코드 공유하기',
                       onPressed: inviteCode == null
@@ -163,6 +167,7 @@ class BandProfileHeader extends ConsumerWidget {
               ),
               Expanded(
                 child: AppButton(
+                  key: copyButtonKey,
                   label: '코드 복사하기',
                   variant: AppButtonVariant.weak,
                   size: AppButtonSize.medium,

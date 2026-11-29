@@ -30,6 +30,9 @@ class MyBandsSection extends ConsumerWidget {
   /// 초대코드 입력하기. 라우터가 코드 입력 화면을 연다.
   final VoidCallback onJoinBand;
 
+  static const createButtonKey = ValueKey('my_bands_create');
+  static const joinButtonKey = ValueKey('my_bands_join');
+
   static const _itemWidth = 60.0; // Figma: Band Item 폭 = 사진 지름 = 이름표 폭
 
   @override
@@ -171,6 +174,7 @@ class _NoBandsMessage extends StatelessWidget {
               children: [
                 Expanded(
                   child: AppButton(
+                    key: MyBandsSection.createButtonKey,
                     label: '밴드 만들기',
                     size: AppButtonSize.medium,
                     onPressed: onCreate,
@@ -178,6 +182,7 @@ class _NoBandsMessage extends StatelessWidget {
                 ),
                 Expanded(
                   child: AppButton(
+                    key: MyBandsSection.joinButtonKey,
                     label: '초대코드 입력하기',
                     variant: AppButtonVariant.weak,
                     size: AppButtonSize.medium,

@@ -356,6 +356,20 @@ void main() {
       }
     });
 
+    test('밴드가 생긴 뒤(홈)에도 마이페이지의 밴드 만들기·코드 합류 화면은 그대로 둔다', () {
+      const done = AsyncData<Session?>(
+        Session(accessToken: 'a', nextStep: NextStep.home),
+      );
+      for (final location in [
+        AppRoutes.bandNew,
+        AppRoutes.bandNewDetails,
+        AppRoutes.bandNewPhoto,
+        AppRoutes.bandJoin,
+      ]) {
+        expect(sessionRedirect(done, location), isNull, reason: location);
+      }
+    });
+
     test('약관 동의 전이면 로그인 화면과 약관 상세만 허용하고 나머지는 로그인으로 보낸다', () {
       const needsTerms = AsyncData<Session?>(
         Session(accessToken: 'a', nextStep: NextStep.terms),
