@@ -94,7 +94,10 @@ class _Profile extends StatelessWidget {
             BandProfileHeader(profile: profile),
             if (profile.intro.isNotEmpty)
               BandIntroSection(intro: profile.intro),
-            // TODO(JECT-186): 사진·영상, 우리 밴드 공연, 팀원 섹션을 붙인다.
+            // Figma대로 사진·영상은 다른 팀 프로필에만 있다 (디자이너 확인 중).
+            if (!profile.isMyBand && profile.media.isNotEmpty)
+              BandMediaSection(media: profile.media),
+            // TODO(JECT-186): 우리 밴드 공연, 팀원 섹션을 붙인다.
             if (profile.snsLinks.isNotEmpty)
               BandSnsSection(links: profile.snsLinks),
           ],

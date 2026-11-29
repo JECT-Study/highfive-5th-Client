@@ -34,7 +34,7 @@ abstract class BandProfile with _$BandProfile {
 
 /// 사진은 올린 이미지 주소, 영상은 파일 없이 등록한 링크다(비고).
 @freezed
-abstract class BandMedia with _$BandMedia {
+sealed class BandMedia with _$BandMedia {
   const factory BandMedia.photo({required String imageUrl}) = BandPhoto;
   const factory BandMedia.video({required String url, String? thumbnailUrl}) =
       BandVideo;

@@ -420,10 +420,7 @@ final _that = this;
 switch (_that) {
 case BandPhoto():
 return photo(_that);case BandVideo():
-return video(_that);case _:
-  throw StateError('Unexpected subclass');
-
-}
+return video(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
 ///
@@ -485,10 +482,7 @@ return video(_that.url,_that.thumbnailUrl);case _:
 switch (_that) {
 case BandPhoto():
 return photo(_that.imageUrl);case BandVideo():
-return video(_that.url,_that.thumbnailUrl);case _:
-  throw StateError('Unexpected subclass');
-
-}
+return video(_that.url,_that.thumbnailUrl);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///

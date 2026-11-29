@@ -5,6 +5,7 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
+import '../../../../shared/widgets/app_icon.dart';
 import '../../models/band_profile.dart';
 import '../providers/band_profile_providers.dart';
 
@@ -117,6 +118,76 @@ class BandSnsSection extends ConsumerWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Figma `사진, 영상 N`(2217:124077). 100 × 100 칸을 가로로 넘겨 본다.
+/// 영상은 가운데 재생 표시가 있고 누르면 링크를 앱 밖에서 연다. 사진 크게 보기는 아직 없다.
+class BandMediaSection extends ConsumerWidget {
+  const BandMediaSection({super.key, required this.media});
+
+  final List<BandMedia> media;
+
+  static const _tileSize = 100.0; // Figma: PhotoList 한 칸
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    return BandProfileSection(
+      title: '사진, 영상 ${media.length}',
+      child: SizedBox(
+        height: _tileSize,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: media.length,
+          separatorBuilder: (context, index) =>
+              const SizedBox(width: AppSpacing.x2_5),
+          itemBuilder: (context, index) {
+            final (imageUrl, videoUrl) = switch (media[index]) {
+              BandPhoto(:final imageUrl) => (imageUrl, null),
+              BandVideo(:final url, :final thumbnailUrl) => (thumbnailUrl, url),
+            };
+            return Material(
+              color: colors.fillStrong,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: videoUrl == null
+                    ? null
+                    : () => openBandLink(context, ref, videoUrl),
+                child: SizedBox.square(
+                  dimension: _tileSize,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (imageUrl != null)
+                        Image.network(
+                          imageUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              const SizedBox.shrink(),
+                        ),
+                      if (videoUrl != null)
+                        Center(
+                          child: Semantics(
+                            label: '영상 열기',
+                            child: AppIcon(
+                              AppIcons.play,
+                              color: imageUrl == null
+                                  ? colors.labelNeutral
+                                  : colors.staticWhite,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
