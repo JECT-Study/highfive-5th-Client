@@ -234,6 +234,18 @@ void main() {
     expect(find.byType(LoadingView), findsNothing);
   });
 
+  testWidgets('라인업 미연동 상태에서 프로필 안내 버튼은 재시도 대신 공연으로 돌아간다', (tester) async {
+    final router = await _mount(
+      tester,
+      location: AppRoutes.showBandOf('12', '3'),
+      participants: UnavailableConcertParticipantsRepository(),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(AppButton));
+    await tester.pumpAndSettle();
+    expect(router.state.matchedLocation, AppRoutes.showOf('12'));
+  });
+
   testWidgets('실패 뒤 다시 시도는 요청 중 로딩을 보이고 새 응답을 표시한다', (tester) async {
     final participants = _RetryParticipants();
     await _mount(

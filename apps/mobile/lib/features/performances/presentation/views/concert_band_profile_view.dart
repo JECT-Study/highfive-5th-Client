@@ -13,6 +13,7 @@ import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../../../shared/widgets/show/show_meta_text.dart';
 import '../../models/concert_genre_label.dart';
+import '../../models/concert_lineup_unavailable.dart';
 import '../providers/concert_band_profile_providers.dart';
 import '../providers/concert_detail_providers.dart';
 import '../providers/concert_participants_providers.dart';
@@ -84,6 +85,7 @@ class _ConcertBandProfileViewState
           loading: () => const LoadingView(),
           error: (error, _) {
             final message = switch (error) {
+              ConcertLineupUnavailable() => '참여 밴드 정보는 준비 중이에요.',
               ApiException(statusCode: 403, code: 'AUTH_005') =>
                 '이 공연에 참여한 팀만 볼 수 있어요.',
               ApiException(statusCode: 404, code: 'CONCERT_001') =>
