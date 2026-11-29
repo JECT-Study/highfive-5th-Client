@@ -28,7 +28,9 @@ class ConcertRecruitmentOverview extends StatelessWidget {
     final confirmed = joined + 1;
     final title = switch (recruitment.status) {
       RecruitmentStatus.recruiting
-          when remaining > 0 && concertStatus == ConcertStatus.recruiting =>
+          when remaining > 0 &&
+              (concertStatus == ConcertStatus.recruiting ||
+                  concertStatus == ConcertStatus.preparing) =>
         '$confirmed팀 확정, $remaining팀 더 모집 중',
       RecruitmentStatus.closed => '$confirmed팀 확정, 모집 마감',
       RecruitmentStatus.recruiting ||
@@ -37,12 +39,17 @@ class ConcertRecruitmentOverview extends StatelessWidget {
     final deadline = formatLocalDate(recruitment.deadline);
     return ShowProgressCard(
       stage: switch (concertStatus) {
+        ConcertStatus.preparing
+            when recruitment.status == RecruitmentStatus.recruiting =>
+          ShowProgressStage.recruiting,
+        ConcertStatus.preparing ||
         ConcertStatus.beforeRecruit ||
         ConcertStatus.unknown => ShowProgressStage.beforeRecruit,
         ConcertStatus.recruiting => ShowProgressStage.recruiting,
         ConcertStatus.selling ||
         ConcertStatus.salePaused ||
         ConcertStatus.saleClosed => ShowProgressStage.ticketSales,
+        ConcertStatus.ended => ShowProgressStage.showDay,
       },
       title: title,
       // 날짜 자체를 보여 주므로 앱을 켜 둔 채 자정이 지나도 오래된 D-day가 남지 않는다.

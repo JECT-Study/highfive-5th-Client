@@ -83,7 +83,8 @@ class ConcertInfoTab extends StatelessWidget {
           concertId: detail.concertId,
           recruitTeamCount: detail.recruitTeamCount,
           recruiting:
-              detail.status == ConcertStatus.recruiting &&
+              (detail.status == ConcertStatus.recruiting ||
+                  detail.status == ConcertStatus.preparing) &&
               detail.recruitment?.status == RecruitmentStatus.recruiting,
           onBandTap: onBandTap,
         ),

@@ -131,6 +131,10 @@ void main() {
 
     for (final (detail, stage) in [
       (
+        FakeConcertRepository.sample.copyWith(status: ConcertStatus.ended),
+        ShowProgressStage.showDay,
+      ),
+      (
         FakeConcertRepository.sample.copyWith(
           recruitment: FakeConcertRepository.sample.recruitment!.copyWith(
             status: RecruitmentStatus.closed,
@@ -171,6 +175,25 @@ void main() {
         isEmpty,
       );
     }
+  });
+
+  testWidgets('준비 상태라도 서버의 공고가 모집 중이면 빈자리와 모집 단계를 보인다', (tester) async {
+    await _pump(
+      tester,
+      FakeConcertRepository.sample.copyWith(status: ConcertStatus.preparing),
+    );
+    expect(
+      tester.widget<ShowProgressCard>(find.byType(ShowProgressCard)).stage,
+      ShowProgressStage.recruiting,
+    );
+    expect(
+      tester
+          .widget<ConcertParticipantsPreview>(
+            find.byType(ConcertParticipantsPreview),
+          )
+          .recruiting,
+      isTrue,
+    );
   });
 
   testWidgets('큰 모집 목표는 요약 수를 유지하되 빈자리 위젯을 제한한다', (tester) async {
