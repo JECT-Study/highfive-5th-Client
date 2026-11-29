@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/di/locator.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../data/repositories/concert_participants_repository.dart';
+import '../../models/concert_lineup_unavailable.dart';
 import '../../models/concert_participant.dart';
 
 final concertParticipantsRepositoryProvider =
@@ -20,6 +21,7 @@ final concertParticipantsProvider = FutureProvider.autoDispose
       dependencies: [concertParticipantsRepositoryProvider],
       // 공연 상세와 같다: 없는 공연·참여하지 않은 공연은 재시도로 복구되지 않는다.
       retry: (count, error) => switch (error) {
+        ConcertLineupUnavailable() => null,
         ApiException(statusCode: 403 || 404) => null,
         _ => ProviderContainer.defaultRetry(count, error),
       },

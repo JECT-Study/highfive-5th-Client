@@ -50,6 +50,17 @@ void main() {
     expect(_tags(tester).map((tag) => tag.style), [AppTagStyle.neutral]);
   });
 
+  testWidgets('준비 중과 종료 상태를 서로 다른 상태 배지로 구분한다', (tester) async {
+    final labels = <String>{};
+    for (final status in [ConcertStatus.preparing, ConcertStatus.ended]) {
+      await _pump(tester, _sample.copyWith(status: status));
+      final badge = _tags(tester)
+          .singleWhere((tag) => tag.style == AppTagStyle.filled);
+      labels.add(badge.label);
+    }
+    expect(labels, hasLength(2));
+  });
+
   testWidgets('공연 당일·지난 공연·날짜 미정이면 D-day 태그가 없다', (tester) async {
     for (final performDate in ['2026-11-28', '2026-11-27', null]) {
       await _pump(tester, _sample.copyWith(performDate: performDate));
