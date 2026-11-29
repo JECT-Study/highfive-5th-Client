@@ -54,9 +54,8 @@ void main() {
     final labels = <String>{};
     for (final status in [ConcertStatus.preparing, ConcertStatus.ended]) {
       await _pump(tester, _sample.copyWith(status: status));
-      final badge = _tags(tester).singleWhere(
-        (tag) => tag.style == AppTagStyle.filled,
-      );
+      final badge = _tags(tester)
+          .singleWhere((tag) => tag.style == AppTagStyle.filled);
       labels.add(badge.label);
     }
     expect(labels, hasLength(2));
