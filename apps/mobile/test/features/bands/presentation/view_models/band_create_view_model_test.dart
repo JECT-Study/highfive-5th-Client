@@ -240,7 +240,7 @@ void main() {
       expect(_state(container).careerLevel, 'Y1_TO_3');
     });
 
-    test('팀원 수는 1에서 시작해 1~20 밖으로 나가지 않는다', () {
+    test('팀원 수는 2에서 시작해 2~20 밖으로 나가지 않는다', () {
       final container = _container(_FakeBandRepository());
       expect(_state(container).memberCount, memberCountMin);
       expect(_state(container).canDecreaseMemberCount, isFalse);
@@ -348,7 +348,7 @@ void main() {
           positionCodes: ['VOCAL'],
           positionCustomName: '',
           careerLevel: 'Y1_TO_3',
-          memberCount: 2,
+          memberCount: 3,
           regionCode: 'SEOUL',
           introduction: '홍대 인디 밴드',
         ),
