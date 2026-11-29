@@ -19,7 +19,9 @@ import '../features/auth/data/services/google_auth_service.dart';
 import '../features/auth/data/services/kakao_auth_service.dart';
 import '../features/auth/data/services/profile_service.dart';
 import '../features/auth/data/services/terms_service.dart';
+import '../features/bands/data/repositories/band_join_repository.dart';
 import '../features/bands/data/repositories/band_repository.dart';
+import '../features/bands/data/repositories/fake_band_join_repository.dart';
 import '../features/bands/data/services/band_service.dart';
 import '../features/chat/data/repositories/chat_repository.dart';
 import '../features/chat/data/repositories/remote_chat_repository.dart';
@@ -104,6 +106,13 @@ void setupDi(AppEnv env) {
     ..registerLazySingleton(() => ProfileRepository(getIt<ProfileService>()))
     ..registerLazySingleton(() => BandService(getIt<Dio>()))
     ..registerLazySingleton(() => BandRepository(getIt<BandService>()))
+    // 명세 없음: 합류 API가 생기면 실제 구현으로 이 등록만 바꾼다 (docs/api/band-join.md).
+    // prod에서는 가짜 밴드를 노출하지 않아 모든 코드가 "없는 코드"다.
+    ..registerLazySingleton<BandJoinRepository>(
+      () => FakeBandJoinRepository(
+        invites: env.isDev ? FakeBandJoinRepository.devInvites : const {},
+      ),
+    )
     ..registerLazySingleton(() => PhotoPicker(ImagePicker()))
     ..registerLazySingleton(ShareSheet.new)
     ..registerLazySingleton(
