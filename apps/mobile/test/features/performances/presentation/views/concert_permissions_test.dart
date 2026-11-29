@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:highfive/app/concert_session_scope.dart';
+import 'package:highfive/app/providers.dart';
 import 'package:highfive/app/router.dart';
 import 'package:highfive/app/routes.dart';
 import 'package:highfive/core/di/locator.dart';
@@ -25,7 +26,6 @@ import 'package:highfive/features/performances/models/concert_participant.dart';
 import 'package:highfive/features/performances/models/concert_status.dart';
 import 'package:highfive/features/performances/models/concert_management_failure.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_detail_providers.dart';
-import 'package:highfive/features/performances/presentation/providers/concert_management_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_participants_providers.dart';
 import 'package:highfive/features/performances/presentation/views/concert_detail_view.dart';
 import 'package:highfive/features/performances/presentation/view_models/concert_management_view_model.dart';
@@ -121,6 +121,7 @@ Future<GoRouter> _pump(
         FakeConcertRepository(concerts: [fixture ?? _host]),
         FakeConcertParticipantsRepository(),
       );
+  addTearDown(store.endSession);
   final router = GoRouter(
     initialLocation: AppRoutes.showOf('12'),
     routes: [
@@ -155,12 +156,9 @@ Future<GoRouter> _pump(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        if (sessionScoped) sessionProvider.overrideWith(_Session.new),
-        if (!sessionScoped) ...[
-          concertRepositoryProvider.overrideWithValue(store),
-          concertParticipantsRepositoryProvider.overrideWithValue(store),
-          concertManagementRepositoryProvider.overrideWithValue(store),
-        ],
+        sessionProvider.overrideWith(_Session.new),
+        if (!sessionScoped)
+          sessionConcertRepositoryProvider.overrideWithValue(store),
       ],
       child: RepaintBoundary(
         key: _captureKey,
@@ -168,15 +166,40 @@ Future<GoRouter> _pump(
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
           routerConfig: router,
-          builder: sessionScoped
-              ? (context, child) => ConcertSessionScope(child: child!)
-              : null,
+          builder: (context, child) => ConcertSessionScope(child: child!),
         ),
       ),
     ),
   );
   await tester.pumpAndSettle();
   return router;
+}
+
+Future<void> _reveal(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.pump();
+  expect(target.hitTestable(), findsOneWidget);
+}
+
+void _expectParticipants(WidgetTester tester, List<int> expectedIds) {
+  final container = ProviderScope.containerOf(
+    tester.element(find.byType(ConcertDetailView)),
+  );
+  final participants = container
+      .read(concertParticipantsProvider(12))
+      .requireValue;
+  expect(participants.map((team) => team.bandId), unorderedEquals(expectedIds));
+  expect(
+    tester
+        .widgetList<ShowTeamAvatar>(find.byType(ShowTeamAvatar))
+        .where((avatar) => !avatar.recruiting)
+        .map((avatar) => avatar.name),
+    unorderedEquals(
+      FakeConcertParticipantsRepository.sample
+          .where((team) => expectedIds.contains(team.bandId))
+          .map((team) => team.name),
+    ),
+  );
 }
 
 Finder _popupAction({required bool confirm}) => find
@@ -216,7 +239,7 @@ void main() {
     final details = _MutableDetail();
     final store = _HeldManagement(details: details);
     await _pump(tester, repository: store);
-    await tester.ensureVisible(find.byKey(const ValueKey('concert_delete')));
+    await _reveal(tester, find.byKey(const ValueKey('concert_delete')));
     await tester.tap(find.byKey(const ValueKey('concert_delete')));
     await tester.pumpAndSettle();
     await tester.tap(_popupAction(confirm: true));
@@ -241,7 +264,8 @@ void main() {
     final roster = _HeldRefreshRoster();
     final store = _HeldRefreshManagement(roster);
     await _pump(tester, repository: store);
-    await tester.ensureVisible(
+    await _reveal(
+      tester,
       find.byKey(const ValueKey('concert_participantsEdit')),
     );
     await tester.tap(find.byKey(const ValueKey('concert_participantsEdit')));
@@ -266,7 +290,8 @@ void main() {
   testWidgets('빼기 응답 전에 화면을 다시 열어도 늦은 성공은 새 명단을 갱신한다', (tester) async {
     final store = _HeldManagement();
     final router = await _pump(tester, repository: store);
-    await tester.ensureVisible(
+    await _reveal(
+      tester,
       find.byKey(const ValueKey('concert_participantsEdit')),
     );
     await tester.tap(find.byKey(const ValueKey('concert_participantsEdit')));
@@ -279,12 +304,12 @@ void main() {
     await tester.pumpAndSettle();
     router.go(AppRoutes.showOf('12'));
     await tester.pumpAndSettle();
-    expect(find.byType(ShowTeamAvatar), findsNWidgets(2));
+    _expectParticipants(tester, [3, 9001]);
 
     store.response.complete();
     await tester.pumpAndSettle();
 
-    expect(find.byType(ShowTeamAvatar), findsOneWidget);
+    _expectParticipants(tester, [3]);
     expect(find.byType(ShowConfirmPopup), findsNothing);
   });
 
@@ -302,7 +327,7 @@ void main() {
     final container = ProviderScope.containerOf(
       tester.element(find.byType(ConcertSessionScope)),
     );
-    await tester.ensureVisible(find.byKey(const ValueKey('concert_delete')));
+    await _reveal(tester, find.byKey(const ValueKey('concert_delete')));
     await tester.tap(find.byKey(const ValueKey('concert_delete')));
     await tester.pumpAndSettle();
     await tester.tap(_popupAction(confirm: true));
@@ -314,7 +339,7 @@ void main() {
 
     expect(find.byType(ConcertDetailView), findsOneWidget);
     expect(find.byKey(const ValueKey('fixture_home')), findsNothing);
-    expect(find.byType(ShowTeamAvatar), findsNWidgets(2));
+    _expectParticipants(tester, [3, 9001]);
   });
 
   testWidgets('밴드 빼기 확인창을 연 채 계정을 바꾸면 이전 확인창을 닫는다', (tester) async {
@@ -322,7 +347,8 @@ void main() {
     final container = ProviderScope.containerOf(
       tester.element(find.byType(ConcertSessionScope)),
     );
-    await tester.ensureVisible(
+    await _reveal(
+      tester,
       find.byKey(const ValueKey('concert_participantsEdit')),
     );
     await tester.tap(find.byKey(const ValueKey('concert_participantsEdit')));
@@ -335,13 +361,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ShowConfirmPopup), findsNothing);
-    expect(find.byType(ShowTeamAvatar), findsNWidgets(2));
+    _expectParticipants(tester, [3, 9001]);
   });
 
   testWidgets('화면을 떠나는 프레임의 늦은 오류는 이전 화면에 팝업을 띄우지 않는다', (tester) async {
     final store = _HeldManagement();
     final router = await _pump(tester, repository: store);
-    await tester.ensureVisible(find.byKey(const ValueKey('concert_delete')));
+    await _reveal(tester, find.byKey(const ValueKey('concert_delete')));
     await tester.tap(find.byKey(const ValueKey('concert_delete')));
     await tester.pumpAndSettle();
     await tester.tap(_popupAction(confirm: true));
@@ -365,7 +391,7 @@ void main() {
       await tester.pumpAndSettle();
       unawaited(router.push(AppRoutes.showOf('12')));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const ValueKey('concert_delete')));
+      await _reveal(tester, find.byKey(const ValueKey('concert_delete')));
       await tester.tap(find.byKey(const ValueKey('concert_delete')));
       await tester.pumpAndSettle();
       await tester.tap(_popupAction(confirm: true));
@@ -403,7 +429,7 @@ void main() {
           .toString(),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey('concert_delete')));
+    await _reveal(tester, find.byKey(const ValueKey('concert_delete')));
     await tester.tap(find.byKey(const ValueKey('concert_delete')));
     await tester.pumpAndSettle();
 
@@ -416,7 +442,7 @@ void main() {
   testWidgets('일반 참여자는 공연을 보지만 주최자 삭제·밴드 편집은 보이지 않는다', (tester) async {
     await _pump(tester, fixture: FakeConcertRepository.sample);
 
-    expect(find.byType(ShowTeamAvatar), findsNWidgets(2));
+    _expectParticipants(tester, [3, 9001]);
     expect(find.byKey(const ValueKey('concert_delete')), findsNothing);
     expect(
       find.byKey(const ValueKey('concert_participantsEdit')),
@@ -427,7 +453,8 @@ void main() {
 
   testWidgets('주최자 편집은 참여 밴드만 빼며 취소는 목록을 보존한다', (tester) async {
     await _pump(tester);
-    await tester.ensureVisible(
+    await _reveal(
+      tester,
       find.byKey(const ValueKey('concert_participantsEdit')),
     );
     await tester.tap(find.byKey(const ValueKey('concert_participantsEdit')));
@@ -435,6 +462,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('concert_remove_3')), findsNothing);
     expect(find.byKey(const ValueKey('concert_remove_9001')), findsOneWidget);
+    await _reveal(tester, find.byKey(const ValueKey('concert_remove_9001')));
     await _capture(tester, 'host-band-edit');
     await tester.tapAt(
       tester.getTopRight(find.byKey(const ValueKey('concert_remove_9001'))) -
@@ -446,12 +474,13 @@ void main() {
     await tester.tap(_popupAction(confirm: false));
     await tester.pumpAndSettle();
 
-    expect(find.byType(ShowTeamAvatar), findsNWidgets(2));
+    _expectParticipants(tester, [3, 9001]);
   });
 
   testWidgets('빼기 확인 후 다른 경로에서 다시 열어도 밴드가 되살아나지 않는다', (tester) async {
     final router = await _pump(tester);
-    await tester.ensureVisible(
+    await _reveal(
+      tester,
       find.byKey(const ValueKey('concert_participantsEdit')),
     );
     await tester.tap(find.byKey(const ValueKey('concert_participantsEdit')));
@@ -466,14 +495,14 @@ void main() {
     router.go(AppRoutes.showOf('12'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(ShowTeamAvatar), findsOneWidget);
+    _expectParticipants(tester, [3]);
     expect(tester.takeException(), isNull);
     await _capture(tester, 'removed-band-reopen');
   });
 
   testWidgets('공연 삭제 확인 뒤 홈으로 가며 재진입해도 삭제된 공연이다', (tester) async {
     final router = await _pump(tester);
-    await tester.ensureVisible(find.byKey(const ValueKey('concert_delete')));
+    await _reveal(tester, find.byKey(const ValueKey('concert_delete')));
     await tester.tap(find.byKey(const ValueKey('concert_delete')));
     await tester.pumpAndSettle();
     await _capture(tester, 'delete-confirmation');
@@ -490,7 +519,7 @@ void main() {
 
   testWidgets('판매 시작 후 삭제를 확인해도 불가 안내를 보이고 공연을 유지한다', (tester) async {
     await _pump(tester, fixture: _host.copyWith(status: ConcertStatus.selling));
-    await tester.ensureVisible(find.byKey(const ValueKey('concert_delete')));
+    await _reveal(tester, find.byKey(const ValueKey('concert_delete')));
     await tester.tap(find.byKey(const ValueKey('concert_delete')));
     await tester.pumpAndSettle();
 
@@ -516,7 +545,7 @@ void main() {
         tester.element(find.byType(ConcertDetailView)),
       ).read(concertDetailProvider(12)).error.toString(),
     );
-    await tester.ensureVisible(find.byKey(const ValueKey('concert_delete')));
+    await _reveal(tester, find.byKey(const ValueKey('concert_delete')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('concert_delete')));
     await tester.pumpAndSettle();
@@ -533,7 +562,7 @@ void main() {
     router.go(AppRoutes.showOf('12'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(ShowTeamAvatar), findsNWidgets(2));
+    _expectParticipants(tester, [3, 9001]);
     expect(find.byKey(ConcertDetailView.notFoundKey), findsNothing);
   });
 
@@ -541,7 +570,7 @@ void main() {
     await _pump(tester);
     tester.view.physicalSize = const Size(320, 568);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey('concert_delete')));
+    await _reveal(tester, find.byKey(const ValueKey('concert_delete')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('concert_delete')));
     await tester.pumpAndSettle();

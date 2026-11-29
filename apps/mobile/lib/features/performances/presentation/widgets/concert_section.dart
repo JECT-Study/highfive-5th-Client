@@ -12,11 +12,13 @@ class ConcertSection extends StatelessWidget {
     required this.title,
     required this.child,
     this.trailing,
+    this.summary,
   });
 
   final String title;
   final Widget child;
   final Widget? trailing;
+  final String? summary;
 
   @override
   Widget build(BuildContext context) {
@@ -29,13 +31,27 @@ class ConcertSection extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.textStyles.title1Bold.copyWith(
-                    color: context.colors.labelNormal,
-                  ),
+                child: Wrap(
+                  spacing: AppSpacing.x2,
+                  runSpacing: AppSpacing.x2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.textStyles.title1Bold.copyWith(
+                        color: context.colors.labelNormal,
+                      ),
+                    ),
+                    if (summary case final summary?)
+                      Text(
+                        summary,
+                        style: context.textStyles.caption1Medium.copyWith(
+                          color: context.colors.labelAlternative,
+                        ),
+                      ),
+                  ],
                 ),
               ),
               ?trailing,
