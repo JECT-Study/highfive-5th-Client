@@ -90,6 +90,7 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
       }
     });
     final detail = ref.watch(detailProvider);
+    if (detail.isReloading) return const LoadingView();
     // 없는 공연·참여하지 않은 공연은 이전 값이 있어도 더 보여 주지 않는다 (삭제·빼기 뒤 다시 불러온 경우).
     if (_isForbidden(detail.error)) return _forbidden();
     if (_isNotFound(detail.error)) return _notFound();

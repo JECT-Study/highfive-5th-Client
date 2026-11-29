@@ -105,7 +105,11 @@ class ConcertEditViewModel extends Notifier<ConcertEditState> {
       failure: failure,
     );
     // 명세: 다른 멤버가 먼저 고쳤으면 안내하고 최신 상세로 수정 화면을 다시 채운다.
-    if (failure.reason == ConcertEditFailureReason.conflict) {
+    if (failure.reason == ConcertEditFailureReason.missing ||
+        failure.reason == ConcertEditFailureReason.forbidden) {
+      // 수정 화면 아래의 상세도 이전 권한·값을 다시 사용하면 안 된다.
+      ref.invalidate(concertDetailProvider(concertId), asReload: true);
+    } else if (failure.reason == ConcertEditFailureReason.conflict) {
       ref.invalidate(concertDetailProvider(concertId));
     }
   }
