@@ -13,9 +13,6 @@ abstract interface class ConcertEditRepository {
 }
 
 /// 실서버 `PUT /api/v1/concerts/{concertId}`.
-///
-/// 공연 GET이 배포되어 상세가 실서버 값일 때만 DI에 등록한다 (app/di.dart, docs/api/concert-update.md).
-/// 가짜 상세의 공연 ID·version으로 보내면 같은 ID의 다른 공연을 덮어쓸 수 있다.
 class RemoteConcertEditRepository implements ConcertEditRepository {
   RemoteConcertEditRepository(this._service);
 
@@ -44,12 +41,16 @@ class RemoteConcertEditRepository implements ConcertEditRepository {
       cause: error,
     );
 
+    // 연결을 맺지 못했으면 PUT은 도착하지 않았다. 같은 폼에서 직접 다시 저장할 수 있다.
+    if (error.connectionTimedOut) {
+      return ConcertEditFailure(ConcertEditFailureReason.failed, cause: error);
+    }
     return switch (error.error) {
       // 보낸 뒤 끊겼을 수도 있다. 저장 여부는 ViewModel이 상세를 다시 읽어 가린다.
-      NetworkException() || UnknownApiException() => ConcertEditFailure(
-        ConcertEditFailureReason.unconfirmed,
-        cause: error,
-      ),
+      NetworkException() ||
+      UnknownApiException() ||
+      ApiException(statusCode: (408 || >= 500 || >= 300 && < 400)?) =>
+        ConcertEditFailure(ConcertEditFailureReason.unconfirmed, cause: error),
       ApiException(code: 'CONCERT_012') => ConcertEditFailure(
         ConcertEditFailureReason.conflict,
         cause: error,
@@ -79,13 +80,6 @@ class RemoteConcertEditRepository implements ConcertEditRepository {
         ConcertEditIssue.belowJoinedTeams,
       ),
       ApiException(code: 'COMMON_004' || 'COMMON_001') => _rejected(error),
-      ApiException(:final statusCode)
-          when statusCode != null && statusCode >= 500 =>
-        ConcertEditFailure(ConcertEditFailureReason.unconfirmed, cause: error),
-      ApiException(statusCode: 408) => ConcertEditFailure(
-        ConcertEditFailureReason.unconfirmed,
-        cause: error,
-      ),
       ApiException() => ConcertEditFailure(
         ConcertEditFailureReason.failed,
         cause: error,

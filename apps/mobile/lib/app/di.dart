@@ -17,9 +17,10 @@ import '../features/auth/data/services/terms_service.dart';
 import '../features/performances/data/repositories/concert_creation_repository.dart';
 import '../features/performances/data/repositories/concert_edit_repository.dart';
 import '../features/performances/data/repositories/concert_repository.dart';
-import '../features/performances/data/repositories/fake_concert_edit_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
 import '../features/performances/data/repositories/local_concert_creation_repository.dart';
+import '../features/performances/data/services/concert_detail_service.dart';
+import '../features/performances/data/services/concert_edit_service.dart';
 import 'env.dart';
 
 /// 앱 공통 객체를 생성·연결한다. 앱 시작 시 한 번만 호출한다.
@@ -65,14 +66,13 @@ void setupDi(AppEnv env) {
     )
     ..registerLazySingleton(() => TermsService(getIt<Dio>()))
     ..registerLazySingleton(() => TermsRepository(getIt<TermsService>()))
-    // 공연 미리보기: 상세 조회와 수정을 같은 메모리 객체가 처리한다.
-    // 실제 PUT 전송은 연결하지 않는다. 실서버 연동은 별도 계약·통합 검증 후 진행한다.
-    ..registerLazySingleton(FakeConcertEditRepository.new)
+    ..registerLazySingleton(() => ConcertDetailService(getIt<Dio>()))
+    ..registerLazySingleton(() => ConcertEditService(getIt<Dio>()))
     ..registerLazySingleton<ConcertRepository>(
-      () => getIt<FakeConcertEditRepository>(),
+      () => RemoteConcertRepository(getIt<ConcertDetailService>()),
     )
     ..registerLazySingleton<ConcertEditRepository>(
-      () => getIt<FakeConcertEditRepository>(),
+      () => RemoteConcertEditRepository(getIt<ConcertEditService>()),
     )
     ..registerLazySingleton(LocalConcertCreationRepository.new)
     ..registerLazySingleton(

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:highfive/features/performances/data/repositories/concert_edit_re
 import 'package:highfive/features/performances/data/repositories/concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_edit_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
+import 'package:highfive/features/performances/data/services/concert_edit_service.dart';
 import 'package:highfive/features/performances/models/concert_detail.dart';
 import 'package:highfive/features/performances/models/concert_edit_failure.dart';
 import 'package:highfive/features/performances/models/concert_edit_form.dart';
@@ -25,6 +27,8 @@ import 'package:highfive/shared/widgets/app_stepper.dart';
 import 'package:highfive/shared/widgets/app_text_field.dart';
 import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/show/show_confirm_popup.dart';
+
+import '../../../../helpers/concert_http_adapter.dart';
 
 const _sample = FakeConcertRepository.sample;
 
@@ -148,6 +152,40 @@ Future<void> _saveTitle(WidgetTester tester, String title) async {
 }
 
 void main() {
+  testWidgets('연결 전 시간 초과 후 같은 폼에서 재입력 없이 다시 저장한다', (tester) async {
+    var attempts = 0;
+    final adapter = ConcertHttpAdapter((request) {
+      if (++attempts == 1) {
+        throw DioException(
+          requestOptions: request,
+          type: DioExceptionType.connectionTimeout,
+        );
+      }
+      return concertResponse({});
+    });
+    final dio = Dio(BaseOptions(baseUrl: 'https://concert.test'))
+      ..httpClientAdapter = adapter;
+    addTearDown(() => dio.close(force: true));
+    final callbacks = await _open(
+      tester,
+      edits: RemoteConcertEditRepository(ConcertEditService(dio)),
+    );
+    await _saveTitle(tester, '유지할 편집 제목');
+    expect(attempts, 1);
+    expect(callbacks.saved, 0);
+    await tester.tap(_dialogButton());
+    await tester.pumpAndSettle();
+    expect(_text(tester, 'title').controller!.text, '유지할 편집 제목');
+    await tester.tap(find.byKey(const ValueKey('concertEdit_save')));
+    await tester.pumpAndSettle();
+    await tester.tap(_popupButtons().last);
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+    expect(adapter.bodies.first, adapter.bodies.last);
+    expect(callbacks.saved, 1);
+    expect(callbacks.closed, 0);
+  });
+
   testWidgets('미확인 중 상세가 갱신돼 깨끗한 폼이어도 나가기 확인을 거친다', (tester) async {
     final repository = FakeConcertEditRepository();
     final callbacks = await _open(
