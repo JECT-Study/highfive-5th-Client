@@ -132,7 +132,7 @@ BE 명세를 앱에서 쓰는 부분만 옮겼다. 명세가 바뀌면 이 파�
 
 ## 확인 필요
 
-- **밴드 사진 업로드 purpose 없음**: `POST /api/v1/uploads/presigned-url`의 `purpose`는 `USER_PROFILE`뿐이다. 밴드용 값(예: `BAND_PROFILE`)이 필요한지 BE에 묻는다. 업로드 URL 발급은 아직 가짜 응답이라 사진은 지금도 "건너뛰기"만 저장된다 (docs/api/profile.md).
+- **밴드 사진 업로드 purpose 없음**: `POST /api/v1/uploads/presigned-url`의 `purpose`는 아직 `USER_PROFILE`뿐이다. BE: "온보딩에서는 `USER_PROFILE`만 사용, 밴드·포스터 용도는 해당 기능 개발 때 추가". 밴드용 값이 생기기 전까지 사진은 "건너뛰기"(`profileImageUrl: null`)만 저장된다. 업로드 URL 발급도 아직 가짜 응답이다 (docs/api/profile.md).
 - **밴드 소개 필수 여부**: 기능명세서 4번은 필수, API는 선택(`null` 허용). 앱은 API를 따라 선택으로 둔다.
 - **연주 기간 "5년 이상"**: Figma에는 있고 서버 코드에는 없다. 앱은 서버 목록만 보여 준다.
 - **활동 지역 구 단위**: Figma는 시·도 드롭다운 + 구 칩(서울 전체·마포구…), API는 시·도 하나(`regionCode`)만 받는다. 앱은 시·도만 고른다.
