@@ -9,7 +9,9 @@ final _allowed = RegExp(r'^[가-힣a-zA-Z0-9]+$');
 
 const bandNameMaxLength = 10;
 const customNameMaxLength = 10;
-const memberCountMin = 1;
+
+/// Figma는 2에서 "−"를 비활성으로 그렸다. 서버는 1부터 받는다 (docs/api/band-create.md "확인 필요").
+const memberCountMin = 2;
 const memberCountMax = 20;
 const introductionMaxLength = 200;
 
