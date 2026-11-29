@@ -39,7 +39,7 @@ class BandProfileHeader extends ConsumerWidget {
 
   final BandProfile profile;
 
-  /// 프로필 수정하기. 수정 화면(다음 작업) 전까지 null이라 버튼이 꺼져 있다.
+  /// 프로필 수정하기. null이면 버튼이 꺼진다.
   final VoidCallback? onEdit;
 
   static const _avatarSize = 80.0; // Figma: 밴드 프로필 사진 지름

@@ -25,6 +25,7 @@ class BandProfileView extends ConsumerWidget {
     required this.bandId,
     required this.onClose,
     this.onConcertTap,
+    this.onEdit,
     this.now,
   });
 
@@ -34,6 +35,9 @@ class BandProfileView extends ConsumerWidget {
 
   /// 우리 밴드 공연 카드를 누르면 그 공연 페이지로 간다. null이면 카드를 누를 수 없다.
   final ValueChanged<int>? onConcertTap;
+
+  /// 프로필 수정하기 (내 밴드에만 보인다). null이면 버튼이 꺼진다.
+  final VoidCallback? onEdit;
 
   /// 지금 시각(D-day 기준). 없으면 기기 시각이다. 테스트에서 날짜를 정할 때만 넘긴다.
   final DateTime? now;
@@ -76,6 +80,7 @@ class BandProfileView extends ConsumerWidget {
                   profile: profile,
                   today: now ?? DateTime.now(),
                   onConcertTap: onConcertTap,
+                  onEdit: onEdit,
                 ),
         ),
       ),
@@ -89,11 +94,13 @@ class _Profile extends StatelessWidget {
     required this.profile,
     required this.today,
     required this.onConcertTap,
+    required this.onEdit,
   });
 
   final BandProfile profile;
   final DateTime today;
   final ValueChanged<int>? onConcertTap;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -111,7 +118,7 @@ class _Profile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: AppSpacing.x8,
           children: [
-            BandProfileHeader(profile: profile),
+            BandProfileHeader(profile: profile, onEdit: onEdit),
             if (profile.intro.isNotEmpty)
               BandIntroSection(intro: profile.intro),
             // Figma대로 사진·영상은 다른 팀 프로필에만 있다 (디자이너 확인 중).
