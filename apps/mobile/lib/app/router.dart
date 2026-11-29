@@ -8,7 +8,9 @@ import '../features/auth/presentation/view_models/session_view_model.dart';
 import '../features/auth/presentation/views/login_view.dart';
 import '../features/auth/presentation/views/splash_view.dart';
 import '../features/auth/presentation/views/terms_detail_view.dart';
+import '../features/bands/presentation/providers/band_profile_providers.dart';
 import '../features/bands/presentation/views/band_profile_view.dart';
+import '../features/bands/presentation/widgets/my_bands_section.dart';
 import '../features/chat/presentation/views/chat_list_view.dart';
 import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import '../features/home/presentation/views/home_view.dart';
@@ -22,6 +24,7 @@ import '../features/performances/presentation/views/concert_detail_view.dart';
 import '../features/performances/presentation/views/concert_edit_view.dart';
 import '../features/performances/presentation/views/my_concerts_section.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
+import '../shared/theme/app_spacing.dart';
 import 'concert_creation_entry.dart';
 import 'main_shell.dart';
 import 'providers.dart';
@@ -178,6 +181,8 @@ final routerProvider = Provider<GoRouter>(
           previous?.value?.accessToken != next.value?.accessToken) {
         ref.invalidate(myConcertsViewModelProvider);
         ref.invalidate(myConcertsRepositoryProvider);
+        // 이전 계정의 내 밴드 목록을 남기지 않는다.
+        ref.invalidate(myBandsProvider);
       }
       if (next is AsyncData<Session?> &&
           next.value == null &&
@@ -291,13 +296,24 @@ final routerProvider = Provider<GoRouter>(
                   builder: (context, state) => MyPageView(
                     onSignOut: () =>
                         ref.read(sessionProvider.notifier).logout(),
-                    activity: MyConcertsSection(
-                      onOpenConcert: (id) async {
-                        await context.push<void>(AppRoutes.showOf('$id'));
-                      },
-                      onAddConcert: () async {
-                        await context.push<int>(AppRoutes.showNew);
-                      },
+                    // Figma 내 활동 탭: 내 밴드 아래 24에 내 공연.
+                    activity: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: AppSpacing.x6,
+                      children: [
+                        MyBandsSection(
+                          onOpenBand: (id) =>
+                              context.push(AppRoutes.bandOf('$id')),
+                        ),
+                        MyConcertsSection(
+                          onOpenConcert: (id) async {
+                            await context.push<void>(AppRoutes.showOf('$id'));
+                          },
+                          onAddConcert: () async {
+                            await context.push<int>(AppRoutes.showNew);
+                          },
+                        ),
+                      ],
                     ),
                   ),
                 ),
