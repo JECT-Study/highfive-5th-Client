@@ -22,6 +22,7 @@ import '../features/performances/data/repositories/fake_concert_management_repos
 import '../features/performances/data/repositories/concert_management_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
 import '../features/performances/data/repositories/local_concert_creation_repository.dart';
+import '../features/performances/data/repositories/my_concerts_repository.dart';
 import '../features/performances/data/services/concert_detail_service.dart';
 import '../features/performances/data/services/concert_edit_service.dart';
 import 'env.dart';
@@ -81,6 +82,9 @@ void setupDi(AppEnv env) {
       ),
     )
     ..registerLazySingleton(() => ConcertDetailService(getIt<Dio>()))
+    ..registerLazySingleton<MyConcertsRepository>(
+      UnavailableMyConcertsRepository.new,
+    )
     ..registerLazySingleton(() => ConcertEditService(getIt<Dio>()))
     ..registerLazySingleton<ConcertRepository>(
       () => RemoteConcertRepository(getIt<ConcertDetailService>()),

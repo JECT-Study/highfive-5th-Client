@@ -16,6 +16,7 @@ POST·PUT DTO, 티켓 계약, 라인업·피드·일정, 화면·경로는 이�
 403·404는 자동 재시도하지 않고 즉시 오류로 전달한다.
 실서버 경로는 Service가 응답 `data`를 `ConcertDetailDto.fromJson`으로 읽고
 Repository가 `toModel()`로 변환한다.
+내 공연 목록 API는 미배포다. 합성 목록 ID를 실제 상세 GET·수정 PUT으로 보내지 않으며, 테스트에서만 목록·상세·참여 밴드 샘플을 함께 주입한다.
 
 ## 응답
 

@@ -7,6 +7,7 @@ import '../../models/concert_status.dart';
 import '../providers/concert_detail_providers.dart';
 import '../providers/concert_management_providers.dart';
 import '../providers/concert_participants_providers.dart';
+import 'my_concerts_view_model.dart';
 
 // 쓰기와 조회 갱신은 화면을 닫아도 현재 세션에서 끝까지 처리한다.
 final concertManagementViewModelProvider =
@@ -20,6 +21,7 @@ final concertManagementViewModelProvider =
         concertDetailProvider,
         concertManagementRepositoryProvider,
         concertParticipantsProvider,
+        myConcertsViewModelProvider,
       ],
     );
 
@@ -131,6 +133,8 @@ class ConcertManagementViewModel extends Notifier<ConcertManagementState> {
       );
       ref.invalidate(concertDetailProvider(concertId));
       ref.invalidate(concertParticipantsProvider(concertId));
+      // 상세를 먼저 닫아 복귀 시 재조회가 끝났더라도, 늦은 삭제 성공을 목록에 반영한다.
+      if (bandId == null) ref.invalidate(myConcertsViewModelProvider);
     } on Exception catch (error) {
       if (!ref.mounted || !repository.active) return;
       final failure = switch (error) {
