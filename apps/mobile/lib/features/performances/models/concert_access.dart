@@ -11,7 +11,8 @@ class ConcertAccess {
   bool get canManage => canEdit && detail.myPermissions.isHostLeader;
   bool get canDelete =>
       canManage &&
-      (detail.status == ConcertStatus.beforeRecruit ||
+      (detail.status == ConcertStatus.preparing ||
+          detail.status == ConcertStatus.beforeRecruit ||
           detail.status == ConcertStatus.recruiting);
 
   bool canRemoveBand(int bandId) => canManage && bandId != detail.hostBandId;

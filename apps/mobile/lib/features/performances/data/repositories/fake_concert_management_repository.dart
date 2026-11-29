@@ -70,7 +70,7 @@ class FakeConcertManagementRepository implements ConcertManagementRepository {
 
   @override
   Future<List<ConcertParticipant>> fetchParticipants(int concertId) async {
-    await fetchDetail(concertId);
+    _checkAvailable(concertId);
     final participants = await _participantReads.fetchParticipants(concertId);
     _checkAvailable(concertId);
     final removed = _removedBandIds[concertId] ?? const <int>{};

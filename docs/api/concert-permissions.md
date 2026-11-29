@@ -3,7 +3,7 @@
 기준은 2026-11-28 Notion API 명세의 GET `/api/v1/concerts/{concertId}`,
 GET `/api/v1/concerts/{concertId}/lineup`, DELETE `/api/v1/concerts/{concertId}`,
 DELETE `/api/v1/concerts/{concertId}/teams/{bandId}` 초안이다.
-같은 날짜 Swagger에는 이 GET·DELETE가 없어 네트워크 쓰기 구현은 연결하지 않는다.
+상세 GET과 수정 PUT은 #41의 원격 저장소를 사용한다. 라인업 조회·두 DELETE는 미배포이므로 네트워크 쓰기를 연결하지 않는다.
 
 ## 권한과 진입점
 
@@ -12,7 +12,7 @@ DELETE `/api/v1/concerts/{concertId}/teams/{bandId}` 초안이다.
   `isTeamLeader`는 대표자 채팅 권한이며 주최 권한을 부여하지 않는다.
 - 밴드의 `isHost` 또는 공연의 `hostBandId`에 해당하면 빼기를 표시하지 않는다.
   직접 ViewModel 명령을 호출해도 주최 밴드 ID를 막고, 저장소도 다시 검사한다.
-- 삭제는 `BEFORE_RECRUIT`·`RECRUITING`만 허용한다.
+- 세션 내 삭제는 판매 전 `PREPARING`과 미리보기의 `BEFORE_RECRUIT`·`RECRUITING`만 허용한다.
   판매 중·중지·마감·알 수 없는 상태는 확인 후 삭제 불가 안내를 보인다.
   삭제 버튼 숨김 여부가 초안에서 미결정이므로 기존 Figma 삭제 불가 팝업을 사용한다.
 - 쓰기는 확인창 → ViewModel 명령 → Repository 순서다.
@@ -29,7 +29,7 @@ JECT-153이 소유하므로 이 브랜치가 복제하거나 의존하지 않는
 
 `FakeConcertManagementRepository`는 JECT-148의 공연 조회와 JECT-150의 참여 밴드 조회를
 위임받아 같은 인스턴스로 조회·삭제를 처리한다. 참가자 원본을 새로 만들지 않는다.
-공연 12의 주최 밴드 3, 합성 참여 밴드 9001만 공통 fixture에서 읽는다.
+기본 앱에서는 라인업 미연동을 알리며 상세 GET을 중복 요청하지 않는다. 테스트에서만 공연 12의 주최 밴드 3, 합성 참여 밴드 9001을 공통 fixture에서 읽는다.
 기본 fixture의 권한 두 개는 계속 false이며, 주최자 검증은 테스트의 별도 fixture로만 한다.
 
 삭제 tombstone과 빠진 밴드 ID는 Provider보다 수명이 긴 세션 저장소에 남는다.

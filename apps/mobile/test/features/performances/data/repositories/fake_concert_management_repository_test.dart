@@ -21,6 +21,7 @@ class _Roster implements ConcertParticipantsRepository {
 }
 
 class _Details implements ConcertRepository {
+  int reads = 0;
   ConcertDetail value = FakeConcertRepository.sample.copyWith(
     myPermissions: const ConcertPermissions(
       isHostLeader: true,
@@ -29,7 +30,10 @@ class _Details implements ConcertRepository {
   );
 
   @override
-  Future<ConcertDetail> fetchDetail(int concertId) async => value;
+  Future<ConcertDetail> fetchDetail(int concertId) async {
+    reads++;
+    return value;
+  }
 }
 
 Matcher _code(String code) =>
@@ -53,6 +57,25 @@ Future<String?> _outcome(Future<void> command) async {
 }
 
 void main() {
+  test('라인업 조회는 상세 GET을 중복 호출하지 않는다', () async {
+    final details = _Details();
+    final repository = FakeConcertManagementRepository(details, _Roster());
+    await repository.fetchDetail(12);
+    await repository.fetchParticipants(12);
+    expect(details.reads, 1);
+  });
+
+  test('주최자는 판매 전 PREPARING 공연을 세션 안에서 삭제할 수 있다', () async {
+    final details = _Details();
+    details.value = details.value.copyWith(status: ConcertStatus.preparing);
+    final repository = FakeConcertManagementRepository(details, _Roster());
+    await repository.deleteConcert(12);
+    await expectLater(
+      repository.fetchParticipants(12),
+      throwsA(_code('CONCERT_001')),
+    );
+  });
+
   test('참여 밴드 조회 도중 삭제된 공연의 늦은 목록은 반환하지 않는다', () async {
     final roster = _PendingRoster();
     final repository = FakeConcertManagementRepository(_Details(), roster);
@@ -177,6 +200,7 @@ void main() {
   });
 
   for (final status in [
+    ConcertStatus.ended,
     ConcertStatus.selling,
     ConcertStatus.salePaused,
     ConcertStatus.saleClosed,
