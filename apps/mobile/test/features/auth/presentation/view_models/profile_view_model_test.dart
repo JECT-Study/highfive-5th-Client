@@ -475,7 +475,7 @@ void main() {
 
     test('사진을 못 올리면 저장하지 않고 이유를 담는다', () async {
       for (final (reason, expected) in [
-        (UploadFailureReason.rejected, ProfileFailureReason.photoUploadFailed),
+        (UploadFailureReason.rejected, ProfileFailureReason.photoRejected),
         (UploadFailureReason.unknown, ProfileFailureReason.photoUploadFailed),
         (UploadFailureReason.network, ProfileFailureReason.network),
       ]) {

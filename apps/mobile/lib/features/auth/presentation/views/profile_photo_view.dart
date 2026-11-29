@@ -213,9 +213,13 @@ class ProfilePhotoView extends ConsumerWidget {
         '이미 사용 중인 닉네임이에요',
         '닉네임을 다시 정해 주세요.',
       ),
-      ProfileFailureReason.photoUploadFailed => (
+      ProfileFailureReason.photoRejected => (
         '사진을 올리지 못했어요',
         '사진은 10MB까지 올릴 수 있어요. 다시 시도해 주세요.',
+      ),
+      ProfileFailureReason.photoUploadFailed => (
+        '사진을 올리지 못했어요',
+        '잠시 후 다시 시도해 주세요.',
       ),
       ProfileFailureReason.invalidInput => ('저장하지 못했어요', '입력한 정보를 다시 확인해 주세요.'),
       ProfileFailureReason.network => (

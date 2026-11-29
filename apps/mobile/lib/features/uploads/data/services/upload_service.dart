@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../../../core/network/api_error_mapper.dart';
 import '../../../../core/network/api_response.dart';
@@ -43,7 +44,7 @@ class UploadService {
     required String contentType,
   }) async {
     try {
-      await _storage.putUri<void>(
+      final response = await _storage.putUri<void>(
         Uri.parse(uploadUrl),
         data: File(path).openRead(),
         options: Options(
@@ -51,8 +52,35 @@ class UploadService {
           headers: {Headers.contentLengthHeader: sizeBytes},
         ),
       );
+      if (kDebugMode) {
+        debugPrint(
+          '[Upload] 저장소 업로드 성공: HTTP ${response.statusCode}, '
+          '$contentType, $sizeBytes bytes',
+        );
+      }
     } on DioException catch (error) {
+      if (kDebugMode) debugPrint('[Upload] 저장소 업로드 실패: ${describe(error)}');
       throw mapDioException(error);
     }
+  }
+
+  /// 저장소 업로드 실패를 로그용 한 줄로. 주소·본문에는 서명이 들어 있어 찍지 않고
+  /// 오류 종류·HTTP 상태·S3 오류 코드(`<Code>`)만 남긴다.
+  /// 예: `badResponse, HTTP 403, S3 SignatureDoesNotMatch` · `connectionError, Failed host lookup`
+  @visibleForTesting
+  static String describe(DioException error) {
+    final body = error.response?.data;
+    final s3Code = body is String
+        ? RegExp('<Code>([^<]+)</Code>').firstMatch(body)?.group(1)
+        : null;
+    final cause = error.error;
+    return [
+      error.type.name,
+      if (error.response?.statusCode case final status?) 'HTTP $status',
+      if (s3Code != null) 'S3 $s3Code',
+      if (error.type == DioExceptionType.connectionError &&
+          cause is SocketException)
+        cause.message,
+    ].join(', ');
   }
 }

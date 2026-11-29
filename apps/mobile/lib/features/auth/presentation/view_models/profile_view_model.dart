@@ -242,9 +242,13 @@ class ProfileViewModel extends Notifier<ProfileState> {
     } on ProfileFailure catch (error) {
       failure = error.reason;
     } on UploadFailure catch (error) {
-      failure = error.reason == UploadFailureReason.network
-          ? ProfileFailureReason.network
-          : ProfileFailureReason.photoUploadFailed;
+      // 원인(주소 발급인지 저장소 업로드인지)은 [Upload]·[API] 로그에 함께 남는다.
+      if (kDebugMode) debugPrint('[Profile] 사진 업로드 실패, 저장 안 함: $error');
+      failure = switch (error.reason) {
+        UploadFailureReason.network => ProfileFailureReason.network,
+        UploadFailureReason.rejected => ProfileFailureReason.photoRejected,
+        UploadFailureReason.unknown => ProfileFailureReason.photoUploadFailed,
+      };
     } on Exception catch (error) {
       if (kDebugMode) debugPrint('[Profile] 저장 실패: $error');
       failure = ProfileFailureReason.unknown;

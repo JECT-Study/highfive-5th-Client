@@ -105,6 +105,38 @@ void main() {
     expect(storage.sentBytes, 3);
   });
 
+  test('실패 로그는 상태와 S3 오류 코드만 남기고 주소·서명은 남기지 않는다', () {
+    const url =
+        'https://bucket.test/users/12/profile/a.jpg?X-Amz-Signature=secret';
+    final requestOptions = RequestOptions(path: url);
+    final rejected = DioException.badResponse(
+      statusCode: 403,
+      requestOptions: requestOptions,
+      response: Response(
+        requestOptions: requestOptions,
+        statusCode: 403,
+        data:
+            '<Error><Code>SignatureDoesNotMatch</Code>'
+            '<SignatureProvided>secret</SignatureProvided></Error>',
+      ),
+    );
+    final unreachable = DioException.connectionError(
+      requestOptions: requestOptions,
+      reason: 'lookup',
+      error: const SocketException('Failed host lookup'),
+    );
+
+    final rejectedLog = UploadService.describe(rejected);
+    final unreachableLog = UploadService.describe(unreachable);
+
+    expect(rejectedLog, 'badResponse, HTTP 403, S3 SignatureDoesNotMatch');
+    expect(unreachableLog, 'connectionError, Failed host lookup');
+    for (final log in [rejectedLog, unreachableLog]) {
+      expect(log, isNot(contains('secret')));
+      expect(log, isNot(contains('bucket.test')));
+    }
+  });
+
   test('저장소가 거부하면(예: 주소 만료 403) ApiException으로 던진다', () async {
     final directory = await Directory.systemTemp.createTemp('upload_test');
     addTearDown(() => directory.delete(recursive: true));
