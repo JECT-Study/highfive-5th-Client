@@ -98,7 +98,7 @@ void main() {
     );
   });
 
-  testWidgets('건너뛰기를 누르면 사진 없이 만들고 만든 밴드를 넘긴다', (tester) async {
+  testWidgets('건너뛰기를 누르면 사진 없이 만들고, 방 코드 팝업을 닫으면 만든 밴드를 넘긴다', (tester) async {
     final repository = _FakeBandRepository();
     final calls = await _pump(tester, repository);
 
@@ -106,6 +106,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.created.single.profileImageUrl, isNull);
+    expect(find.text('K7QX'), findsOneWidget);
+    expect(calls, isEmpty);
+
+    await tester.tap(find.text('다음'));
+    await tester.pumpAndSettle();
+
     expect(calls, [_band]);
   });
 
@@ -122,6 +128,8 @@ void main() {
     expect(repository.created, hasLength(1));
 
     create.complete(_band);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('다음'));
     await tester.pumpAndSettle();
   });
 

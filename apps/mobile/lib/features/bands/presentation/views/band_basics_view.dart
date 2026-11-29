@@ -58,8 +58,13 @@ class BandBasicsView extends ConsumerStatefulWidget {
 }
 
 class _BandBasicsViewState extends ConsumerState<BandBasicsView> {
-  final _name = TextEditingController();
-  final _genreCustomName = TextEditingController();
+  // 이름이 겹쳐 사진 화면에서 돌아오면 다시 만들어질 수 있다. 입력은 상태에서 다시 채운다.
+  late final _name = TextEditingController(
+    text: ref.read(bandCreateViewModelProvider).name,
+  );
+  late final _genreCustomName = TextEditingController(
+    text: ref.read(bandCreateViewModelProvider).genreCustomName,
+  );
 
   @override
   void dispose() {
