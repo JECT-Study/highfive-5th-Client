@@ -8,6 +8,7 @@ import '../core/network/auth_interceptor.dart';
 import '../core/network/dio_client.dart';
 import '../core/network/session_expiry.dart';
 import '../core/sdk/photo_picker.dart';
+import '../core/sdk/share_sheet.dart';
 import '../core/storage/secure_store.dart';
 import '../features/auth/data/repositories/auth_repository.dart';
 import '../features/auth/data/repositories/session_repository.dart';
@@ -83,6 +84,7 @@ void setupDi(AppEnv env) {
     ..registerLazySingleton(() => BandService(getIt<Dio>()))
     ..registerLazySingleton(() => BandRepository(getIt<BandService>()))
     ..registerLazySingleton(() => PhotoPicker(ImagePicker()))
+    ..registerLazySingleton(ShareSheet.new)
     ..registerLazySingleton(
       () => UploadService(getIt<Dio>(), createStorageDio()),
     )
