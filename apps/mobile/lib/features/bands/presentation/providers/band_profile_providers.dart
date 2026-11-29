@@ -24,6 +24,12 @@ final bandProfileLinkOpenerProvider = Provider<LinkOpener>(
   (ref) => getIt<LinkOpener>(),
 );
 
+/// 현재 계정의 밴드 목록 (마이페이지 `내 밴드`). 계정이 바뀌면 라우터가 invalidate한다.
+final myBandsProvider = FutureProvider.autoDispose<List<MyBand>>(
+  (ref) => ref.watch(bandProfileRepositoryProvider).fetchMyBands(),
+  retry: (_, _) => null,
+);
+
 /// 밴드 [bandId]의 프로필. 화면을 닫으면 버리고, 다시 열면 새로 읽는다.
 /// null이면 없는 밴드다. 실패하면 화면이 "다시 시도"를 보인다.
 final bandProfileProvider = FutureProvider.autoDispose
