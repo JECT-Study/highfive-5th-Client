@@ -10,6 +10,7 @@ import '../../../../shared/widgets/loading_view.dart';
 import '../../models/band_failure.dart';
 import '../../models/band_profile.dart';
 import '../providers/band_profile_providers.dart';
+import '../widgets/band_concerts_section.dart';
 import '../widgets/band_profile_header.dart';
 import '../widgets/band_profile_sections.dart';
 
@@ -22,11 +23,19 @@ class BandProfileView extends ConsumerWidget {
     super.key,
     required this.bandId,
     required this.onClose,
+    this.onConcertTap,
+    this.now,
   });
 
   /// 주소에서 읽은 밴드 ID. 잘못된 주소면 null이고 '찾을 수 없음'을 보인다.
   final int? bandId;
   final VoidCallback onClose;
+
+  /// 우리 밴드 공연 카드를 누르면 그 공연 페이지로 간다. null이면 카드를 누를 수 없다.
+  final ValueChanged<int>? onConcertTap;
+
+  /// 지금 시각(D-day 기준). 없으면 기기 시각이다. 테스트에서 날짜를 정할 때만 넘긴다.
+  final DateTime? now;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -62,7 +71,11 @@ class BandProfileView extends ConsumerWidget {
           ),
           data: (profile) => profile == null
               ? const EmptyView(message: '밴드를 찾을 수 없어요. 해체됐거나 주소가 바뀌었을 수 있어요.')
-              : _Profile(profile: profile),
+              : _Profile(
+                  profile: profile,
+                  today: now ?? DateTime.now(),
+                  onConcertTap: onConcertTap,
+                ),
         ),
       ),
     );
@@ -71,9 +84,15 @@ class BandProfileView extends ConsumerWidget {
 
 /// 프로필 본문. 섹션은 Figma 순서대로 아래에 하나씩 붙인다.
 class _Profile extends StatelessWidget {
-  const _Profile({required this.profile});
+  const _Profile({
+    required this.profile,
+    required this.today,
+    required this.onConcertTap,
+  });
 
   final BandProfile profile;
+  final DateTime today;
+  final ValueChanged<int>? onConcertTap;
 
   @override
   Widget build(BuildContext context) {
@@ -97,7 +116,13 @@ class _Profile extends StatelessWidget {
             // Figma대로 사진·영상은 다른 팀 프로필에만 있다 (디자이너 확인 중).
             if (!profile.isMyBand && profile.media.isNotEmpty)
               BandMediaSection(media: profile.media),
-            // TODO(JECT-186): 우리 밴드 공연, 팀원 섹션을 붙인다.
+            if (profile.concerts.isNotEmpty)
+              BandConcertsSection(
+                concerts: profile.concerts,
+                today: today,
+                onConcertTap: onConcertTap,
+              ),
+            // TODO(JECT-186): 팀원 섹션을 붙인다.
             if (profile.snsLinks.isNotEmpty)
               BandSnsSection(links: profile.snsLinks),
           ],
