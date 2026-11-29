@@ -125,6 +125,10 @@
   --notice-gap: 4px;
   --notice-icon-size: 24px;
   --notice-radius: var(--radius-md);
+  --toast-padding: 10px 12px;
+  --toast-gap: 4px;
+  --toast-icon-size: 20px;
+  --toast-radius: var(--radius-md);
   --dialog-width: 323px;
   --dialog-padding: 30px 10px 10px;
   --dialog-gap: 20px;

@@ -205,6 +205,7 @@ Pink·Blue는 Figma에서 둘 다 Primary다. Gray-800은 Figma Icon 컴포넌�
 | 토글 | `AppToggle` / - | `Toggle` |
 | 필터 | `AppFilterChip` / - | `Filter` |
 | 안내 띠 | `AppNotice` / `Notice` | `Notice` |
+| 토스트 | `AppToast`·`showAppToast` / - | `Toast` (1681:13625) |
 | 다이얼로그 | `AppDialog`·`showAppDialog` / `Dialog` | `Dialog` |
 | 바텀시트 | `AppBottomSheet`·`showAppBottomSheet`·`AppModalHeader` / - | `BottomSheet`, `ModalHeader` |
 | 목록 한 줄 | `AppListRow` / - | `ListRow` |
@@ -328,6 +329,7 @@ Figma 아이콘이 없어 Material 아이콘으로 대신한 곳: `ShowActionRow
 | Toggle | 50 × 26, 원 16 | 켬: label.strong, 꺼짐: label.assistive, 원 static.white |
 | Filter | 여백 12 · 8, 간격 2, radius.full | 테두리 line.neutral, 글자 Body-1(M) label.normal, 걸림: 바탕 fill.strong |
 | Notice | 여백 12 · 10, 간격 4, 아이콘 24, radius.md | info: background.alternative + Body-1(R) gray.800, warning: background.warning + Title-2(SB) status.destructive |
+| Toast | 여백 12 · 10, 간격 4, 아이콘 20, radius.md | 바탕 background.alternative, 글자 Body-1(B) static.black (Figma Bold 13은 글자 단계에 없어 14), 오른쪽 Caption-1(SB) gray.800 |
 | Dialog | 폭 323, 여백 위 30 · 옆·아래 10, 간격 20, radius.xxl | 제목 Title-1(B) label.normal, 설명 Body-1(M) label.neutral, 뒤 material.dimmer, 버튼은 weak + fill(또는 danger) large |
 | BottomSheet | 여백 위 12 · 옆 20 · 아래 34, 간격 16, 위쪽 radius.xxl, 손잡이 40 × 4 | 바탕 background.normal, 손잡이 line.strong. ModalHeader: 제목 Title-1(B) label.normal, 보조 Body-1(R) label.neutral, 간격 8 |
 | ListRow | 높이 44, 여백 10, 간격 10, 뒤 요소 폭 52 | 글자 Title-2(SB) label.normal |

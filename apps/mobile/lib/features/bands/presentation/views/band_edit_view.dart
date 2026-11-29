@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_colors.dart';
+import '../../../../shared/theme/app_component_tokens.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
@@ -12,6 +13,7 @@ import '../../../../shared/widgets/app_form_section.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_text_area.dart';
 import '../../../../shared/widgets/app_text_field.dart';
+import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
@@ -56,6 +58,7 @@ class BandEditView extends ConsumerWidget {
   static const introductionFieldKey = ValueKey('band_edit_introduction');
   static const optionsRetryKey = ValueKey('band_edit_options_retry');
   static const saveButtonKey = ValueKey('band_edit_save');
+  static const undoButtonKey = ValueKey('band_edit_undo');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -70,9 +73,6 @@ class BandEditView extends ConsumerWidget {
       }
       if (next.failure case final failure? when previous?.failure == null) {
         _showSaveFailure(context, failure);
-      }
-      if (next.removedSnsUrl != null && previous?.removedSnsUrl == null) {
-        _showUndo(context, ref.read(provider.notifier));
       }
     });
 
@@ -127,21 +127,6 @@ class BandEditView extends ConsumerWidget {
     if (title == null) return;
     showAppDialog(context, title: title, message: message, confirmLabel: '확인');
   }
-
-  /// Figma 2216:137215 "링크를 삭제했어요. 되돌리기".
-  void _showUndo(BuildContext context, BandEditViewModel viewModel) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text('링크를 삭제했어요.'),
-          action: SnackBarAction(
-            label: '되돌리기',
-            onPressed: viewModel.undoRemoveSnsUrl,
-          ),
-        ),
-      );
-  }
 }
 
 /// 읽기가 끝난 뒤의 입력 화면. 처음 만들 때 입력칸을 읽은 값으로 채운다.
@@ -168,8 +153,12 @@ class _EditFormState extends ConsumerState<_EditForm> {
     text: _initial?.introduction,
   );
 
+  /// 링크 삭제 안내 (Figma 2216:137215, 공통 `Toast`). 되돌리기 값은 ViewModel이 들고 있다.
+  AppToastHandle? _undoToast;
+
   @override
   void dispose() {
+    _undoToast?.dismiss();
     _name.dispose();
     _genreCustomName.dispose();
     _positionCustomName.dispose();
@@ -187,8 +176,40 @@ class _EditFormState extends ConsumerState<_EditForm> {
     ref.read(_provider.notifier).selectRegion(code);
   }
 
+  /// 지울 때마다 다시 띄운다. 되돌리거나 다른 SNS 입력을 하면(값이 null) 닫는다.
+  void _onRemovedSnsUrl(({int index, String url})? removed) {
+    _undoToast?.dismiss();
+    _undoToast = null;
+    if (removed == null) return;
+    _undoToast = showAppToast(
+      context,
+      message: '링크를 삭제했어요.',
+      trailing: Semantics(
+        button: true,
+        child: GestureDetector(
+          key: BandEditView.undoButtonKey,
+          onTap: ref.read(_provider.notifier).undoRemoveSnsUrl,
+          child: const Text(
+            '되돌리기',
+            style: TextStyle(decoration: TextDecoration.underline),
+          ),
+        ),
+      ),
+      // 수정 완료 버튼(위아래 여백 8) 위 24. Figma는 버튼 위 약 31이다.
+      bottom:
+          AppSpacing.x2 +
+          AppButtonTokens.largeHeight +
+          AppSpacing.x2 +
+          AppSpacing.x6,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen(
+      _provider.select((state) => state.removedSnsUrl),
+      (_, removed) => _onRemovedSnsUrl(removed),
+    );
     final state = ref.watch(_provider);
     final form = state.form;
     if (form == null) return const SizedBox.shrink();

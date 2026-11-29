@@ -21,6 +21,7 @@ import '../../../../shared/widgets/app_tab_list.dart';
 import '../../../../shared/widgets/app_tag.dart';
 import '../../../../shared/widgets/app_text_area.dart';
 import '../../../../shared/widgets/app_text_field.dart';
+import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import 'sections/common_gallery_section.dart';
 import 'sections/gallery_item.dart';
@@ -493,6 +494,37 @@ class _WidgetGalleryViewState extends State<WidgetGalleryView> {
             icon: Icon(Icons.info_outline),
           ),
           AppNotice(message: '신청 마감까지 1일 남았어요', type: AppNoticeType.warning),
+        ],
+      ),
+    ),
+    GalleryItem(
+      code: 'AppToast · showAppToast',
+      figma: 'Toast',
+      web: '-',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.x3,
+        children: [
+          const AppToast(
+            message: '김민수님 2명 입장했어요',
+            icon: AppIcon(AppIcons.checkCircle),
+            trailing: Text('19:02'),
+          ),
+          const AppToast(
+            message: '링크를 삭제했어요.',
+            trailing: Text(
+              '되돌리기',
+              style: TextStyle(decoration: TextDecoration.underline),
+            ),
+          ),
+          Builder(
+            builder: (context) => AppButton(
+              label: '토스트 띄우기',
+              variant: AppButtonVariant.weak,
+              size: AppButtonSize.small,
+              onPressed: () => showAppToast(context, message: '링크를 삭제했어요.'),
+            ),
+          ),
         ],
       ),
     ),

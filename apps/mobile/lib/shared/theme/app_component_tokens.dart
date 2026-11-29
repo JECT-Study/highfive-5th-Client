@@ -112,6 +112,15 @@ abstract final class AppNoticeTokens {
   static const radius = AppRadius.md;
 }
 
+/// Toast (Figma `Toast`, 1681:13625). 잠깐 떴다 사라지는 안내.
+abstract final class AppToastTokens {
+  static const paddingX = 12.0;
+  static const paddingY = 10.0;
+  static const gap = 4.0;
+  static const iconSize = 20.0;
+  static const radius = AppRadius.md;
+}
+
 /// Dialog (Figma `Dialog`).
 abstract final class AppDialogTokens {
   static const width = 323.0;
