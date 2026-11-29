@@ -90,7 +90,6 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
       }
     });
     final detail = ref.watch(detailProvider);
-    if (detail.isReloading) return const LoadingView();
     // 없는 공연·참여하지 않은 공연은 이전 값이 있어도 더 보여 주지 않는다 (삭제·빼기 뒤 다시 불러온 경우).
     if (_isForbidden(detail.error)) return _forbidden();
     if (_isNotFound(detail.error)) return _notFound();
@@ -108,7 +107,7 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
       );
     }
     final concert = detail.value;
-    if (concert == null) return const LoadingView();
+    if (concert == null || detail.isReloading) return const LoadingView();
     if (concert.myBandIds.isEmpty) return _forbidden();
     // 참여 밴드 조회도 같은 접근 규칙(참여 팀 멤버)을 따른다. 403·404면 이전 목록이 있어도 내용을 막는다.
     final participantsError = ref
