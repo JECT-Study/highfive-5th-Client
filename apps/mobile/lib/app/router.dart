@@ -10,6 +10,10 @@ import '../features/auth/presentation/views/profile_info_view.dart';
 import '../features/auth/presentation/views/profile_photo_view.dart';
 import '../features/auth/presentation/views/splash_view.dart';
 import '../features/auth/presentation/views/terms_detail_view.dart';
+import '../features/bands/presentation/views/band_basics_view.dart';
+import '../features/bands/presentation/views/band_details_view.dart';
+import '../features/bands/presentation/views/band_photo_view.dart';
+import '../features/bands/presentation/views/band_start_view.dart';
 import '../features/chat/models/chat_room.dart';
 import '../features/chat/presentation/providers/chat_providers.dart';
 import '../features/chat/presentation/views/chat_list_view.dart';
@@ -57,6 +61,15 @@ const _profileRoutes = {
   AppRoutes.onboardingProfilePhoto,
 };
 
+/// 온보딩 밴드 시작 화면들. 속한 밴드가 없을 때(`nextStep` bandStart)만 연다.
+/// 코드로 합류하기(`onboardingBandJoin`)는 그 화면을 만들 때 추가한다.
+const _bandStartRoutes = {
+  AppRoutes.onboardingBand,
+  AppRoutes.onboardingBandNew,
+  AppRoutes.onboardingBandNewDetails,
+  AppRoutes.onboardingBandNewPhoto,
+};
+
 /// 세션 상태에 맞는 경로. 그대로 두면 null.
 ///
 /// - 세션을 읽는 중 → 스플래시
@@ -64,9 +77,10 @@ const _profileRoutes = {
 /// - 로그인 됨 + 약관 동의 전(`nextStep` terms) → 로그인 화면에 머문다. 약관 동의 시트는 로그인 화면이 띄우고,
 ///   약관 상세는 그 위에 쌓인다. 나머지는 로그인으로
 /// - 로그인 됨 + 프로필 만들기 전(`nextStep` profile) → 프로필 정보·사진 화면만, 나머지는 프로필 정보로
-/// - 로그인 됨 → 스플래시·로그인 전 화면·약관 상세·프로필 화면에 있으면 홈으로
-///   (프로필을 저장하면 세션이 바뀌어 사진 화면에서 나간다)
-/// 밴드 시작 단계는 그 화면이 생길 때 추가한다. 그 전까지는 홈으로 간다.
+/// - 로그인 됨 + 속한 밴드가 없음(`nextStep` bandStart) → 밴드 시작·새 밴드 화면만, 나머지는 밴드 시작으로
+///   (프로필을 저장하면 세션이 바뀌어 사진 화면에서 밴드 시작으로 간다)
+/// - 로그인 됨 → 스플래시·로그인 전 화면·약관 상세·프로필·밴드 시작 화면에 있으면 홈으로
+///   (밴드를 만들고 방 코드 팝업을 닫으면 세션이 바뀌어 홈으로 간다)
 String? sessionRedirect(
   AsyncValue<Session?> session,
   String location, {
@@ -93,10 +107,16 @@ String? sessionRedirect(
         ? null
         : AppRoutes.onboardingProfile;
   }
+  if (session.value!.nextStep == NextStep.bandStart) {
+    return _bandStartRoutes.contains(location)
+        ? null
+        : AppRoutes.onboardingBand;
+  }
   if (location == AppRoutes.splash ||
       _signedOutRoutes.contains(location) ||
       _isTermsDetail(location) ||
-      _profileRoutes.contains(location)) {
+      _profileRoutes.contains(location) ||
+      _bandStartRoutes.contains(location)) {
     return AppRoutes.home;
   }
   return null;
@@ -334,6 +354,48 @@ final routerProvider = Provider<GoRouter>(
               path: 'photo',
               builder: (context, state) =>
                   ProfilePhotoView(onBack: () => context.pop()),
+            ),
+          ],
+        ),
+        GoRoute(
+          path: AppRoutes.onboardingBand,
+          // push: 새 밴드 화면들을 차례로 쌓아 모두 같은 입력(BandCreateViewModel)을 본다.
+          builder: (context, state) => BandStartView(
+            onCreate: () => context.push(AppRoutes.onboardingBandNew),
+          ),
+          routes: [
+            GoRoute(
+              path: 'new',
+              builder: (context, state) => BandBasicsView(
+                onBack: () => context.pop(),
+                onNext: () => context.push(AppRoutes.onboardingBandNewDetails),
+              ),
+              routes: [
+                GoRoute(
+                  path: 'details',
+                  builder: (context, state) => BandDetailsView(
+                    onBack: () => context.pop(),
+                    onNext: () =>
+                        context.push(AppRoutes.onboardingBandNewPhoto),
+                  ),
+                  routes: [
+                    GoRoute(
+                      path: 'photo',
+                      builder: (context, state) => BandPhotoView(
+                        onBack: () => context.pop(),
+                        // 사진·정보 2를 닫고 정보 1로 돌아가 이름을 다시 확인한다.
+                        onNameTaken: () =>
+                            context.go(AppRoutes.onboardingBandNew),
+                        // 밴드가 생겼다: 서버 규칙상 다음은 홈이다 (docs/api/band-create.md).
+                        // 세션이 바뀌면 redirect가 홈으로 옮긴다.
+                        onCreated: (_) => ref
+                            .read(sessionProvider.notifier)
+                            .updateNextStep(NextStep.home),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ],
         ),
