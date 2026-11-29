@@ -1,0 +1,82 @@
+{
+  "project_info": {
+    "project_number": "620350281095",
+    "project_id": "highfive-514104",
+    "storage_bucket": "highfive-514104.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:620350281095:android:fe7978f693eed1f52aaf22",
+        "android_client_info": {
+          "package_name": "com.ject.highfive"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "620350281095-d3ubpmrm04ipo0gakrommsd3l7qjs4h0.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAd7fq6Ls3-fNu5_rhnX0DR9QJkUManDkI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "620350281095-d3ubpmrm04ipo0gakrommsd3l7qjs4h0.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "620350281095-0h5cs8o86celcea40kv3u22gp3994n3a.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.ject.highfive.dev"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:620350281095:android:f9955670d75106f42aaf22",
+        "android_client_info": {
+          "package_name": "com.ject.highfive.dev"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "620350281095-d3ubpmrm04ipo0gakrommsd3l7qjs4h0.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAd7fq6Ls3-fNu5_rhnX0DR9QJkUManDkI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "620350281095-d3ubpmrm04ipo0gakrommsd3l7qjs4h0.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "620350281095-0h5cs8o86celcea40kv3u22gp3994n3a.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.ject.highfive.dev"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
