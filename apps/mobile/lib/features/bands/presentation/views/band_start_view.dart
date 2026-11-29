@@ -10,12 +10,14 @@ import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/onboarding/onboarding_option_card.dart';
 import '../../models/band_failure.dart';
 import '../view_models/band_join_view_model.dart';
+import '../widgets/band_invite_sheet.dart';
 
 /// 온보딩 밴드 시작: 새 밴드 만들기 또는 코드로 합류하기
 /// (Figma `온보딩-계정생성-새밴드만들기`, node `2216:140356`; 잘못된 코드 `2216:140335`).
 ///
 /// "새 밴드 만들기"를 누르면 밴드 정보 1로 간다.
-/// 코드 4자리를 넣고 "다음"을 누르면 밴드를 찾는다 (기능명세서 5, docs/api/band-join.md).
+/// 코드 4자리를 넣고 "다음"을 누르면 밴드를 찾고, 찾으면 "이 밴드가 맞나요?" 시트를 연다
+/// (기능명세서 5, docs/api/band-join.md).
 class BandStartView extends ConsumerStatefulWidget {
   const BandStartView({super.key, required this.onCreate});
 
@@ -65,8 +67,22 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
     );
   }
 
+  /// 밴드를 찾으면 확인 시트를 연다. 어떻게 닫히든(다시 입력하기·바깥 누르기·뒤로 가기)
+  /// 입력칸으로 돌아간다. 합류했으면 [BandJoinViewModel.dismissInvite]가 무시한다.
+  Future<void> _openInviteSheet() async {
+    await showBandInviteSheet(context);
+    if (!mounted) return;
+    ref.read(bandJoinViewModelProvider.notifier).dismissInvite();
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen(bandJoinViewModelProvider.select((s) => s.invite != null), (
+      wasOpen,
+      isOpen,
+    ) {
+      if (wasOpen == false && isOpen) _openInviteSheet();
+    });
     final state = ref.watch(bandJoinViewModelProvider);
     final viewModel = ref.read(bandJoinViewModelProvider.notifier);
     final colors = context.colors;

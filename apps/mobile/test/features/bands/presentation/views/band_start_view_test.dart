@@ -1,15 +1,26 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/features/bands/data/repositories/band_join_repository.dart';
 import 'package:highfive/features/bands/data/repositories/fake_band_join_repository.dart';
+import 'package:highfive/features/bands/models/band_failure.dart';
+import 'package:highfive/features/bands/models/band_invite.dart';
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
 import 'package:highfive/features/bands/presentation/views/band_start_view.dart';
+import 'package:highfive/features/bands/presentation/widgets/band_invite_sheet.dart';
+import 'package:highfive/features/bands/presentation/widgets/band_invite_summary.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_dialog.dart';
 
 /// 화면을 띄우고 "새 밴드 만들기"가 눌린 기록을 돌려받는다.
 /// 저장소는 dev 가짜 목록(`K7QX` 합류 가능, `AB12` 이미 합류)을 쓴다.
-Future<List<String>> _pump(WidgetTester tester) async {
+Future<List<String>> _pump(
+  WidgetTester tester, [
+  BandJoinRepository? repository,
+]) async {
   final calls = <String>[];
   tester.view.physicalSize = const Size(375, 900);
   tester.view.devicePixelRatio = 1;
@@ -17,7 +28,9 @@ Future<List<String>> _pump(WidgetTester tester) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        bandJoinRepositoryProvider.overrideWithValue(FakeBandJoinRepository()),
+        bandJoinRepositoryProvider.overrideWithValue(
+          repository ?? FakeBandJoinRepository(),
+        ),
       ],
       child: MaterialApp(
         theme: AppTheme.light,
@@ -26,6 +39,34 @@ Future<List<String>> _pump(WidgetTester tester) async {
     ),
   );
   return calls;
+}
+
+/// 찾기는 늘 dev `K7QX` 밴드를 돌려주고, 합류는 [joinResult]가 끝날 때까지 기다리거나 [joinError]로 실패한다.
+class _ScriptedRepository implements BandJoinRepository {
+  _ScriptedRepository({this.joinResult, this.joinError});
+
+  final Completer<JoinedBand>? joinResult;
+  final Object? joinError;
+  int joinCount = 0;
+
+  @override
+  Future<BandInvite> findByCode(String inviteCode) async =>
+      FakeBandJoinRepository.devInvites['K7QX']!;
+
+  @override
+  Future<JoinedBand> join(String inviteCode) {
+    joinCount++;
+    if (joinError case final error?) return Future.error(error);
+    return joinResult?.future ?? Future.value((id: 1, name: '소음공장'));
+  }
+}
+
+/// 코드를 넣고 "다음"을 눌러 시트가 다 열릴 때까지 기다린다.
+Future<void> _find(WidgetTester tester, String code) async {
+  await tester.enterText(find.byKey(BandStartView.codeFieldKey), code);
+  await tester.pump();
+  await tester.tap(find.byKey(BandStartView.nextButtonKey));
+  await tester.pumpAndSettle();
 }
 
 AppButton _next(WidgetTester tester) =>
@@ -84,15 +125,71 @@ void main() {
     });
   }
 
-  testWidgets('있는 코드는 안내 없이 다음이 꺼진다 (시트가 열린다)', (tester) async {
+  testWidgets('있는 코드는 확인 시트를 열고, 다시 입력하기는 닫고 코드를 남긴다', (tester) async {
     await _pump(tester);
-    await tester.enterText(find.byKey(BandStartView.codeFieldKey), 'K7QX');
+    await _find(tester, 'K7QX');
+
+    expect(find.byType(BandInviteSheet), findsOneWidget);
+    expect(find.byType(BandInviteSummary), findsOneWidget);
+
+    await tester.tap(find.byKey(BandInviteSheet.retryButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BandInviteSheet), findsNothing);
+    expect(_fieldText(tester), 'K7QX');
+    expect(_next(tester).onPressed, isNotNull);
+  });
+
+  testWidgets('합류 중에는 버튼이 눌리지 않는다', (tester) async {
+    final join = Completer<JoinedBand>();
+    final repository = _ScriptedRepository(joinResult: join);
+    await _pump(tester, repository);
+    await _find(tester, 'K7QX');
+
+    await tester.tap(find.byKey(BandInviteSheet.joinButtonKey));
     await tester.pump();
 
-    await tester.tap(find.byKey(BandStartView.nextButtonKey));
+    expect(
+      tester
+          .widget<AppButton>(find.byKey(BandInviteSheet.retryButtonKey))
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(find.byKey(BandInviteSheet.joinButtonKey));
+    expect(repository.joinCount, 1);
+    join.complete((id: 1, name: '소음공장'));
     await tester.pump();
+  });
 
-    expect(find.byKey(BandStartView.codeMessageKey), findsNothing);
-    expect(_next(tester).onPressed, isNull);
+  testWidgets('합류 때 이미 합류한 밴드면 시트를 닫고 입력칸 아래 안내', (tester) async {
+    await _pump(
+      tester,
+      _ScriptedRepository(
+        joinError: const BandFailure(BandFailureReason.alreadyMember),
+      ),
+    );
+    await _find(tester, 'K7QX');
+
+    await tester.tap(find.byKey(BandInviteSheet.joinButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BandInviteSheet), findsNothing);
+    expect(find.byKey(BandStartView.codeMessageKey), findsOneWidget);
+  });
+
+  testWidgets('합류 때 연결이 끊기면 시트를 둔 채 안내를 띄운다', (tester) async {
+    await _pump(
+      tester,
+      _ScriptedRepository(
+        joinError: const BandFailure(BandFailureReason.network),
+      ),
+    );
+    await _find(tester, 'K7QX');
+
+    await tester.tap(find.byKey(BandInviteSheet.joinButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AppDialog), findsOneWidget);
+    expect(find.byType(BandInviteSheet), findsOneWidget);
   });
 }
