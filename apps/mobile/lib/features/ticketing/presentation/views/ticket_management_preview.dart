@@ -40,11 +40,46 @@ class TicketManagementPreview extends StatelessWidget {
   );
 }
 
-class _TicketManagementVisit extends ConsumerWidget {
+class _TicketManagementVisit extends ConsumerStatefulWidget {
   const _TicketManagementVisit();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_TicketManagementVisit> createState() =>
+      _TicketManagementVisitState();
+}
+
+class _TicketManagementVisitState extends ConsumerState<_TicketManagementVisit>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != null) {
+      ref.read(ticketPreviewSessionProvider).bindRoute(() => route.isActive);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(ticketPreviewSessionProvider).refreshLifetime();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     if (!kDebugMode) return const SizedBox.shrink();
     final session = ref.watch(ticketPreviewSessionProvider);
     return PopScope<Object?>(
@@ -115,6 +150,9 @@ class _TicketManagementVisit extends ConsumerWidget {
                         ticketReversalRepositoryProvider.overrideWithValue(
                           session.roster,
                         ),
+                        ticketRefundRepositoryProvider.overrideWithValue(
+                          session.roster,
+                        ),
                         ticketRosterViewModelProvider.overrideWith2(
                           TicketRosterViewModel.new,
                         ),
@@ -183,7 +221,7 @@ class _TicketManagementBody extends ConsumerWidget {
         appBar: AppTopBar(title: '티켓 관리'),
         body: AppNotice(
           key: ValueKey('ticketAccess_denied'),
-          message: '공연 참여 권한이 필요해요. 합성 참여자를 선택해 주세요.',
+          message: '공연 참여 권한이 필요해요.\n합성 참여자를 선택해 주세요.',
         ),
       );
     }

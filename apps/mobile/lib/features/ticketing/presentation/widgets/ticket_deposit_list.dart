@@ -54,6 +54,9 @@ class _TicketDepositListState extends ConsumerState<TicketDepositList> {
     };
     _selected.retainAll(eligible);
     final selected = Set<String>.of(_selected);
+    final selectedRows = widget.applicants
+        .where((row) => selected.contains(row.id))
+        .toList();
     final failure = command.error;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -108,7 +111,9 @@ class _TicketDepositListState extends ConsumerState<TicketDepositList> {
               label: '입금 확인하기',
               variant: AppButtonVariant.weak,
               onPressed: eligible.contains(row.id) && !command.isLoading
-                  ? () => vm.confirm({row.id})
+                  ? () {
+                      if (row.isReadable) vm.confirm({row.id});
+                    }
                   : null,
             ),
             if (ticketDepositRestriction(actor, row) case final reason?)
@@ -139,7 +144,11 @@ class _TicketDepositListState extends ConsumerState<TicketDepositList> {
           loading: command.isLoading,
           onPressed: selected.isEmpty || command.isLoading
               ? null
-              : () => vm.confirm(selected),
+              : () {
+                  if (selectedRows.every((row) => row.isReadable)) {
+                    vm.confirm(selected);
+                  }
+                },
         ),
       ],
     );

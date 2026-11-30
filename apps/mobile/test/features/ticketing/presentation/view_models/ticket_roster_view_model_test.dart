@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:highfive/features/ticketing/data/repositories/fixture_ticket_roster_repository.dart';
+
+import '../../roster_fixture.dart';
+
 import 'package:highfive/features/ticketing/data/repositories/local_ticket_account_owner_repository.dart';
 import 'package:highfive/features/ticketing/data/repositories/ticket_roster_repository.dart';
 import 'package:highfive/features/ticketing/models/ticket_applicant.dart';
@@ -70,7 +72,9 @@ void main() {
     final authority = LocalTicketAccountOwnerRepository();
     addTearDown(authority.dispose);
     authority.assign(_host, _host.actorId);
-    final oldRows = await FixtureTicketRosterRepository(authority).load(_host);
+    final fixture = rosterFixture(authority);
+    addTearDown(fixture.dispose);
+    final oldRows = await fixture.load(_host);
     final actors = ValueNotifier<TicketPageScope>((
       concertId: _host.concertId,
       actorId: _host.actorId,
@@ -80,6 +84,11 @@ void main() {
     final repository = _QueuedRosterRepository();
     final container = ProviderContainer(
       overrides: [
+        ...rosterFixtureOverrides(
+          roster: false,
+          deposit: false,
+          reversal: false,
+        ),
         ticketRosterActorScopeProvider.overrideWithValue(actors),
         ticketRosterRepositoryProvider.overrideWithValue(repository),
       ],
@@ -113,7 +122,10 @@ void main() {
   test('대기 중인 조회는 빈 명단으로 취급하지 않고 실패는 오류로 남는다', () async {
     final repository = _HeldRosterRepository();
     final container = ProviderContainer(
-      overrides: [ticketRosterRepositoryProvider.overrideWithValue(repository)],
+      overrides: [
+        ...rosterFixtureOverrides(roster: false),
+        ticketRosterRepositoryProvider.overrideWithValue(repository),
+      ],
     );
     addTearDown(container.dispose);
     final provider = ticketRosterViewModelProvider(_host);
@@ -132,7 +144,9 @@ void main() {
   });
 
   test('검색·상태·밴드 선택을 함께 적용하고 계정별 상태는 섞지 않는다', () async {
-    final container = ProviderContainer();
+    final container = ProviderContainer(
+      overrides: [...rosterFixtureOverrides()],
+    );
     addTearDown(container.dispose);
     final hostProvider = ticketRosterViewModelProvider(_host);
     final memberProvider = ticketRosterViewModelProvider(_member);
@@ -182,6 +196,7 @@ void main() {
     authority.assign(_host, _member.actorId);
     final container = ProviderContainer(
       overrides: [
+        ...rosterFixtureOverrides(),
         ticketAccountOwnerRepositoryProvider.overrideWithValue(authority),
       ],
     );

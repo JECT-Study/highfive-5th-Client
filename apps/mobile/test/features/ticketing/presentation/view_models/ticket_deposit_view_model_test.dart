@@ -1,3 +1,5 @@
+import '../../roster_fixture.dart';
+
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,6 +42,7 @@ void main() {
     final repository = _HeldDeposit();
     final container = ProviderContainer(
       overrides: [
+        ...rosterFixtureOverrides(deposit: false),
         ticketDepositRepositoryProvider.overrideWithValue(repository),
       ],
     );
@@ -61,7 +64,9 @@ void main() {
   });
 
   test('권한 거부는 오류로 남고 권한을 얻은 뒤 재시도하면 실제 행이 바뀐다', () async {
-    final container = ProviderContainer();
+    final container = ProviderContainer(
+      overrides: [...rosterFixtureOverrides()],
+    );
     addTearDown(container.dispose);
     final provider = ticketDepositViewModelProvider(_host);
     container.listen(provider, (_, _) {});

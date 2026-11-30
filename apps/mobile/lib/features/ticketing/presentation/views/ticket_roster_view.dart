@@ -76,7 +76,7 @@ class _TicketRosterViewState extends ConsumerState<TicketRosterView> {
     final provider = ticketRosterViewModelProvider(scope);
     final state = ref.watch(provider);
     ref.listen(provider, (_, next) {
-      final text = next.value?.query.text ?? '';
+      final text = ref.read(provider.notifier).query.text;
       if (_search.text != text) {
         _search.value = TextEditingValue(
           text: text,
@@ -89,27 +89,49 @@ class _TicketRosterViewState extends ConsumerState<TicketRosterView> {
       skipLoadingOnRefresh: false,
       skipLoadingOnReload: false,
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (error, _) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.x5),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: AppSpacing.x4,
-            children: [
-              Text(switch (error) {
-                TicketRosterFailure(reason: TicketRosterFailureReason.denied) =>
-                  '티켓 명단을 볼 권한이 없어요.',
-                _ => '명단을 불러오지 못했어요. 다시 시도해 주세요.',
-              }, style: context.textStyles.body1Regular),
-              AppButton(
-                label: '다시 시도',
-                onPressed: ref.read(provider.notifier).retry,
-                variant: AppButtonVariant.weak,
+      error: (error, _) =>
+          error is TicketRosterFailure &&
+              error.reason == TicketRosterFailureReason.expired
+          ? Padding(
+              key: const ValueKey('ticketRoster_expired'),
+              padding: const EdgeInsets.all(AppSpacing.x5),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: AppSpacing.x4,
+                children: [
+                  if (error.totals case final totals?)
+                    TicketTeamTotalsSection(totals: totals),
+                  Text(
+                    '공연이 종료되어 합성 관객 정보를 더 이상 볼 수 없어요.',
+                    style: context.textStyles.body1Regular,
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
-      ),
+            )
+          : Center(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.x5),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: AppSpacing.x4,
+                  children: [
+                    Text(switch (error) {
+                      TicketRosterFailure(
+                        reason: TicketRosterFailureReason.denied,
+                      ) =>
+                        '티켓 명단을 볼 권한이 없어요.',
+                      _ => '명단을 불러오지 못했어요. 다시 시도해 주세요.',
+                    }, style: context.textStyles.body1Regular),
+                    AppButton(
+                      label: '다시 시도',
+                      onPressed: ref.read(provider.notifier).retry,
+                      variant: AppButtonVariant.weak,
+                    ),
+                  ],
+                ),
+              ),
+            ),
       data: (data) {
         final vm = ref.read(provider.notifier);
         final visible = data.visible;

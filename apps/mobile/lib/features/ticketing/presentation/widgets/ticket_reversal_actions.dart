@@ -12,6 +12,7 @@ import '../../models/ticket_roster_scope.dart';
 import '../providers/ticket_account_owner_providers.dart';
 import '../providers/ticket_preview_session_provider.dart';
 import '../view_models/ticket_reversal_view_model.dart';
+import 'ticket_refund_action.dart';
 
 /// Figma 2216:134754/134860/135002. 합성 행의 취소·복원·환불 기록만 한다.
 /// Layout: 기존 신청 행 아래에 놓고 부모의 세로 스크롤을 공유한다.
@@ -55,6 +56,7 @@ class TicketReversalActions extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.x2,
       children: [
+        TicketRefundAction(scope: scope, applicant: row),
         if (action != null)
           AppButton(
             key: ValueKey('ticketReversal_${action.name}_${row.id}'),
@@ -70,7 +72,8 @@ class TicketReversalActions extends ConsumerWidget {
                 : () async {
                     final generation = session.generation;
                     final requested = scope;
-                    if (generation != renderGeneration ||
+                    if (!row.isReadable ||
+                        generation != renderGeneration ||
                         !session.isCurrent(requested)) {
                       return;
                     }
@@ -98,6 +101,7 @@ class TicketReversalActions extends ConsumerWidget {
                       destructive: true,
                     );
                     if (confirmed &&
+                        row.isReadable &&
                         context.mounted &&
                         session.generation == generation &&
                         session.isCurrent(requested)) {

@@ -1,3 +1,5 @@
+import '../../roster_fixture.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,15 +38,13 @@ Future<TicketPreviewSession> _mount(
         () => DateTime(2026, 11, 28),
       ),
       ticketAccountOwnerRepositoryProvider.overrideWithValue(authority),
-      ticketRosterStoreProvider.overrideWithValue(repository),
+      ticketRosterStoreProvider.overrideWith((ref) {
+        ref.onDispose(repository.dispose);
+        return repository;
+      }),
     ],
   );
-  addTearDown(container.dispose);
-  final rootSubscription = container.listen(
-    ticketReversalViewModelProvider(_host),
-    (_, _) {},
-  );
-  addTearDown(rootSubscription.close);
+  container.listen(ticketReversalViewModelProvider(_host), (_, _) {});
   final rootCommand = container.read(
     ticketReversalViewModelProvider(_host).notifier,
   );
@@ -132,10 +132,13 @@ void main() {
   setUp(() {
     authority = LocalTicketAccountOwnerRepository();
     authority.assign(_host, _host.actorId);
-    repository = FixtureTicketRosterRepository(authority);
+    repository = FixtureTicketRosterRepository(
+      authority,
+      isCurrent: (_) => true,
+      now: () => DateTime(2026, 11, 28),
+    );
   });
   tearDown(() async {
-    await repository.dispose();
     await authority.dispose();
   });
 
@@ -157,6 +160,7 @@ void main() {
     expect(current.consumedQuantity, 1);
     expect(current.outbox, isEmpty);
     await tester.pumpAndSettle();
+    await closeRosterFixtures(tester);
     expect(tester.takeException(), isNull);
   });
 
@@ -185,6 +189,7 @@ void main() {
       ),
       findsNothing,
     );
+    await closeRosterFixtures(tester);
     expect(tester.takeException(), isNull);
   });
 
@@ -212,6 +217,7 @@ void main() {
       TicketApplicationStatus.pending,
     );
     expect((await repository.readReversalState(_host)).outbox, isEmpty);
+    await closeRosterFixtures(tester);
   });
 
   testWidgets('취소 요청 버튼은 확인 후 취소 상태와 합성 알림을 남긴다', (tester) async {
@@ -230,6 +236,7 @@ void main() {
       TicketCancellationStatus.completed,
     );
     expect((await repository.readReversalState(_host)).outbox, hasLength(1));
+    await closeRosterFixtures(tester);
     expect(tester.takeException(), isNull);
   });
 
@@ -248,6 +255,7 @@ void main() {
           .cancellation,
       TicketCancellationStatus.completed,
     );
+    await closeRosterFixtures(tester);
     expect(tester.takeException(), isNull);
   });
 
@@ -310,6 +318,7 @@ void main() {
       memberState.applicants.every((row) => row.bandId == 'demo-band-b'),
       isTrue,
     );
+    await closeRosterFixtures(tester);
     expect(tester.takeException(), isNull);
   });
 
@@ -343,6 +352,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AppDialog), findsNothing);
       expect((await repository.readReversalState(_host)).outbox, isEmpty);
+      await closeRosterFixtures(tester);
       expect(tester.takeException(), isNull);
     });
     testWidgets('행위자 왕복 뒤 이전 ${scenario.action} 확인은 명단과 효과를 바꾸지 않는다', (
@@ -387,6 +397,7 @@ void main() {
       );
       expect(after.consumedQuantity, before.consumedQuantity);
       expect(after.outbox, isEmpty);
+      await closeRosterFixtures(tester);
       expect(tester.takeException(), isNull);
     });
   }
@@ -451,6 +462,7 @@ void main() {
       rows.singleWhere((row) => row.id == 'demo-application-12').status,
       TicketApplicationStatus.confirmed,
     );
+    await closeRosterFixtures(tester);
     expect(tester.takeException(), isNull);
   });
 }

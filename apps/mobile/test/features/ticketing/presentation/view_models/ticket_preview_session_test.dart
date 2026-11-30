@@ -40,7 +40,11 @@ void main() {
     addTearDown(pages.dispose);
     final owners = LocalTicketAccountOwnerRepository();
     addTearDown(owners.dispose);
-    final roster = FixtureTicketRosterRepository(owners);
+    final roster = FixtureTicketRosterRepository(
+      owners,
+      isCurrent: (_) => true,
+      now: () => now,
+    );
     addTearDown(roster.dispose);
     session = TicketPreviewSession(
       pages,
@@ -54,6 +58,7 @@ void main() {
       roster,
       now: () => now,
     );
+    session.bindRoute(() => true);
   });
   tearDown(() => session.dispose());
 
@@ -61,6 +66,9 @@ void main() {
     test('실제 Provider 재진입은 $action 판매 상태와 담당자·페이지를 보존한다', () async {
       final container = ProviderContainer(
         overrides: [
+          ticketPreviewSessionProvider.overrideWith(
+            (ref) => createTicketPreviewSession(ref)..bindRoute(() => true),
+          ),
           ticketSettingsClockProvider.overrideWithValue(
             () => DateTime(2026, 11, 28),
           ),

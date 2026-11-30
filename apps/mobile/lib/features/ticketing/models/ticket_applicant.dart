@@ -12,15 +12,48 @@ enum TicketCancellationStatus {
   completed,
 }
 
-/// 화면과 후속 티켓 작업이 공유하는, 이미 가려진 조회 결과.
-/// 원본 이름·전화번호·계좌 정보는 이 모델에 들어오지 않는다.
+/// 읽기 전용 표시 투영. 저장소의 식별 필드 삭제 권한을 전달하지 않는다.
 class TicketApplicant {
-  const TicketApplicant({
+  factory TicketApplicant({
+    required String id,
+    required String concertId,
+    required String maskedLabel,
+    required String phoneSuffix,
+    required String? depositorLabel,
+    required int quantity,
+    required int requestedAmount,
+    required int depositedAmount,
+    required int enteredCount,
+    required String bandId,
+    required String bandLabel,
+    required DateTime requestedAt,
+    required TicketApplicationChannel channel,
+    required TicketApplicationStatus status,
+    required TicketCancellationStatus cancellation,
+  }) => TicketApplicant._(
+    maskedLabel,
+    phoneSuffix,
+    depositorLabel,
+    id: id,
+    concertId: concertId,
+    quantity: quantity,
+    requestedAmount: requestedAmount,
+    depositedAmount: depositedAmount,
+    enteredCount: enteredCount,
+    bandId: bandId,
+    bandLabel: bandLabel,
+    requestedAt: requestedAt,
+    channel: channel,
+    status: status,
+    cancellation: cancellation,
+  );
+
+  TicketApplicant._(
+    this._maskedLabel,
+    this._phoneSuffix,
+    this._depositorLabel, {
     required this.id,
     required this.concertId,
-    required this.maskedLabel,
-    required this.phoneSuffix,
-    required this.depositorLabel,
     required this.quantity,
     required this.requestedAmount,
     required this.depositedAmount,
@@ -33,26 +66,37 @@ class TicketApplicant {
     required this.cancellation,
   });
 
-  // 명세 없음: id/concertId/bandId는 합성 데이터의 식별자다.
+  // 명세 없음: 합성 ID·수량·원화·팀·시각·처리 상태이며 서버 DTO가 아니다.
   final String id;
   final String concertId;
   final String bandId;
-  // 명세 없음: 신원과 무관한 마스킹 표기와 네 자리 합성 접미사만 둔다.
-  final String maskedLabel;
-  final String phoneSuffix;
-  // 명세 없음: 권한 없는 조회 결과에는 입금자 표기 자체가 없다.
-  final String? depositorLabel;
   final String bandLabel;
-  // 명세 없음: 원화 정수 금액, 신청 수량, 입장 인원은 서버 합의 전이다.
   final int quantity;
   final int requestedAmount;
   final int depositedAmount;
   final int enteredCount;
-  // 명세 없음: 신청 시각·채널·상태·취소 단계는 시안 기반 로컬 필드다.
   final DateTime requestedAt;
   final TicketApplicationChannel channel;
   final TicketApplicationStatus status;
   final TicketCancellationStatus cancellation;
+  final String _maskedLabel;
+  final String _phoneSuffix;
+  final String? _depositorLabel;
+  bool Function()? _canRead;
+  bool Function()? _canReadDepositor;
+  String Function()? _readMaskedLabel;
+  String Function()? _readPhoneSuffix;
+  String? Function()? _readDepositorLabel;
+
+  bool get isReadable => _canRead?.call() ?? true;
+  String get maskedLabel =>
+      isReadable ? _readMaskedLabel?.call() ?? _maskedLabel : '';
+  String get phoneSuffix =>
+      isReadable ? _readPhoneSuffix?.call() ?? _phoneSuffix : '';
+  String? get depositorLabel =>
+      isReadable && (_canReadDepositor?.call() ?? true)
+      ? _readDepositorLabel?.call() ?? _depositorLabel
+      : null;
 
   TicketApplicant withConfirmedDeposit() => withApplicationState(
     status: TicketApplicationStatus.confirmed,
@@ -64,39 +108,66 @@ class TicketApplicant {
     required TicketApplicationStatus status,
     required TicketCancellationStatus cancellation,
     required int depositedAmount,
-  }) => TicketApplicant(
-    id: id,
-    concertId: concertId,
-    maskedLabel: maskedLabel,
-    phoneSuffix: phoneSuffix,
-    depositorLabel: depositorLabel,
-    quantity: quantity,
-    requestedAmount: requestedAmount,
-    depositedAmount: depositedAmount,
-    enteredCount: enteredCount,
-    bandId: bandId,
-    bandLabel: bandLabel,
-    requestedAt: requestedAt,
-    channel: channel,
-    status: status,
-    cancellation: cancellation,
-  );
+  }) {
+    final copy = TicketApplicant(
+      id: id,
+      concertId: concertId,
+      maskedLabel: _canRead == null ? _maskedLabel : '',
+      phoneSuffix: _canRead == null ? _phoneSuffix : '',
+      depositorLabel: _canRead == null ? _depositorLabel : null,
+      quantity: quantity,
+      requestedAmount: requestedAmount,
+      depositedAmount: depositedAmount,
+      enteredCount: enteredCount,
+      bandId: bandId,
+      bandLabel: bandLabel,
+      requestedAt: requestedAt,
+      channel: channel,
+      status: status,
+      cancellation: cancellation,
+    );
+    if (_canRead == null) {
+      return copy;
+    }
+    return copy.project(
+      canRead: () => isReadable,
+      canReadDepositor: () => true,
+      readMaskedLabel: () => maskedLabel,
+      readPhoneSuffix: () => phoneSuffix,
+      readDepositorLabel: () => depositorLabel,
+    );
+  }
 
-  TicketApplicant withoutDepositor() => TicketApplicant(
-    id: id,
-    concertId: concertId,
-    maskedLabel: maskedLabel,
-    phoneSuffix: phoneSuffix,
-    depositorLabel: null,
-    quantity: quantity,
-    requestedAmount: requestedAmount,
-    depositedAmount: depositedAmount,
-    enteredCount: enteredCount,
-    bandId: bandId,
-    bandLabel: bandLabel,
-    requestedAt: requestedAt,
-    channel: channel,
-    status: status,
-    cancellation: cancellation,
-  );
+  TicketApplicant project({
+    required bool Function() canRead,
+    required bool Function() canReadDepositor,
+    String Function()? readMaskedLabel,
+    String Function()? readPhoneSuffix,
+    String? Function()? readDepositorLabel,
+  }) =>
+      TicketApplicant(
+          id: id,
+          concertId: concertId,
+          maskedLabel: '',
+          phoneSuffix: '',
+          depositorLabel: null,
+          quantity: quantity,
+          requestedAmount: requestedAmount,
+          depositedAmount: depositedAmount,
+          enteredCount: enteredCount,
+          bandId: bandId,
+          bandLabel: bandLabel,
+          requestedAt: requestedAt,
+          channel: channel,
+          status: status,
+          cancellation: cancellation,
+        )
+        .._canRead = (() => canRead() && isReadable)
+        .._canReadDepositor = canReadDepositor
+        .._readMaskedLabel = readMaskedLabel ?? (() => maskedLabel)
+        .._readPhoneSuffix = readPhoneSuffix ?? (() => phoneSuffix)
+        .._readDepositorLabel = readDepositorLabel ?? (() => depositorLabel);
+
+  TicketApplicant withoutDepositor() =>
+      project(canRead: () => isReadable, canReadDepositor: () => false);
 }

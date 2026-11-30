@@ -1,3 +1,5 @@
+import '../../roster_fixture.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,10 +43,6 @@ void main() {
         ),
       ),
     );
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      container.dispose();
-    });
     await tester.tap(find.byKey(const ValueKey('openPendingPreview')));
     await tester.pumpAndSettle();
     final session = ProviderScope.containerOf(
@@ -55,6 +53,7 @@ void main() {
     final scope = session.scope;
     navigator.currentState!.pop();
     await tester.pumpAndSettle();
+    await closeRosterFixtures(tester);
     expect(tester.takeException(), isNull);
     await expectLater(retired.load(scope), throwsA(isA<TicketRosterFailure>()));
   });
@@ -93,10 +92,6 @@ void main() {
           ),
         ),
       );
-      addTearDown(() async {
-        await tester.pumpWidget(const SizedBox.shrink());
-        container.dispose();
-      });
       await tester.tap(find.byKey(const ValueKey('openPreview')));
       await tester.pumpAndSettle();
       final first = ProviderScope.containerOf(
@@ -168,17 +163,9 @@ void main() {
         throwsA(isA<TicketRosterFailure>()),
       );
       await oldConfirm({'demo-application-09'});
-      final immediateRows = await canonical.load(host);
-      expect(
-        immediateRows
-            .where(
-              (row) => {
-                'demo-application-09',
-                'demo-application-12',
-              }.contains(row.id),
-            )
-            .every((row) => row.status == TicketApplicationStatus.pending),
-        isTrue,
+      await expectLater(
+        canonical.load(host),
+        throwsA(isA<TicketRosterFailure>()),
       );
       if (immediateReentry) {
         // 이전 경로 구독과 퇴장 애니메이션이 남아 있는 같은 프레임에 연다.
@@ -229,6 +216,18 @@ void main() {
       expect(await second.pages.find(second.pageScope), isNotNull);
       final rows = await second.roster.load(host);
       expect(
+        rows
+            .where(
+              (row) => {
+                'demo-application-09',
+                'demo-application-12',
+              }.contains(row.id),
+            )
+            .every((row) => row.status == TicketApplicationStatus.pending),
+        isTrue,
+      );
+
+      expect(
         rows.singleWhere((row) => row.id == 'demo-application-02').status,
         TicketApplicationStatus.confirmed,
       );
@@ -258,6 +257,7 @@ void main() {
         ),
       );
       expect(rendered.applicant.status, TicketApplicationStatus.confirmed);
+      await closeRosterFixtures(tester);
       expect(tester.takeException(), isNull);
     });
   }

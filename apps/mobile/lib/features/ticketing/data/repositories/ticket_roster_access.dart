@@ -6,39 +6,49 @@ import '../../models/ticket_entry_preview.dart';
 import '../../models/ticket_roster_scope.dart';
 import '../../models/ticket_reversal.dart';
 import '../../models/ticket_reversal_state.dart';
+import '../../models/ticket_refund_detail.dart';
 import 'fixture_ticket_roster_repository.dart';
 import 'ticket_deposit_repository.dart';
 import 'ticket_roster_repository.dart';
 import 'ticket_reversal_repository.dart';
+import 'ticket_refund_repository.dart';
 
 /// 공연 데이터는 상위 저장소에 두고 경로·행위자의 접근 수명만 제한한다.
 class TicketRosterAccess
     implements
         TicketRosterRepository,
         TicketDepositRepository,
-        TicketReversalRepository {
+        TicketReversalRepository,
+        TicketRefundRepository {
   TicketRosterAccess(
     this._store, {
     required this.scope,
     required this.isCurrent,
-  }) {
+    this.isVisitCurrent,
+  }) : _boundVisitGeneration = _store.visitGeneration {
     _subscription = _store.changes.listen((concertId) {
       if (concertId == scope.concertId) ++_authorityGeneration;
-      if (_active && isCurrent()) _changes.add(concertId);
+      if (isValid) _changes.add(concertId);
     });
     _rowSubscription = _store.rowChanges.listen((concertId) {
-      if (_active && isCurrent()) _rowChanges.add(concertId);
+      if (isValid) _rowChanges.add(concertId);
     });
   }
 
   final FixtureTicketRosterRepository _store;
   final TicketRosterScope scope;
   final bool Function() isCurrent;
+  final bool Function()? isVisitCurrent;
+  final int _boundVisitGeneration;
+  bool get isValid =>
+      _active && isCurrent() && _boundVisitGeneration == _store.visitGeneration;
   final _changes = StreamController<String>.broadcast(sync: true);
   final _rowChanges = StreamController<String>.broadcast(sync: true);
   late final StreamSubscription<String> _subscription;
   late final StreamSubscription<String> _rowSubscription;
   bool _active = true;
+  TicketRefundDetail? _openedRefund;
+  TicketRefundDetail? _exposedRefund;
   int _authorityGeneration = 0;
 
   @override
@@ -49,6 +59,7 @@ class TicketRosterAccess
 
   Future<void> dispose() async {
     _active = false;
+    closeRefund();
     await Future.wait<void>([
       _subscription.cancel(),
       _rowSubscription.cancel(),
@@ -60,13 +71,36 @@ class TicketRosterAccess
   @override
   Future<List<TicketApplicant>> load(TicketRosterScope scope) async {
     _requireQuery(scope);
-    final authorityGeneration = _authorityGeneration;
-    final rows = await _store.load(scope);
-    _requireQuery(scope);
-    if (_authorityGeneration != authorityGeneration) {
-      throw const TicketRosterFailure(TicketRosterFailureReason.denied);
+    final generation = _authorityGeneration;
+    TicketRosterFailure bound(TicketRosterFailure error) => TicketRosterFailure(
+      error.reason,
+      readTotals: () =>
+          isValid && _authorityGeneration == generation ? error.totals : null,
+    );
+    void recheck() {
+      _requireQuery(scope);
+      if (_authorityGeneration != generation) {
+        throw const TicketRosterFailure(TicketRosterFailureReason.denied);
+      }
+      _store.requireAccess(scope);
     }
-    return rows;
+
+    final List<TicketApplicant> rows;
+    try {
+      rows = await _store.load(scope);
+    } on TicketRosterFailure catch (error) {
+      recheck();
+      throw bound(error);
+    }
+    recheck();
+    return List.unmodifiable(
+      rows.map(
+        (row) => row.project(
+          canRead: () => isValid && scope == this.scope,
+          canReadDepositor: () => true,
+        ),
+      ),
+    );
   }
 
   @override
@@ -75,12 +109,45 @@ class TicketRosterAccess
   ) async {
     _requireCommand(scope);
     final authorityGeneration = _authorityGeneration;
-    final rows = await _store.loadEntryPreview(scope);
+    final List<TicketApplicant> rows;
+    try {
+      rows = await load(scope);
+    } on TicketRosterFailure {
+      throw const TicketDepositFailure(TicketDepositFailureReason.denied);
+    }
     _requireCommand(scope);
+    try {
+      _store.requireAccess(scope);
+    } on TicketRosterFailure {
+      throw const TicketDepositFailure(TicketDepositFailureReason.denied);
+    }
     if (_authorityGeneration != authorityGeneration) {
       throw const TicketDepositFailure(TicketDepositFailureReason.denied);
     }
-    return rows;
+    return List.unmodifiable(rows.map(TicketEntryPreview.fromApplicant));
+  }
+
+  @override
+  TicketRefundDetail openRefund(TicketRosterScope scope, String applicationId) {
+    _requireQuery(scope);
+    final detail = _store.openRefund(
+      scope,
+      applicationId,
+      isCurrentVisit: () => isValid && (isVisitCurrent?.call() ?? false),
+    );
+    _openedRefund = detail;
+    return _exposedRefund = TicketRefundDetail(
+      () => isValid && scope == this.scope && detail.placeholder != null,
+    );
+  }
+
+  @override
+  void closeRefund([TicketRefundDetail? detail]) {
+    if (detail != null && !identical(detail, _exposedRefund)) return;
+    final opened = _openedRefund;
+    _openedRefund = null;
+    _exposedRefund = null;
+    if (opened != null) _store.closeRefund(opened);
   }
 
   @override
@@ -98,13 +165,13 @@ class TicketRosterAccess
   }
 
   void _requireQuery(TicketRosterScope requested) {
-    if (!_active || requested != scope || !isCurrent()) {
+    if (!isValid || requested != scope) {
       throw const TicketRosterFailure(TicketRosterFailureReason.denied);
     }
   }
 
   void _requireReversal(TicketRosterScope requested) {
-    if (!_active || requested != scope || !isCurrent()) {
+    if (!isValid || requested != scope) {
       throw const TicketReversalFailure(TicketReversalFailureReason.denied);
     }
   }
@@ -128,6 +195,11 @@ class TicketRosterAccess
     final authorityGeneration = _authorityGeneration;
     final snapshot = await _store.readReversalState(scope);
     _requireReversal(scope);
+    try {
+      _store.requireAccess(scope);
+    } on TicketRosterFailure {
+      throw const TicketReversalFailure(TicketReversalFailureReason.denied);
+    }
     if (_authorityGeneration != authorityGeneration) {
       throw const TicketReversalFailure(TicketReversalFailureReason.denied);
     }
@@ -135,7 +207,7 @@ class TicketRosterAccess
   }
 
   void _requireCommand(TicketRosterScope requested) {
-    if (!_active || requested != scope || !isCurrent()) {
+    if (!isValid || requested != scope) {
       throw const TicketDepositFailure(TicketDepositFailureReason.denied);
     }
   }

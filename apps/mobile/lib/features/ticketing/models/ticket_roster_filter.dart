@@ -15,6 +15,7 @@ class TicketRosterQuery {
   final String? bandId;
 
   bool matches(TicketApplicant applicant) {
+    if (!applicant.isReadable) return false;
     final matchesFilter = switch (filter) {
       TicketRosterFilter.all => true,
       TicketRosterFilter.pending =>

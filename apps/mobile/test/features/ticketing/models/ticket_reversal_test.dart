@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:highfive/features/ticketing/data/repositories/fixture_ticket_roster_repository.dart';
+
+import '../roster_fixture.dart';
+
 import 'package:highfive/features/ticketing/data/repositories/local_ticket_account_owner_repository.dart';
 import 'package:highfive/features/ticketing/models/ticket_applicant.dart';
 import 'package:highfive/features/ticketing/models/ticket_reversal.dart';
@@ -12,7 +14,9 @@ void main() {
 
   setUp(() async {
     authority = LocalTicketAccountOwnerRepository();
-    rows = await FixtureTicketRosterRepository(authority).load(_host);
+    final repository = rosterFixture(authority);
+    addTearDown(repository.dispose);
+    rows = await repository.load(_host);
   });
   tearDown(() => authority.dispose());
 

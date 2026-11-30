@@ -21,6 +21,7 @@ class TicketTeamTotals {
     var amount = 0;
     var entered = 0;
     for (final row in rows) {
+      if (!row.isReadable) continue;
       final eligible =
           row.status == TicketApplicationStatus.confirmed ||
           row.status == TicketApplicationStatus.entered;

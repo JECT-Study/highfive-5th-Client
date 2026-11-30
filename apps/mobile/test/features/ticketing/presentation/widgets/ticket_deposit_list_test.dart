@@ -1,3 +1,5 @@
+import '../../roster_fixture.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,8 +41,9 @@ Future<void> _pump(
 
 void main() {
   testWidgets('계좌 주인 전체 선택은 유효 신청만 골라 같은 명단에 일괄 반영한다', (tester) async {
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
+    final container = ProviderContainer(
+      overrides: [...rosterFixtureOverrides()],
+    );
     container
         .read(ticketAccountOwnerRepositoryProvider)
         .assign(_host, _host.actorId);
@@ -90,12 +93,14 @@ void main() {
       rows.singleWhere((row) => row.id == 'demo-application-01').status,
       TicketApplicationStatus.pending,
     );
+    await closeRosterFixtures(tester);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('참여 멤버의 현장 단건 확인은 QR 자격을 활성화하지만 입장 수는 바꾸지 않는다', (tester) async {
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
+    final container = ProviderContainer(
+      overrides: [...rosterFixtureOverrides()],
+    );
     await _pump(tester, container, _member);
     await tester.ensureVisible(_key('confirm_demo-application-09'));
 
@@ -111,12 +116,14 @@ void main() {
     expect(row.qrEligible, isTrue);
     expect(row.enteredCount, 0);
     expect(row.remainingCount, 2);
+    await closeRosterFixtures(tester);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('주최자도 계좌 미지정이면 온라인 확인 버튼이 비활성이다', (tester) async {
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
+    final container = ProviderContainer(
+      overrides: [...rosterFixtureOverrides()],
+    );
     await _pump(tester, container, _host);
 
     expect(
@@ -127,5 +134,6 @@ void main() {
       tester.widget<AppButton>(_key('confirm_demo-application-09')).onPressed,
       isNotNull,
     );
+    await closeRosterFixtures(tester);
   });
 }

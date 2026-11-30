@@ -1,3 +1,5 @@
+import '../features/ticketing/roster_fixture.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -140,7 +142,6 @@ void main() {
         ),
       ],
     );
-    addTearDown(container.dispose);
     await container.read(sessionProvider.future);
     final router = container.read(routerProvider)..go(AppRoutes.devTicketPage);
     await tester.pumpWidget(
@@ -210,6 +211,7 @@ void main() {
       throwsA(isA<TicketPreviewAccessDenied>()),
     );
     expect(find.byKey(TicketPageView.createdKey), findsNothing);
+    await closeRosterFixtures(tester);
     expect(tester.takeException(), isNull);
   });
 
@@ -229,7 +231,6 @@ void main() {
             ),
           ],
         );
-        addTearDown(container.dispose);
         await container.read(sessionProvider.future);
         final router = container.read(routerProvider);
         router.go(

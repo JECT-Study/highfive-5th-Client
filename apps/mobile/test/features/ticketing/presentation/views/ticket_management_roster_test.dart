@@ -1,3 +1,5 @@
+import '../../roster_fixture.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,7 +20,6 @@ ProviderContainer _container(WidgetTester tester) => ProviderScope.containerOf(
 void main() {
   testWidgets('실제 프리뷰의 생성 완료 명단은 행위자 전환 즉시 이전 검색과 투영을 버린다', (tester) async {
     final parent = ProviderContainer();
-    addTearDown(parent.dispose);
     const hostScope = (concertId: 'demo-concert', actorId: 'demo-host');
     parent.listen(ticketRosterViewModelProvider(hostScope), (_, _) {});
     final parentHandle = parent.read(
@@ -102,6 +103,7 @@ void main() {
     expect(memberContainer.read(memberProvider).value, isNull);
     await tester.pumpAndSettle();
     expect(find.byType(TicketRosterSection), findsNothing);
+    await closeRosterFixtures(tester);
     expect(tester.takeException(), isNull);
   });
 }

@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../roster_fixture.dart';
+
 import 'package:highfive/features/ticketing/data/repositories/fixture_ticket_roster_repository.dart';
 import 'package:highfive/features/ticketing/data/repositories/local_ticket_account_owner_repository.dart';
 import 'package:highfive/features/ticketing/models/ticket_applicant.dart';
@@ -20,7 +23,7 @@ void main() {
 
   setUp(() {
     authority = LocalTicketAccountOwnerRepository();
-    repository = FixtureTicketRosterRepository(authority);
+    repository = rosterFixture(authority);
   });
   tearDown(() async {
     await repository.dispose();

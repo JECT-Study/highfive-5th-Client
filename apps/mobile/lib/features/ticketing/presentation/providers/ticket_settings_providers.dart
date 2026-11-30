@@ -11,7 +11,7 @@ import '../view_models/ticket_settings_view_model.dart';
 final ticketSettingsStoreProvider =
     Provider.family<TicketSettingsStore, TicketPageScope>((ref, scope) {
       final store = TicketSettingsStore(scope);
-      ref.onDispose(store.close);
+      ref.onDispose(store.dispose);
       return store;
     });
 

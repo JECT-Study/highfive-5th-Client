@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../roster_fixture.dart';
+
 import 'package:highfive/features/ticketing/data/repositories/fixture_ticket_roster_repository.dart';
 import 'package:highfive/features/ticketing/data/repositories/local_ticket_account_owner_repository.dart';
 import 'package:highfive/features/ticketing/data/repositories/ticket_page_repository.dart';
@@ -13,11 +16,15 @@ import 'package:highfive/features/ticketing/presentation/view_models/ticket_prev
 TicketPreviewSession _session({LocalTicketAccountOwnerRepository? authority}) {
   final pages = PreviewTicketPageRepository();
   final owners = authority ?? LocalTicketAccountOwnerRepository();
-  final roster = FixtureTicketRosterRepository(owners);
+  final roster = FixtureTicketRosterRepository(
+    owners,
+    isCurrent: (_) => true,
+    now: () => DateTime(2026, 11, 28),
+  );
   addTearDown(pages.dispose);
   addTearDown(owners.dispose);
   addTearDown(roster.dispose);
-  return TicketPreviewSession(
+  final session = TicketPreviewSession(
     pages,
     TicketSettingsStore((
       concertId: ticketPreviewConcertId,
@@ -27,7 +34,13 @@ TicketPreviewSession _session({LocalTicketAccountOwnerRepository? authority}) {
     owners,
     TicketSalesRepository(now: () => DateTime(2026, 11, 28)),
     roster,
+    now: () => DateTime(2026, 11, 28),
   );
+  session.bindRoute(() => true); // 이 단위 fixture의 명시적 방문.
+  session.selectActor('demo-host');
+  session.settings.save(rosterSettingsDraft());
+  session.selectActor('demo-guest');
+  return session;
 }
 
 Matcher get _denied => throwsA(
@@ -45,6 +58,7 @@ void main() {
         final authority = LocalTicketAccountOwnerRepository();
         final session = _session(authority: authority);
         addTearDown(session.dispose);
+        session.bindRoute(() => true); // 이 단위 fixture의 명시적 방문.
         session.selectActor('demo-host');
         final host = session.scope;
         session.accountOwners.assign(host, 'demo-member-b');
@@ -75,6 +89,7 @@ void main() {
   test('대표 지정 후 멤버 확인 결과가 대표 명단과 합계에 남고 해제는 즉시 적용된다', () async {
     final session = _session();
     addTearDown(session.dispose);
+    session.bindRoute(() => true); // 이 단위 fixture의 명시적 방문.
     session.selectActor('demo-host');
     final hostScope = session.scope;
     session.accountOwners.assign(hostScope, 'demo-member-a');
@@ -84,6 +99,7 @@ void main() {
     final memberScope = session.scope;
     final memberAccess = session.roster;
     await memberAccess.confirmDeposit(memberScope, 'demo-application-02');
+    session.bindRoute(() => true); // 이 단위 fixture의 명시적 방문.
     session.selectActor('demo-host');
     final rows = await session.roster.load(session.scope);
 
@@ -114,6 +130,7 @@ void main() {
       session.roster.confirmDeposit(memberScope, 'demo-application-12'),
       _denied,
     );
+    session.bindRoute(() => true); // 이 단위 fixture의 명시적 방문.
     session.selectActor('demo-host');
     expect(
       (await session.roster.load(hostScope))
@@ -126,6 +143,7 @@ void main() {
   test('행위자 변경 직후 이전 대표의 보관된 조회와 쓰기는 repaint 전에 거부된다', () async {
     final session = _session();
     addTearDown(session.dispose);
+    session.bindRoute(() => true); // 이 단위 fixture의 명시적 방문.
     session.selectActor('demo-host');
     final previous = session.scope;
     final store = session.roster;
@@ -151,6 +169,7 @@ void main() {
 
   test('세션을 닫으면 보관한 저장소도 명령을 받지 않고 변경 스트림을 닫는다', () async {
     final session = _session();
+    session.bindRoute(() => true); // 이 단위 fixture의 명시적 방문.
     session.selectActor('demo-host');
     final previous = session.scope;
     final store = session.roster;
@@ -169,6 +188,7 @@ void main() {
   test('현재 핸들도 다른 공연·행위자를 인자로 바꿔 명령할 수 없다', () async {
     final session = _session();
     addTearDown(session.dispose);
+    session.bindRoute(() => true); // 이 단위 fixture의 명시적 방문.
     session.selectActor('demo-host');
     final access = session.roster;
 

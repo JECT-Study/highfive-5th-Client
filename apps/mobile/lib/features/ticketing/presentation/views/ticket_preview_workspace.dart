@@ -156,6 +156,7 @@ class _ScopedWorkspaceState extends ConsumerState<_ScopedWorkspace> {
   Widget build(BuildContext context) {
     ref.watch(ticketSettingsLeaseProvider(_lease));
     final parentNavigator = Navigator.of(context);
+    final canLeaveParent = ModalRoute.of(context)?.canPop ?? false;
     return PopScope<Object?>(
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) _model.revoke();
@@ -170,7 +171,7 @@ class _ScopedWorkspaceState extends ConsumerState<_ScopedWorkspace> {
               actorId: widget.scope.actorId,
               role: widget.scope.role,
               actorScope: widget.actorScope,
-              onBack: parentNavigator.canPop()
+              onBack: canLeaveParent
                   ? () {
                       _model.revoke();
                       parentNavigator.pop();

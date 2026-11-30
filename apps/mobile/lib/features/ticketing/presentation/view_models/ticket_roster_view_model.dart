@@ -35,7 +35,8 @@ class TicketRosterState {
       applicants.where(query.matches).toList(growable: false);
 
   Map<String, String> get bands => {
-    for (final applicant in applicants) applicant.bandId: applicant.bandLabel,
+    for (final applicant in applicants)
+      if (applicant.isReadable) applicant.bandId: applicant.bandLabel,
   };
 
   int count(TicketRosterFilter filter) => applicants
@@ -51,6 +52,7 @@ class TicketRosterViewModel extends Notifier<AsyncValue<TicketRosterState>> {
   final TicketRosterScope scope;
   int _generation = 0;
   TicketRosterQuery _query = const TicketRosterQuery();
+  TicketRosterQuery get query => _query;
 
   @override
   AsyncValue<TicketRosterState> build() {
@@ -95,14 +97,13 @@ class TicketRosterViewModel extends Notifier<AsyncValue<TicketRosterState>> {
   }
 
   Future<void> _read(TicketRosterRepository repository, int generation) async {
-    final query = _query;
     final result = await AsyncValue.guard(() async {
       if (!_isCurrentActor) {
         throw const TicketRosterFailure(TicketRosterFailureReason.denied);
       }
       return TicketRosterState(
         applicants: await repository.load(scope),
-        query: query,
+        query: _query,
       );
     });
     if (ref.mounted && generation == _generation) state = result;
@@ -117,11 +118,13 @@ class TicketRosterViewModel extends Notifier<AsyncValue<TicketRosterState>> {
 
   void retry() {
     _query = const TicketRosterQuery();
-    _refreshRows();
+    _refreshRows(conceal: true);
   }
 
-  void _refreshRows() {
-    state = const AsyncLoading();
+  void _refreshRows({bool conceal = false}) {
+    if (conceal || !state.hasValue) {
+      state = const AsyncLoading();
+    }
     unawaited(_read(ref.read(ticketRosterRepositoryProvider), ++_generation));
   }
 
