@@ -1,13 +1,13 @@
-# JECT-155 문의 채팅 계약
+# JECT-155 문의 채팅 fake 계약
 
-2026-11-28 Swagger와 Notion API snapshot에는 채팅 endpoint가 없다.
-HTTP/STOMP/WebSocket 주소, DTO, 재접속/멱등성 정책은 만들지 않았다.
-이 구현은 명시적으로 선택한 dev fake에서만 동작한다.
+실서버 API와 앱 연결은 [chat.md](./chat.md)를 본다. 기본 연결은 실서버다.
+이 문서는 명시적으로 선택한 dev fake 세션(`FakeChatStore`)과 화면 동작을 설명한다.
+fake는 테스트와, 서버에 아직 없는 기능(공연 채팅방·안 읽은 수·대표자 변경 안내)의 데모에 쓴다.
 
 ## 연결과 수명
 
-- `app/env.dart`: `--flavor dev --dart-define=CHAT_FAKE=true`일 때만 활성화.
-  기본 dev와 prod는 차단한다. 기존 인증 redirect를 그대로 따른다.
+- `app/env.dart`: `--flavor dev --dart-define=CHAT_FAKE=true`일 때만 fake를 쓴다.
+  기본 dev와 prod는 실서버 저장소를 쓴다. 기존 인증 redirect를 그대로 따른다.
 - `app/chat_composition.dart`: 인증 완료 세션마다 `FakeChatStore`를 만든다.
   로그인 세션 변경/로그아웃/복원 오류에서 이전 store와 모든 actor 핸들을 폐기한다.
   토큰을 actor/밴드/대표자 권한으로 해석하지 않는다.
@@ -16,7 +16,7 @@ HTTP/STOMP/WebSocket 주소, DTO, 재접속/멱등성 정책은 만들지 않았
   기존 router가 허용하는 동일한 인증 진입 범위로 취급한다.
 - 앱 조합 계층은 기존 `SessionExpiry` 알림도 구독해 같은 gate를 닫는다.
   인증 저장소 정리가 완료되기를 기다리지 않고 채팅 수명을 끝낸다.
-  dev fake에서는 router 생성부터 gate 구독을 유지하므로 첫 채팅 진입 전 만료도 기록한다.
+  router 생성부터 gate 구독을 유지하므로 첫 채팅 진입 전 만료도 기록한다.
 - 메시지 탭의 `FAKE` 표시와 actor 선택으로 참여희망팀 대표와 주최팀 대표를
   바꿔 같은 방에서 양방향 메시지를 주고받는다. 서버에 저장하지 않는다.
 - 화면 이동은 router composition의 `chatPostNavigationProvider`로 주입한다.
@@ -28,14 +28,16 @@ HTTP/STOMP/WebSocket 주소, DTO, 재접속/멱등성 정책은 만들지 않았
 
 | 항목 | 계약 |
 | --- | --- |
-| `actor` | `ChatActor` (인증과 독립적인 fake 신원) |
-| `openInquiry(InquiryTarget)` | `Future<ChatRoom>`, 공고/주최팀/참여희망팀 조합으로 중복 방 방지 |
-| `rooms()` | `Stream<List<ChatRoom>>`, actor 소속 팀의 방 snapshot |
-| `watchRoom(roomId)` | `Stream<ChatRoom>`, 메시지와 현재 actor 접근 권한 snapshot |
+| `roleRevision` | 핸들의 권한 임기. 폐기된 핸들은 `sessionEnded`를 던진다 |
+| `createInquiry(recruitPostId, bandId)` | `Future<String>` 방 id. fake는 store에 등록한 공고(`posts`)만 받는다 |
+| `inbox()` | `Stream<List<ChatRoomSummary>>`, 메시지함 요약 |
+| `watchRoom(roomId)` | `Stream<ChatRoom>`, 메시지와 접근 권한(`access`)·보는 쪽(`viewer`) snapshot |
+| `loadOlder(roomId)` | 더 오래된 메시지. fake는 한 번에 다 주므로 할 일이 없다 |
 | `send(roomId, text)` | `Future<void>`, 공백 제거, 빈 메시지/팀원/외부 팀/폐기 핸들 거부 |
 | `dispose()` | 구독 종료, 보관된 핸들의 읽기·쓰기 재사용 거부 |
 
-모든 필드는 서버 명세가 없는 로컬 가정이다. `fake-room-N`은 로그인 수명 안의
+`actor`, `openInquiry(InquiryTarget)`, `rooms()`는 서버 계약에 없는 fake 전용 멤버로
+`FakeChatRepository`에만 있다. fake의 필드는 로컬 가정이다. `fake-room-N`은 로그인 수명 안의
 식별자이며 서버 방 ID가 아니다. 메시지 ID·작성자 ID·팀 ID·시각은 변경하지 않고
 snapshot은 읽기 전용이다. 중복 방 방지는 fake 프로세스 안에서만 보장한다.
 실제 멱등성·권한·메시지 전달 보장은 서버 계약과 서버 검증이 필요하다.
