@@ -270,97 +270,102 @@ class _RecruitPostFormState extends ConsumerState<_RecruitPostForm> {
     return Column(
       children: [
         Expanded(
-          child: ListView(
-            children: [
-              // Figma: 구역 제목 좌우 20, 위아래 6.
-              heading(
-                '모집 정보',
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.x5,
-                  vertical: AppSpacing.x1_5,
-                ),
-              ),
-              field([
-                _ChipGroup(
-                  title: '원하는 팀의 연주 기간',
-                  options: RecruitCareerLevel.values,
-                  label: (level) => level.label,
-                  chipKey: RecruitPostCreateView.careerKey,
-                  selected: {?draft.careerLevel},
-                  onTap: locked ? null : viewModel.selectCareerLevel,
-                ),
-                error(RecruitPostField.careerLevel),
-              ]),
-              field([
-                _ChipGroup(
-                  title: '이런 팀이면 좋아요',
-                  options: RecruitTeamType.values,
-                  label: (type) => type.label,
-                  chipKey: RecruitPostCreateView.teamTypeKey,
-                  selected: draft.teamTypes,
-                  onTap: locked ? null : viewModel.toggleTeamType,
-                ),
-                error(RecruitPostField.teamTypes),
-              ]),
-              // Figma: 마감일 칸 아래 32를 띄우고 회색 구분선.
-              field(bottom: AppSpacing.x8, [
-                Text(
-                  '공고 마감일',
-                  style: textStyles.body1SemiBold.copyWith(
-                    color: colors.labelNormal,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Figma: 구역 제목 좌우 20, 위아래 6.
+                heading(
+                  '모집 정보',
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.x5,
+                    vertical: AppSpacing.x1_5,
                   ),
                 ),
-                AppTextField(
-                  key: RecruitPostCreateView.deadlineKey,
-                  controller: _deadline,
-                  readOnly: true,
-                  enabled: !locked,
-                  invalid: state.issues.containsKey(RecruitPostField.deadline),
-                  hintText: '날짜를 골라 주세요',
-                  onTap: _pickDeadline,
-                  suffix: Icon(
-                    Icons.calendar_today_outlined,
-                    color: colors.labelAlternative,
+                field([
+                  _ChipGroup(
+                    title: '원하는 팀의 연주 기간',
+                    options: RecruitCareerLevel.values,
+                    label: (level) => level.label,
+                    chipKey: RecruitPostCreateView.careerKey,
+                    selected: {?draft.careerLevel},
+                    onTap: locked ? null : viewModel.selectCareerLevel,
                   ),
-                ),
-                error(RecruitPostField.deadline),
-              ]),
-              ColoredBox(
-                color: colors.lineAlternative,
-                child: const SizedBox(height: AppSpacing.x2_5),
-              ),
-              heading(
-                '공고 소개',
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.x5,
-                  AppSpacing.x6,
-                  AppSpacing.x5,
-                  AppSpacing.x1_5,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.x5,
-                  AppSpacing.x1_5,
-                  AppSpacing.x5,
-                  AppSpacing.x5,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: AppSpacing.x2,
-                  children: [
-                    AppTextArea(
-                      key: RecruitPostCreateView.descriptionKey,
-                      enabled: !locked,
-                      maxLength: RecruitPostDraft.descriptionMaxLength,
-                      hintText: '어떤 공연을 만들고 싶은지, 함께할 팀에게 하고 싶은 말을 적어주세요.',
-                      onChanged: viewModel.setDescription,
+                  error(RecruitPostField.careerLevel),
+                ]),
+                field([
+                  _ChipGroup(
+                    title: '이런 팀이면 좋아요',
+                    options: RecruitTeamType.values,
+                    label: (type) => type.label,
+                    chipKey: RecruitPostCreateView.teamTypeKey,
+                    selected: draft.teamTypes,
+                    onTap: locked ? null : viewModel.toggleTeamType,
+                  ),
+                  error(RecruitPostField.teamTypes),
+                ]),
+                // Figma: 마감일 칸 아래 32를 띄우고 회색 구분선.
+                field(bottom: AppSpacing.x8, [
+                  Text(
+                    '공고 마감일',
+                    style: textStyles.body1SemiBold.copyWith(
+                      color: colors.labelNormal,
                     ),
-                    ?error(RecruitPostField.description),
-                  ],
+                  ),
+                  AppTextField(
+                    key: RecruitPostCreateView.deadlineKey,
+                    controller: _deadline,
+                    readOnly: true,
+                    enabled: !locked,
+                    invalid: state.issues.containsKey(
+                      RecruitPostField.deadline,
+                    ),
+                    hintText: '날짜를 골라 주세요',
+                    onTap: _pickDeadline,
+                    suffix: Icon(
+                      Icons.calendar_today_outlined,
+                      color: colors.labelAlternative,
+                    ),
+                  ),
+                  error(RecruitPostField.deadline),
+                ]),
+                ColoredBox(
+                  color: colors.lineAlternative,
+                  child: const SizedBox(height: AppSpacing.x2_5),
                 ),
-              ),
-            ],
+                heading(
+                  '공고 소개',
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.x5,
+                    AppSpacing.x6,
+                    AppSpacing.x5,
+                    AppSpacing.x1_5,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.x5,
+                    AppSpacing.x1_5,
+                    AppSpacing.x5,
+                    AppSpacing.x5,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: AppSpacing.x2,
+                    children: [
+                      AppTextArea(
+                        key: RecruitPostCreateView.descriptionKey,
+                        enabled: !locked,
+                        maxLength: RecruitPostDraft.descriptionMaxLength,
+                        hintText: '어떤 공연을 만들고 싶은지, 함께할 팀에게 하고 싶은 말을 적어주세요.',
+                        onChanged: viewModel.setDescription,
+                      ),
+                      ?error(RecruitPostField.description),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         SafeArea(
