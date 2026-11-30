@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../shared/theme/app_spacing.dart';
+
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../models/ticket_application_page.dart';
@@ -12,6 +14,7 @@ import '../providers/ticket_page_providers.dart';
 import '../view_models/ticket_settings_view_model.dart';
 import '../widgets/ticket_settings_section.dart';
 import '../widgets/ticket_sharing_entry.dart';
+import '../widgets/ticket_sales_section.dart';
 import '../widgets/ticket_description_section.dart';
 import 'ticket_page_view.dart';
 
@@ -175,9 +178,21 @@ class _ScopedWorkspaceState extends ConsumerState<_ScopedWorkspace> {
               onConfigure: _configure,
               createdBuilder: widget.createdBuilder == null
                   ? widget.scope.role == TicketRole.organizer
-                        ? (context, page) => TicketSharingEntry(
-                            scope: widget.scope,
-                            isCurrent: () => _model.canEdit,
+                        ? (context, page) => Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: AppSpacing.x4,
+                            children: [
+                              TicketSalesSection(
+                                scope: (
+                                  actor: widget.scope,
+                                  source: _model.scheduleSource,
+                                ),
+                              ),
+                              TicketSharingEntry(
+                                scope: widget.scope,
+                                isCurrent: () => _model.canEdit,
+                              ),
+                            ],
                           )
                         : null
                   : (context, page) => widget.createdBuilder!(

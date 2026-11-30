@@ -11,9 +11,11 @@ import 'package:highfive/features/auth/presentation/providers/session_providers.
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/ticketing/models/ticket_application_page.dart';
 import 'package:highfive/features/ticketing/models/ticket_role.dart';
+import 'package:highfive/features/ticketing/models/ticket_sales_status.dart';
 import 'package:highfive/features/ticketing/models/ticket_settings.dart';
 import 'package:highfive/features/ticketing/presentation/providers/ticket_page_providers.dart';
 import 'package:highfive/features/ticketing/presentation/providers/ticket_settings_providers.dart';
+import 'package:highfive/features/ticketing/presentation/view_models/ticket_sales_view_model.dart';
 import 'package:highfive/features/ticketing/presentation/views/ticket_page_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 
@@ -66,13 +68,25 @@ void main() {
       settings.update(validTicketSettings());
       expect(settings.save(), isNotNull);
       final schedule = settings.scheduleSource;
-      expect(schedule.readSchedule(), isNotNull);
+      final savedSchedule = schedule.readSchedule()!;
+      final sales = container.read(ticketSalesRepositoryProvider);
+      expect(sales.read(host, savedSchedule), TicketSalesStatus.open);
+      sales.change(host, savedSchedule, TicketSalesAction.close);
+      expect(
+        container.read(ticketSalesRepositoryProvider).read(host, savedSchedule),
+        TicketSalesStatus.closed,
+      );
       final created = await old.create(host);
       expect(
         await container.read(ticketPageRepositoryProvider).find(host),
         same(created),
       );
       session.change(next);
+      expect(container.read(ticketSalesRepositoryProvider), isNot(same(sales)));
+      expect(
+        () => sales.change(host, savedSchedule, TicketSalesAction.resume),
+        throwsStateError,
+      );
       expect(schedule.readSchedule, throwsA(isA<TicketSettingsFailure>()));
       expect(settings.canEdit, isFalse);
       expect(container.read(lease).scheduleSource.readSchedule(), isNull);
