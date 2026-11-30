@@ -35,12 +35,18 @@ import 'sections/show_schedule_ticket_gallery_section.dart';
 /// dev 빌드 전용 공통 컴포넌트 모음. 컴포넌트마다 코드 이름과 Figma 컴포넌트 이름을 같이 보여준다.
 /// 앱 어디에서도 링크하지 않고, dev에서 왼쪽 위 DEV 띠를 길게 누르면 열린다.
 class WidgetGalleryView extends StatefulWidget {
-  const WidgetGalleryView({super.key, this.initialFolder, this.onOpenEntry});
+  const WidgetGalleryView({
+    super.key,
+    this.initialFolder,
+    this.onOpenEntry,
+    this.onOpenHome,
+  });
 
   /// 처음 보여 줄 폴더 이름(`message`, `show` …, 범용은 `generic`). 없거나 모르는 이름이면 전체.
   /// `/dev/widgets?folder=message`처럼 경로로 넘긴다.
   final String? initialFolder;
   final VoidCallback? onOpenEntry;
+  final VoidCallback? onOpenHome;
 
   @override
   State<WidgetGalleryView> createState() => _WidgetGalleryViewState();
@@ -96,11 +102,23 @@ class _WidgetGalleryViewState extends State<WidgetGalleryView> {
               )
             : null,
       ),
-      body: Column(
+      body: ListView(
+        // 링크·폴더·입력 예시가 키보드 위의 같은 스크롤 영역을 사용한다.
+        key: ValueKey(_folder),
+        padding: const EdgeInsets.all(AppSpacing.x4),
         children: [
+          if (widget.onOpenHome case final onOpenHome?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.x4),
+              child: AppButton(
+                key: const ValueKey('home_demo_link'),
+                label: 'DEV · 합성 홈 카드',
+                onPressed: onOpenHome,
+              ),
+            ),
           if (widget.onOpenEntry case final onOpenEntry?)
             Padding(
-              padding: const EdgeInsets.all(AppSpacing.x4),
+              padding: const EdgeInsets.only(bottom: AppSpacing.x4),
               child: AppButton(
                 key: const ValueKey('entry_demo_link'),
                 label: 'DEV · 합성 입장 흐름',
@@ -109,10 +127,7 @@ class _WidgetGalleryViewState extends State<WidgetGalleryView> {
             ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.x4,
-              vertical: AppSpacing.x2,
-            ),
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.x2),
             child: Row(
               spacing: AppSpacing.x2,
               children: [
@@ -130,23 +145,14 @@ class _WidgetGalleryViewState extends State<WidgetGalleryView> {
               ],
             ),
           ),
-          Expanded(
-            child: ListView(
-              // 폴더를 바꾸면 맨 위부터 다시 보여준다.
-              key: ValueKey(_folder),
-              padding: const EdgeInsets.all(AppSpacing.x4),
-              children: [
-                for (final folder in _GalleryFolder.values)
-                  if (_folder == null || _folder == folder) ...[
-                    GalleryFolderHeader(
-                      folder: folder.path,
-                      figmaSection: folder.figmaSection,
-                    ),
-                    ..._sections(context, folder),
-                  ],
-              ],
-            ),
-          ),
+          for (final folder in _GalleryFolder.values)
+            if (_folder == null || _folder == folder) ...[
+              GalleryFolderHeader(
+                folder: folder.path,
+                figmaSection: folder.figmaSection,
+              ),
+              ..._sections(context, folder),
+            ],
         ],
       ),
     );
@@ -318,7 +324,10 @@ class _WidgetGalleryViewState extends State<WidgetGalleryView> {
         spacing: AppSpacing.x3,
         children: [
           GalleryCaption('Property = Weak → 입력하면 Fill'),
-          AppTextField(hintText: '이름을 입력해 주세요.'),
+          AppTextField(
+            key: ValueKey('gallery_name_input'),
+            hintText: '이름을 입력해 주세요.',
+          ),
           GalleryCaption('Property = 2Fill (검색 아이콘) · 단위 = 원'),
           AppTextField(hintText: '검색', prefix: AppIcon(AppIcons.search)),
           AppTextField(hintText: '대관비', suffix: Text('원')),

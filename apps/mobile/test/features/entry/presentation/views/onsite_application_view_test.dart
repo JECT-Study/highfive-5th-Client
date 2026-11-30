@@ -54,6 +54,47 @@ SyntheticEntryRepository repositoryOf(WidgetTester tester) =>
     ).read(entryRepositoryProvider);
 
 void main() {
+  testWidgets('같은 신청의 검토 B를 다시 열면 과거 검토 A의 권한 회수 콜백은 무효다', (tester) async {
+    await start(tester);
+    await tap(tester, 'onsite_open_sheet');
+    await tap(tester, 'onsite_create_pending');
+    await reviewFirst(tester);
+    final scoped = ProviderScope.containerOf(
+      tester.element(find.byType(OnsiteApplicationView)),
+    );
+    final repository = scoped.read(entryRepositoryProvider);
+    final scope = repository.scope;
+    final reviewA = scoped.read(onsiteApplicationViewModelProvider).review!;
+    await tap(tester, 'entry_dev_cases_toggle');
+    final staleRevoke = tester
+        .widget<AppButton>(keyed('onsite_revoke_review'))
+        .onPressed!;
+    await tap(tester, 'onsite_cancel_review');
+    await reviewFirst(tester);
+    final reviewB = scoped.read(onsiteApplicationViewModelProvider).review!;
+    expect(reviewB, isNot(same(reviewA)));
+    expect(reviewB.bookingId, reviewA.bookingId);
+
+    staleRevoke();
+    await tester.pumpAndSettle();
+
+    expect(
+      scoped.read(onsiteApplicationViewModelProvider).review,
+      same(reviewB),
+    );
+    expect(keyed('onsite_transfer_review'), findsOneWidget);
+    expect(repository.totals(scope)!.confirmed, 3);
+    expect(
+      repository.onsiteApplications(scope)!.single.status,
+      EntryBookingStatus.pending,
+    );
+    await tap(tester, 'entry_dev_cases_toggle');
+    await tap(tester, 'onsite_revoke_review');
+    expect(repository.totals(scope), isNull);
+    expect(keyed('onsite_denied'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('외부 입금 확인은 열린 증빙 대신 확인 결과와 같은 원장 현황을 표시한다', (tester) async {
     await start(tester);
     await tap(tester, 'onsite_open_sheet');

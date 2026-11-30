@@ -103,6 +103,17 @@ class EntryTotals {
   double get progress => confirmed == 0 ? 0 : entered / confirmed;
 }
 
+/// 신청 건수는 티켓 매수와 별개다. 공연 전체를 읽을 수 있을 때만 제공한다.
+class EntryApplicationTotals {
+  const EntryApplicationTotals({
+    required this.applications,
+    required this.pending,
+  });
+
+  final int applications;
+  final int pending;
+}
+
 /// 허용된 공연의 신청별 표시. [result]는 선택할 한 티켓의 현재 조회 결과다.
 /// 검색 결과 자체는 입장 승인이나 별도의 쓰기 원장이 아니다.
 class EntrySearchRow {

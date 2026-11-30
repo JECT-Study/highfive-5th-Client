@@ -93,4 +93,5 @@ abstract final class AppRoutes {
   static const devWidgets = '/dev/widgets';
   static const devTicketPage = '/dev/ticket-page';
   static const devEntry = '/dev/entry';
+  static const devHome = '/dev/home';
 }

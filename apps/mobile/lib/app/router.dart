@@ -33,6 +33,7 @@ import '../features/ticketing/presentation/views/ticket_management_preview.dart'
 import '../shared/theme/app_colors.dart';
 import 'chat_composition.dart';
 import 'concert_creation_entry.dart';
+import 'dev_home_demo.dart';
 import 'main_shell.dart';
 import 'providers.dart';
 import 'routes.dart';
@@ -60,6 +61,7 @@ String? sessionRedirect(
   // dev 위젯 모음은 로그인과 상관없이 연다 (dev flavor 라우터에만 등록된다).
   if (location == AppRoutes.devWidgets) return null;
   if (allowDevEntry && location == AppRoutes.devEntry) return null;
+  if (allowDevEntry && location == AppRoutes.devHome) return null;
   if (session.isLoading && !session.hasValue && !session.hasError) {
     return location == AppRoutes.splash ? null : AppRoutes.splash;
   }
@@ -169,6 +171,7 @@ final routerProvider = Provider<GoRouter>(
   (ref) {
     // flavor는 앱 실행 중 바뀌지 않으므로 read로 한 번만 읽는다.
     final isDev = ref.read(appEnvProvider).isDev;
+    final homeReselections = isDev ? ValueNotifier<int>(0) : null;
     final session = ValueNotifier(ref.read(sessionProvider));
     final rootNavigator = GlobalKey<NavigatorState>();
     // 원격 및 dev fake 모두 첫 채팅 진입 전 만료를 기록한다.
@@ -220,6 +223,17 @@ final routerProvider = Provider<GoRouter>(
             builder: (context, state) => WidgetGalleryView(
               initialFolder: state.uri.queryParameters['folder'],
               onOpenEntry: () => context.push(AppRoutes.devEntry),
+              onOpenHome: () => context.push(AppRoutes.devHome),
+            ),
+          ),
+        if (isDev)
+          GoRoute(
+            path: AppRoutes.devHome,
+            builder: (context, state) => DevHomeDemo(
+              canPop: context.canPop(),
+              onBack: () => context.canPop()
+                  ? context.pop()
+                  : context.go(AppRoutes.devWidgets),
             ),
           ),
         if (isDev)
@@ -289,17 +303,30 @@ final routerProvider = Provider<GoRouter>(
         // 하단 탭. 탭마다 스택을 따로 유지한다. 순서 = MainShell의 탭 순서.
         // 탭 안에서 이어지는 화면(예: /recruit/:postId)은 해당 branch의 routes 아래에 붙인다.
         StatefulShellRoute.indexedStack(
-          builder: (context, state, navigationShell) =>
-              MainShell(navigationShell: navigationShell),
+          builder: (context, state, navigationShell) => MainShell(
+            navigationShell: navigationShell,
+            onReselectHome: homeReselections == null
+                ? null
+                : () => homeReselections.value++,
+          ),
           branches: [
             StatefulShellBranch(
               routes: [
                 GoRoute(
                   path: AppRoutes.home,
-                  builder: (context, state) => HomeView(
-                    onCreateConcert: () => context.push(AppRoutes.showNew),
-                    onFindRecruitments: () => context.go(AppRoutes.recruit),
-                  ),
+                  builder: (context, state) {
+                    HomeView home([Widget? operations]) => HomeView(
+                      onCreateConcert: () => context.push(AppRoutes.showNew),
+                      onFindRecruitments: () => context.go(AppRoutes.recruit),
+                      operations: operations,
+                    );
+                    return isDev
+                        ? DevHomeDemo(
+                            homeReselections: homeReselections,
+                            buildHome: home,
+                          )
+                        : home();
+                  },
                 ),
               ],
             ),
@@ -439,6 +466,7 @@ final routerProvider = Provider<GoRouter>(
     );
     ref.onDispose(() {
       router.dispose();
+      homeReselections?.dispose();
       session.dispose();
     });
     return router;
