@@ -12,11 +12,14 @@ import '../../models/ticket_role.dart';
 import '../providers/ticket_account_owner_providers.dart';
 import '../providers/ticket_preview_actor_overrides.dart';
 import '../providers/ticket_preview_session_provider.dart';
+import '../providers/ticket_roster_providers.dart';
+import '../view_models/ticket_roster_view_model.dart';
 import '../widgets/ticket_sales_section.dart';
 import '../widgets/ticket_sharing_entry.dart';
 import 'ticket_account_owner_view.dart';
 import 'ticket_page_view.dart';
 import 'ticket_preview_workspace.dart';
+import 'ticket_roster_section.dart';
 
 /// 명세 없음: 앱의 명시적 dev 경로에서만 마운트하는 합성 역할 미리보기.
 /// Layout: 고정 행위자 선택 + 역할별 Navigator. 각 경로의 본문만 세로 스크롤.
@@ -70,7 +73,13 @@ class TicketManagementPreview extends ConsumerWidget {
                 child: ProviderScope(
                   // 행위자 화면·검색·진행 중 VM을 버리고 저장소만 계속 보관한다.
                   key: ValueKey((session, session.generation)),
-                  overrides: ticketPreviewActorOverrides(session),
+                  overrides: [
+                    ...ticketPreviewActorOverrides(session),
+                    ticketRosterActorScopeProvider.overrideWithValue(session),
+                    ticketRosterViewModelProvider.overrideWith2(
+                      TicketRosterViewModel.new,
+                    ),
+                  ],
                   child: const _ActorNavigator(),
                 ),
               ),
@@ -183,6 +192,7 @@ class _TicketManagementBody extends ConsumerWidget {
                       TicketSalesSection(
                         scope: (actor: session.pageScope, source: source),
                       ),
+                      TicketRosterSection(scope: session.scope),
                     ],
                   ),
                 )
@@ -190,9 +200,16 @@ class _TicketManagementBody extends ConsumerWidget {
                   actorId: actor.actorId,
                   role: actor.role,
                   actorScope: session,
-                  createdBuilder: (_, _) => const AppNotice(
-                    key: ValueKey('ticketAccess_memberSummary'),
-                    message: '티켓 신청 페이지가 있어요. 설정과 판매 관리는 주최 대표자가 담당해요.',
+                  createdBuilder: (_, _) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: AppSpacing.x5,
+                    children: [
+                      const AppNotice(
+                        key: ValueKey('ticketAccess_memberSummary'),
+                        message: '티켓 신청 페이지가 있어요. 설정과 판매 관리는 주최 대표자가 담당해요.',
+                      ),
+                      TicketRosterSection(scope: session.scope),
+                    ],
                   ),
                 ),
         ),
