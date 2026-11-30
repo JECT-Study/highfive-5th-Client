@@ -1,12 +1,12 @@
-# develop/main merge 시 Shorebird release 빌드 → Fastlane 업로드(재빌드 X) → TestFlight / Play 내부 테스트.
-# develop → dev(com.ject.highfive.dev), main → prod(com.ject.highfive).
+# Shorebird release 빌드 → Fastlane 업로드(재빌드 X) → TestFlight / Play 내부 테스트.
+# develop(dev, com.ject.highfive.dev)은 수동 실행, main(prod, com.ject.highfive)은 모바일 변경 시 자동 실행.
 # 스토어 출시(App Store 심사, Google Play 검토)는 prod만, 콘솔에서 수동 승인.
 # PR 검사는 mobile.yml / web.yml이 맡는다.
 name: App Release
 
 on:
   push:
-    branches: [develop, main]
+    branches: [main]
     paths:
       - 'apps/mobile/**'
   workflow_dispatch:
