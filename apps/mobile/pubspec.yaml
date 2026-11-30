@@ -24,6 +24,7 @@ dependencies:
   kakao_flutter_sdk_user: ^2.1.0
   google_sign_in: ^7.2.0
   webview_flutter: ^4.14.1
+  stomp_dart_client: ^3.0.1
 
 dev_dependencies:
   flutter_test:
@@ -34,6 +35,8 @@ dev_dependencies:
   freezed: ^4.0.3
   json_serializable: ^6.15.2
   analyzer: ^14.7.0
+  # 실제 setupDi 테스트에서 네이티브 prefs 대신 공식 메모리 플랫폼을 등록한다.
+  shared_preferences_platform_interface: ^2.4.2
 
 flutter:
   uses-material-design: true
