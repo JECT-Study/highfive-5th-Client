@@ -13,7 +13,7 @@ import '../view_models/chat_command_view_model.dart';
 import '../widgets/chat_status.dart';
 
 /// Layout: 상단 바/공고 띠, 메시지 ListView 하나, SafeArea 안의 입력창.
-/// JECT-156은 canDecide에 따라 decisionBuilder를 composition에서 전달한다.
+/// 문의 결정과 결과는 composition에서 주입하며 권한은 저장소가 판단한다.
 class ChatRoomView extends ConsumerStatefulWidget {
   const ChatRoomView({
     super.key,
@@ -23,6 +23,8 @@ class ChatRoomView extends ConsumerStatefulWidget {
     this.onMore,
     this.demoControls,
     this.decisionBuilder,
+    this.resultBuilder,
+    this.commandStatus,
   });
   final String roomId;
   final VoidCallback onBack;
@@ -30,6 +32,8 @@ class ChatRoomView extends ConsumerStatefulWidget {
   final VoidCallback? onMore;
   final Widget? demoControls;
   final Widget Function(BuildContext, ChatRoom)? decisionBuilder;
+  final Widget Function(BuildContext, ChatRoom)? resultBuilder;
+  final Widget? commandStatus;
 
   @override
   ConsumerState<ChatRoomView> createState() => _ChatRoomViewState();
@@ -107,7 +111,9 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                   ),
                 if (!keyboardOpen && widget.demoControls != null)
                   widget.demoControls!,
-                if (room.access.canDecide && widget.decisionBuilder != null)
+                if (!keyboardOpen &&
+                    room.access.canDecide &&
+                    widget.decisionBuilder != null)
                   widget.decisionBuilder!(context, room),
                 Expanded(
                   child: Align(
@@ -119,32 +125,52 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                       shrinkWrap: true,
                       padding: const EdgeInsets.all(AppSpacing.x5),
                       children: [
-                        for (final message in room.messages.reversed)
-                          Padding(
-                            padding: const EdgeInsets.only(top: AppSpacing.x5),
-                            child: Align(
-                              alignment: message.authorId == actor.id
-                                  ? Alignment.centerRight
-                                  : Alignment.centerLeft,
-                              child: Semantics(
-                                key: ValueKey('chat_author_${message.id}'),
-                                label:
-                                    '${message.authorName}, '
-                                    '${message.authorId == actor.id ? '내가 보냄' : '받은 메시지'}',
-                                child: MessageBubble(
-                                  key: ValueKey(message.id),
-                                  direction: message.authorId == actor.id
-                                      ? MessageBubbleDirection.sent
-                                      : MessageBubbleDirection.received,
-                                  message: message.text,
-                                  senderName: actor.role == ChatRole.member
-                                      ? message.authorName
-                                      : null,
-                                  time: _koreanTime(message.sentAt),
+                        for (final message in room.messages.reversed) ...[
+                          if (widget.resultBuilder != null &&
+                              message.id == room.decisionAfterMessageId)
+                            widget.resultBuilder!(context, room),
+                          if (message.kind == ChatMessageKind.invitation)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                top: AppSpacing.x5,
+                              ),
+                              child: SystemMessage(
+                                key: ValueKey(message.id),
+                                message: message.text,
+                              ),
+                            )
+                          else
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                top: AppSpacing.x5,
+                              ),
+                              child: Align(
+                                alignment: message.authorId == actor.id
+                                    ? Alignment.centerRight
+                                    : Alignment.centerLeft,
+                                child: Semantics(
+                                  key: ValueKey('chat_author_${message.id}'),
+                                  label:
+                                      '${message.authorName}, '
+                                      '${message.authorId == actor.id ? '내가 보냄' : '받은 메시지'}',
+                                  child: MessageBubble(
+                                    key: ValueKey(message.id),
+                                    direction: message.authorId == actor.id
+                                        ? MessageBubbleDirection.sent
+                                        : MessageBubbleDirection.received,
+                                    message: message.text,
+                                    senderName: actor.role == ChatRole.member
+                                        ? message.authorName
+                                        : null,
+                                    time: _koreanTime(message.sentAt),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                        ],
+                        if (widget.resultBuilder != null &&
+                            room.decisionAfterMessageId == null)
+                          widget.resultBuilder!(context, room),
                         SystemMessage(
                           message: '${room.target.title}에 문의를 시작했어요.',
                         ),
@@ -153,6 +179,7 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                   ),
                 ),
                 if (command.hasError) ChatStatus(error: command.error!),
+                if (widget.commandStatus != null) widget.commandStatus!,
                 Padding(
                   padding: const EdgeInsets.all(AppSpacing.x5),
                   child: Semantics(

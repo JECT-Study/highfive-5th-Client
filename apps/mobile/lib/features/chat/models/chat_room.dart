@@ -1,3 +1,5 @@
+import 'inquiry_decision.dart';
+
 /// 채팅 API 명세 없음: 아래 식별자와 필드는 로컬 fake 계약이다.
 /// 실제 서버 DTO나 인증 사용자의 역할로 사용하지 않는다.
 enum ChatRoomKind { inquiry, performance }
@@ -10,7 +12,10 @@ enum ChatFailure {
   forbidden,
   roomMissing,
   emptyMessage,
+  decisionConflict,
 }
+
+enum ChatMessageKind { text, invitation }
 
 class ChatException implements Exception {
   const ChatException(this.reason);
@@ -39,12 +44,14 @@ class InquiryTeam {
 class InquiryTarget {
   const InquiryTarget({
     required this.postId,
+    required this.concertId,
     required this.title,
     required this.details,
     required this.host,
     required this.applicant,
   });
   final String postId;
+  final String concertId;
   final String title;
   final List<String> details;
   final InquiryTeam host;
@@ -62,6 +69,7 @@ class ChatMessage {
     required this.teamId,
     required this.text,
     required this.sentAt,
+    this.kind = ChatMessageKind.text,
   });
   final String id;
   final String authorId;
@@ -69,6 +77,7 @@ class ChatMessage {
   final String teamId;
   final String text;
   final DateTime sentAt;
+  final ChatMessageKind kind;
 }
 
 class ChatRoomAccess {
@@ -86,10 +95,19 @@ class ChatRoom {
     required this.kind,
     required List<ChatMessage> messages,
     required this.access,
+    this.decision = InquiryDecision.pending,
+    this.membershipGrant,
+    this.decisionAfterMessageId,
   }) : messages = List.unmodifiable(messages);
   final String id;
   final InquiryTarget target;
   final ChatRoomKind kind;
   final List<ChatMessage> messages;
   final ChatRoomAccess access;
+  final InquiryDecision decision;
+  final ConcertMembershipGrant? membershipGrant;
+
+  /// 명세 없음: 로컬 결과 카드를 결정 당시 대화 위치에 고정한다.
+  /// null이면 첫 메시지 전이며, 후속 메시지가 결과 카드 뒤에 표시된다.
+  final String? decisionAfterMessageId;
 }

@@ -6,6 +6,7 @@ import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart'
 import 'package:highfive/features/chat/data/repositories/chat_repository.dart';
 import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
+import 'package:highfive/features/chat/models/inquiry_decision.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/chat/presentation/view_models/chat_command_view_model.dart';
 
@@ -13,6 +14,12 @@ class _HeldRepository implements ChatRepository {
   _HeldRepository(this.delegate);
   final ChatRepository delegate;
   final gate = Completer<void>();
+  @override
+  Future<ChatRoom> decideInquiry(String roomId, InquiryDecision decision) =>
+      delegate.decideInquiry(roomId, decision);
+  @override
+  Future<ConcertMembershipGrant?> membershipGrant(String roomId) =>
+      delegate.membershipGrant(roomId);
   @override
   ChatActor get actor => delegate.actor;
   @override

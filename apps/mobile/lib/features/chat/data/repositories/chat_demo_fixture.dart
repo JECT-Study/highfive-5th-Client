@@ -23,6 +23,7 @@ abstract final class ChatDemoFixture {
   static const actors = [applicant, host, member];
   static const target = InquiryTarget(
     postId: 'fake-post',
+    concertId: 'fake-concert',
     title: 'Loud Sunday 합동공연 공고',
     details: ['11.07(토)', '서울 마포구', '장소 미정'],
     host: InquiryTeam(id: 'fake-host', name: '오프비트'),

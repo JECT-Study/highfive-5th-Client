@@ -20,6 +20,7 @@ class ChatStatus extends StatelessWidget {
       ChatFailure.forbidden => '이 대화에 참여할 권한이 없어요. 메시지함을 확인해 주세요.',
       ChatFailure.roomMissing => '채팅방을 찾지 못했어요. 메시지함에서 다시 열어 주세요.',
       ChatFailure.emptyMessage => '메시지를 입력한 뒤 다시 보내 주세요.',
+      ChatFailure.decisionConflict => '이미 처리된 문의예요. 현재 결과를 확인해 주세요.',
       null => '채팅을 불러오지 못했어요. 다시 시도해 주세요.',
     };
     return Padding(
