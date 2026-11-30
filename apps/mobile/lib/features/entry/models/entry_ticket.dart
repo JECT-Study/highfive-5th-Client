@@ -10,6 +10,8 @@ class EntryScope {
 
 enum EntryBookingStatus { confirmed, pending, cancelled }
 
+enum EntryBookingChannel { online, onsite }
+
 class EntryBooking {
   const EntryBooking({
     required this.id,
@@ -18,6 +20,8 @@ class EntryBooking {
     required this.phoneSuffix,
     required this.band,
     required this.status,
+    this.bandId = 'demo-band',
+    this.channel = EntryBookingChannel.online,
   });
 
   final String id;
@@ -26,6 +30,8 @@ class EntryBooking {
   final String phoneSuffix;
   final String band;
   final EntryBookingStatus status;
+  final String bandId;
+  final EntryBookingChannel channel;
 
   EntryBooking withStatus(EntryBookingStatus status) => EntryBooking(
     id: id,
@@ -34,6 +40,8 @@ class EntryBooking {
     phoneSuffix: phoneSuffix,
     band: band,
     status: status,
+    bandId: bandId,
+    channel: channel,
   );
 }
 

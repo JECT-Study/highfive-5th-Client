@@ -12,10 +12,12 @@ import '../../../../shared/widgets/qr/qr_list_card.dart';
 import '../../models/entry_ticket.dart';
 import '../providers/entry_providers.dart';
 import '../view_models/entry_view_model.dart';
+import '../view_models/onsite_application_view_model.dart';
 import '../widgets/entry_dev_cases_panel.dart';
 import '../widgets/entry_name_search.dart';
 import '../widgets/entry_scan_waiting.dart';
 import '../widgets/entry_status_display.dart';
+import 'onsite_application_view.dart';
 
 /// 각 라우트 인스턴스의 소유 범위. 같은 프리뷰 안의 View들은 이 원장과 VM을 공유한다.
 class EntryDemoRoot extends StatelessWidget {
@@ -27,18 +29,67 @@ class EntryDemoRoot extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ProviderScope(
     overrides: [entryRepositoryProvider.overrideWith(createEntryRepository)],
-    child: EntryDemoView(onBack: onBack, canPop: canPop),
+    child: _EntryDemoNavigation(onBack: onBack, canPop: canPop),
   );
+}
+
+/// J175의 당일 카드도 이 루트의 콜백으로 연결한다. 표면 전환 때 원장을 재생성하지 않는다.
+class _EntryDemoNavigation extends ConsumerStatefulWidget {
+  const _EntryDemoNavigation({this.onBack, required this.canPop});
+
+  final VoidCallback? onBack;
+  final bool canPop;
+
+  @override
+  ConsumerState<_EntryDemoNavigation> createState() =>
+      _EntryDemoNavigationState();
+}
+
+class _EntryDemoNavigationState extends ConsumerState<_EntryDemoNavigation> {
+  bool _onsite = false;
+
+  @override
+  Widget build(BuildContext context) {
+    // 표면을 이동해도 선택·검색·현황과 현장 단계가 같은 라우트 수명을 갖는다.
+    ref.watch(entryViewModelProvider);
+    ref.watch(onsiteApplicationViewModelProvider);
+    if (_onsite) {
+      return OnsiteApplicationView(
+        onBack: () => setState(() => _onsite = false),
+        onLookup: () {
+          final vm = ref.read(entryViewModelProvider.notifier);
+          vm.openSearch();
+          vm.search('현장 합성 관객');
+          setState(() => _onsite = false);
+        },
+        onInspectBooking: (bookingId) {
+          ref.read(entryViewModelProvider.notifier).openBooking(bookingId);
+          setState(() => _onsite = false);
+        },
+      );
+    }
+    return EntryDemoView(
+      onBack: widget.onBack,
+      canPop: widget.canPop,
+      onOpenOnsite: () => setState(() => _onsite = true),
+    );
+  }
 }
 
 /// 개발용 사례 선택 → 결과 → 확정 흐름. 스캔 가능한 그림이나 카메라 입력은 없다.
 /// Layout: 상단 공연/현황, 중앙 사각 대기 영역 또는 결과 시트, 별도 접이식 DEV 사례.
 /// 대기 → 조회만 / ready → 확정 또는 닫기 / 완료·거절 → 다음 합성 스캔.
 class EntryDemoView extends ConsumerWidget {
-  const EntryDemoView({super.key, this.onBack, this.canPop = true});
+  const EntryDemoView({
+    super.key,
+    this.onBack,
+    this.canPop = true,
+    this.onOpenOnsite,
+  });
 
   final VoidCallback? onBack;
   final bool canPop;
+  final VoidCallback? onOpenOnsite;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -84,6 +135,13 @@ class EntryDemoView extends ConsumerWidget {
                 ),
               ),
               EntryStatusDisplay(totals: state.totals),
+              if (result == null && !state.searching && onOpenOnsite != null)
+                AppButton(
+                  key: const ValueKey('entry_onsite_application'),
+                  label: 'DEV · 현장 신청 및 모의 입금 확인',
+                  variant: AppButtonVariant.weak,
+                  onPressed: onOpenOnsite,
+                ),
               if (result == null && state.searching)
                 EntryNameSearch(
                   query: state.query,
@@ -119,6 +177,7 @@ class EntryDemoView extends ConsumerWidget {
                           key: const ValueKey('entry_guest_details'),
                           rows: [
                             (label: '예매자', value: guest.booking.name),
+                            (label: '합성 신청', value: guest.booking.id),
                             (label: '가짜 뒷자리', value: guest.booking.phoneSuffix),
                             (label: '신청 수량', value: '${guest.quantity}매'),
                             (label: '남은 인원', value: '${guest.remaining}명'),
