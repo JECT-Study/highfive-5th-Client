@@ -26,6 +26,7 @@ import '../features/performances/presentation/views/concert_detail_view.dart';
 import '../features/performances/presentation/views/concert_edit_view.dart';
 import '../features/performances/presentation/views/my_concerts_section.dart';
 import '../features/recruitments/presentation/views/recruit_post_create_view.dart';
+import '../features/recruitments/presentation/views/recruit_post_edit_view.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
 import '../features/recruitments/presentation/widgets/recruit_post_created_sheet.dart';
 import '../features/ticketing/models/ticket_role.dart';
@@ -128,6 +129,15 @@ GoRoute concertShowRoute() => GoRoute(
             )
             ? () => context.push<void>(AppRoutes.showRecruitNewOf(showId))
             : null,
+        onEditRecruitPost:
+            hasRoutePath(
+              GoRouter.of(context).configuration,
+              AppRoutes.showRecruitEdit,
+            )
+            ? (postId) => context.push<void>(
+                AppRoutes.showRecruitEditOf(showId, '$postId'),
+              )
+            : null,
       ),
     );
   },
@@ -195,6 +205,36 @@ GoRoute concertBandRoute() => GoRoute(
         concertId: concertId,
         bandId: _positiveIdFrom(state.pathParameters['bandId']!),
         onClose: close,
+      ),
+    );
+  },
+);
+
+/// 공연 페이지의 공고 관리에서 push하는 모집 공고 수정. 닫거나 저장하면 공연 페이지로 돌아간다.
+GoRoute recruitPostEditRoute() => GoRoute(
+  path: AppRoutes.showRecruitEdit,
+  builder: (context, state) {
+    final showId = state.pathParameters['showId']!;
+    final concertId = _positiveIdFrom(showId);
+    void close() {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(
+          concertId == null ? AppRoutes.home : AppRoutes.showOf(showId),
+        );
+      }
+    }
+
+    return PopScope(
+      canPop: context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) close();
+      },
+      child: RecruitPostEditView(
+        recruitPostId: _positiveIdFrom(state.pathParameters['postId']!),
+        onClose: close,
+        onSaved: close,
       ),
     );
   },
@@ -459,6 +499,7 @@ final routerProvider = Provider<GoRouter>(
         concertShowRoute(),
         concertBandRoute(),
         recruitPostCreateRoute(),
+        recruitPostEditRoute(),
       ],
     );
     ref.onDispose(() {
