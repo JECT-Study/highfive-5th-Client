@@ -21,6 +21,7 @@ class MessageInputBar extends StatelessWidget {
     required this.sendLabel,
     required this.onSend,
     this.enabled = true,
+    this.disabledIndicator,
   });
 
   final TextEditingController controller;
@@ -32,6 +33,9 @@ class MessageInputBar extends StatelessWidget {
 
   /// false면 글자를 넣을 수 없다 (예: 팀 대표가 아닌 팀원).
   final bool enabled;
+
+  /// 비활성 상태에서 전송 버튼 대신 보여 줄 표시. 동작은 포함하지 않는다.
+  final Widget? disabledIndicator;
 
   @override
   Widget build(BuildContext context) {
@@ -60,16 +64,19 @@ class MessageInputBar extends StatelessWidget {
               ),
             ),
           ),
-          ValueListenableBuilder(
-            valueListenable: controller,
-            builder: (context, value, _) => AppIconButton(
-              icon: AppIcon(AppIcons.sendFill, color: colors.gray800),
-              tooltip: sendLabel,
-              onPressed: enabled && value.text.trim().isNotEmpty
-                  ? onSend
-                  : null,
+          if (!enabled && disabledIndicator != null)
+            disabledIndicator!
+          else
+            ValueListenableBuilder(
+              valueListenable: controller,
+              builder: (context, value, _) => AppIconButton(
+                icon: AppIcon(AppIcons.sendFill, color: colors.gray800),
+                tooltip: sendLabel,
+                onPressed: enabled && value.text.trim().isNotEmpty
+                    ? onSend
+                    : null,
+              ),
             ),
-          ),
         ],
       ),
     );
