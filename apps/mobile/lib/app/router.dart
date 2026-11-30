@@ -28,7 +28,8 @@ import '../features/performances/presentation/views/my_concerts_section.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
 import '../features/ticketing/models/ticket_role.dart';
 import '../features/ticketing/presentation/providers/ticket_page_providers.dart';
-import '../features/ticketing/presentation/views/ticket_page_view.dart';
+import '../features/ticketing/presentation/providers/ticket_settings_providers.dart';
+import '../features/ticketing/presentation/views/ticket_preview_workspace.dart';
 import '../shared/theme/app_colors.dart';
 import 'chat_composition.dart';
 import 'concert_creation_entry.dart';
@@ -168,10 +169,11 @@ final routerProvider = Provider<GoRouter>(
     // 원격 및 dev fake 모두 첫 채팅 진입 전 만료를 기록한다.
     ref.listen(chatSessionGateProvider, (_, _) {}, fireImmediately: true);
     ref.listen(sessionProvider, (previous, next) {
-      if (isDev &&
-          previous?.value?.accessToken != next.value?.accessToken &&
-          ref.exists(ticketPageRepositoryProvider)) {
-        ref.invalidate(ticketPageRepositoryProvider);
+      if (isDev && previous?.value?.accessToken != next.value?.accessToken) {
+        ref.invalidate(ticketSettingsStoreProvider);
+        if (ref.exists(ticketPageRepositoryProvider)) {
+          ref.invalidate(ticketPageRepositoryProvider);
+        }
       }
       if (next.hasValue &&
           previous?.value?.accessToken != next.value?.accessToken) {
@@ -202,7 +204,7 @@ final routerProvider = Provider<GoRouter>(
           GoRoute(
             path: AppRoutes.devTicketPage,
             builder: (context, state) =>
-                const TicketPageView(role: TicketRole.organizer),
+                const TicketPreviewWorkspace(role: TicketRole.organizer),
           ),
         if (isDev)
           GoRoute(
