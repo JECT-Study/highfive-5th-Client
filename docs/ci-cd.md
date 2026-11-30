@@ -1,13 +1,15 @@
 # CI/CD 배포 파이프라인
 
 ```
-feature 브랜치 → PR → (mobile / web 검사 통과) → develop / main merge → App Release
+feature 브랜치 → PR 검사 → develop 머지 → 필요할 때 수동 dev 배포
+develop → main 머지 → 모바일 변경이 있으면 자동 prod 빌드·업로드
 ```
 
 | 대상 | 트리거 | 동작 |
 | --- | --- | --- |
-| PR 검증 | PR (`apps/mobile/**`, `apps/web/**` 변경 시) | `mobile.yml`, `web.yml`. 명령은 [workflow.md 4절](./workflow.md#4-로컬-검증-pr-전-필수) |
-| 앱 release | `develop`, `main` push (`apps/mobile/**` 변경 시) | Shorebird release 빌드 → Fastlane 업로드 → TestFlight · Play 내부 테스트 |
+| CI 검증 | PR 및 `develop`·`main` push (각 워크플로의 경로 필터에 해당할 때) | `mobile.yml`, `web.yml`. 명령은 [workflow.md 4절](./workflow.md#4-로컬-검증-pr-전-필수) |
+| dev 앱 release | Actions → **App Release** → **Run workflow** → 브랜치 `develop` 선택 | Shorebird dev 빌드 → Fastlane 업로드 → TestFlight · Play 내부 테스트 |
+| prod 앱 release | 기존과 같이 `main` push (`apps/mobile/**` 변경 시) 자동 실행 또는 수동 실행 | Shorebird prod 빌드 → Fastlane 업로드 → TestFlight · Play 내부 테스트 |
 | 긴급 patch | Actions 탭에서 수동 실행 | Shorebird patch (Dart 코드만) → staging → 검증 후 수동 게시 |
 
 - `develop` → **dev** flavor (`com.ject.highfive.dev`), `main` → **prod** flavor (`com.ject.highfive`). flavor가 달라서 두 앱 동시 설치 가능.

@@ -1,3 +1,5 @@
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../../../core/storage/secure_store.dart';
 import '../../models/next_step.dart';
 import '../../models/session.dart';
@@ -10,6 +12,18 @@ class SessionRepository {
   SessionRepository(this._store);
 
   final SecureStore _store;
+
+  /// 이 설치에서 앱을 한 번이라도 켰는지 (prefs). 토큰이 아니라 표시만 둔다.
+  static const installedKey = 'auth.installed';
+
+  /// 재설치 후 첫 실행이면 남아 있던 세션을 지운다.
+  /// iOS 키체인은 앱을 지워도 남아서, 지우지 않으면 이전 세션(약관 동의 시트 등)으로 시작한다.
+  /// prefs는 앱과 같이 지워지므로 표시가 없으면 새 설치로 본다.
+  Future<void> clearIfReinstalled(SharedPreferencesAsync prefs) async {
+    if (await prefs.getBool(installedKey) ?? false) return;
+    await clear();
+    await prefs.setBool(installedKey, true);
+  }
 
   /// 저장된 세션. access token이 없으면 로그인 안 된 상태(null).
   /// 저장된 `nextStep`이 없거나 모르는 값이면 홈으로 본다.

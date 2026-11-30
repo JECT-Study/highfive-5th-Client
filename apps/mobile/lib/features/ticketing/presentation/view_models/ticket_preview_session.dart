@@ -135,6 +135,7 @@ class TicketPreviewSession extends ChangeNotifier
   void closeVisit() {
     if (!_active) return;
     _active = false;
+    _actorId = 'demo-guest';
     final roster = _roster;
     _roster = null;
     if (roster != null) unawaited(roster.dispose());
