@@ -1,0 +1,187 @@
+import '../../models/entry_ticket.dart';
+
+/// JECT-171 dev 전용 메모리 원장. 네트워크·카메라·실제 QR·영속 저장소와 연결하지 않는다.
+/// 동기식 검사와 기록 사이에는 await가 없어 같은 단위의 연속 확정도 한 번만 소비한다.
+class SyntheticEntryRepository {
+  SyntheticEntryRepository({required this.clock}) {
+    final expiry = DateTime.utc(2026, 11, 29);
+    _bookings.addAll({
+      for (final booking in [
+        const EntryBooking(
+          id: 'demo-booking-pair',
+          concertId: 'demo-concert',
+          name: '가상 관객',
+          phoneSuffix: '0001',
+          band: '합성 밴드',
+          status: EntryBookingStatus.confirmed,
+        ),
+        for (final status in EntryBookingStatus.values)
+          EntryBooking(
+            id: 'demo-booking-${status.name}',
+            concertId: 'demo-concert',
+            name: '예시 관객',
+            phoneSuffix: '0002',
+            band: '합성 밴드',
+            status: status,
+          ),
+        const EntryBooking(
+          id: 'demo-booking-other',
+          concertId: 'demo-other-concert',
+          name: '다른 공연 가명',
+          phoneSuffix: '0003',
+          band: '예시 밴드',
+          status: EntryBookingStatus.confirmed,
+        ),
+      ])
+        booking.id: booking,
+    });
+    _tickets.addAll({
+      for (final ticket in [
+        EntryTicket(
+          id: 'demo-unit-1',
+          bookingId: 'demo-booking-pair',
+          expiresAt: expiry,
+        ),
+        EntryTicket(
+          id: 'demo-unit-2',
+          bookingId: 'demo-booking-pair',
+          expiresAt: expiry,
+        ),
+        EntryTicket(
+          id: 'demo-expired',
+          bookingId: 'demo-booking-confirmed',
+          expiresAt: DateTime.utc(2026, 11, 28, 8),
+        ),
+        for (final status in [
+          EntryBookingStatus.pending,
+          EntryBookingStatus.cancelled,
+        ])
+          EntryTicket(
+            id: 'demo-${status.name}',
+            bookingId: 'demo-booking-${status.name}',
+            expiresAt: expiry,
+          ),
+        EntryTicket(
+          id: 'demo-other',
+          bookingId: 'demo-booking-other',
+          expiresAt: expiry,
+        ),
+      ])
+        ticket.id: ticket,
+    });
+  }
+
+  final DateTime Function() clock;
+  final _bookings = <String, EntryBooking>{};
+  final _tickets = <String, EntryTicket>{};
+  final _entries = <String, DateTime>{};
+  final _operators = <(String, String)>{('demo-concert', 'demo-operator')};
+  EntryScope _scope = EntryScope('demo-concert', 'demo-operator', 0);
+  bool _disposed = false;
+
+  EntryScope get scope => _scope;
+
+  /// 합성 계정/공연 전환. 이전 세션의 결과를 확정할 수 없도록 세대를 바꾼다.
+  EntryScope activate(String concertId, String actorId) {
+    _scope = EntryScope(concertId, actorId, _scope.generation + 1);
+    return _scope;
+  }
+
+  void revokeOperator() {
+    _operators.remove((_scope.concertId, _scope.actorId));
+  }
+
+  void cancelBooking(String bookingId) {
+    final booking = _bookings[bookingId];
+    if (booking != null) {
+      _bookings[bookingId] = booking.withStatus(EntryBookingStatus.cancelled);
+    }
+  }
+
+  bool _allowed(EntryScope requested) =>
+      !_disposed &&
+      identical(requested, _scope) &&
+      _operators.contains((requested.concertId, requested.actorId));
+
+  EntryResult inspect(EntryScope requested, String ticketId) =>
+      _inspect(requested, ticketId, clock());
+
+  EntryResult _inspect(EntryScope requested, String ticketId, DateTime now) {
+    if (!_allowed(requested)) return const EntryResult(EntryVerdict.denied);
+    final ticket = _tickets[ticketId];
+    if (ticket == null) return const EntryResult(EntryVerdict.unknown);
+    final booking = _bookings[ticket.bookingId]!;
+    if (booking.concertId != requested.concertId) {
+      return const EntryResult(EntryVerdict.wrongConcert);
+    }
+    switch (booking.status) {
+      case EntryBookingStatus.pending:
+        return const EntryResult(EntryVerdict.unpaid);
+      case EntryBookingStatus.cancelled:
+        return const EntryResult(EntryVerdict.cancelled);
+      case EntryBookingStatus.confirmed:
+        break;
+    }
+    final units = _tickets.values.where((unit) => unit.bookingId == booking.id);
+    final guest = EntryGuest(
+      ticketId: ticketId,
+      booking: booking,
+      quantity: units.length,
+      remaining: units.where((unit) => !_entries.containsKey(unit.id)).length,
+    );
+    final enteredAt = _entries[ticketId];
+    if (enteredAt != null) {
+      return EntryResult(
+        EntryVerdict.duplicate,
+        guest: guest,
+        enteredAt: enteredAt,
+      );
+    }
+    if (!now.isBefore(ticket.expiresAt)) {
+      return const EntryResult(EntryVerdict.expired);
+    }
+    return EntryResult(EntryVerdict.ready, guest: guest);
+  }
+
+  /// 화면의 ready 스냅샷을 신뢰하지 않고 최신 범위·권한·취소·만료·사용 이력을 읽는다.
+  EntryResult admit(EntryScope requested, String ticketId) {
+    final enteredAt = clock();
+    final latest = _inspect(requested, ticketId, enteredAt);
+    if (latest.verdict != EntryVerdict.ready) return latest;
+    _entries[ticketId] = enteredAt;
+    final guest = latest.guest!;
+    return EntryResult(
+      EntryVerdict.admitted,
+      enteredAt: enteredAt,
+      guest: EntryGuest(
+        ticketId: ticketId,
+        booking: guest.booking,
+        quantity: guest.quantity,
+        remaining: guest.remaining - 1,
+      ),
+    );
+  }
+
+  EntryTotals? totals(EntryScope requested) {
+    if (!_allowed(requested)) return null;
+    final confirmed = _tickets.values.where((ticket) {
+      final booking = _bookings[ticket.bookingId]!;
+      return booking.concertId == requested.concertId &&
+          booking.status == EntryBookingStatus.confirmed;
+    });
+    return EntryTotals(
+      entered: confirmed
+          .where((ticket) => _entries.containsKey(ticket.id))
+          .length,
+      confirmed: confirmed.length,
+    );
+  }
+
+  void dispose() {
+    _disposed = true;
+    _entries.clear();
+    _tickets.clear();
+    _bookings.clear();
+    _operators.clear();
+  }
+}
