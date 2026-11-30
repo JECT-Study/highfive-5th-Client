@@ -69,7 +69,7 @@ class TicketManagementPreview extends ConsumerWidget {
               Expanded(
                 child: ProviderScope(
                   // 행위자 화면·검색·진행 중 VM을 버리고 저장소만 계속 보관한다.
-                  key: ValueKey(session.generation),
+                  key: ValueKey((session, session.generation)),
                   overrides: ticketPreviewActorOverrides(session),
                   child: const _ActorNavigator(),
                 ),

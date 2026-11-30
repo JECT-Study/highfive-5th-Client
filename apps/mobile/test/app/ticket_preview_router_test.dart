@@ -6,14 +6,26 @@ import 'package:highfive/app/providers.dart';
 import 'package:highfive/app/router.dart';
 import 'package:highfive/app/routes.dart';
 import 'package:highfive/features/auth/models/session.dart';
+import 'package:highfive/core/network/session_expiry.dart';
+import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
-import 'package:highfive/features/ticketing/presentation/providers/ticket_preview_session_provider.dart';
-import 'package:highfive/features/ticketing/presentation/providers/ticket_settings_providers.dart';
-import 'package:highfive/features/ticketing/models/ticket_settings.dart';
+import 'package:highfive/features/ticketing/models/ticket_application_page.dart';
+import 'package:highfive/features/ticketing/models/ticket_account_owner.dart';
+import 'package:highfive/features/ticketing/presentation/providers/ticket_account_owner_providers.dart';
+import 'package:highfive/features/ticketing/models/ticket_role.dart';
 import 'package:highfive/features/ticketing/models/ticket_sales_status.dart';
-import 'package:highfive/features/ticketing/presentation/views/ticket_management_preview.dart';
+import 'package:highfive/features/ticketing/models/ticket_settings.dart';
+import 'package:highfive/features/ticketing/presentation/providers/ticket_page_providers.dart';
+import 'package:highfive/features/ticketing/presentation/providers/ticket_settings_providers.dart';
+import 'package:highfive/features/ticketing/presentation/view_models/ticket_sales_view_model.dart';
 import 'package:highfive/features/ticketing/presentation/views/ticket_page_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+
+import '../features/ticketing/settings_fixture.dart';
+
+import 'package:highfive/features/ticketing/presentation/providers/ticket_preview_session_provider.dart';
+import 'package:highfive/features/ticketing/presentation/views/ticket_management_preview.dart';
+import 'package:highfive/features/ticketing/presentation/view_models/ticket_preview_session.dart';
 
 class _SignedOutSession extends SessionViewModel {
   _SignedOutSession(this.value);
@@ -22,12 +34,105 @@ class _SignedOutSession extends SessionViewModel {
 
   @override
   Future<Session?> build() async => value;
+
+  void change(Session? next) => state = AsyncData(next);
 }
 
 void main() {
+  test('같은 세션에서는 생성 결과를 유지하고 전환·로그아웃 시 이전 저장소를 폐기한다', () async {
+    final container = ProviderContainer(
+      overrides: [
+        appEnvProvider.overrideWithValue(AppEnv.forFlavorName('dev')),
+        sessionExpiryProvider.overrideWithValue(SessionExpiry()),
+        ticketSettingsClockProvider.overrideWithValue(() => settingsNow),
+        sessionProvider.overrideWith(() => _SignedOutSession(null)),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(sessionProvider.future);
+    container.read(routerProvider);
+    const host = (
+      concertId: ticketPreviewConcertId,
+      actorId: ticketPreviewActorId,
+      role: TicketRole.organizer,
+    );
+    final session =
+        container.read(sessionProvider.notifier) as _SignedOutSession;
+    for (final next in [
+      const Session(accessToken: 'fixture-a'),
+      const Session(accessToken: 'fixture-b'),
+      null,
+    ]) {
+      final old = container.read(ticketPageRepositoryProvider);
+      final owners = container.read(ticketAccountOwnerRepositoryProvider);
+      final organizer = (concertId: host.concertId, actorId: host.actorId);
+      const memberId = 'demo-member-a';
+      expect(owners.read(organizer).owner, isNull);
+      owners.assign(organizer, memberId);
+      expect(
+        owners.resolveActor(host.concertId, memberId).canConfirmOnlineDeposit,
+        isTrue,
+      );
+      final lease = ticketSettingsLeaseProvider((
+        scope: host,
+        actorScope: null,
+        route: Object(),
+      ));
+      final subscription = container.listen(lease, (_, _) {});
+      final settings = container.read(lease);
+      settings.update(validTicketSettings());
+      expect(settings.save(), isNotNull);
+      final schedule = settings.scheduleSource;
+      final savedSchedule = schedule.readSchedule()!;
+      final sales = container.read(ticketSalesRepositoryProvider);
+      expect(sales.read(host, savedSchedule), TicketSalesStatus.open);
+      sales.change(host, savedSchedule, TicketSalesAction.close);
+      expect(
+        container.read(ticketSalesRepositoryProvider).read(host, savedSchedule),
+        TicketSalesStatus.closed,
+      );
+      final created = await old.create(host);
+      expect(
+        await container.read(ticketPageRepositoryProvider).find(host),
+        same(created),
+      );
+      session.change(next);
+      final newOwners = container.read(ticketAccountOwnerRepositoryProvider);
+      expect(newOwners.read(organizer).owner, isNull);
+      expect(
+        newOwners
+            .resolveActor(host.concertId, memberId)
+            .canConfirmOnlineDeposit,
+        isFalse,
+      );
+      expect(
+        owners.resolveActor(host.concertId, memberId).canConfirmOnlineDeposit,
+        isFalse,
+      );
+      expect(
+        () => owners.assign(organizer, memberId),
+        throwsA(isA<TicketAccountOwnerException>()),
+      );
+      expect(container.read(ticketSalesRepositoryProvider), isNot(same(sales)));
+      expect(
+        () => sales.change(host, savedSchedule, TicketSalesAction.resume),
+        throwsStateError,
+      );
+      expect(schedule.readSchedule, throwsA(isA<TicketSettingsFailure>()));
+      expect(settings.canEdit, isFalse);
+      expect(container.read(lease).scheduleSource.readSchedule(), isNull);
+      subscription.close();
+      expect(
+        await container.read(ticketPageRepositoryProvider).find(host),
+        isNull,
+      );
+      await expectLater(old.create(host), throwsA(isA<TicketPageFailure>()));
+    }
+  });
   testWidgets('dev 경로를 나갔다 다시 들어와도 수동 마감과 담당자는 유지한다', (tester) async {
     final container = ProviderContainer(
       overrides: [
+        sessionExpiryProvider.overrideWithValue(SessionExpiry()),
         appEnvProvider.overrideWithValue(AppEnv.forFlavorName('dev')),
         sessionProvider.overrideWith(() => _SignedOutSession(null)),
         ticketSettingsClockProvider.overrideWithValue(
@@ -88,6 +193,16 @@ void main() {
       reopened.accountOwners.read(reopened.scope).owner?.id,
       'demo-member-a',
     );
+    (container.read(sessionProvider.notifier) as _SignedOutSession).change(
+      const Session(accessToken: 'new-fixture'),
+    );
+    await tester.pumpAndSettle();
+    expect(container.read(ticketPreviewSessionProvider).actorId, 'demo-guest');
+    expect(
+      () => reopened.selectActor('demo-host'),
+      throwsA(isA<TicketPreviewAccessDenied>()),
+    );
+    expect(find.byKey(TicketPageView.createdKey), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -98,6 +213,7 @@ void main() {
       ) async {
         final container = ProviderContainer(
           overrides: [
+            sessionExpiryProvider.overrideWithValue(SessionExpiry()),
             appEnvProvider.overrideWithValue(AppEnv.forFlavorName(flavor.name)),
             sessionProvider.overrideWith(
               () => _SignedOutSession(
