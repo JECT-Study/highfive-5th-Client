@@ -7,6 +7,12 @@ class TicketSalesRepository {
 
   final DateTime Function() now;
   final _statuses = <String, TicketSalesStatus>{};
+  bool _disposed = false;
+
+  void dispose() {
+    _disposed = true;
+    _statuses.clear();
+  }
 
   static DateTime cutoff(TicketSchedule schedule) =>
       schedule.registrationClosesAt.isBefore(schedule.performanceStartsAt)
@@ -14,6 +20,7 @@ class TicketSalesRepository {
       : schedule.performanceStartsAt;
 
   TicketSalesStatus read(TicketPageScope scope, TicketSchedule schedule) {
+    if (_disposed) throw StateError('종료된 티켓 미리보기 세션이에요.');
     if (scope.concertId != ticketPreviewConcertId ||
         scope.actorId != ticketPreviewActorId ||
         scope.role != TicketRole.organizer) {

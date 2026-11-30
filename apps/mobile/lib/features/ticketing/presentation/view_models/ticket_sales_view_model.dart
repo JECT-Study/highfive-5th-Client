@@ -7,6 +7,8 @@ import '../../models/ticket_role.dart';
 import '../../models/ticket_sales_status.dart';
 import '../../models/ticket_schedule.dart';
 import '../../models/ticket_settings.dart';
+import '../providers/ticket_page_providers.dart';
+import '../providers/ticket_settings_providers.dart';
 
 // 명세 없음: 저장된 설정에서 가져온 일정과 현재 preview actor를 함께 묶는다.
 typedef TicketSalesScope = ({
@@ -14,9 +16,15 @@ typedef TicketSalesScope = ({
   TicketScheduleSource source,
 });
 
-final ticketSalesRepositoryProvider = Provider<TicketSalesRepository>(
-  (ref) => TicketSalesRepository(now: DateTime.now),
-);
+final ticketSalesRepositoryProvider = Provider<TicketSalesRepository>((ref) {
+  // 경로 재진입은 유지하되 페이지 저장소와 다른 로그인 세션을 공유하지 않는다.
+  ref.watch(ticketPageRepositoryProvider);
+  final repository = TicketSalesRepository(
+    now: ref.watch(ticketSettingsClockProvider),
+  );
+  ref.onDispose(repository.dispose);
+  return repository;
+});
 
 final ticketSalesProvider = NotifierProvider.autoDispose
     .family<TicketSalesViewModel, TicketSalesStatus?, TicketSalesScope>(

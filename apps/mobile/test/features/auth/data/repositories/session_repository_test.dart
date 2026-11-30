@@ -4,6 +4,9 @@ import 'package:highfive/core/storage/secure_store.dart';
 import 'package:highfive/features/auth/data/repositories/session_repository.dart';
 import 'package:highfive/features/auth/models/next_step.dart';
 import 'package:highfive/features/auth/models/session.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 SessionRepository _repo([Map<String, String> stored = const {}]) {
   FlutterSecureStorage.setMockInitialValues(Map.of(stored));
@@ -71,5 +74,44 @@ void main() {
       await const FlutterSecureStorage().read(key: SecureStore.nextStepKey),
       isNull,
     );
+  });
+
+  group('재설치 후 첫 실행', () {
+    late SharedPreferencesAsync prefs;
+
+    setUp(() {
+      final previous = SharedPreferencesAsyncPlatform.instance;
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+      prefs = SharedPreferencesAsync();
+    });
+
+    test('prefs에 표시가 없으면 키체인에 남은 세션을 지운다', () async {
+      final repo = _repo({
+        SecureStore.accessTokenKey: 'a',
+        SecureStore.refreshTokenKey: 'r',
+        SecureStore.nextStepKey: NextStep.terms.name,
+      });
+
+      await repo.clearIfReinstalled(prefs);
+
+      expect(await repo.restore(), isNull);
+      expect(
+        await const FlutterSecureStorage().read(key: SecureStore.nextStepKey),
+        isNull,
+      );
+    });
+
+    test('한 번 켠 뒤에는 저장된 세션을 그대로 둔다', () async {
+      final repo = _repo();
+      await repo.clearIfReinstalled(prefs);
+      const session = Session(accessToken: 'a', nextStep: NextStep.terms);
+      await repo.save(session);
+
+      await repo.clearIfReinstalled(prefs);
+
+      expect(await repo.restore(), session);
+    });
   });
 }
