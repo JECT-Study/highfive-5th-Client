@@ -422,6 +422,8 @@ final routerProvider = Provider<GoRouter>(
     appEnvProvider,
     sessionProvider,
     chatSessionGateProvider,
+    ticketPageRepositoryProvider,
+    ticketSettingsStoreProvider,
     myConcertsRepositoryProvider,
     myConcertsViewModelProvider,
     concertCreationRepositoryProvider,

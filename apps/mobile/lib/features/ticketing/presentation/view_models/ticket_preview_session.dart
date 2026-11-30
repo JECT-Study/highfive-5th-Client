@@ -113,6 +113,7 @@ class TicketPreviewSession extends ChangeNotifier
   @override
   void dispose() {
     _active = false;
+    _actorId = 'demo-guest';
     _settings?.close();
     super.dispose();
   }
