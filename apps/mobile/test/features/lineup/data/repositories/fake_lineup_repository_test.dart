@@ -12,6 +12,36 @@ void main() {
   late LineupRepository repository;
   setUp(() => repository = FakeLineupRepository());
 
+  test('참여 밴드는 공연 순서와 자기 팀 곡만 바꾸며 주최 팀 곡을 덮어쓰지 않는다', () async {
+    final participant = FakeLineupRepository(memberBandId: 7);
+    await participant.saveLineup(1, [7, 12, 3]);
+    final mine = await participant.getSetlist(1, 7);
+    expect(mine.isHost, isFalse);
+    expect(mine.canEdit, isTrue);
+    await participant.saveSetlist(1, 7, []);
+    expect((await participant.getSetlist(1, 7)).songs, isEmpty);
+    final host = await participant.getSetlist(1, 3);
+    expect(host.isHost, isTrue);
+    expect(host.canEdit, isFalse);
+    await expectLater(
+      participant.saveSetlist(1, 3, mine.songs),
+      throwsA(apiError(403, 'AUTH_005')),
+    );
+    expect(await participant.getSetlist(1, 3), host);
+  });
+
+  test('비참여자는 공연 라인업과 셋리스트를 조회하거나 변경할 수 없다', () async {
+    final outsider = FakeLineupRepository(memberBandId: null);
+    for (final action in [
+      () => outsider.getLineup(1),
+      () => outsider.saveLineup(1, [7, 12, 3]),
+      () => outsider.getSetlist(1, 3),
+      () => outsider.saveSetlist(1, 3, []),
+    ]) {
+      await expectLater(action(), throwsA(apiError(403, 'AUTH_005')));
+    }
+  });
+
   test('두 데모 공연은 세 팀, 빈 자리, 편집 권한을 제공한다', () async {
     for (final concertId in [1, 2]) {
       final lineup = await repository.getLineup(concertId);

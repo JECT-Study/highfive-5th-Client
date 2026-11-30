@@ -32,6 +32,7 @@ class HomeShowCard extends StatelessWidget {
     this.details = const [],
     this.poster,
     this.stats = const [],
+    this.nextSchedule,
     this.bandsTitle,
     this.bands = const [],
     this.openSlotLabel,
@@ -58,6 +59,9 @@ class HomeShowCard extends StatelessWidget {
 
   /// summary·dDay의 숫자 칸.
   final List<HomeShowStat> stats;
+
+  /// 일정은 숫자 칸과 분리해 좁은 폭에서도 전체 값을 줄바꿈한다.
+  final HomeShowStat? nextSchedule;
 
   /// ticket의 밴드 목록 제목 (예: 함께 공연하는 밴드).
   final String? bandsTitle;
@@ -163,6 +167,29 @@ class HomeShowCard extends StatelessWidget {
                   ],
                 ),
                 ?body,
+                if (nextSchedule case final schedule?)
+                  Wrap(
+                    key: const ValueKey('home_next_schedule'),
+                    spacing: AppSpacing.x2,
+                    runSpacing: AppSpacing.x1,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        schedule.label,
+                        style: textStyles.caption1Medium.copyWith(
+                          color: colors.labelAlternative,
+                        ),
+                      ),
+                      Text(
+                        schedule.value,
+                        key: const ValueKey('home_next_schedule_value'),
+                        softWrap: true,
+                        style: textStyles.body1Medium.copyWith(
+                          color: colors.labelNormal,
+                        ),
+                      ),
+                    ],
+                  ),
                 if (secondaryLabel != null || primaryLabel != null)
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,

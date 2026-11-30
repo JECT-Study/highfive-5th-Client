@@ -5,7 +5,7 @@ import 'lineup_repository.dart';
 /// 세션별로 생성한다. 공연 1, 2 / 밴드 3, 7, 12만 존재한다.
 /// 밴드 3 멤버의 시점이며 새 인스턴스는 모든 편집 상태를 초기화한다.
 class FakeLineupRepository implements LineupRepository {
-  FakeLineupRepository() {
+  FakeLineupRepository({this.memberBandId = 3}) {
     for (final concertId in [1, 2]) {
       _orders[concertId] = [3, 7, 12];
       _setlists[concertId] = {
@@ -24,6 +24,7 @@ class FakeLineupRepository implements LineupRepository {
   }
 
   final _orders = <int, List<int>>{};
+  final int? memberBandId;
   final _setlists = <int, Map<int, List<LineupSong>>>{};
 
   static const _bands = {
@@ -61,9 +62,15 @@ class FakeLineupRepository implements LineupRepository {
     ),
   ];
 
-  List<int> _order(int concertId) =>
-      _orders[concertId] ??
-      (throw const ApiException(statusCode: 404, code: 'CONCERT_001'));
+  List<int> _order(int concertId) {
+    final order =
+        _orders[concertId] ??
+        (throw const ApiException(statusCode: 404, code: 'CONCERT_001'));
+    if (!order.contains(memberBandId)) {
+      throw const ApiException(statusCode: 403, code: 'AUTH_005');
+    }
+    return order;
+  }
 
   @override
   Future<Lineup> getLineup(int concertId) async {
@@ -106,7 +113,7 @@ class FakeLineupRepository implements LineupRepository {
     }
     return BandSetlist(
       isHost: bandId == 3,
-      canEdit: bandId == 3,
+      canEdit: bandId == memberBandId,
       band: _bands[bandId]!,
       songs: List.of(_setlists[concertId]![bandId]!),
     );
@@ -143,7 +150,7 @@ class FakeLineupRepository implements LineupRepository {
     if (!_orders[concertId]!.contains(bandId)) {
       throw const ApiException(statusCode: 404, code: 'CONCERT_007');
     }
-    if (bandId != 3) {
+    if (bandId != memberBandId) {
       throw const ApiException(statusCode: 403, code: 'AUTH_005');
     }
     _setlists[concertId]![bandId] = List.of(songs);

@@ -13,6 +13,8 @@ import 'package:highfive/app/providers.dart';
 import 'package:highfive/app/router.dart';
 import 'package:highfive/app/routes.dart';
 import 'package:highfive/core/di/locator.dart';
+import 'package:highfive/core/network/session_expiry.dart';
+import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/home/presentation/views/home_view.dart';
@@ -50,6 +52,7 @@ Future<ProviderContainer> _open(WidgetTester tester, String path) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        sessionExpiryProvider.overrideWithValue(SessionExpiry()),
         appEnvProvider.overrideWithValue(env),
         sessionProvider.overrideWith(_Session.new),
       ],
