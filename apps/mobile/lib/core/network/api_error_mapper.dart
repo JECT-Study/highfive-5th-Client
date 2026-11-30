@@ -15,8 +15,14 @@ AppException mapDioException(DioException error) {
       final body = error.response?.data;
       return ApiException(
         statusCode: error.response?.statusCode,
-        code: body is Map ? body['code'] as String? : null,
-        message: body is Map ? body['message'] as String? : null,
+        code: switch (body) {
+          {'code': final String code} => code,
+          _ => null,
+        },
+        message: switch (body) {
+          {'message': final String message} => message,
+          _ => null,
+        },
       );
     case DioExceptionType.badCertificate:
     case DioExceptionType.transformTimeout:
