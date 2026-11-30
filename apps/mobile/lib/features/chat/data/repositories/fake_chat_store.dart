@@ -21,6 +21,9 @@ class FakeChatStore {
   final _decisions = <String, InquiryDecision>{};
   final _decisionAnchors = <String, String?>{};
   final _grants = <(String, String), ConcertMembershipGrant>{};
+  final _performanceTargets = <String, InquiryTarget>{};
+  final _acceptedTeams = <(String, String), InquiryTeam>{};
+  final _joins = <String, List<ConcertTeamJoin>>{};
   final _updates = StreamController<void>.broadcast(sync: true);
   final _handles = <_FakeChatRepository>{};
   bool _disposed = false;
@@ -50,6 +53,9 @@ class FakeChatStore {
     _decisions.clear();
     _decisionAnchors.clear();
     _grants.clear();
+    _performanceTargets.clear();
+    _acceptedTeams.clear();
+    _joins.clear();
     unawaited(_updates.close());
   }
 }
@@ -71,16 +77,37 @@ class _FakeChatRepository implements ChatRepository {
 
   ChatRoom _room(String id) {
     final current = actor;
-    final target = _store._targets[id];
+    final performance = _store._performanceTargets[id];
+    final target = performance ?? _store._targets[id];
     if (target == null) throw const ChatException(ChatFailure.roomMissing);
-    if (current.teamId != target.host.id &&
-        current.teamId != target.applicant.id) {
+    final teams = performance == null
+        ? [target.host, target.applicant]
+        : [
+            target.host,
+            for (final grant in _store._grants.values)
+              if (grant.concertId == target.concertId &&
+                  grant.hostTeamId == target.host.id)
+                _store._acceptedTeams[(
+                  grant.concertId,
+                  grant.applicantTeamId,
+                )]!,
+          ];
+    if (!teams.any((team) => team.id == current.teamId)) {
       throw const ChatException(ChatFailure.forbidden);
     }
     return ChatRoom(
       id: id,
       target: target,
-      kind: ChatRoomKind.inquiry,
+      kind: performance == null
+          ? ChatRoomKind.inquiry
+          : ChatRoomKind.performance,
+      teams: teams,
+      participants: [
+        if (performance != null)
+          for (final member in _store._actors.values)
+            if (teams.any((team) => team.id == member.teamId)) member,
+      ],
+      joins: performance == null ? const [] : _store._joins[id] ?? const [],
       messages: _store._messages[id]!,
       unreadCount: (_store._readCursors[current.id] ?? ChatReadCursor())
           .unreadCount(id, [
@@ -89,12 +116,15 @@ class _FakeChatRepository implements ChatRepository {
           ], current.id),
       decision: _store._decisions[id] ?? InquiryDecision.pending,
       decisionAfterMessageId: _store._decisionAnchors[id],
-      membershipGrant: _store._decisions[id] == InquiryDecision.accepted
+      membershipGrant:
+          performance == null &&
+              _store._decisions[id] == InquiryDecision.accepted
           ? _store._grants[(target.concertId, target.applicant.id)]
           : null,
       access: ChatRoomAccess(
         canSend: current.role == ChatRole.leader,
         canDecide:
+            performance == null &&
             current.role == ChatRole.leader &&
             current.teamId == target.host.id &&
             (_store._decisions[id] ?? InquiryDecision.pending) ==
@@ -109,6 +139,13 @@ class _FakeChatRepository implements ChatRepository {
     if (current.role != ChatRole.leader ||
         current.teamId != target.applicant.id ||
         target.host.id == target.applicant.id ||
+        // 명세 없음: 수락된 합류가 있는 공연만 주최팀을 고정한다.
+        // 거절·대기 중인 문의는 다른 주최팀 문의를 막지 않는다.
+        _store._grants.values.any(
+          (grant) =>
+              grant.concertId == target.concertId &&
+              grant.hostTeamId != target.host.id,
+        ) ||
         !_store._actors.values.any(
           (a) => a.teamId == target.host.id && a.role == ChatRole.leader,
         )) {
@@ -161,6 +198,10 @@ class _FakeChatRepository implements ChatRepository {
       for (final entry in _store._targets.entries)
         if (entry.value.host.id == current.teamId ||
             entry.value.applicant.id == current.teamId)
+          _room(entry.key),
+      for (final entry in _store._performanceTargets.entries)
+        if (entry.value.host.id == current.teamId ||
+            _store._grants.containsKey((entry.value.concertId, current.teamId)))
           _room(entry.key),
     ]);
   });
@@ -215,7 +256,8 @@ class _FakeChatRepository implements ChatRepository {
     final room = _room(roomId);
     final current = actor;
     // canDecide는 확정 뒤 false여도 동일 결정의 재요청은 허용한다.
-    if (current.role != ChatRole.leader ||
+    if (room.kind != ChatRoomKind.inquiry ||
+        current.role != ChatRole.leader ||
         current.teamId != room.target.host.id) {
       throw const ChatException(ChatFailure.forbidden);
     }
@@ -225,6 +267,16 @@ class _FakeChatRepository implements ChatRepository {
     if (room.decision == decision) return room;
     if (room.decision != InquiryDecision.pending) {
       throw const ChatException(ChatFailure.decisionConflict);
+    }
+    // 명세 없음: 공연당 주최팀은 하나다. 다른 주최팀의 수락은
+    // 참가 권한·합류 이력을 기록하기 전에 거부한다.
+    if (decision == InquiryDecision.accepted &&
+        _store._grants.values.any(
+          (grant) =>
+              grant.concertId == room.target.concertId &&
+              grant.hostTeamId != room.target.host.id,
+        )) {
+      throw const ChatException(ChatFailure.forbidden);
     }
 
     // await 없이 한 번에 commit하고 알린다. 구독자는 결정/권한/메시지를 함께 본다.
@@ -241,6 +293,10 @@ class _FakeChatRepository implements ChatRepository {
           )
         : null;
     if (invitation != null) {
+      final joined = !_store._grants.containsKey((
+        room.target.concertId,
+        room.target.applicant.id,
+      ));
       _store._grants.putIfAbsent(
         (room.target.concertId, room.target.applicant.id),
         () => ConcertMembershipGrant(
@@ -249,6 +305,28 @@ class _FakeChatRepository implements ChatRepository {
           applicantTeamId: room.target.applicant.id,
         ),
       );
+      _store._acceptedTeams.putIfAbsent((
+        room.target.concertId,
+        room.target.applicant.id,
+      ), () => room.target.applicant);
+      // 명세 없음: 수락된 합류 증거만 공연방을 만들거나 확장한다.
+      // 문의 공고가 달라도 공연 ID당 같은 방·메시지 이력을 사용한다.
+      final performanceId =
+          'fake-performance-${Uri.encodeComponent(room.target.concertId)}';
+      _store._performanceTargets.putIfAbsent(performanceId, () => room.target);
+      final history = _store._messages.putIfAbsent(performanceId, () => []);
+      if (joined) {
+        // 최초 수락 때 한 번만 기록하여 늦은 합류도 대화 순서를 유지한다.
+        (_store._joins[performanceId] ??= []).add(
+          ConcertTeamJoin(
+            team: room.target.applicant,
+            memberCount: _store._actors.values
+                .where((member) => member.teamId == room.target.applicant.id)
+                .length,
+            afterMessageId: history.isEmpty ? null : history.last.id,
+          ),
+        );
+      }
       _store._messageSequence++;
       _store._messages[roomId]!.add(invitation);
     }

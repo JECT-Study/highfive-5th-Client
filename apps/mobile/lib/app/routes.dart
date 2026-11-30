@@ -33,9 +33,12 @@ abstract final class AppRoutes {
   // 채팅
   static const chatRoom = '/chat/:roomId';
   static const chatRoomSegment = ':roomId';
-  static String chatRoomOf(String roomId) => '/chat/$roomId';
+  static String chatRoomOf(String roomId) =>
+      '/chat/${Uri.encodeComponent(roomId)}';
   static const chatMembers = '/chat/:roomId/members';
-  static String chatMembersOf(String roomId) => '/chat/$roomId/members';
+  static const chatMembersSegment = 'members';
+  static String chatMembersOf(String roomId) =>
+      '/chat/${Uri.encodeComponent(roomId)}/members';
 
   // 마이·설정·알림
   static const myProfileEdit = '/my/profile/edit';

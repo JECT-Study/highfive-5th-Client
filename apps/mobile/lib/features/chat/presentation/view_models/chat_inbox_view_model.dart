@@ -20,10 +20,11 @@ class ChatReadViewModel {
   final ChatRepository? _repository;
   bool _active = true;
 
-  void markVisible(ChatRoom room) {
+  /// [throughMessageId]를 주면 화면에 보인 그 메시지까지만 읽는다.
+  void markVisible(ChatRoom room, {String? throughMessageId}) {
     if (!_active || room.messages.isEmpty) return;
     try {
-      _repository?.markRead(room.id, room.messages.last.id);
+      _repository?.markRead(room.id, throughMessageId ?? room.messages.last.id);
     } on ChatException catch (error) {
       // 세션 gate는 scope 재빌드보다 먼저 핸들을 폐기한다.
       // 그 사이 완료된 이전 프레임의 명령은 저장소가 거절한 채로 버린다.

@@ -88,6 +88,21 @@ class ChatRoomAccess {
   final bool canDecide;
 }
 
+/// 명세 없음: 팀이 공연방에 처음 합류한 시점의 팀명·인원·대화 위치.
+class ConcertTeamJoin {
+  const ConcertTeamJoin({
+    required this.team,
+    required this.memberCount,
+    this.afterMessageId,
+  });
+
+  final InquiryTeam team;
+  final int memberCount;
+
+  /// null이면 첫 메시지 전에 합류했다.
+  final String? afterMessageId;
+}
+
 class ChatRoom {
   ChatRoom({
     required this.id,
@@ -99,7 +114,13 @@ class ChatRoom {
     this.membershipGrant,
     this.decisionAfterMessageId,
     this.unreadCount = 0,
-  }) : messages = List.unmodifiable(messages);
+    List<InquiryTeam> teams = const [],
+    List<ChatActor> participants = const [],
+    List<ConcertTeamJoin> joins = const [],
+  }) : messages = List.unmodifiable(messages),
+       teams = List.unmodifiable(teams),
+       participants = List.unmodifiable(participants),
+       joins = List.unmodifiable(joins);
   final String id;
   final InquiryTarget target;
   final ChatRoomKind kind;
@@ -111,6 +132,13 @@ class ChatRoom {
   /// 명세 없음: 로컬 결과 카드를 결정 당시 대화 위치에 고정한다.
   /// null이면 첫 메시지 전이며, 후속 메시지가 결과 카드 뒤에 표시된다.
   final String? decisionAfterMessageId;
+
+  /// 명세 없음: 저장소가 수락된 합류 증거로 구성한 참여 팀과 전체 roster.
+  final List<InquiryTeam> teams;
+  final List<ChatActor> participants;
+
+  /// 명세 없음: 공연방 합류 안내를 시간순으로 두기 위한 기록.
+  final List<ConcertTeamJoin> joins;
 
   /// 명세 없음: 현재 actor의 커서 뒤에 온, 다른 작성자의 메시지 수.
   final int unreadCount;

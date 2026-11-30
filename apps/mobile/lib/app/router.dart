@@ -8,7 +8,10 @@ import '../features/auth/presentation/view_models/session_view_model.dart';
 import '../features/auth/presentation/views/login_view.dart';
 import '../features/auth/presentation/views/splash_view.dart';
 import '../features/auth/presentation/views/terms_detail_view.dart';
+import '../features/chat/models/chat_room.dart';
+import '../features/chat/presentation/providers/chat_providers.dart';
 import '../features/chat/presentation/views/chat_list_view.dart';
+import '../features/chat/presentation/views/concert_chat_room_view.dart';
 import '../features/chat/presentation/views/inquiry_chat_view.dart';
 import '../features/chat/presentation/widgets/chat_read_boundary.dart';
 import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
@@ -23,6 +26,7 @@ import '../features/performances/presentation/views/concert_detail_view.dart';
 import '../features/performances/presentation/views/concert_edit_view.dart';
 import '../features/performances/presentation/views/my_concerts_section.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
+import '../shared/theme/app_colors.dart';
 import 'chat_composition.dart';
 import 'concert_creation_entry.dart';
 import 'main_shell.dart';
@@ -288,21 +292,66 @@ final routerProvider = Provider<GoRouter>(
                         builder: (context, controls, _) {
                           final onPost = ref.read(chatPostNavigationProvider);
                           final roomId = state.pathParameters['roomId']!;
-                          return ChatReadBoundary(
-                            roomId: roomId,
-                            child: InquiryChatView(
-                              roomId: roomId,
-                              demoControls: controls,
-                              onBack: () => context.go(AppRoutes.chat),
-                              onBrowseRecruitments: () =>
-                                  context.go(AppRoutes.recruit),
-                              onViewPost: onPost == null
-                                  ? null
-                                  : (target) => onPost(context, target),
-                            ),
+                          return Consumer(
+                            builder: (context, ref, _) {
+                              final room = ref.watch(chatRoomProvider(roomId));
+                              if (room.value?.kind ==
+                                  ChatRoomKind.performance) {
+                                return ConcertChatRoomView(
+                                  roomId: roomId,
+                                  onBack: () => context.go(AppRoutes.chat),
+                                  onMembers: () => context.push(
+                                    AppRoutes.chatMembersOf(roomId),
+                                  ),
+                                );
+                              }
+                              return ChatReadBoundary(
+                                roomId: roomId,
+                                child: InquiryChatView(
+                                  roomId: roomId,
+                                  demoControls: controls,
+                                  onBack: () => context.go(AppRoutes.chat),
+                                  onBrowseRecruitments: () =>
+                                      context.go(AppRoutes.recruit),
+                                  onViewPost: onPost == null
+                                      ? null
+                                      : (target) => onPost(context, target),
+                                ),
+                              );
+                            },
                           );
                         },
                       ),
+                      routes: [
+                        // 직접 진입해도 참여자 패널 아래의 방과 뒤로가기 경로를 유지한다.
+                        GoRoute(
+                          path: AppRoutes.chatMembersSegment,
+                          parentNavigatorKey: rootNavigator,
+                          pageBuilder: (context, state) => CustomTransitionPage(
+                            key: state.pageKey,
+                            opaque: false,
+                            barrierDismissible: true,
+                            barrierColor: context.colors.materialDimmer,
+                            transitionsBuilder:
+                                (context, animation, secondary, child) =>
+                                    SlideTransition(
+                                      position: Tween(
+                                        begin: const Offset(1, 0),
+                                        end: Offset.zero,
+                                      ).animate(animation),
+                                      child: child,
+                                    ),
+                            child: ChatComposition(
+                              builder: (context, controls, target) =>
+                                  ConcertChatRoomView(
+                                    roomId: state.pathParameters['roomId']!,
+                                    showParticipants: true,
+                                    onBack: () => context.pop(),
+                                  ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
