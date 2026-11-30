@@ -26,6 +26,9 @@ import '../features/performances/presentation/views/concert_detail_view.dart';
 import '../features/performances/presentation/views/concert_edit_view.dart';
 import '../features/performances/presentation/views/my_concerts_section.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
+import '../features/ticketing/models/ticket_role.dart';
+import '../features/ticketing/presentation/providers/ticket_page_providers.dart';
+import '../features/ticketing/presentation/views/ticket_page_view.dart';
 import '../shared/theme/app_colors.dart';
 import 'chat_composition.dart';
 import 'concert_creation_entry.dart';
@@ -165,6 +168,11 @@ final routerProvider = Provider<GoRouter>(
     // 원격 및 dev fake 모두 첫 채팅 진입 전 만료를 기록한다.
     ref.listen(chatSessionGateProvider, (_, _) {}, fireImmediately: true);
     ref.listen(sessionProvider, (previous, next) {
+      if (isDev &&
+          previous?.value?.accessToken != next.value?.accessToken &&
+          ref.exists(ticketPageRepositoryProvider)) {
+        ref.invalidate(ticketPageRepositoryProvider);
+      }
       if (next.hasValue &&
           previous?.value?.accessToken != next.value?.accessToken) {
         ref.invalidate(myConcertsViewModelProvider);
@@ -183,9 +191,19 @@ final routerProvider = Provider<GoRouter>(
       initialLocation: AppRoutes.splash,
       refreshListenable: session,
       observers: [concertEditRouteObserver],
-      redirect: (context, state) =>
-          sessionRedirect(session.value, state.matchedLocation),
+      redirect: (context, state) {
+        if (isDev && state.matchedLocation == AppRoutes.devTicketPage) {
+          return null;
+        }
+        return sessionRedirect(session.value, state.matchedLocation);
+      },
       routes: [
+        if (isDev)
+          GoRoute(
+            path: AppRoutes.devTicketPage,
+            builder: (context, state) =>
+                const TicketPageView(role: TicketRole.organizer),
+          ),
         if (isDev)
           GoRoute(
             path: AppRoutes.devWidgets,
