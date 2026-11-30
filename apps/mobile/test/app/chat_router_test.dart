@@ -20,6 +20,11 @@ import 'package:highfive/features/chat/presentation/widgets/chat_status.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/core/network/session_expiry.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
+import 'package:highfive/features/performances/data/repositories/my_concerts_repository.dart';
+import 'package:highfive/features/performances/presentation/providers/my_concerts_providers.dart';
 import 'package:highfive/shared/widgets/app_bottom_nav_bar.dart';
 import 'package:highfive/shared/widgets/app_tab_list.dart';
 
@@ -34,6 +39,12 @@ class _Session extends SessionViewModel {
 }
 
 void main() {
+  final concertScope = sessionConcertRepositoryProvider.overrideWith(
+    (ref) => FakeConcertManagementRepository(
+      FakeConcertRepository(),
+      FakeConcertParticipantsRepository(),
+    ),
+  );
   for (final useTab in [true, false]) {
     testWidgets('메시지함은 ${useTab ? '탭' : '경로'} 복귀 시 필터를 유지하고 새 목록을 받는다', (
       tester,
@@ -66,6 +77,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            concertScope,
             appEnvProvider.overrideWithValue(
               const AppEnv(
                 flavor: Flavor.prod,
@@ -133,12 +145,58 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+  testWidgets('dev fake를 끄면 방 주소에 직접 진입해도 메시지나 입력을 제공하지 않는다', (tester) async {
+    final expiry = SessionExpiry();
+    final api = ChatApiStub();
+    api.reply('GET /api/v1/chat-rooms', {'content': [], 'hasNext': false});
+    final remote = RemoteChatRepository(
+      service: ChatService(chatTestDio(api)),
+      socket: FakeChatSocket(),
+      readAccessToken: () async => 'test-token',
+      expiry: expiry,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          concertScope,
+          appEnvProvider.overrideWithValue(
+            const AppEnv(
+              flavor: Flavor.dev,
+              chatFakeEnabled: false,
+              apiBaseUrl: '',
+              kakaoNativeAppKey: '',
+              googleIosClientId: '',
+              googleServerClientId: '',
+            ),
+          ),
+          sessionProvider.overrideWith(_Session.new),
+          sessionExpiryProvider.overrideWithValue(expiry),
+          chatRepositoryFactoryProvider.overrideWithValue(() => remote),
+        ],
+        child: const HighfiveApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(HighfiveApp)),
+    );
+    container.read(routerProvider).go(AppRoutes.chatRoomOf('fake-room-1'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatRoomView), findsOneWidget);
+    expect(find.byType(ChatStatus), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(AppBottomNavBar), findsNothing);
+    expect(container.read(appChatRepositoryProvider), same(remote));
+    expect(container.read(chatFakeStoreProvider), isNull);
+    expect(find.byKey(const ValueKey('chat_demo_actor')), findsNothing);
+  });
 
   testWidgets('채팅 첫 진입 전 만료도 앱 수명에서 기록하여 새 fake 생성을 차단한다', (tester) async {
     final expiry = SessionExpiry();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          concertScope,
           appEnvProvider.overrideWithValue(
             const AppEnv(
               flavor: Flavor.dev,
@@ -174,6 +232,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          concertScope,
           appEnvProvider.overrideWithValue(
             const AppEnv(
               flavor: Flavor.dev,
@@ -186,6 +245,9 @@ void main() {
           ),
           sessionProvider.overrideWith(_Session.new),
           sessionExpiryProvider.overrideWithValue(SessionExpiry()),
+          myConcertsRepositoryProvider.overrideWithValue(
+            UnavailableMyConcertsRepository(),
+          ),
         ],
         child: const HighfiveApp(),
       ),
@@ -210,6 +272,14 @@ void main() {
       tester.element(find.byType(ChatListView)),
     );
     final roomId = chatContainer.read(chatRoomsProvider).requireValue.single.id;
+    container.read(routerProvider).go(AppRoutes.chatRoomOf(roomId));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ChatRoomView>(find.byType(ChatRoomView)).roomId,
+      roomId,
+    );
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.byType(AppBottomNavBar), findsNothing);
     container.read(routerProvider).go(AppRoutes.my);
     await tester.pumpAndSettle();
     await tester.tap(find.byType(OutlinedButton));

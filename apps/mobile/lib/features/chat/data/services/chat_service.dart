@@ -12,7 +12,7 @@ class ChatService {
 
   final Dio _dio;
   final _cancelToken = CancelToken();
-  final _options = Options(extra: {ApiLogInterceptor.omitBodyKey: true});
+  final _options = Options(extra: {ApiLogInterceptor.omitBody: true});
 
   static const _rooms = '/api/v1/chat-rooms';
 

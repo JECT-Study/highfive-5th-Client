@@ -9,8 +9,11 @@ class ApiLogInterceptor extends Interceptor {
 
   final void Function(String message) _log;
 
-  /// 민감한 본문은 재시도에서도 출력하지 않는다 (RequestOptions와 함께 전달).
-  static const omitBodyKey = 'apiLog.omitBody';
+  /// 자유 입력·주소·서명 URL 등이 담긴 호출은 상태와 경로만 기록한다.
+  static const omitBody = 'omitApiLogBody';
+
+  String _body(RequestOptions options, Object? data) =>
+      options.extra[omitBody] == true ? '' : ' ${_mask(data)}';
 
   /// 값을 가리는 키. 요청 본문의 소셜 토큰(`token`)과 응답의 서비스 토큰이다.
   static const _secretKeys = {
@@ -23,8 +26,7 @@ class ApiLogInterceptor extends Interceptor {
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     _log(
-      '[API] → ${options.method} ${options.path} '
-      '${_body(options, options.data)}',
+      '[API] → ${options.method} ${options.path}${_body(options, options.data)}',
     );
     handler.next(options);
   }
@@ -36,8 +38,7 @@ class ApiLogInterceptor extends Interceptor {
   ) {
     final options = response.requestOptions;
     _log(
-      '[API] ← ${response.statusCode} ${options.method} ${options.path}\n'
-      '${_body(options, response.data)}',
+      '[API] ← ${response.statusCode} ${options.method} ${options.path}${_body(options, response.data)}',
     );
     handler.next(response);
   }
@@ -49,14 +50,10 @@ class ApiLogInterceptor extends Interceptor {
     _log(
       response == null
           ? '[API] ✕ ${options.method} ${options.path} ${err.type.name}'
-          : '[API] ✕ ${response.statusCode} ${options.method} ${options.path}\n'
-                '${_body(options, response.data)}',
+          : '[API] ✕ ${response.statusCode} ${options.method} ${options.path}${_body(options, response.data)}',
     );
     handler.next(err);
   }
-
-  static Object? _body(RequestOptions options, Object? data) =>
-      options.extra[omitBodyKey] == true ? '[omitted]' : _mask(data);
 
   /// [_secretKeys]의 값을 가린 사본. 중첩된 Map·List도 따라 들어간다.
   static Object? _mask(Object? data) => switch (data) {

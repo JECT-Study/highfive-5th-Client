@@ -41,8 +41,12 @@ Future<List<String>> _logsOf(
   try {
     await dio.post<Object?>(
       '/login',
-      data: {'token': 'social-secret', 'content': 'private-request'},
-      options: Options(extra: {ApiLogInterceptor.omitBodyKey: omitBody}),
+      data: {
+        'token': 'social-secret',
+        'title': 'private-input',
+        'content': 'private-chat',
+      },
+      options: Options(extra: {ApiLogInterceptor.omitBody: omitBody}),
     );
   } on DioException {
     // 오류 응답도 로그만 본다.
@@ -51,22 +55,19 @@ Future<List<String>> _logsOf(
 }
 
 void main() {
-  for (final status in [200, 400]) {
-    test('본문 제외 요청은 $status 응답에서도 요청·응답·오류 본문을 출력하지 않는다', () async {
-      final logs = await _logsOf(status, {
-        'content': 'private-response',
+  test('본문을 숨긴 호출은 요청·성공·실패 모두 상태와 경로만 기록한다', () async {
+    for (final status in [200, 400, 403]) {
+      final logs = (await _logsOf(status, {
+        'message': 'private-response',
         'nickname': 'private-nickname',
-      }, omitBody: true);
-      final all = logs.join('\n');
-
-      expect(logs, hasLength(2));
-      expect(all, contains('$status'));
-      expect(all, isNot(contains('private-request')));
-      expect(all, isNot(contains('private-response')));
-      expect(all, isNot(contains('private-nickname')));
-    });
-  }
-
+      }, omitBody: true)).join('\n');
+      expect(logs, contains('$status POST /login'));
+      expect(logs, isNot(contains('private-input')));
+      expect(logs, isNot(contains('private-chat')));
+      expect(logs, isNot(contains('private-nickname')));
+      expect(logs, isNot(contains('private-response')));
+    }
+  });
   test('요청·응답을 찍되 토큰 값은 가리고 나머지는 그대로 둔다', () async {
     final logs = await _logsOf(200, {
       'code': 'COMMON_000',
