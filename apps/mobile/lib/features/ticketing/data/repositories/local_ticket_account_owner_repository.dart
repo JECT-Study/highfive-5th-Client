@@ -33,7 +33,10 @@ class LocalTicketAccountOwnerRepository {
   /// 후속 입금 명령은 실행할 때마다 이 메서드로 최신 권한을 판단한다.
   /// UI에 저장해 둔 actor/role을 명령의 권한 증명으로 받지 않는다.
   TicketAccountActor resolveActor(String concertId, String actorId) {
-    final participating = _knownConcert(concertId) && _member(actorId) != null;
+    final participating =
+        !_changes.isClosed &&
+        _knownConcert(concertId) &&
+        _member(actorId) != null;
     return TicketAccountActor(
       concertId: concertId,
       actorId: actorId,
@@ -93,5 +96,8 @@ class LocalTicketAccountOwnerRepository {
     }
   }
 
-  Future<void> dispose() => _changes.close();
+  Future<void> dispose() {
+    _owners.clear();
+    return _changes.close();
+  }
 }

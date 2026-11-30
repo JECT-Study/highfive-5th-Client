@@ -86,6 +86,18 @@ void main() {
     expect(await container.read(sessionRepositoryProvider).restore(), session);
   });
 
+  test('계정 교체로 토큰을 저장하기 시작하면 세션은 대기 상태가 된다', () async {
+    final container = _container({SecureStore.accessTokenKey: 'old'});
+    await container.read(sessionProvider.future);
+    const next = Session(accessToken: 'new');
+
+    final signingIn = container.read(sessionProvider.notifier).signIn(next);
+    expect(container.read(sessionProvider).isLoading, isTrue);
+    await signingIn;
+
+    expect(container.read(sessionProvider).value, next);
+  });
+
   test('로그아웃하면 상태가 null이 되고 저장소에서도 지워진다', () async {
     final container = _container({SecureStore.accessTokenKey: 'a'});
     await container.read(sessionProvider.future);
