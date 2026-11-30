@@ -18,6 +18,9 @@ import 'package:highfive/features/chat/presentation/widgets/chat_status.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/core/network/session_expiry.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/my_concerts_repository.dart';
 import 'package:highfive/features/performances/presentation/providers/my_concerts_providers.dart';
 import 'package:highfive/shared/widgets/app_bottom_nav_bar.dart';
@@ -31,10 +34,17 @@ class _Session extends SessionViewModel {
 }
 
 void main() {
+  final concertScope = sessionConcertRepositoryProvider.overrideWith(
+    (ref) => FakeConcertManagementRepository(
+      FakeConcertRepository(),
+      FakeConcertParticipantsRepository(),
+    ),
+  );
   testWidgets('dev fake를 끄면 방 주소에 직접 진입해도 메시지나 입력을 제공하지 않는다', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          concertScope,
           appEnvProvider.overrideWithValue(
             const AppEnv(
               flavor: Flavor.dev,
@@ -68,6 +78,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          concertScope,
           appEnvProvider.overrideWithValue(
             const AppEnv(
               flavor: Flavor.dev,
@@ -103,6 +114,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          concertScope,
           appEnvProvider.overrideWithValue(
             const AppEnv(
               flavor: Flavor.dev,
