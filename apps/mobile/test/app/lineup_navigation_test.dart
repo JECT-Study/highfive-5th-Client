@@ -25,6 +25,8 @@ import 'package:highfive/features/lineup/presentation/widgets/lineup_slot_settin
 import 'package:highfive/features/lineup/presentation/widgets/song_add_sheet.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 
+import 'lineup_concert_fixture.dart';
+
 class _Session extends SessionViewModel {
   _Session(this.restored);
   final Future<Session?> restored;
@@ -49,6 +51,7 @@ Future<ProviderContainer> _start(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   getIt.registerFactory<LineupRepository>(FakeLineupRepository.new);
+  registerLineupConcertFixture();
   addTearDown(() => getIt.reset());
   await tester.pumpWidget(
     ProviderScope(

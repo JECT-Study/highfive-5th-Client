@@ -24,6 +24,8 @@ import 'package:highfive/features/lineup/presentation/providers/lineup_providers
 import 'package:highfive/features/lineup/presentation/views/lineup_view.dart';
 import 'package:highfive/features/lineup/presentation/views/setlist_view.dart';
 
+import 'lineup_concert_fixture.dart';
+
 /// 네이티브 로그인 없이 실제 라우터와 세션 단위 저장소 연결을 실행한다.
 class _Session extends SessionViewModel {
   @override
@@ -48,6 +50,7 @@ Future<ProviderContainer> _open(WidgetTester tester, String path) async {
     googleServerClientId: '',
   );
   getIt.registerFactory<LineupRepository>(FakeLineupRepository.new);
+  registerLineupConcertFixture();
   addTearDown(() => getIt.reset());
   await tester.pumpWidget(
     ProviderScope(
