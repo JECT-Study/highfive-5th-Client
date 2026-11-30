@@ -286,6 +286,7 @@ class _RecruitPostFormState extends ConsumerState<RecruitPostForm> {
                     children: [
                       AppTextArea(
                         key: RecruitPostForm.descriptionKey,
+                        controller: _description,
                         enabled: !locked,
                         maxLength: RecruitPostDraft.descriptionMaxLength,
                         hintText: '어떤 공연을 만들고 싶은지, 함께할 팀에게 하고 싶은 말을 적어주세요.',
