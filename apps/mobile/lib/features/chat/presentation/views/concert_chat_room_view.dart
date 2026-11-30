@@ -21,12 +21,14 @@ class ConcertChatRoomView extends ConsumerStatefulWidget {
     required this.onBack,
     this.onMembers,
     this.showParticipants = false,
+    this.demoControls,
   });
 
   final String roomId;
   final VoidCallback onBack;
   final VoidCallback? onMembers;
   final bool showParticipants;
+  final Widget? demoControls;
 
   @override
   ConsumerState<ConcertChatRoomView> createState() =>
@@ -92,18 +94,20 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
     super.dispose();
   }
 
-  Future<void> _send() async {
-    final submitted = _draft.text;
-    final sent = await ref
-        .read(chatCommandProvider.notifier)
-        .send(widget.roomId, submitted);
-    if (mounted && sent && _draft.text == submitted) _draft.clear();
-  }
-
   @override
   Widget build(BuildContext context) {
     ref.listen(chatRepositoryProvider, (previous, next) {
       if (!identical(previous, next)) _draft.clear();
+    });
+    ref.listen(chatRoomProvider(widget.roomId), (previous, next) {
+      final before = previous?.value?.access;
+      final after = next.value?.access;
+      if (before != null &&
+          after != null &&
+          (before.roleRevision != after.roleRevision ||
+              (before.canSend && !after.canSend))) {
+        _draft.clear();
+      }
     });
     final snapshot = ref.watch(chatRoomProvider(widget.roomId));
     final command = ref.watch(chatCommandProvider);
@@ -137,8 +141,9 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
             body: Center(child: Text('공연 채팅방에 참여할 수 없어요.')),
           );
         }
-        final actorId = repository.actor.id;
-        final actorTeamId = repository.actor.teamId;
+        final actor = repository.actor;
+        final actorId = actor.id;
+        final actorTeamId = actor.teamId;
         if (widget.showParticipants) {
           // Figma 1332:4123: 투명 경로 위에서 방을 dim 처리하고 오른쪽 패널만 그린다.
           return Align(
@@ -167,6 +172,9 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
             body: Column(
               key: const ValueKey('concert_chat_room'),
               children: [
+                if (MediaQuery.viewInsetsOf(context).bottom == 0 &&
+                    widget.demoControls != null)
+                  widget.demoControls!,
                 // Figma 1608:9330: 짧은 대화는 상단부터, 긴 대화는 최신 메시지부터 보인다.
                 Expanded(
                   child: KeyedSubtree(
@@ -198,7 +206,38 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
                 ConcertChatFooter(
                   canSend: room.access.canSend,
                   controller: _draft,
-                  onSend: command.isLoading ? null : _send,
+                  onSend: command.isLoading
+                      ? null
+                      : () async {
+                          if (!mounted ||
+                              widget.roomId != room.id ||
+                              !identical(
+                                repository,
+                                ref.read(chatRepositoryProvider),
+                              )) {
+                            return;
+                          }
+                          final submitted = _draft.text;
+                          final sent = await ref
+                              .read(chatCommandProvider.notifier)
+                              .send(
+                                room.id,
+                                submitted,
+                                expectedRevision: actor.roleRevision,
+                              );
+                          if (mounted &&
+                              sent &&
+                              identical(
+                                repository,
+                                ref.read(chatRepositoryProvider),
+                              ) &&
+                              repository.actor.roleRevision ==
+                                  actor.roleRevision &&
+                              widget.roomId == room.id &&
+                              _draft.text == submitted) {
+                            _draft.clear();
+                          }
+                        },
                 ),
               ],
             ),
@@ -218,18 +257,25 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
         padding: const EdgeInsets.only(top: AppSpacing.x5),
         child: KeyedSubtree(
           key: _bubbles.putIfAbsent(message.id, GlobalKey.new),
-          child: MessageBubble(
-            key: ValueKey('concert_message_${message.id}'),
-            direction: message.authorId == actorId
-                ? MessageBubbleDirection.sent
-                : MessageBubbleDirection.received,
-            message: message.text,
-            senderName: message.authorId == actorId ? null : message.authorName,
-            bandLabel: message.teamId == actorTeamId
-                ? null
-                : '${room.teams.firstWhere((team) => team.id == message.teamId).name} 대표',
-            time: _time(message.sentAt),
-          ),
+          child: message.kind == ChatMessageKind.handover
+              ? SystemMessage(
+                  key: ValueKey('concert_message_${message.id}'),
+                  message: message.text,
+                )
+              : MessageBubble(
+                  key: ValueKey('concert_message_${message.id}'),
+                  direction: message.authorId == actorId
+                      ? MessageBubbleDirection.sent
+                      : MessageBubbleDirection.received,
+                  message: message.text,
+                  senderName: message.authorId == actorId
+                      ? null
+                      : message.authorName,
+                  bandLabel: message.teamId == actorTeamId
+                      ? null
+                      : '${room.teams.firstWhere((team) => team.id == message.teamId).name} 대표',
+                  time: _time(message.sentAt),
+                ),
         ),
       ),
       for (final join in room.joins)

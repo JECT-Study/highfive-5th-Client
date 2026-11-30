@@ -57,8 +57,14 @@ class InquiryDecisionViewModel extends Notifier<AsyncValue<void>> {
     }
   }
 
-  Future<ChatRoom?> decide(InquiryDecision decision) =>
-      _run((repository) => repository.decideInquiry(roomId, decision));
+  Future<ChatRoom?> decide(InquiryDecision decision, {int? expectedRevision}) =>
+      _run((repository) {
+        if (expectedRevision != null &&
+            repository.actor.roleRevision != expectedRevision) {
+          throw const ChatException(ChatFailure.forbidden);
+        }
+        return repository.decideInquiry(roomId, decision);
+      });
 
   Future<ConcertMembershipGrant?> membershipGrant() =>
       _run<ConcertMembershipGrant?>(

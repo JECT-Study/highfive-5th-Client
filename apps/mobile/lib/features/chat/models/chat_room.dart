@@ -15,7 +15,7 @@ enum ChatFailure {
   decisionConflict,
 }
 
-enum ChatMessageKind { text, invitation }
+enum ChatMessageKind { text, invitation, handover }
 
 class ChatException implements Exception {
   const ChatException(this.reason);
@@ -28,11 +28,15 @@ class ChatActor {
     required this.teamId,
     required this.name,
     required this.role,
+    this.roleRevision = 0,
   });
   final String id;
   final String teamId;
   final String name;
   final ChatRole role;
+
+  /// 명세 없음: 세션 roster에서 역할 변경마다 증가하는 로컬 임기 버전.
+  final int roleRevision;
 }
 
 class InquiryTeam {
@@ -81,8 +85,13 @@ class ChatMessage {
 }
 
 class ChatRoomAccess {
-  const ChatRoomAccess({required this.canSend, required this.canDecide});
+  const ChatRoomAccess({
+    required this.canSend,
+    required this.canDecide,
+    this.roleRevision = 0,
+  });
   final bool canSend;
+  final int roleRevision;
 
   /// JECT-156: 참가 수락·거절은 주최팀 대표자만 가능하다.
   final bool canDecide;
