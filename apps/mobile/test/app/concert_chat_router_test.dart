@@ -18,6 +18,9 @@ import 'package:highfive/features/chat/models/inquiry_decision.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/chat/presentation/views/chat_list_view.dart';
 import 'package:highfive/features/chat/presentation/views/concert_chat_room_view.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/shared/widgets/message/message_input_bar.dart';
 
 import '../features/chat/presentation/chat_capture.dart';
@@ -41,6 +44,12 @@ void main() {
         key: const ValueKey('capture'),
         child: ProviderScope(
           overrides: [
+            sessionConcertRepositoryProvider.overrideWith(
+              (ref) => FakeConcertManagementRepository(
+                FakeConcertRepository(),
+                FakeConcertParticipantsRepository(),
+              ),
+            ),
             appEnvProvider.overrideWithValue(
               const AppEnv(
                 flavor: Flavor.dev,

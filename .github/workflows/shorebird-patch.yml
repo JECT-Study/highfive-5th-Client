@@ -57,7 +57,7 @@ jobs:
 
   ios:
     if: inputs.platform != 'android'
-    runs-on: macos-latest
+    runs-on: xcode-27 # iOS SDK 27 이상으로 빌드해야 iPhone 신형 기기에서 호환 모드(화면 잘림)로 뜨지 않는다
     defaults:
       run:
         working-directory: apps/mobile
