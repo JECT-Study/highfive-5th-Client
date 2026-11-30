@@ -23,6 +23,7 @@ class ConcertInfoTab extends StatelessWidget {
     required this.detail,
     this.onBandTap,
     this.onStartRecruitPost,
+    this.onManageRecruitPost,
   });
 
   final ConcertDetail detail;
@@ -30,6 +31,9 @@ class ConcertInfoTab extends StatelessWidget {
 
   /// 공고가 없을 때 "모집 공고 올리기"를 누르면 부른다. null이면 카드를 보이지 않는다.
   final VoidCallback? onStartRecruitPost;
+
+  /// 공고가 있을 때 "공고 관리"를 누르면 부른다. null이면 버튼을 보이지 않는다.
+  final VoidCallback? onManageRecruitPost;
 
   static const startRecruitPostKey = ValueKey('concertInfo_startRecruitPost');
 
@@ -51,6 +55,10 @@ class ConcertInfoTab extends StatelessWidget {
             child: ConcertRecruitmentOverview(
               recruitment: recruitment,
               concertStatus: detail.status,
+              // 주최 대표자만 공고를 수정·마감·삭제한다 (기능명세서 13). 최종 판단은 서버가 한다.
+              onManage: ConcertAccess(detail).canManage
+                  ? onManageRecruitPost
+                  : null,
             ),
           )
         // 공연당 공고는 하나. 공고를 쓸 수 있는지는 서버가 최종 판단한다 (RECRUIT_002·006, AUTH_005).

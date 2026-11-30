@@ -3,19 +3,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/error/app_exception.dart';
 import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_tab_list.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
+import '../../../recruitments/models/recruit_post_failure.dart';
 import '../../models/concert_detail.dart';
+import '../../models/recruitment_status.dart';
 import '../providers/concert_detail_providers.dart';
 import '../providers/concert_participants_providers.dart';
+import '../view_models/concert_recruit_post_view_model.dart';
 import '../widgets/concert_info_tab.dart';
 import '../widgets/concert_page_header.dart';
 import '../widgets/concert_management_feedback.dart';
 import '../widgets/recruit_post_load_sheet.dart';
+import '../widgets/recruit_post_manage_sheet.dart';
 
 /// 합동공연 페이지 안의 탭. 경로를 나누지 않고 화면 상태로 둔다 (docs/mobile-architecture.md 11절).
 /// Figma의 `티켓 관리` 탭은 티켓 기능에서 값을 더한다.
@@ -43,6 +48,7 @@ class ConcertDetailView extends ConsumerStatefulWidget {
     this.onDeleted,
     this.onBandTap,
     this.onCreateRecruitPost,
+    this.onEditRecruitPost,
     this.clock,
   });
 
@@ -58,6 +64,9 @@ class ConcertDetailView extends ConsumerStatefulWidget {
   /// 모집 공고 작성 화면을 열고, 닫힐 때 끝나는 Future를 돌려준다. 라우트 표에 작성 화면이 없으면 null이고,
   /// 정보 탭에 "모집 공고 올리기" 카드를 보이지 않는다.
   final Future<void> Function()? onCreateRecruitPost;
+
+  /// 공고 수정 화면을 열고, 닫힐 때 끝나는 Future를 돌려준다. null이면 공고 관리 시트의 수정을 누를 수 없다.
+  final Future<void> Function(int recruitPostId)? onEditRecruitPost;
 
   /// 지금 시각(D-day 기준). 없으면 기기 시각이다. 테스트·골든에서 날짜를 정할 때만 넘긴다.
   final DateTime Function()? clock;
@@ -111,6 +120,11 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
         setState(() => _retrying = false);
       }
     });
+    ref.listen(concertRecruitPostProvider(concertId), (previous, next) {
+      if (previous?.failure == null && next.failure != null) {
+        _recruitPostResult(next, concertId);
+      }
+    });
     final detail = ref.watch(detailProvider);
     // 없는 공연·참여하지 않은 공연은 이전 값이 있어도 더 보여 주지 않는다 (삭제·빼기 뒤 다시 불러온 경우).
     if (_isForbidden(detail.error)) return _forbidden();
@@ -161,6 +175,78 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
     } finally {
       _openingRecruitPost = false;
     }
+  }
+
+  /// 공고 관리 시트 (Figma 1330:3818) → 수정 화면 또는 마감·삭제 확인 팝업 (1330:3882·1330:3897).
+  Future<void> _manageRecruitPost(
+    ConcertDetail concert,
+    ConcertRecruitment recruitment,
+  ) async {
+    if (_openingRecruitPost) return;
+    _openingRecruitPost = true;
+    try {
+      final choice = await showRecruitPostManageSheet(
+        context,
+        concertTitle: concert.title,
+        closed: recruitment.status == RecruitmentStatus.closed,
+      );
+      if (!mounted || choice == null) return;
+      final viewModel = ref.read(
+        concertRecruitPostProvider(concert.concertId).notifier,
+      );
+      switch (choice) {
+        case RecruitPostManageChoice.edit:
+          final edit = widget.onEditRecruitPost;
+          if (edit == null) return;
+          await edit(recruitment.recruitPostId);
+          if (mounted) ref.invalidate(concertDetailProvider(concert.concertId));
+        case RecruitPostManageChoice.close:
+          if (await showAppDialog(
+            context,
+            title: '모집을 마감할까요?',
+            message: '마감해도 공고는 팀 모집 탭에 남아요.',
+            cancelLabel: '취소',
+            confirmLabel: '마감하기',
+          )) {
+            await viewModel.close(recruitment.recruitPostId);
+          }
+        case RecruitPostManageChoice.delete:
+          if (await showAppDialog(
+            context,
+            title: '공고를 삭제할까요?',
+            message: '삭제한 공고는 되돌릴 수 없어요.',
+            cancelLabel: '취소',
+            confirmLabel: '삭제하기',
+            destructive: true,
+          )) {
+            await viewModel.delete(recruitment.recruitPostId);
+          }
+      }
+    } finally {
+      _openingRecruitPost = false;
+    }
+  }
+
+  /// 마감·삭제 결과 안내. 성공하면 모집 현황 카드가 바뀌므로 실패만 알린다.
+  void _recruitPostResult(ConcertRecruitPostState state, int concertId) {
+    final failure = state.failure;
+    if (failure == null) return;
+    final message = switch (failure) {
+      RecruitPostFailureReason.postMissing => '이미 삭제된 공고예요.',
+      RecruitPostFailureReason.postClosed => '이미 마감된 공고예요.',
+      RecruitPostFailureReason.forbidden => '주최 팀 대표자만 공고를 관리할 수 있어요.',
+      _ => '잠시 후 다시 시도해 주세요.',
+    };
+    showAppDialog(
+      context,
+      title: '공고를 변경하지 못했어요',
+      message: message,
+      confirmLabel: '확인',
+    ).then((_) {
+      if (mounted) {
+        ref.read(concertRecruitPostProvider(concertId).notifier).acknowledge();
+      }
+    });
   }
 
   Widget _forbidden() => ErrorView(
@@ -217,6 +303,13 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
                 onStartRecruitPost: widget.onCreateRecruitPost == null
                     ? null
                     : () => _startRecruitPost(concert),
+                onManageRecruitPost: switch (concert.recruitment) {
+                  final recruitment? => () => _manageRecruitPost(
+                    concert,
+                    recruitment,
+                  ),
+                  null => null,
+                },
               ),
             ),
           ),
