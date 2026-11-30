@@ -15,6 +15,9 @@ class HeldDecisionRepository implements ChatRepository {
   @override
   ChatActor get actor => delegate.actor;
   @override
+  void markRead(String roomId, String throughMessageId) =>
+      delegate.markRead(roomId, throughMessageId);
+  @override
   Future<ChatRoom> openInquiry(InquiryTarget target) =>
       delegate.openInquiry(target);
   @override

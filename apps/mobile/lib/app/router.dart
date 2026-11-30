@@ -10,6 +10,7 @@ import '../features/auth/presentation/views/splash_view.dart';
 import '../features/auth/presentation/views/terms_detail_view.dart';
 import '../features/chat/presentation/views/chat_list_view.dart';
 import '../features/chat/presentation/views/inquiry_chat_view.dart';
+import '../features/chat/presentation/widgets/chat_read_boundary.dart';
 import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import '../features/home/presentation/views/home_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
@@ -272,6 +273,7 @@ final routerProvider = Provider<GoRouter>(
                   path: AppRoutes.chat,
                   builder: (context, state) => ChatComposition(
                     builder: (context, controls, target) => ChatListView(
+                      onBack: () => context.go(AppRoutes.home),
                       demoControls: controls,
                       inquiryTarget: target,
                       onOpenRoom: (id) =>
@@ -285,15 +287,19 @@ final routerProvider = Provider<GoRouter>(
                       builder: (context, state) => ChatComposition(
                         builder: (context, controls, _) {
                           final onPost = ref.read(chatPostNavigationProvider);
-                          return InquiryChatView(
-                            roomId: state.pathParameters['roomId']!,
-                            demoControls: controls,
-                            onBack: () => context.go(AppRoutes.chat),
-                            onBrowseRecruitments: () =>
-                                context.go(AppRoutes.recruit),
-                            onViewPost: onPost == null
-                                ? null
-                                : (target) => onPost(context, target),
+                          final roomId = state.pathParameters['roomId']!;
+                          return ChatReadBoundary(
+                            roomId: roomId,
+                            child: InquiryChatView(
+                              roomId: roomId,
+                              demoControls: controls,
+                              onBack: () => context.go(AppRoutes.chat),
+                              onBrowseRecruitments: () =>
+                                  context.go(AppRoutes.recruit),
+                              onViewPost: onPost == null
+                                  ? null
+                                  : (target) => onPost(context, target),
+                            ),
                           );
                         },
                       ),

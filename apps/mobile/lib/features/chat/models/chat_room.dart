@@ -98,6 +98,7 @@ class ChatRoom {
     this.decision = InquiryDecision.pending,
     this.membershipGrant,
     this.decisionAfterMessageId,
+    this.unreadCount = 0,
   }) : messages = List.unmodifiable(messages);
   final String id;
   final InquiryTarget target;
@@ -110,4 +111,7 @@ class ChatRoom {
   /// 명세 없음: 로컬 결과 카드를 결정 당시 대화 위치에 고정한다.
   /// null이면 첫 메시지 전이며, 후속 메시지가 결과 카드 뒤에 표시된다.
   final String? decisionAfterMessageId;
+
+  /// 명세 없음: 현재 actor의 커서 뒤에 온, 다른 작성자의 메시지 수.
+  final int unreadCount;
 }
