@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart';
 import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
+import 'package:highfive/features/chat/models/chat_room_summary.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/chat/presentation/views/chat_list_view.dart';
 import 'package:highfive/features/chat/presentation/views/chat_room_view.dart';
@@ -113,7 +114,7 @@ void main() {
   });
 
   testWidgets('대기와 실패를 빈 목록으로 표시하지 않는다', (tester) async {
-    final stream = StreamController<List<ChatRoom>>();
+    final stream = StreamController<List<ChatRoomSummary>>();
     addTearDown(stream.close);
     final store = FakeChatStore(actors: ChatDemoFixture.actors);
     addTearDown(store.dispose);

@@ -14,6 +14,10 @@ import '../features/auth/data/services/auth_service.dart';
 import '../features/auth/data/services/google_auth_service.dart';
 import '../features/auth/data/services/kakao_auth_service.dart';
 import '../features/auth/data/services/terms_service.dart';
+import '../features/chat/data/repositories/chat_repository.dart';
+import '../features/chat/data/repositories/remote_chat_repository.dart';
+import '../features/chat/data/services/chat_service.dart';
+import '../features/chat/data/services/stomp_chat_socket.dart';
 import '../features/performances/data/repositories/concert_creation_repository.dart';
 import '../features/performances/data/repositories/concert_edit_repository.dart';
 import '../features/performances/data/repositories/concert_participants_repository.dart';
@@ -70,6 +74,17 @@ void setupDi(AppEnv env) {
     )
     ..registerLazySingleton(() => TermsService(getIt<Dio>()))
     ..registerLazySingleton(() => TermsRepository(getIt<TermsService>()))
+    ..registerFactory(() => ChatService(getIt<Dio>()))
+    // 요청 취소 토큰·캐시·소켓은 로그인 세션마다 새로 만들고 함께 폐기한다.
+    ..registerFactory<ChatRepository>(
+      () => RemoteChatRepository(
+        service: getIt<ChatService>(),
+        socket: StompChatSocket(url: env.chatSocketUrl),
+        readAccessToken: () =>
+            getIt<SecureStore>().read(SecureStore.accessTokenKey),
+        expiry: getIt<SessionExpiry>(),
+      ),
+    )
     // 라인업 조회 초안도 아직 미배포. 실 API 연결 시 이 등록만 교체한다.
     ..registerLazySingleton<ConcertParticipantsRepository>(
       UnavailableConcertParticipantsRepository.new,

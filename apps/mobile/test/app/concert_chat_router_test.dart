@@ -145,8 +145,7 @@ void main() {
           .requireValue
           .singleWhere(
             (room) =>
-                room.kind == ChatRoomKind.performance &&
-                room.target.concertId == concertId,
+                room.kind == ChatRoomKind.performance && room.name == concertId,
           );
       final row = find.byKey(ValueKey('chat_inbox_room_${selected.id}'));
       await tester.scrollUntilVisible(

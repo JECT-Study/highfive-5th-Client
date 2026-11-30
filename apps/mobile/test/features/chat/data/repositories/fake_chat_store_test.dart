@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart';
 import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
+import 'package:highfive/features/chat/models/chat_room_summary.dart';
 
 void main() {
   late FakeChatStore store;
@@ -183,5 +184,86 @@ void main() {
       () => store.bind(ChatDemoFixture.applicant.id),
       throwsA(isA<ChatException>()),
     );
+  });
+
+  group('공고와 밴드로 문의하기', () {
+    late FakeChatStore posted;
+    setUp(
+      () => posted = FakeChatStore(
+        actors: ChatDemoFixture.actors,
+        posts: const [ChatDemoFixture.target],
+      ),
+    );
+    tearDown(() => posted.dispose());
+
+    Matcher fails(ChatFailure reason) => throwsA(
+      isA<ChatException>().having((error) => error.reason, 'reason', reason),
+    );
+
+    test('새 문의와 이미 문의한 공고 모두 같은 방 id를 돌려준다', () async {
+      final applicant = posted.bind(ChatDemoFixture.applicant.id);
+
+      final first = await applicant.createInquiry(
+        recruitPostId: ChatDemoFixture.target.postId,
+        bandId: ChatDemoFixture.applicant.teamId,
+      );
+      final again = await applicant.createInquiry(
+        recruitPostId: ChatDemoFixture.target.postId,
+        bandId: ChatDemoFixture.applicant.teamId,
+      );
+
+      expect(again, first);
+      final room = await applicant.watchRoom(first).first;
+      expect(room.target.host.id, ChatDemoFixture.host.teamId);
+      expect(room.target.applicant.id, ChatDemoFixture.applicant.teamId);
+    });
+
+    test('없는 공고·우리 밴드 공고·내 밴드가 아닌 밴드는 방을 만들지 않는다', () async {
+      final applicant = posted.bind(ChatDemoFixture.applicant.id);
+      final host = posted.bind(ChatDemoFixture.host.id);
+
+      await expectLater(
+        applicant.createInquiry(
+          recruitPostId: 'missing',
+          bandId: ChatDemoFixture.applicant.teamId,
+        ),
+        fails(ChatFailure.postMissing),
+      );
+      await expectLater(
+        host.createInquiry(
+          recruitPostId: ChatDemoFixture.target.postId,
+          bandId: ChatDemoFixture.host.teamId,
+        ),
+        fails(ChatFailure.ownPost),
+      );
+      await expectLater(
+        host.createInquiry(
+          recruitPostId: ChatDemoFixture.target.postId,
+          bandId: ChatDemoFixture.applicant.teamId,
+        ),
+        fails(ChatFailure.forbidden),
+      );
+      expect(await applicant.inbox().first, isEmpty);
+    });
+
+    test('메시지함 요약은 방향·상대 이름·마지막 메시지를 담는다', () async {
+      final applicant = posted.bind(ChatDemoFixture.applicant.id);
+      final host = posted.bind(ChatDemoFixture.host.id);
+      final room = await applicant.openInquiry(ChatDemoFixture.target);
+      expect((await applicant.inbox().first).single.lastMessage, isNull);
+      await applicant.send(room.id, '안녕하세요');
+
+      final sent = (await applicant.inbox().first).single;
+      final received = (await host.inbox().first).single;
+
+      expect(sent.id, room.id);
+      expect(sent.direction, ChatInquiryDirection.sent);
+      expect(sent.name, ChatDemoFixture.target.host.name);
+      expect(sent.lastMessage, '안녕하세요');
+      expect(sent.unreadCount, 0);
+      expect(received.direction, ChatInquiryDirection.received);
+      expect(received.name, ChatDemoFixture.target.applicant.name);
+      expect(received.unreadCount, 1);
+    });
   });
 }

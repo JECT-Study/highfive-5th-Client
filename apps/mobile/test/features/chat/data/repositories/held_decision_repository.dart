@@ -1,29 +1,35 @@
 import 'dart:async';
 
 import 'package:highfive/features/chat/data/repositories/chat_repository.dart';
+import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
+import 'package:highfive/features/chat/models/chat_room_summary.dart';
 import 'package:highfive/features/chat/models/inquiry_decision.dart';
 
 /// 실제 fake의 결과 전달만 보류한다. 권한·저장·결정 로직은 delegate가 실행한다.
 class HeldDecisionRepository implements ChatRepository {
   HeldDecisionRepository(this.delegate, {this.holdMembership = false});
-  final ChatRepository delegate;
+  final FakeChatRepository delegate;
   final bool holdMembership;
   final gate = Completer<void>();
   final membershipGate = Completer<void>();
 
   @override
-  ChatActor get actor => delegate.actor;
+  int get roleRevision => delegate.roleRevision;
   @override
   void markRead(String roomId, String throughMessageId) =>
       delegate.markRead(roomId, throughMessageId);
   @override
-  Future<ChatRoom> openInquiry(InquiryTarget target) =>
-      delegate.openInquiry(target);
+  Future<String> createInquiry({
+    required String recruitPostId,
+    required String bandId,
+  }) => delegate.createInquiry(recruitPostId: recruitPostId, bandId: bandId);
   @override
-  Stream<List<ChatRoom>> rooms() => delegate.rooms();
+  Stream<List<ChatRoomSummary>> inbox() => delegate.inbox();
   @override
   Stream<ChatRoom> watchRoom(String roomId) => delegate.watchRoom(roomId);
+  @override
+  Future<void> loadOlder(String roomId) => delegate.loadOlder(roomId);
   @override
   Future<void> send(String roomId, String text) => delegate.send(roomId, text);
   @override

@@ -13,6 +13,81 @@ import 'package:highfive/shared/widgets/message/message_bubble.dart';
 import 'package:highfive/shared/widgets/message/message_input_bar.dart';
 
 void main() {
+  for (final canSend in [true, false]) {
+    testWidgets('사용자 ID가 없으면 밴드로 정렬해도 개인 발신을 단정하지 않는다 ($canSend)', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final messages = [
+          ChatMessage(
+            id: 'same-band',
+            authorId: 'another-member',
+            authorName: '같은 밴드 작성자',
+            teamId: ChatDemoFixture.applicant.teamId,
+            text: '같은 밴드의 메시지',
+            sentAt: DateTime(2026, 11, 30, 9),
+          ),
+          ChatMessage(
+            id: 'other-band',
+            authorId: ChatDemoFixture.host.id,
+            authorName: ChatDemoFixture.host.name,
+            teamId: ChatDemoFixture.host.teamId,
+            text: '상대 밴드의 메시지',
+            sentAt: DateTime(2026, 11, 30, 9, 1),
+          ),
+        ];
+        final room = ChatRoom(
+          id: 'remote',
+          target: ChatDemoFixture.target,
+          kind: ChatRoomKind.inquiry,
+          messages: messages,
+          access: ChatRoomAccess(canSend: canSend, canDecide: false),
+          viewer: ChatViewer(teamIds: {ChatDemoFixture.applicant.teamId}),
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              chatRoomProvider(room.id).overrideWith((_) => Stream.value(room)),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: ChatRoomView(roomId: room.id, onBack: () {}),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          tester
+              .widget<MessageBubble>(find.byKey(const ValueKey('same-band')))
+              .direction,
+          MessageBubbleDirection.sent,
+        );
+        expect(
+          tester
+              .widget<MessageBubble>(find.byKey(const ValueKey('other-band')))
+              .direction,
+          MessageBubbleDirection.received,
+        );
+        for (final message in messages) {
+          final label = tester
+              .getSemantics(find.byKey(ValueKey('chat_author_${message.id}')))
+              .label;
+          expect(label, contains(message.authorName));
+          expect(label, isNot(contains('내가 보냄')));
+          expect(label, isNot(contains('받은 메시지')));
+          if (!canSend) {
+            // senderName 인자만 검사하면 sent 말풍선이 실제로 숨기는 결함을 놓친다.
+            expect(find.text(message.authorName), findsOneWidget);
+          }
+        }
+      } finally {
+        semantics.dispose();
+      }
+    });
+  }
+
   testWidgets('미연결 환경은 자동 재시도 로딩 없이 즉시 준비 안내를 표시한다', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -78,6 +153,22 @@ void main() {
             )
             .label,
         contains(ChatDemoFixture.host.name),
+      );
+      expect(
+        tester
+            .getSemantics(
+              find.byKey(const ValueKey('chat_author_fake-message-1')),
+            )
+            .label,
+        contains('내가 보냄'),
+      );
+      expect(
+        tester
+            .getSemantics(
+              find.byKey(const ValueKey('chat_author_fake-message-2')),
+            )
+            .label,
+        contains('받은 메시지'),
       );
       expect(
         tester

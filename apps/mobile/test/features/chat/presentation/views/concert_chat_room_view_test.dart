@@ -19,7 +19,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadChatCaptureFonts);
   late FakeChatStore store;
-  late ChatRepository host;
+  late FakeChatRepository host;
   late String roomId;
   Future<void> prepare(WidgetTester tester) async {
     store = FakeChatStore(

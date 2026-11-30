@@ -6,13 +6,14 @@ import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart'
 import 'package:highfive/features/chat/data/repositories/chat_repository.dart';
 import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
+import 'package:highfive/features/chat/models/chat_room_summary.dart';
 import 'package:highfive/features/chat/models/inquiry_decision.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/chat/presentation/view_models/chat_command_view_model.dart';
 
 class _HeldRepository implements ChatRepository {
   _HeldRepository(this.delegate);
-  final ChatRepository delegate;
+  final FakeChatRepository delegate;
   final gate = Completer<void>();
   @override
   Future<ChatRoom> decideInquiry(String roomId, InquiryDecision decision) =>
@@ -21,15 +22,21 @@ class _HeldRepository implements ChatRepository {
   Future<ConcertMembershipGrant?> membershipGrant(String roomId) =>
       delegate.membershipGrant(roomId);
   @override
-  ChatActor get actor => delegate.actor;
+  int get roleRevision => delegate.roleRevision;
   @override
   void markRead(String roomId, String throughMessageId) =>
       delegate.markRead(roomId, throughMessageId);
   @override
-  Future<ChatRoom> openInquiry(InquiryTarget target) async {
-    final room = await delegate.openInquiry(target);
+  Future<String> createInquiry({
+    required String recruitPostId,
+    required String bandId,
+  }) async {
+    final roomId = await delegate.createInquiry(
+      recruitPostId: recruitPostId,
+      bandId: bandId,
+    );
     await gate.future;
-    return room;
+    return roomId;
   }
 
   @override
@@ -39,7 +46,9 @@ class _HeldRepository implements ChatRepository {
   }
 
   @override
-  Stream<List<ChatRoom>> rooms() => delegate.rooms();
+  Stream<List<ChatRoomSummary>> inbox() => delegate.inbox();
+  @override
+  Future<void> loadOlder(String roomId) => delegate.loadOlder(roomId);
   @override
   Stream<ChatRoom> watchRoom(String id) => delegate.watchRoom(id);
   @override
@@ -48,7 +57,10 @@ class _HeldRepository implements ChatRepository {
 
 void main() {
   test('자식 scope 갱신 전에도 폐기한 actor의 완료 응답을 버린다', () async {
-    final store = FakeChatStore(actors: ChatDemoFixture.actors);
+    final store = FakeChatStore(
+      actors: ChatDemoFixture.actors,
+      posts: const [ChatDemoFixture.target],
+    );
     addTearDown(store.dispose);
     final held = _HeldRepository(store.bind(ChatDemoFixture.applicant.id));
     final container = ProviderContainer(
@@ -59,7 +71,10 @@ void main() {
     addTearDown(subscription.close);
     final pending = container
         .read(chatCommandProvider.notifier)
-        .openInquiry(ChatDemoFixture.target);
+        .createInquiry(
+          recruitPostId: ChatDemoFixture.target.postId,
+          bandId: ChatDemoFixture.target.applicant.id,
+        );
     held.dispose();
     held.gate.complete();
     expect(await pending, isNull);
@@ -71,7 +86,13 @@ void main() {
     final subscription = container.listen(chatCommandProvider, (_, _) {});
     addTearDown(subscription.close);
     final vm = container.read(chatCommandProvider.notifier);
-    expect(await vm.openInquiry(ChatDemoFixture.target), isNull);
+    expect(
+      await vm.createInquiry(
+        recruitPostId: ChatDemoFixture.target.postId,
+        bandId: ChatDemoFixture.target.applicant.id,
+      ),
+      isNull,
+    );
     expect(await vm.send('unknown', 'text'), isFalse);
     expect(container.read(chatCommandProvider).hasError, isTrue);
   });
@@ -124,7 +145,10 @@ void main() {
   });
 
   test('계정 전환 뒤 도착한 방 생성 응답을 새 화면으로 전달하지 않는다', () async {
-    final oldStore = FakeChatStore(actors: ChatDemoFixture.actors);
+    final oldStore = FakeChatStore(
+      actors: ChatDemoFixture.actors,
+      posts: const [ChatDemoFixture.target],
+    );
     final nextStore = FakeChatStore(actors: ChatDemoFixture.actors);
     addTearDown(oldStore.dispose);
     addTearDown(nextStore.dispose);
@@ -137,7 +161,10 @@ void main() {
     addTearDown(subscription.close);
     final pending = container
         .read(chatCommandProvider.notifier)
-        .openInquiry(ChatDemoFixture.target);
+        .createInquiry(
+          recruitPostId: ChatDemoFixture.target.postId,
+          bandId: ChatDemoFixture.target.applicant.id,
+        );
     container.updateOverrides([
       chatRepositoryProvider.overrideWithValue(
         nextStore.bind(ChatDemoFixture.applicant.id),
@@ -148,7 +175,7 @@ void main() {
     expect(await pending, isNull);
     expect(container.read(chatCommandProvider).hasError, isFalse);
     expect(
-      await container.read(chatRepositoryProvider)!.rooms().first,
+      await container.read(chatRepositoryProvider)!.inbox().first,
       isEmpty,
     );
   });

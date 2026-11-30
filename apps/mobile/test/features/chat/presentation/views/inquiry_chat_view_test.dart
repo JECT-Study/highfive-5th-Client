@@ -22,8 +22,8 @@ import '../../data/repositories/held_decision_repository.dart';
 void main() {
   setUpAll(loadChatCaptureFonts);
   late FakeChatStore store;
-  late ChatRepository host;
-  late ChatRepository applicant;
+  late FakeChatRepository host;
+  late FakeChatRepository applicant;
   late ChatRoom room;
 
   setUp(() async {
@@ -40,6 +40,7 @@ void main() {
     VoidCallback? browse,
     ValueChanged<ConcertMembershipGrant>? onOpenConcert,
     ValueChanged<InquiryTarget>? onViewPost,
+    Widget? demoControls,
     Size viewport = const Size(375, 812),
   }) async {
     tester.view.physicalSize = viewport;
@@ -60,6 +61,7 @@ void main() {
               onBrowseRecruitments: browse ?? () {},
               onOpenConcert: onOpenConcert,
               onViewPost: onViewPost,
+              demoControls: demoControls,
             ),
           ),
         ),
@@ -73,7 +75,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await pump(tester, host);
+    // fake 세션은 데모 컨트롤을 넘긴다. 그때만 참여 밴드 데모 화면으로 간다.
+    await pump(tester, host, demoControls: const SizedBox.shrink());
     await captureChatWidget(tester, 'room-pending');
     await tester.tap(
       find
@@ -112,6 +115,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ListTile), findsNothing);
     await captureChatWidget(tester, 'room-session-ended');
+  });
+
+  testWidgets('공연 페이지 이동이 연결되지 않은 세션에서는 수락 결과의 바로가기가 비활성이다', (tester) async {
+    await pump(tester, host);
+    await host.decideInquiry(room.id, InquiryDecision.accepted);
+    await tester.pumpAndSettle();
+
+    final shortcut = tester.widget<AppButton>(
+      find.descendant(
+        of: find.byType(JoinResultCard),
+        matching: find.byType(AppButton),
+      ),
+    );
+    expect(shortcut.onPressed, isNull);
   });
 
   testWidgets('신청팀은 결정할 수 없지만 수락 결과와 합류 권한을 함께 받는다', (tester) async {

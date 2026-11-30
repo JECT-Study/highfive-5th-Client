@@ -162,11 +162,8 @@ final routerProvider = Provider<GoRouter>(
     final isDev = ref.read(appEnvProvider).isDev;
     final session = ValueNotifier(ref.read(sessionProvider));
     final rootNavigator = GlobalKey<NavigatorState>();
-    final chatFakeActive = isDev && ref.read(appEnvProvider).chatFakeEnabled;
-    if (chatFakeActive) {
-      // 첫 채팅 진입 전 만료도 기록하되 라우터 스택은 다시 만들지 않는다.
-      ref.listen(chatSessionGateProvider, (_, _) {}, fireImmediately: true);
-    }
+    // 원격 및 dev fake 모두 첫 채팅 진입 전 만료를 기록한다.
+    ref.listen(chatSessionGateProvider, (_, _) {}, fireImmediately: true);
     ref.listen(sessionProvider, (previous, next) {
       if (next.hasValue &&
           previous?.value?.accessToken != next.value?.accessToken) {
@@ -275,13 +272,18 @@ final routerProvider = Provider<GoRouter>(
               routes: [
                 GoRoute(
                   path: AppRoutes.chat,
-                  builder: (context, state) => ChatComposition(
-                    builder: (context, controls, target) => ChatListView(
-                      onBack: () => context.go(AppRoutes.home),
-                      demoControls: controls,
-                      inquiryTarget: target,
-                      onOpenRoom: (id) =>
-                          context.push(AppRoutes.chatRoomOf(id)),
+                  builder: (context, state) => ValueListenableBuilder(
+                    valueListenable: GoRouter.of(context)
+                        .routeInformationProvider,
+                    builder: (context, route, _) => ChatComposition(
+                      builder: (context, controls, target) => ChatListView(
+                        isActive: route.uri.path == AppRoutes.chat,
+                        onBack: () => context.go(AppRoutes.home),
+                        demoControls: controls,
+                        inquiryTarget: target,
+                        onOpenRoom: (id) =>
+                            context.push(AppRoutes.chatRoomOf(id)),
+                      ),
                     ),
                   ),
                   routes: [
@@ -291,6 +293,9 @@ final routerProvider = Provider<GoRouter>(
                       builder: (context, state) => ChatComposition(
                         builder: (context, controls, _) {
                           final onPost = ref.read(chatPostNavigationProvider);
+                          final onConcert = ref.read(
+                            chatConcertNavigationProvider,
+                          );
                           final roomId = state.pathParameters['roomId']!;
                           return Consumer(
                             builder: (context, ref, _) {
@@ -317,6 +322,9 @@ final routerProvider = Provider<GoRouter>(
                                   onViewPost: onPost == null
                                       ? null
                                       : (target) => onPost(context, target),
+                                  onOpenConcert: onConcert == null
+                                      ? null
+                                      : (grant) => onConcert(context, grant),
                                 ),
                               );
                             },
@@ -364,9 +372,7 @@ final routerProvider = Provider<GoRouter>(
                   path: AppRoutes.my,
                   builder: (context, state) => MyPageView(
                     onSignOut: () async {
-                      if (chatFakeActive) {
-                        ref.read(chatSessionGateProvider.notifier).close();
-                      }
+                      ref.read(chatSessionGateProvider.notifier).close();
                       await ref.read(sessionProvider.notifier).logout();
                     },
                     activity: MyConcertsSection(

@@ -1,7 +1,7 @@
 import 'inquiry_decision.dart';
 
-/// 채팅 API 명세 없음: 아래 식별자와 필드는 로컬 fake 계약이다.
-/// 실제 서버 DTO나 인증 사용자의 역할로 사용하지 않는다.
+/// 화면이 쓰는 채팅 모델. 서버 계약은 docs/api/chat.md, DTO 변환은 data 층이 한다.
+/// 공연 채팅방·대표자 변경 안내는 서버 API가 없어 fake 세션에서만 만들어진다.
 enum ChatRoomKind { inquiry, performance }
 
 enum ChatRole { leader, member }
@@ -13,9 +13,36 @@ enum ChatFailure {
   roomMissing,
   emptyMessage,
   decisionConflict,
+
+  /// 서버에 닿지 못했다 (연결 실패·시간 초과).
+  offline,
+
+  /// `COMMON_004`: 입력값 오류 (1000자 초과 등).
+  invalidInput,
+
+  /// `CHAT_005`: 양쪽 밴드의 대표자라 보낼 밴드를 정해야 한다.
+  senderBandRequired,
+
+  /// `RECRUIT_001`: 공고가 없다.
+  postMissing,
+
+  /// `CHAT_002`: 우리 밴드의 공고에 문의했다.
+  ownPost,
+
+  /// `CHAT_004`: 마감되었거나 문의할 수 없는 공고다.
+  postClosed,
+
+  /// `CHAT_006`: 같은 문의가 동시에 들어왔고 다시 요청해도 방을 받지 못했다.
+  inquiryBusy,
+
+  /// `CONCERT_001`: 수락하려는 공연이 삭제됐다.
+  concertMissing,
 }
 
-enum ChatMessageKind { text, invitation, handover }
+/// [invitation]·[rejection]은 서버 SYSTEM 메시지(ACCEPTED·REJECTED)다.
+/// [rejection]은 줄로 그리지 않고 거절 결과 카드의 위치만 정한다.
+/// [handover]는 서버 API가 없어 fake 세션에서만 생긴다.
+enum ChatMessageKind { text, invitation, rejection, handover }
 
 class ChatException implements Exception {
   const ChatException(this.reason);
@@ -76,12 +103,26 @@ class ChatMessage {
     this.kind = ChatMessageKind.text,
   });
   final String id;
+
+  /// 서버 SYSTEM 메시지는 작성자가 없어 [authorId]·[authorName]·[teamId]가 비어 있다.
   final String authorId;
   final String authorName;
   final String teamId;
+
+  /// SYSTEM 메시지는 서버가 문구를 주지 않아 앱이 만든 문구다.
   final String text;
   final DateTime sentAt;
   final ChatMessageKind kind;
+}
+
+/// 이 방을 보는 쪽. 서버는 사람이 아니라 방의 두 밴드 중 내가 속한 밴드(`myBandIds`)로 알려 준다.
+class ChatViewer {
+  const ChatViewer({this.teamIds = const {}, this.userId});
+
+  final Set<String> teamIds;
+
+  /// 명세 없음: 서버는 내 사용자 id를 주지 않는다. fake 세션만 채운다.
+  final String? userId;
 }
 
 class ChatRoomAccess {
@@ -123,6 +164,8 @@ class ChatRoom {
     this.membershipGrant,
     this.decisionAfterMessageId,
     this.unreadCount = 0,
+    this.viewer = const ChatViewer(),
+    this.hasOlder = false,
     List<InquiryTeam> teams = const [],
     List<ChatActor> participants = const [],
     List<ConcertTeamJoin> joins = const [],
@@ -138,9 +181,14 @@ class ChatRoom {
   final InquiryDecision decision;
   final ConcertMembershipGrant? membershipGrant;
 
-  /// 명세 없음: 로컬 결과 카드를 결정 당시 대화 위치에 고정한다.
-  /// null이면 첫 메시지 전이며, 후속 메시지가 결과 카드 뒤에 표시된다.
+  /// 결과 카드를 결정 당시 대화 위치에 고정한다. 서버는 그 위치에 SYSTEM 메시지를 남긴다.
+  /// null이면 불러온 메시지 안에 위치가 없다: [hasOlder]가 false일 때만 첫 메시지 전에 그린다.
   final String? decisionAfterMessageId;
+
+  final ChatViewer viewer;
+
+  /// 더 오래된 메시지가 서버에 남아 있다 (`before` 커서로 더 불러온다).
+  final bool hasOlder;
 
   /// 명세 없음: 저장소가 수락된 합류 증거로 구성한 참여 팀과 전체 roster.
   final List<InquiryTeam> teams;
@@ -150,5 +198,15 @@ class ChatRoom {
   final List<ConcertTeamJoin> joins;
 
   /// 명세 없음: 현재 actor의 커서 뒤에 온, 다른 작성자의 메시지 수.
+  /// 서버에 안 읽은 수 API가 없어 실서버 방은 항상 0이다.
   final int unreadCount;
+
+  /// 내가 속한 밴드가 공고를 올린 쪽이다 (받은 문의).
+  bool get isHostSide => viewer.teamIds.contains(target.host.id);
+
+  /// 내 쪽 말풍선인가. 사용자 id를 알면 작성자로, 모르면 밴드로 가른다.
+  bool isMine(ChatMessage message) => switch (viewer.userId) {
+    final userId? => message.authorId == userId,
+    null => viewer.teamIds.contains(message.teamId),
+  };
 }

@@ -36,16 +36,15 @@ class InquiryDecisionViewModel extends Notifier<AsyncValue<void>> {
     }
     state = const AsyncLoading();
     try {
-      final actorId = repository.actor.id;
+      // 폐기된 핸들이면 roleRevision이 sessionEnded를 던진다.
+      repository.roleRevision;
       final result = await command(repository);
       if (!ref.mounted ||
           !identical(repository, ref.read(chatRepositoryProvider))) {
         return null;
       }
       // override 재빌드보다 먼저 핸들이 폐기될 수 있다. 동일 인스턴스도 재검증한다.
-      if (repository.actor.id != actorId) {
-        throw const ChatException(ChatFailure.sessionEnded);
-      }
+      repository.roleRevision;
       state = const AsyncData(null);
       return result;
     } catch (error, stack) {
@@ -60,7 +59,7 @@ class InquiryDecisionViewModel extends Notifier<AsyncValue<void>> {
   Future<ChatRoom?> decide(InquiryDecision decision, {int? expectedRevision}) =>
       _run((repository) {
         if (expectedRevision != null &&
-            repository.actor.roleRevision != expectedRevision) {
+            repository.roleRevision != expectedRevision) {
           throw const ChatException(ChatFailure.forbidden);
         }
         return repository.decideInquiry(roomId, decision);

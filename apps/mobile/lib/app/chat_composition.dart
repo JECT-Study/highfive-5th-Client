@@ -8,6 +8,7 @@ import '../features/chat/data/repositories/chat_demo_fixture.dart';
 import '../features/chat/data/repositories/chat_repository.dart';
 import '../features/chat/data/repositories/fake_chat_store.dart';
 import '../features/chat/models/chat_room.dart';
+import '../features/chat/models/inquiry_decision.dart';
 import '../features/chat/presentation/providers/chat_providers.dart';
 import '../shared/theme/app_spacing.dart';
 import '../shared/widgets/app_icon.dart';
@@ -17,6 +18,13 @@ import 'providers.dart';
 /// 공고 상세가 연결되기 전에는 null로 두며 가짜 경로를 만들지 않는다.
 final chatPostNavigationProvider =
     Provider<void Function(BuildContext, InquiryTarget)?>((ref) => null);
+
+/// 수락된 문의의 '합동 공연 페이지 가기'. 공연 페이지 경로가 연결되기 전에는 null이며
+/// 바로가기는 비활성이다.
+final chatConcertNavigationProvider =
+    Provider<void Function(BuildContext, ConcertMembershipGrant)?>(
+      (ref) => null,
+    );
 
 /// 로그아웃 명령 시작부터 차단한다. 새 로그인 세션에서만 다시 활성화된다.
 final chatSessionGateProvider = NotifierProvider<ChatSessionGate, bool>(
@@ -38,20 +46,38 @@ class ChatSessionGate extends Notifier<bool> {
   void close() => state = false;
 }
 
-final chatFakeStoreProvider = Provider<FakeChatStore?>((ref) {
-  final env = ref.watch(appEnvProvider);
+/// 인증을 마친(약관 동의 뒤) 세션이 열려 있다. 채팅 저장소는 이 동안만 있다.
+bool _chatSessionOpen(Ref ref) {
   final session = ref.watch(sessionProvider);
-  if (!env.isDev ||
-      !env.chatFakeEnabled ||
-      !ref.watch(chatSessionGateProvider) ||
-      session.isLoading ||
-      session.hasError ||
-      session.value == null ||
-      session.value!.nextStep == NextStep.terms) {
-    return null;
-  }
+  return ref.watch(chatSessionGateProvider) &&
+      !session.isLoading &&
+      !session.hasError &&
+      session.value != null &&
+      session.value!.nextStep != NextStep.terms;
+}
+
+bool _chatFakeSelected(Ref ref) {
+  final env = ref.watch(appEnvProvider);
+  return env.isDev && env.chatFakeEnabled;
+}
+
+/// 기본 연결: 로그인 세션마다 실서버 저장소를 하나 만든다.
+/// 로그아웃·계정 전환·세션 만료에서 캐시와 소켓을 함께 폐기한다.
+final chatRemoteRepositoryProvider = Provider<ChatRepository?>((ref) {
+  if (_chatFakeSelected(ref) || !_chatSessionOpen(ref)) return null;
+  final repository = ref.watch(chatRepositoryFactoryProvider)();
+  // ref의 재빌드를 기다리지 않고 이전 세션의 핸들을 즉시 폐기한다.
+  ref.listen(sessionProvider, (_, _) => repository.dispose());
+  ref.listen(chatSessionGateProvider, (_, _) => repository.dispose());
+  ref.onDispose(repository.dispose);
+  return repository;
+});
+
+final chatFakeStoreProvider = Provider<FakeChatStore?>((ref) {
+  if (!_chatFakeSelected(ref) || !_chatSessionOpen(ref)) return null;
   final store = FakeChatStore(
     actors: [...ChatDemoFixture.actors, ChatDemoFixture.hostMember],
+    posts: const [ChatDemoFixture.target],
   );
   // ref의 재빌드/autoDispose를 기다리지 않고 이전 핸들을 즉시 폐기한다.
   ref.listen(sessionProvider, (_, _) => store.dispose());
@@ -74,7 +100,8 @@ class ChatDemoActor extends Notifier<String> {
   void select(String actorId) => state = actorId;
 }
 
-final appChatRepositoryProvider = Provider<ChatRepository?>((ref) {
+/// 명시적으로 활성화한 dev fake의 현재 actor 핸들.
+final chatDemoRepositoryProvider = Provider<FakeChatRepository?>((ref) {
   final store = ref.watch(chatFakeStoreProvider);
   final actorId = ref.watch(chatDemoActorProvider);
   if (store == null) return null;
@@ -84,8 +111,15 @@ final appChatRepositoryProvider = Provider<ChatRepository?>((ref) {
   return repository;
 });
 
+/// 채팅 화면에 주입하는 저장소. 기본은 실서버, dev fake를 켠 빌드만 fake다.
+final appChatRepositoryProvider = Provider<ChatRepository?>(
+  (ref) =>
+      ref.watch(chatDemoRepositoryProvider) ??
+      ref.watch(chatRemoteRepositoryProvider),
+);
+
 final chatDemoRoomsProvider = StreamProvider<List<ChatRoom>>((ref) {
-  return ref.watch(appChatRepositoryProvider)?.rooms() ?? const Stream.empty();
+  return ref.watch(chatDemoRepositoryProvider)?.rooms() ?? const Stream.empty();
 });
 
 final chatDemoHandoverProvider =
@@ -125,6 +159,7 @@ class ChatDemoHandover extends Notifier<AsyncValue<void>> {
 }
 
 /// 인증은 기존 router redirect를 따른다. fake actor는 auth와 독립적이다.
+/// fake가 아니면 데모 컨트롤·데모 공고 없이 실서버 저장소만 주입한다.
 class ChatComposition extends ConsumerWidget {
   const ChatComposition({super.key, required this.builder});
   final Widget Function(BuildContext, Widget?, InquiryTarget?) builder;
@@ -132,12 +167,13 @@ class ChatComposition extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final repository = ref.watch(appChatRepositoryProvider);
+    final demo = ref.watch(chatDemoRepositoryProvider);
     ref.watch(chatDemoRoomsProvider);
     final handover = ref.watch(chatDemoHandoverProvider);
     final store = ref.watch(chatFakeStoreProvider);
     final actors = store?.actors ?? const <ChatActor>[];
-    final current = repository?.actor;
-    final controls = repository == null || store == null
+    final current = demo?.actor;
+    final controls = demo == null || store == null
         ? null
         : Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
@@ -150,7 +186,7 @@ class ChatComposition extends ConsumerWidget {
                     DropdownButton<String>(
                       key: const ValueKey('chat_demo_actor'),
                       icon: const AppIcon(AppIcons.chevronDown),
-                      value: repository.actor.id,
+                      value: demo.actor.id,
                       items: [
                         for (final actor in actors)
                           DropdownMenuItem(

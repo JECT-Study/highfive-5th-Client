@@ -60,8 +60,8 @@ Future<int> _unread(
 
 void main() {
   late FakeChatStore store;
-  late ChatRepository host;
-  late ChatRepository applicant;
+  late FakeChatRepository host;
+  late FakeChatRepository applicant;
   late ChatRoom room;
 
   setUp(() async {

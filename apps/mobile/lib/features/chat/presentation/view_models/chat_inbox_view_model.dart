@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/repositories/chat_repository.dart';
 import '../../models/chat_inbox_item.dart';
 import '../../models/chat_room.dart';
+import '../../models/chat_room_summary.dart';
 import '../../models/inquiry_decision.dart';
 import '../providers/chat_providers.dart';
 
@@ -46,27 +47,21 @@ final chatInboxProvider = Provider.autoDispose<AsyncValue<List<ChatInboxItem>>>(
       );
     }
     return rooms.whenData((rooms) {
-      final actor = repository.actor;
       final items = [
         for (final room in rooms)
           ChatInboxItem(
             roomId: room.id,
-            name: room.kind == ChatRoomKind.performance
-                ? room.target.title
-                : actor.teamId == room.target.host.id
-                ? room.target.applicant.name
-                : room.target.host.name,
-            subtitle: room.target.title,
-            message: room.messages.isEmpty
-                ? '아직 메시지가 없어요.'
-                : room.messages.last.text,
-            // 명세 없음: 메시지 없는 방은 마지막에 두며 생성 시각을 추정하지 않는다.
-            updatedAt: room.messages.isEmpty ? null : room.messages.last.sentAt,
-            tab: room.kind == ChatRoomKind.performance
-                ? ChatInboxTab.concert
-                : actor.teamId == room.target.host.id
-                ? ChatInboxTab.received
-                : ChatInboxTab.sent,
+            name: room.name,
+            subtitle: room.subtitle,
+            message: room.lastMessage ?? '아직 메시지가 없어요.',
+            // 활동 시각이 없는 방은 마지막에 둔다.
+            updatedAt: room.lastActivityAt,
+            // 서버에 탭 필터가 없어 항목의 방향으로 앱에서 나눈다.
+            tab: switch (room.direction) {
+              null => ChatInboxTab.concert,
+              ChatInquiryDirection.received => ChatInboxTab.received,
+              ChatInquiryDirection.sent => ChatInboxTab.sent,
+            },
             unreadCount: room.unreadCount,
             statusLabel: switch (room.decision) {
               InquiryDecision.rejected => '거절됨',

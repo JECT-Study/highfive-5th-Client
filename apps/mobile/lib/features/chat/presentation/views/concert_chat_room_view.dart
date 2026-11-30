@@ -141,9 +141,6 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
             body: Center(child: Text('공연 채팅방에 참여할 수 없어요.')),
           );
         }
-        final actor = repository.actor;
-        final actorId = actor.id;
-        final actorTeamId = actor.teamId;
         if (widget.showParticipants) {
           // Figma 1332:4123: 투명 경로 위에서 방을 dim 처리하고 오른쪽 패널만 그린다.
           return Align(
@@ -188,11 +185,7 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
                         shrinkWrap: true,
                         padding: const EdgeInsets.all(AppSpacing.x5),
                         // 오래된 순서로 만든 뒤 reverse 목록에 맞춰 뒤집는다.
-                        children: _timeline(
-                          room,
-                          actorId,
-                          actorTeamId,
-                        ).reversed.toList(),
+                        children: _timeline(room).reversed.toList(),
                       ),
                     ),
                   ),
@@ -223,7 +216,7 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
                               .send(
                                 room.id,
                                 submitted,
-                                expectedRevision: actor.roleRevision,
+                                expectedRevision: room.access.roleRevision,
                               );
                           if (mounted &&
                               sent &&
@@ -231,8 +224,8 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
                                 repository,
                                 ref.read(chatRepositoryProvider),
                               ) &&
-                              repository.actor.roleRevision ==
-                                  actor.roleRevision &&
+                              repository.roleRevision ==
+                                  room.access.roleRevision &&
                               widget.roomId == room.id &&
                               _draft.text == submitted) {
                             _draft.clear();
@@ -248,7 +241,7 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
   }
 
   /// 합류 안내는 저장소가 기록한 대화 위치에 둔다. 첫 합류는 규칙 안내보다 먼저 보인다.
-  List<Widget> _timeline(ChatRoom room, String actorId, String actorTeamId) => [
+  List<Widget> _timeline(ChatRoom room) => [
     for (final join in room.joins)
       if (join.afterMessageId == null) _joinNotice(join, first: true),
     const SystemMessage(message: '대표자만 메시지를 보낼 수 있고, 팀원은 읽기만 해요.'),
@@ -264,14 +257,12 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
                 )
               : MessageBubble(
                   key: ValueKey('concert_message_${message.id}'),
-                  direction: message.authorId == actorId
+                  direction: room.isMine(message)
                       ? MessageBubbleDirection.sent
                       : MessageBubbleDirection.received,
                   message: message.text,
-                  senderName: message.authorId == actorId
-                      ? null
-                      : message.authorName,
-                  bandLabel: message.teamId == actorTeamId
+                  senderName: room.isMine(message) ? null : message.authorName,
+                  bandLabel: room.viewer.teamIds.contains(message.teamId)
                       ? null
                       : '${room.teams.firstWhere((team) => team.id == message.teamId).name} 대표',
                   time: _time(message.sentAt),

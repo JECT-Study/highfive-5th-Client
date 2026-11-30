@@ -1,14 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart';
-import 'package:highfive/features/chat/data/repositories/chat_repository.dart';
 import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 
 void main() {
   late FakeChatStore store;
-  late ChatRepository previous;
-  late ChatRepository successor;
-  late ChatRepository host;
+  late FakeChatRepository previous;
+  late FakeChatRepository successor;
+  late FakeChatRepository host;
   late ChatRoom inquiry;
 
   const hostMember = ChatActor(

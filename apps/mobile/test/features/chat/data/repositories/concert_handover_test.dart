@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart';
-import 'package:highfive/features/chat/data/repositories/chat_repository.dart';
 import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/models/inquiry_decision.dart';
@@ -23,9 +22,9 @@ InquiryTarget _target(String postId, String concertId) => InquiryTarget(
 
 void main() {
   late FakeChatStore store;
-  late ChatRepository oldLeader;
-  late ChatRepository nextLeader;
-  late ChatRepository host;
+  late FakeChatRepository oldLeader;
+  late FakeChatRepository nextLeader;
+  late FakeChatRepository host;
   late ChatRoom inquiry;
   late ChatRoom concert;
 

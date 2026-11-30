@@ -41,7 +41,11 @@ Future<List<String>> _logsOf(
   try {
     await dio.post<Object?>(
       '/login',
-      data: {'token': 'social-secret', 'title': 'private-input'},
+      data: {
+        'token': 'social-secret',
+        'title': 'private-input',
+        'content': 'private-chat',
+      },
       options: Options(extra: {ApiLogInterceptor.omitBody: omitBody}),
     );
   } on DioException {
@@ -52,12 +56,15 @@ Future<List<String>> _logsOf(
 
 void main() {
   test('본문을 숨긴 호출은 요청·성공·실패 모두 상태와 경로만 기록한다', () async {
-    for (final status in [200, 403]) {
+    for (final status in [200, 400, 403]) {
       final logs = (await _logsOf(status, {
         'message': 'private-response',
+        'nickname': 'private-nickname',
       }, omitBody: true)).join('\n');
       expect(logs, contains('$status POST /login'));
       expect(logs, isNot(contains('private-input')));
+      expect(logs, isNot(contains('private-chat')));
+      expect(logs, isNot(contains('private-nickname')));
       expect(logs, isNot(contains('private-response')));
     }
   });
