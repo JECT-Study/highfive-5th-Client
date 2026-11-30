@@ -10,6 +10,7 @@ import '../../models/ticket_application_page.dart';
 import '../../models/ticket_role.dart';
 import '../../models/ticket_schedule.dart';
 import '../providers/ticket_settings_providers.dart';
+import '../providers/ticket_page_providers.dart';
 import '../view_models/ticket_settings_view_model.dart';
 import '../widgets/ticket_settings_section.dart';
 import '../widgets/ticket_sharing_entry.dart';
@@ -21,7 +22,7 @@ import 'ticket_page_view.dart';
 /// 명세 없음: 경로의 설정 폼과 합성 dev 세션 메모리의 생성 상태를 연결한다.
 /// J162는 createdBuilder의 읽기 전용 source로 저장 일정에 접근한다.
 /// Layout: 페이지와 설정 폼은 각각 하나의 세로 스크롤을 소유한다.
-class TicketPreviewWorkspace extends StatefulWidget {
+class TicketPreviewWorkspace extends ConsumerStatefulWidget {
   const TicketPreviewWorkspace({
     super.key,
     this.concertId = ticketPreviewConcertId,
@@ -43,10 +44,12 @@ class TicketPreviewWorkspace extends StatefulWidget {
   createdBuilder;
 
   @override
-  State<TicketPreviewWorkspace> createState() => _TicketPreviewWorkspaceState();
+  ConsumerState<TicketPreviewWorkspace> createState() =>
+      _TicketPreviewWorkspaceState();
 }
 
-class _TicketPreviewWorkspaceState extends State<TicketPreviewWorkspace> {
+class _TicketPreviewWorkspaceState
+    extends ConsumerState<TicketPreviewWorkspace> {
   Object _epoch = Object();
 
   @override
@@ -83,7 +86,12 @@ class _TicketPreviewWorkspaceState extends State<TicketPreviewWorkspace> {
           role: widget.role,
         );
     return _ScopedWorkspace(
-      key: ValueKey((scope, widget.actorScope, _epoch)),
+      key: ValueKey((
+        ref.watch(ticketPageRepositoryProvider),
+        scope,
+        widget.actorScope,
+        _epoch,
+      )),
       scope: scope,
       createdBuilder: widget.createdBuilder,
       actorScope: widget.actorScope,

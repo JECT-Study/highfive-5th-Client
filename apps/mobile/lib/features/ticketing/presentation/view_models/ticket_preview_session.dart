@@ -158,20 +158,26 @@ class TicketPreviewSession extends ChangeNotifier
 
   /// 성공한 경로 pop은 퇴장 애니메이션보다 먼저 방문 권한을 폐기한다.
   void closeVisit() {
-    if (!_active) return;
+    if (!_invalidateVisit()) return;
+    // 열린 화면의 통지와 provider 자체의 폐기를 구분한다.
+    notifyListeners();
+  }
+
+  bool _invalidateVisit() {
+    if (!_active) return false;
     _active = false;
     _rosterData.endVisit(_visitToken);
+    _actorId = 'demo-guest';
     final roster = _roster;
     _roster = null;
     if (roster != null) unawaited(roster.dispose());
     _settings?.close();
-    // 프레임과 provider dispose 전에도 명단 VM의 투영·검색을 비운다.
-    notifyListeners();
+    return true;
   }
 
   @override
   void dispose() {
-    closeVisit();
+    _invalidateVisit();
     super.dispose();
   }
 }

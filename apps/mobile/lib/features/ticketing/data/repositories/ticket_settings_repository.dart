@@ -11,10 +11,17 @@ class TicketSettingsStore implements TicketScheduleSource {
   final TicketPageScope scope;
   TicketSettings? _saved;
   final _changes = StreamController<void>.broadcast(sync: true);
+  bool _closed = false;
+
   Stream<void> get changes => _changes.stream;
   @override
   TicketSchedule? readSchedule() => _saved?.schedule;
-  Future<void> dispose() => _changes.close();
+
+  Future<void> dispose() {
+    _closed = true;
+    _saved = null;
+    return _changes.close();
+  }
 }
 
 /// 명세 없음: 네트워크·영속 저장 없이 한 행위자/공연 범위에서만 유지하는 미리보기 저장소.
@@ -46,6 +53,7 @@ class TicketSettingsRepository implements TicketScheduleSource {
 
   bool get canEdit =>
       _active &&
+      !_store._closed &&
       role == TicketRole.organizer &&
       actorId == ticketPreviewActorId &&
       concertId == ticketPreviewConcertId &&

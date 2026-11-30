@@ -11,6 +11,7 @@ import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../models/ticket_application_page.dart';
 import '../../models/ticket_role.dart';
+import '../providers/ticket_page_providers.dart';
 import '../view_models/ticket_page_view_model.dart';
 
 /// 명세 없음: dev 라우트에서만 여는 합성 공연의 로컬 생성 미리보기.
@@ -97,9 +98,14 @@ class _TicketPageViewState extends ConsumerState<TicketPageView> {
   Future<void> _create(
     Object renderedEpoch,
     TicketPageScope renderedScope,
+    Object renderedRepository,
   ) async {
     if (_configuring ||
         renderedEpoch != _actorEpoch ||
+        !identical(
+          renderedRepository,
+          ref.read(ticketPageRepositoryProvider),
+        ) ||
         renderedScope != _scope ||
         _scope.role != ticketPageRequiredRole) {
       return;
@@ -117,7 +123,14 @@ class _TicketPageViewState extends ConsumerState<TicketPageView> {
       final confirmed =
           await (widget.onConfigure?.call() ?? Future.value(true));
       // 다른 화면의 구독 유무나 TickerMode와 무관하게 이 화면의 actor를 검사한다.
-      if (!mounted || epoch != _actorEpoch || scope != _scope || !confirmed) {
+      if (!mounted ||
+          epoch != _actorEpoch ||
+          scope != _scope ||
+          !confirmed ||
+          !identical(
+            renderedRepository,
+            ref.read(ticketPageRepositoryProvider),
+          )) {
         return;
       }
       await ref.read(ticketPageViewModelProvider(scope).notifier).create();
@@ -136,6 +149,7 @@ class _TicketPageViewState extends ConsumerState<TicketPageView> {
   Widget build(BuildContext context) {
     final renderedEpoch = _actorEpoch;
     final renderedScope = _scope;
+    final renderedRepository = ref.watch(ticketPageRepositoryProvider);
     final provider = ticketPageViewModelProvider(renderedScope);
     final result = ref.watch(provider);
     final vm = ref.read(provider.notifier);
@@ -236,7 +250,11 @@ class _TicketPageViewState extends ConsumerState<TicketPageView> {
                       _failure(
                         context,
                         failure,
-                        () => _create(renderedEpoch, renderedScope),
+                        () => _create(
+                          renderedEpoch,
+                          renderedScope,
+                          renderedRepository,
+                        ),
                       ),
                     if (_scope.role == ticketPageRequiredRole)
                       AppButton(
@@ -244,7 +262,11 @@ class _TicketPageViewState extends ConsumerState<TicketPageView> {
                         label: '티켓 신청 페이지 만들기',
                         loading: data.creating || _configuring,
                         onPressed: data.canCreate && !_configuring
-                            ? () => _create(renderedEpoch, renderedScope)
+                            ? () => _create(
+                                renderedEpoch,
+                                renderedScope,
+                                renderedRepository,
+                              )
                             : null,
                       )
                     else
