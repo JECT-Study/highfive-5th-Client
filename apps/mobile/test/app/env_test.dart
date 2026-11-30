@@ -35,6 +35,20 @@ void main() {
     expect(dev.googleServerClientId, isNot(dev.googleIosClientId));
   });
 
+  test('채팅 소켓 주소는 API와 같은 호스트의 /ws이고 https는 wss로 연다', () {
+    final dev = AppEnv.forFlavorName('dev');
+    const local = AppEnv(
+      flavor: Flavor.dev,
+      apiBaseUrl: 'http://localhost:8080',
+      kakaoNativeAppKey: '',
+      googleIosClientId: '',
+      googleServerClientId: '',
+    );
+
+    expect(dev.chatSocketUrl, 'wss://${Uri.parse(dev.apiBaseUrl).host}/ws');
+    expect(local.chatSocketUrl, 'ws://localhost:8080/ws');
+  });
+
   test('모르는 flavor 이름이면 바로 실패한다', () {
     expect(() => AppEnv.forFlavorName('staging'), throwsArgumentError);
   });

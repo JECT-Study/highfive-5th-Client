@@ -8,6 +8,12 @@ class TicketSettingsStore {
 
   final TicketPageScope scope;
   TicketSettings? _saved;
+  bool _closed = false;
+
+  void close() {
+    _closed = true;
+    _saved = null;
+  }
 }
 
 /// 명세 없음: 네트워크·영속 저장 없이 한 행위자/공연 범위에서만 유지하는 미리보기 저장소.
@@ -39,6 +45,7 @@ class TicketSettingsRepository implements TicketScheduleSource {
 
   bool get canEdit =>
       _active &&
+      !_store._closed &&
       role == TicketRole.organizer &&
       actorId == ticketPreviewActorId &&
       concertId == ticketPreviewConcertId &&
