@@ -18,9 +18,15 @@ class PreviewTicketPageRepository implements TicketPageRepository {
     sync: true,
   );
 
-  Future<void> dispose() => _changes.close();
+  Future<void> dispose() {
+    _pages.clear();
+    return _changes.close();
+  }
 
   void _authorize(TicketPageScope scope, {bool creating = false}) {
+    if (_changes.isClosed) {
+      throw const TicketPageFailure(TicketPageFailureReason.unavailable);
+    }
     if (scope.concertId != ticketPreviewConcertId ||
         ticketPreviewRoles[scope.actorId] != scope.role ||
         scope.role == TicketRole.outsider ||
