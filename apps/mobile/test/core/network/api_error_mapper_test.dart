@@ -64,4 +64,22 @@ void main() {
       isA<UnknownApiException>(),
     );
   });
+
+  test('오류 본문의 필드 타입이 달라도 HTTP 상태는 잃지 않는다', () {
+    final error = _error(
+      DioExceptionType.badResponse,
+      response: Response(
+        requestOptions: RequestOptions(path: '/x'),
+        statusCode: 503,
+        data: {'code': 503, 'message': <String>[]},
+      ),
+    );
+    expect(
+      mapDioException(error),
+      isA<ApiException>()
+          .having((e) => e.statusCode, 'statusCode', 503)
+          .having((e) => e.code, 'code', isNull)
+          .having((e) => e.message, 'message', isNull),
+    );
+  });
 }

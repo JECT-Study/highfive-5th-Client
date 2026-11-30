@@ -1,0 +1,188 @@
+# 문의 채팅 연동 가이드 (JECT-82 · 채팅 MVP)
+
+공고 문의부터 채팅, 수락, 공연 합류까지 붙이는 데 필요한 API와 WebSocket 사용법입니다. 메시지 보내기는 REST로 하고, 새 메시지는 WebSocket으로 받습니다.
+
+## 전체 흐름
+
+공고 상세에서 문의하기 → 채팅방 이동 → 메시지 주고받기 → 주최 대표자가 수락·거절 → 수락 시 공연 참여 팀으로 합류
+
+- 채팅방 참여자는 사람이 아니라 **밴드 두 개**입니다. 두 밴드의 멤버는 모두 볼 수 있고, 메시지는 **각 밴드의 대표자만** 보낼 수 있습니다.
+- 수락·거절은 공고를 올린 밴드의 대표자만 할 수 있습니다.
+- 모든 REST 응답은 기존과 같은 `ApiResponse` 형식(`status`, `code`, `message`, `data`)입니다.
+
+## REST API
+
+모든 요청에 `Authorization: Bearer {액세스 토큰}`이 필요합니다. 상세 스키마는 Swagger의 **채팅** 태그에 있습니다.
+
+| 기능 | 요청 | 설명 |
+|---|---|---|
+| 문의하기 | `POST /api/v1/chat-rooms/inquiries` | 본문 `{recruitPostId, bandId}`. `bandId`는 내가 대표자인 밴드. 새 방이면 201, 이미 문의한 공고면 200으로 기존 방을 돌려줍니다. 둘 다 `data.chatRoomId`로 이동하면 됩니다. |
+| 메시지함 | `GET /api/v1/chat-rooms?page=1&size=20` | 최근 활동순. `direction`(RECEIVED 받은 문의 / SENT 보낸 문의), `counterpartBand`(상대 밴드), `lastMessage`, `inquiryStatus`. |
+| 방 상세 | `GET /api/v1/chat-rooms/{roomId}` | 양쪽 밴드, 공연 제목, `inquiryStatus`, `canWrite`(입력창 노출), `canAnswer`(수락·거절 버튼 노출). |
+| 메시지 보내기 | `POST /api/v1/chat-rooms/{roomId}/messages` | 본문 `{content}` (1~1000자). 양쪽 밴드의 대표자인 사용자만 `bandId`를 함께 보냅니다(CHAT_005). 201과 저장된 메시지. |
+| 메시지 조회 | `GET /api/v1/chat-rooms/{roomId}/messages?before=&size=30` | **최신순**으로 옵니다. 화면에는 뒤집어 그리세요. 위로 스크롤하면 `nextCursor`를 `before`로 보냅니다. |
+| 수락 | `POST /api/v1/chat-rooms/{roomId}/accept` | 문의 밴드를 공연 참여 팀으로 추가하고 ACCEPTED 시스템 메시지를 돌려줍니다. 이 메시지에 합동공연 페이지 바로가기(`concertId`는 방 상세에 있음)를 붙여 주세요. |
+| 거절 | `POST /api/v1/chat-rooms/{roomId}/reject` | REJECTED 시스템 메시지를 돌려줍니다. |
+
+### 메시지 형식
+
+메시지 조회의 각 항목, 메시지 보내기·수락·거절의 응답, WebSocket으로 받는 메시지가 모두 같은 형식입니다.
+
+```jsonc
+{
+  "messageId": 12,
+  "chatRoomId": 3,
+  "type": "TEXT",              // TEXT | SYSTEM
+  "systemType": null,          // SYSTEM일 때 ACCEPTED | REJECTED
+  "senderUserId": 7,           // SYSTEM이면 null
+  "senderBandId": 2,
+  "senderNickname": "기타왕",
+  "senderProfileImageUrl": "https://...",
+  "content": "안녕하세요",      // SYSTEM이면 null
+  "createdAt": "2026-11-29T14:00:00"
+}
+```
+
+시스템 메시지는 문구가 없습니다. `systemType`을 보고 앱에서 문구를 만들어 주세요(예: ACCEPTED → "문의를 수락했습니다").
+
+## WebSocket (STOMP)
+
+| 항목 | 값 |
+|---|---|
+| 연결 주소 | `ws://localhost:8080/ws` (로컬) · `wss://{dev 도메인}/ws` |
+| CONNECT 헤더 | `Authorization: Bearer {액세스 토큰}`, `heart-beat: 10000,10000` |
+| 구독 | `/topic/chat-rooms/{roomId}` · 채팅방에 들어갈 때 구독, 나갈 때 해제 |
+| 보내기 | REST로만 보냅니다. STOMP SEND는 서버가 거부합니다. |
+
+> **heart-beat를 꼭 보내 주세요**
+> CONNECT에서 `heart-beat: 10000,10000`을 요청해야 서버가 10초마다 heartbeat를 보냅니다. 없으면 dev 서버의 Nginx가 메시지가 없는 연결을 60초 뒤에 끊습니다.
+
+### 연결 예시 (@stomp/stompjs)
+
+```js
+const client = new Client({
+  brokerURL: 'wss://{dev 도메인}/ws',
+  connectHeaders: { Authorization: `Bearer ${accessToken}` },
+  heartbeatIncoming: 10000,
+  heartbeatOutgoing: 10000,
+  onConnect: () => {
+    subscription = client.subscribe(`/topic/chat-rooms/${roomId}`, (frame) => {
+      const message = JSON.parse(frame.body);   // 위 메시지 형식
+      if (!rendered.has(message.messageId)) render(message);
+    });
+  },
+  onStompError: (frame) => {
+    const code = frame.headers.message;       // 예: AUTH_002
+    if (code === 'AUTH_002') refreshTokenAndReconnect();
+  },
+});
+client.activate();
+```
+
+### 주의할 점
+
+- **중복 메시지**: 내가 REST로 보낸 메시지도 구독으로 한 번 더 옵니다. `messageId`로 중복을 걸러 주세요.
+- **재연결 후**: 끊긴 동안 온 메시지는 WebSocket으로 다시 오지 않습니다. 다시 연결하면 메시지 조회 API로 빈 곳을 채워 주세요.
+- **오류**: 서버는 ERROR 프레임의 `message` 헤더에 에러 코드를 넣고 연결을 닫습니다. `AUTH_002`(토큰 만료)면 토큰을 재발급한 뒤 다시 연결하세요.
+- **토큰 만료 중 연결**: 토큰은 연결할 때만 확인합니다. 연결 중에 만료돼도 끊기지 않지만, 다시 연결할 때는 새 토큰이 필요합니다.
+
+## 에러 코드
+
+| 코드 | 상태 | 언제 |
+|---|---|---|
+| `CHAT_001` | 404 | 채팅방이 없음 |
+| `CHAT_002` | 400 | 우리 밴드의 공고에 문의함 |
+| `CHAT_003` | 409 | 이미 수락 또는 거절한 문의 |
+| `CHAT_004` | 400 | 마감되었거나 문의할 수 없는 공고 |
+| `CHAT_005` | 400 | 양쪽 밴드의 대표자인데 보낼 밴드(`bandId`)를 안 보냄 |
+| `CHAT_006` | 409 | 같은 문의가 동시에 들어옴. 다시 요청하면 기존 방을 받습니다 |
+| `RECRUIT_001` | 404 | 공고가 없음 |
+| `CONCERT_001` | 404 | 수락하려는데 공연이 삭제됨 |
+| `AUTH_005` | 403 | 권한 없음 (대표자가 아님, 방의 밴드 멤버가 아님) |
+| `AUTH_001~003` | 401 | 토큰 없음 · 만료 · 잘못됨 (REST와 WebSocket 공통) |
+| `COMMON_004` | 400 | 입력값 오류 (빈 메시지, 1000자 초과 등) |
+
+## 지금 테스트할 때 알아 둘 것
+
+> **밴드는 아직 임시 데이터입니다**
+> 실제 밴드 연결(JECT-253) 전까지는 임시 밴드 5개를 씁니다. **사용자 id N이 밴드 N의 대표자**이고(1~5), 그 외 계정은 어느 밴드에도 속하지 않아 403이 납니다.
+
+1. 사용자 3으로 공연을 만들고(`bandId: 3`) 공고를 씁니다.
+2. 사용자 2로 그 공고에 문의합니다(`bandId: 2`).
+3. 둘이 메시지를 주고받고, 사용자 3이 수락합니다.
+
+## 아직 없는 것
+
+- 메시지함 탭 필터(받은·보낸·공연 채팅), 안 읽은 수, 알림 끄기, 나가기
+- 밴드 프로필에서 하는 문의(공고 없는 문의), 공연 채팅방
+- 대표자 변경 안내 메시지, 푸시 알림
+
+탭 구분 표시는 지금도 메시지함 항목의 `direction`으로 할 수 있습니다.
+
+## 연동 체크리스트
+
+- [ ] 문의하기 응답이 200이어도 같은 방으로 이동
+- [ ] 메시지 조회 결과를 뒤집어서 그리기, 위로 스크롤하면 `before`로 이전 메시지
+- [ ] `canWrite`가 false면 입력창 대신 "대표자만 메시지를 보낼 수 있어요" 안내
+- [ ] `canAnswer`가 true일 때만 수락·거절 버튼
+- [ ] 시스템 메시지 문구는 `systemType`으로 앱에서 만들기
+- [ ] CONNECT에 `heart-beat: 10000,10000`
+- [ ] `messageId`로 중복 제거, 재연결 후 REST로 빈 곳 채우기
+- [ ] ERROR 프레임 `AUTH_002`면 토큰 재발급 후 재연결
+
+---
+
+## 앱 연결 (apps/mobile)
+
+위는 BE가 준 연동 가이드(JECT-82) 그대로다. 아래는 앱이 이 계약을 어떻게 쓰는지다.
+실제 배포 스키마는 dev Swagger(`/v3/api-docs`, 태그 채팅)가 기준이다.
+
+| 층 | 파일 | 하는 일 |
+| --- | --- | --- |
+| DTO | `features/chat/data/dto/chat_dto.dart` | 응답 `data` 모양 그대로 |
+| Service | `data/services/chat_service.dart` | REST 7개 호출, 오류는 `AppException` |
+| Service | `data/services/chat_socket.dart` · `stomp_chat_socket.dart` | STOMP 연결 하나 (`stomp_dart_client`). CONNECT `Authorization`·`heart-beat: 10000,10000`, 받기 전용 |
+| Repository | `data/repositories/chat_realtime.dart` | 연결·재연결·재구독·토큰 만료 처리 |
+| Repository | `data/repositories/remote_chat_repository.dart` | `ChatRepository` 실서버 구현. 캐시·중복 제거·빈 곳 채우기·오류 → 화면 상태 |
+| app | `app/di.dart` · `app/chat_composition.dart` | 로그인 세션마다 저장소 하나를 만들고 로그아웃·계정 전환·만료에서 폐기 |
+
+- 기본 연결은 실서버다. `--flavor dev --dart-define=CHAT_FAKE=true`일 때만 fake 세션(`FakeChatStore`)으로 바뀐다. fake 계약은 [JECT-155-chat.md](./JECT-155-chat.md).
+- 소켓 주소는 `AppEnv.chatSocketUrl` (API와 같은 호스트의 `/ws`).
+- 방 상세 조회가 입장 권한을 확인하면 `/topic/chat-rooms/{roomId}`를 구독하고 나가면 해제한다. 열린 방이 없으면 연결을 닫는다.
+- 연결될 때마다(처음·재연결) 메시지 조회 API로 최신 쪽을 다시 받아 `messageId`로 합친다. 끊긴 동안 한 쪽(30개)보다 많이 왔으면 마지막으로 빠짐없이 조회한 지점까지 `before`로 더 받는다. 먼저 도착한 전송 응답이나 소켓 메시지는 그 기준을 앞당기지 않는다.
+- ERROR `AUTH_002`: 방 상세를 REST로 다시 받는다. 이 요청이 만료 응답을 받으면 기존 `AuthInterceptor`가 토큰을 재발급하고, 그 뒤 저장된 새 토큰으로 다시 연결한다. 재발급을 인터셉터 밖에서 따로 하지 않는다 (리프레시 토큰은 한 번 쓰면 바뀌므로 두 번 쓰면 세션이 끊긴다).
+- ERROR `AUTH_001`·`AUTH_003`: `SessionExpiry`로 알려 로그아웃한다.
+- 그 밖의 끊김: 1초에서 시작해 두 배씩, 최대 30초 간격으로 다시 연결한다.
+- 세션을 닫으면 해당 세션의 채팅 HTTP 요청도 취소한다. 인증 재시도와 채팅 스트림은 그 뒤 이전 세션의 데이터를 전달하지 않는다. 채팅 요청·응답 본문은 디버그 로그에 남기지 않는다.
+
+### 오류 코드 → 화면 상태
+
+| 코드 | `ChatFailure` | 처리 |
+| --- | --- | --- |
+| `CHAT_001` | `roomMissing` | 채팅방을 찾지 못했다고 안내 |
+| `CHAT_002` | `ownPost` | 우리 밴드 공고에는 문의할 수 없다고 안내 |
+| `CHAT_003` | `decisionConflict` | 이미 처리됐다고 안내하고 방을 다시 받아 지금 결과를 보여 준다 |
+| `CHAT_004` | `postClosed` | 마감·문의 불가 안내 |
+| `CHAT_005` | `senderBandRequired` | 보낼 밴드를 고르는 화면이 아직 없어 안내만 한다 |
+| `CHAT_006` | `inquiryBusy` | 한 번 자동으로 다시 요청해 기존 방을 받는다. 그래도 실패하면 안내 |
+| `RECRUIT_001` | `postMissing` | 공고를 찾지 못했다고 안내 |
+| `CONCERT_001` | `concertMissing` | 공연이 삭제되어 수락할 수 없다고 안내 |
+| `AUTH_005` | `forbidden` | 권한 없음 안내 |
+| `AUTH_001`·`AUTH_003`·`AUTH_004` | `sessionEnded` | 세션 종료 안내 (로그아웃은 `SessionExpiry`가 한다) |
+| `COMMON_004` | `invalidInput` | 메시지 길이 안내. 빈 메시지·1000자 초과는 보내기 전에 앱이 막는다 |
+| 연결 실패·시간 초과 | `offline` | 인터넷 연결 안내와 다시 시도 |
+| 그 밖 | (원래 오류) | 일반 안내와 다시 시도 |
+
+### 서버에 없어 앱이 로컬로 두는 것
+
+- 안 읽은 수: 실서버 방·메시지함 항목은 항상 0이다. fake 세션만 로컬 읽음 위치로 센다.
+- 메시지함 탭: 서버 필터가 없어 항목의 `direction`으로 앱에서 나눈다. 공연 채팅 탭은 실서버에서 비어 있다.
+- 메시지함 실시간 갱신: 방 topic만 있어 목록은 메시지 탭에 들어오거나 돌아올 때, 방에서 나올 때, 문의를 만든 뒤에 다시 조회한다.
+- 공연 채팅방, 대표자 변경 안내, 푸시: fake 세션에만 있다.
+- 합동 공연 페이지 바로가기: 수락 결과 카드에 붙어 있고 `concertId`는 방 상세에서 받는다. 공연 페이지 경로가 연결될 때까지 `chatConcertNavigationProvider`가 null이라 비활성이다.
+
+### 확인이 필요한 가정
+
+- 시각(`createdAt`, `lastActivityAt`)에 시간대 오프셋이 없다. 앱은 기기 현지 시각으로 읽는다.
+- 메시지 `messageId`가 방 안에서 시간순으로 커진다고 본다 (`before` 커서와 같은 기준).
+- 사용자가 방의 양쪽 밴드 모두에 속하면(`myBandIds` 2개) 받은 문의로 보인다.
