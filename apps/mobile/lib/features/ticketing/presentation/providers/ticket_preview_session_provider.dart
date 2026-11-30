@@ -11,17 +11,17 @@ import 'ticket_settings_providers.dart';
 final ticketPreviewSessionProvider = Provider.autoDispose<TicketPreviewSession>(
   (ref) {
     final session = TicketPreviewSession(
-      ref.read(ticketPageRepositoryProvider),
-      ref.read(
+      ref.watch(ticketPageRepositoryProvider),
+      ref.watch(
         ticketSettingsStoreProvider((
           concertId: ticketPreviewConcertId,
           actorId: ticketPreviewActorId,
           role: TicketRole.organizer,
         )),
       ),
-      ref.read(ticketAccountOwnerRepositoryProvider),
-      ref.read(ticketSalesRepositoryProvider),
-      now: ref.read(ticketSettingsClockProvider),
+      ref.watch(ticketAccountOwnerRepositoryProvider),
+      ref.watch(ticketSalesRepositoryProvider),
+      now: ref.watch(ticketSettingsClockProvider),
     );
     ref.onDispose(session.dispose);
     return session;
