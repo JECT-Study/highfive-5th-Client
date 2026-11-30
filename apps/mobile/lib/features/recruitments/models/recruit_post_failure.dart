@@ -1,6 +1,6 @@
 import 'recruit_post_draft.dart';
 
-/// 공고를 올리지 못한 이유. 화면은 이유별로 안내와 다음 행동을 고른다.
+/// 공고를 올리거나 고치지 못한 이유. 화면은 이유별로 안내와 다음 행동을 고른다.
 /// 오류 코드와 앱 처리는 docs/api/recruit-post-create.md "에러".
 enum RecruitPostFailureReason {
   /// 입력값을 서버가 받지 않았다. [RecruitPostFailure.issues]에 입력칸별 문제가 있다.
@@ -15,6 +15,12 @@ enum RecruitPostFailureReason {
   /// 살아 있는 공고가 이미 있다 (`RECRUIT_002`).
   alreadyExists,
 
+  /// 공고가 없거나 이미 삭제됐다 (`RECRUIT_001`).
+  postMissing,
+
+  /// 이미 마감된 공고라 수정·마감할 수 없다 (`RECRUIT_004`, 마감일이 지난 경우 포함).
+  postClosed,
+
   /// 주최 대표자가 아니다 (`AUTH_005`, JECT-248 이후).
   forbidden,
 
@@ -23,7 +29,7 @@ enum RecruitPostFailureReason {
   failed,
 }
 
-/// 공고 작성 실패.
+/// 공고 작성·수정·마감·삭제 실패.
 class RecruitPostFailure implements Exception {
   const RecruitPostFailure(
     this.reason, {

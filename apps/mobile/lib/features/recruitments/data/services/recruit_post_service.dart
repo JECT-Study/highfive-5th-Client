@@ -4,6 +4,7 @@ import '../../../../core/error/app_exception.dart';
 import '../../../../core/network/api_error_mapper.dart';
 import '../../../../core/network/api_log_interceptor.dart';
 import '../dto/recruit_post_create_request_dto.dart';
+import '../dto/recruit_post_detail_dto.dart';
 import '../dto/recruit_post_error_dto.dart';
 
 /// 모집 공고 API 호출. 인증·토큰 갱신은 앱 공용 Dio가 담당한다.
@@ -32,6 +33,74 @@ class RecruitPostService {
       throw const RecruitPostErrorDto(
         UnknownApiException(FormatException('공고 작성 응답이 계약과 다릅니다.')),
       );
+    } on DioException catch (error) {
+      throw RecruitPostErrorDto(
+        mapDioException(error),
+        fieldErrors: RecruitPostErrorDto.fieldErrorsOf(error.response?.data),
+      );
+    }
+  }
+
+  /// 공고 하나를 읽는다. 실패는 [RecruitPostErrorDto]로 던진다.
+  Future<RecruitPostDetailDto> fetch(int recruitPostId) async {
+    try {
+      final response = await _dio.get<Object?>(
+        '/api/v1/recruit-posts/$recruitPostId',
+        options: Options(
+          followRedirects: false,
+          extra: {ApiLogInterceptor.omitBody: true},
+        ),
+      );
+      if (response.data case {'data': final Map<String, dynamic> data}) {
+        final dto = RecruitPostDetailDto.fromJson(data);
+        if (dto.recruitPostId == recruitPostId) return dto;
+      }
+      throw const FormatException('요청한 공고의 상세 응답이 아닙니다.');
+    } on DioException catch (error) {
+      throw RecruitPostErrorDto(mapDioException(error));
+    } on TypeError catch (error) {
+      throw RecruitPostErrorDto(UnknownApiException(error));
+    } on FormatException catch (error) {
+      throw RecruitPostErrorDto(UnknownApiException(error));
+    }
+  }
+
+  /// 공고 내용을 통째로 바꾼다. 본문은 작성과 같다.
+  Future<void> update(int recruitPostId, RecruitPostCreateRequestDto request) =>
+      _write(
+        () => _dio.put<Object?>(
+          '/api/v1/recruit-posts/$recruitPostId',
+          data: request.toJson(),
+          options: _writeOptions,
+        ),
+      );
+
+  /// 공고를 직접 마감한다. 다시 여는 기능은 없다.
+  Future<void> close(int recruitPostId) => _write(
+    () => _dio.post<Object?>(
+      '/api/v1/recruit-posts/$recruitPostId/close',
+      options: _writeOptions,
+    ),
+  );
+
+  /// 공고를 지운다. 서버는 삭제 상태로만 남긴다.
+  Future<void> delete(int recruitPostId) => _write(
+    () => _dio.delete<Object?>(
+      '/api/v1/recruit-posts/$recruitPostId',
+      options: _writeOptions,
+    ),
+  );
+
+  static Options get _writeOptions => Options(
+    followRedirects: false,
+    // 공고 소개는 사용자가 쓴 글이라 로그에 남기지 않는다.
+    extra: {ApiLogInterceptor.omitBody: true},
+  );
+
+  /// 성공 본문(`data: {}`)은 쓰지 않는다. 2xx면 성공으로 본다.
+  Future<void> _write(Future<Response<Object?>> Function() send) async {
+    try {
+      await send();
     } on DioException catch (error) {
       throw RecruitPostErrorDto(
         mapDioException(error),
