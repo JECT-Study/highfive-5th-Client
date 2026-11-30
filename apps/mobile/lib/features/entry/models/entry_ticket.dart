@@ -91,3 +91,19 @@ class EntryTotals {
   final int entered;
   final int confirmed;
 }
+
+/// 허용된 공연의 신청별 표시. [result]는 선택할 한 티켓의 현재 조회 결과다.
+/// 검색 결과 자체는 입장 승인이나 별도의 쓰기 원장이 아니다.
+class EntrySearchRow {
+  const EntrySearchRow({
+    required this.booking,
+    required this.quantity,
+    required this.remaining,
+    required this.result,
+  });
+
+  final EntryBooking booking;
+  final int quantity;
+  final int remaining;
+  final EntryResult result;
+}

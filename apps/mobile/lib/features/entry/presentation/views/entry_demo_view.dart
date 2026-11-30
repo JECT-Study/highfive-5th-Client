@@ -13,18 +13,20 @@ import '../../models/entry_ticket.dart';
 import '../providers/entry_providers.dart';
 import '../view_models/entry_view_model.dart';
 import '../widgets/entry_dev_cases_panel.dart';
+import '../widgets/entry_name_search.dart';
 import '../widgets/entry_scan_waiting.dart';
 
 /// 각 라우트 인스턴스의 소유 범위. 같은 프리뷰 안의 View들은 이 원장과 VM을 공유한다.
 class EntryDemoRoot extends StatelessWidget {
-  const EntryDemoRoot({super.key, this.onBack});
+  const EntryDemoRoot({super.key, this.onBack, this.canPop = true});
 
   final VoidCallback? onBack;
+  final bool canPop;
 
   @override
   Widget build(BuildContext context) => ProviderScope(
     overrides: [entryRepositoryProvider.overrideWith(createEntryRepository)],
-    child: EntryDemoView(onBack: onBack),
+    child: EntryDemoView(onBack: onBack, canPop: canPop),
   );
 }
 
@@ -32,9 +34,10 @@ class EntryDemoRoot extends StatelessWidget {
 /// Layout: 상단 공연/현황, 중앙 사각 대기 영역 또는 결과 시트, 별도 접이식 DEV 사례.
 /// 대기 → 조회만 / ready → 확정 또는 닫기 / 완료·거절 → 다음 합성 스캔.
 class EntryDemoView extends ConsumerWidget {
-  const EntryDemoView({super.key, this.onBack});
+  const EntryDemoView({super.key, this.onBack, this.canPop = true});
 
   final VoidCallback? onBack;
+  final bool canPop;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -42,18 +45,30 @@ class EntryDemoView extends ConsumerWidget {
     final vm = ref.read(entryViewModelProvider.notifier);
     final result = state.result;
     final totals = state.totals;
-    return Scaffold(
+    final deniedSearch =
+        state.searching && result?.verdict == EntryVerdict.denied;
+    void back() {
+      if (state.searching) {
+        FocusScope.of(context).unfocus();
+        vm.closeSearch();
+      } else {
+        (onBack ?? () => Navigator.of(context).maybePop())();
+      }
+    }
+
+    final scaffold = Scaffold(
       appBar: AppTopBar(
-        title: '합성 입장 프리뷰',
+        title: state.searching ? '이름으로 찾기' : '합성 입장 프리뷰',
         leading: AppIconButton(
-          key: const ValueKey('entry_back'),
+          key: ValueKey(state.searching ? 'entry_search_back' : 'entry_back'),
           icon: const Icon(Icons.arrow_back_ios_new),
-          tooltip: '프리뷰 닫기',
-          onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+          tooltip: state.searching ? '스캔으로 돌아가기' : '프리뷰 닫기',
+          onPressed: back,
         ),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
+          key: ValueKey((state.searching, result != null)),
           padding: const EdgeInsets.all(AppSpacing.x4),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -77,11 +92,22 @@ class EntryDemoView extends ConsumerWidget {
                   color: context.colors.labelNormal,
                 ),
               ),
-              if (result == null)
+              if (result == null && state.searching)
+                EntryNameSearch(
+                  query: state.query,
+                  matches: state.matches,
+                  onChanged: vm.search,
+                  onSelect: (bookingId) {
+                    FocusScope.of(context).unfocus();
+                    vm.selectBooking(bookingId);
+                  },
+                )
+              else if (result == null)
                 EntryScanWaiting(
                   key: const ValueKey('entry_scan'),
                   onScan: vm.scan,
                   onDenied: vm.revokePermission,
+                  onSearch: vm.openSearch,
                 )
               else
                 AppBottomSheet(
@@ -132,15 +158,19 @@ class EntryDemoView extends ConsumerWidget {
                         ),
                       AppButton(
                         key: ValueKey(
-                          result.verdict == EntryVerdict.ready
+                          deniedSearch
+                              ? 'entry_search_denied_back'
+                              : result.verdict == EntryVerdict.ready
                               ? 'entry_close_result'
                               : 'entry_next_scan',
                         ),
-                        label: result.verdict == EntryVerdict.ready
+                        label: deniedSearch
+                            ? '스캔으로 돌아가기'
+                            : result.verdict == EntryVerdict.ready
                             ? '닫기'
-                            : '다음 합성 스캔',
+                            : (state.searching ? '검색 결과로 돌아가기' : '다음 합성 스캔'),
                         variant: AppButtonVariant.weak,
-                        onPressed: vm.nextScan,
+                        onPressed: deniedSearch ? back : vm.nextScan,
                       ),
                       if (result.verdict == EntryVerdict.ready)
                         EntryDevCasesPanel(
@@ -158,6 +188,30 @@ class EntryDemoView extends ConsumerWidget {
           ),
         ),
       ),
+    );
+    final page = PopScope<Object?>(
+      canPop: canPop && !state.searching,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop &&
+            ModalRoute.of(context)?.isCurrent == true &&
+            (state.searching || onBack != null)) {
+          back();
+        }
+      },
+      child: scaffold,
+    );
+    // Router의 직접 진입도 자식 검색을 먼저 닫는다. 루트 폴백과 한 곳에서 판단한다.
+    if (onBack == null || Router.maybeOf(context) == null) return page;
+    return BackButtonListener(
+      onBackButtonPressed: () async {
+        if (ModalRoute.of(context)?.isCurrent != true) return false;
+        if (state.searching || !canPop) {
+          back();
+          return true;
+        }
+        return false;
+      },
+      child: page,
     );
   }
 

@@ -3,8 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/entry/presentation/views/entry_demo_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
-import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/qr/qr_list_card.dart';
+import 'package:highfive/shared/widgets/show/entry_attendee_row.dart';
 
 Future<void> _start(WidgetTester tester) => tester.pumpWidget(
   ProviderScope(
@@ -20,6 +21,47 @@ Future<void> _tap(WidgetTester tester, String key) async {
 }
 
 void main() {
+  testWidgets('콜백 없는 단독 루트가 pop을 막아도 툴바·시스템 뒤로가기는 재귀하지 않는다', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const EntryDemoRoot(canPop: false),
+        ),
+      ),
+    );
+    expect(
+      ModalRoute.of(tester.element(find.byType(EntryDemoView)))!.popDisposition,
+      RoutePopDisposition.doNotPop,
+    );
+
+    await _tap(tester, 'entry_back');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('entry_scan')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Router 없는 단독 프리뷰도 툴바 뒤로가기 콜백을 유지한다', (tester) async {
+    var backs = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: EntryDemoRoot(onBack: () => backs++),
+        ),
+      ),
+    );
+    expect(find.byType(BackButtonListener), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await _tap(tester, 'entry_back');
+
+    expect(backs, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('기본 대기는 중앙 정사각 표시와 예시 동작을 먼저 보여주고 DEV 사례는 접혀 있다', (tester) async {
     await _start(tester);
     final placeholder = find.byKey(const ValueKey('entry_scan_placeholder'));
@@ -146,16 +188,37 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await _start(tester);
-    final search = tester.widget<AppButton>(
-      find.byKey(const ValueKey('entry_name_search')),
-    );
-    expect(search.onPressed, isNull);
     final placeholder = find.byKey(const ValueKey('entry_scan_placeholder'));
     final size = tester.getSize(placeholder);
     expect(size.width, size.height);
     expect(tester.getCenter(placeholder).dx, 160);
     expect(size.width, lessThanOrEqualTo(320));
     expect(find.byKey(const ValueKey('entry_case_guest_2')), findsNothing);
+    await _tap(tester, 'entry_name_search');
+    await tester.enterText(
+      find.byKey(const ValueKey('entry_search_query')),
+      '가상',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(EntryAttendeeRow), findsNWidgets(2));
+    final pair = find.byKey(
+      const ValueKey('entry_search_booking_demo-booking-pair'),
+    );
+    await tester.ensureVisible(pair);
+    final detail = find.descendant(
+      of: pair,
+      matching: find.byType(AppIconButton),
+    );
+    await tester.ensureVisible(detail);
+    await tester.tap(detail);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('entry_result')), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('entry_totals'))).data,
+      contains('입장 0'),
+    );
+    await _tap(tester, 'entry_search_back');
+    expect(find.byKey(const ValueKey('entry_scan')), findsOneWidget);
     await _tap(tester, 'entry_case_guest_1');
     await _tap(tester, 'entry_confirm');
 

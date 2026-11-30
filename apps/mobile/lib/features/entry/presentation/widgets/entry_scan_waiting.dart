@@ -13,10 +13,12 @@ class EntryScanWaiting extends StatelessWidget {
     super.key,
     required this.onScan,
     required this.onDenied,
+    required this.onSearch,
   });
 
   final ValueChanged<String> onScan;
   final VoidCallback onDenied;
+  final VoidCallback onSearch;
 
   @override
   Widget build(BuildContext context) {
@@ -62,11 +64,11 @@ class EntryScanWaiting extends StatelessWidget {
           label: '예시 티켓 확인',
           onPressed: () => onScan('demo-unit-1'),
         ),
-        const AppButton(
-          key: ValueKey('entry_name_search'),
-          label: '이름으로 찾기 · JECT-172에서 제공 예정',
+        AppButton(
+          key: const ValueKey('entry_name_search'),
+          label: '이름으로 찾기',
           variant: AppButtonVariant.weak,
-          onPressed: null,
+          onPressed: onSearch,
         ),
         EntryDevCasesPanel(
           child: Column(

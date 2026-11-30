@@ -14,6 +14,7 @@ import 'package:highfive/features/auth/presentation/view_models/session_view_mod
 import 'package:highfive/features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import 'package:highfive/features/entry/presentation/views/entry_demo_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_top_bar.dart';
 
 class _PreviewSession extends SessionViewModel {
   _PreviewSession(this.session);
@@ -163,6 +164,155 @@ void main() {
       AppRoutes.devWidgets,
     );
   });
+
+  for (final direct in [false, true]) {
+    for (final systemBack in [false, true]) {
+      testWidgets(
+        '${direct ? '직접' : '갤러리'} 진입 검색의 ${systemBack ? '시스템' : '상단'} 뒤로가기는 같은 원장의 스캔으로 복귀하고 종료 후 상태를 버린다',
+        (tester) async {
+          final container = await _container(Flavor.dev, null);
+          addTearDown(container.dispose);
+          final router = container.read(routerProvider);
+          router.go(direct ? AppRoutes.devEntry : AppRoutes.devWidgets);
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp.router(
+                theme: AppTheme.light,
+                routerConfig: router,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          if (!direct) await _tap(tester, 'entry_demo_link');
+          await _tap(tester, 'entry_name_search');
+          await tester.enterText(
+            find.byKey(const ValueKey('entry_search_query')),
+            '가상',
+          );
+          await tester.pumpAndSettle();
+          final detail = find.descendant(
+            of: find.byKey(
+              const ValueKey('entry_search_booking_demo-booking-pair'),
+            ),
+            matching: find.byType(AppIconButton),
+          );
+          await tester.ensureVisible(detail);
+          await tester.tap(detail);
+          await tester.pumpAndSettle();
+          await _tap(tester, 'entry_confirm');
+          expect(_visibleTotals(tester), [1, 3]);
+          await _tap(tester, 'entry_next_scan');
+          expect(find.byKey(const ValueKey('entry_search')), findsOneWidget);
+          expect(
+            ModalRoute.of(tester.element(find.byType(EntryDemoView)))!
+                .popDisposition,
+            RoutePopDisposition.doNotPop,
+          );
+
+          if (systemBack) {
+            await tester.binding.handlePopRoute();
+            await tester.pumpAndSettle();
+          } else {
+            await _tap(tester, 'entry_search_back');
+          }
+
+          expect(find.byKey(const ValueKey('entry_scan')), findsOneWidget);
+          expect(_visibleTotals(tester), [1, 3]);
+          await _tap(tester, 'entry_name_search');
+          expect(
+            find.byKey(const ValueKey('entry_search_initial')),
+            findsOneWidget,
+          );
+          expect(
+            tester.widget<TextField>(find.byType(TextField)).controller!.text,
+            isEmpty,
+          );
+          await _tap(tester, 'entry_search_back');
+          await _tap(tester, 'entry_case_guest_1');
+          expect(find.byKey(const ValueKey('entry_duplicate')), findsOneWidget);
+          await _tap(tester, 'entry_back');
+          expect(find.byType(WidgetGalleryView), findsOneWidget);
+          await _tap(tester, 'entry_demo_link');
+          expect(_visibleTotals(tester), [0, 3]);
+          await _tap(tester, 'entry_name_search');
+          expect(
+            find.byKey(const ValueKey('entry_search_initial')),
+            findsOneWidget,
+          );
+          expect(
+            tester.widget<TextField>(find.byType(TextField)).controller!.text,
+            isEmpty,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
+  for (final direct in [false, true]) {
+    testWidgets(
+      '${direct ? '직접' : '갤러리'} 진입 검색 위 DEV 갤러리는 시스템 뒤로가기 한 번으로 닫히고 검색을 보존한다',
+      (tester) async {
+        final container = await _container(Flavor.dev, null);
+        addTearDown(container.dispose);
+        final router = container.read(routerProvider);
+        router.go(direct ? AppRoutes.devEntry : AppRoutes.devWidgets);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(
+              theme: AppTheme.light,
+              routerConfig: router,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (!direct) await _tap(tester, 'entry_demo_link');
+        await _tap(tester, 'entry_name_search');
+        await tester.enterText(
+          find.byKey(const ValueKey('entry_search_query')),
+          '가상',
+        );
+        await tester.pumpAndSettle();
+        // DEV 띠처럼 검색을 남겨 둔 채 갤러리를 위에 쌓는다.
+        router.push(AppRoutes.devWidgets);
+        await tester.pumpAndSettle();
+        expect(find.byType(WidgetGalleryView), findsOneWidget);
+        expect(find.byKey(const ValueKey('entry_search')), findsNothing);
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(WidgetGalleryView), findsNothing);
+        expect(find.byKey(const ValueKey('entry_search')), findsOneWidget);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          '가상',
+        );
+        expect(
+          find.byKey(const ValueKey('entry_search_booking_demo-booking-pair')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(
+            const ValueKey('entry_search_booking_demo-booking-confirmed'),
+          ),
+          findsOneWidget,
+        );
+        expect(_visibleTotals(tester), [0, 3]);
+        expect(
+          GoRouterState.of(tester.element(find.byType(EntryDemoView)))
+              .matchedLocation,
+          AppRoutes.devEntry,
+        );
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('entry_scan')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   for (final denied in [false, true]) {
     testWidgets(

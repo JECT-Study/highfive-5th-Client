@@ -225,29 +225,15 @@ final routerProvider = Provider<GoRouter>(
         if (isDev)
           GoRoute(
             path: AppRoutes.devEntry,
-            builder: (context, state) => BackButtonListener(
-              onBackButtonPressed: () async {
-                if (context.canPop()) return false;
-                context.go(AppRoutes.devWidgets);
-                return true;
+            builder: (context, state) => EntryDemoRoot(
+              canPop: context.canPop(),
+              onBack: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go(AppRoutes.devWidgets);
+                }
               },
-              child: PopScope<Object?>(
-                canPop: context.canPop(),
-                onPopInvokedWithResult: (didPop, _) {
-                  if (!didPop && !context.canPop()) {
-                    context.go(AppRoutes.devWidgets);
-                  }
-                },
-                child: EntryDemoRoot(
-                  onBack: () {
-                    if (context.canPop()) {
-                      context.pop();
-                    } else {
-                      context.go(AppRoutes.devWidgets);
-                    }
-                  },
-                ),
-              ),
             ),
           ),
         GoRoute(
