@@ -4,10 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/recruitments/data/repositories/recruit_post_repository.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_draft.dart';
+import 'package:highfive/features/recruitments/models/recruit_post_editable.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_failure.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_options.dart';
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
-import 'package:highfive/features/recruitments/presentation/view_models/recruit_post_create_view_model.dart';
+import 'package:highfive/features/recruitments/presentation/view_models/recruit_post_form_view_model.dart';
 
 /// 공고 작성 요청. [respond]가 서버 처리와 응답을 흉내 낸다.
 class _Posts implements RecruitPostRepository {
@@ -21,6 +22,20 @@ class _Posts implements RecruitPostRepository {
     calls.add((concertId, draft));
     return respond();
   }
+
+  @override
+  Future<RecruitPostEditable> fetchEditable(int recruitPostId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> update(int recruitPostId, RecruitPostDraft draft) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> close(int recruitPostId) => throw UnimplementedError();
+
+  @override
+  Future<void> delete(int recruitPostId) => throw UnimplementedError();
 }
 
 final _today = DateTime(2026, 11, 30);

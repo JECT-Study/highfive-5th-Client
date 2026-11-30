@@ -6,6 +6,8 @@ import '../../../performances/data/repositories/concert_repository.dart';
 import '../../../performances/models/concert_detail.dart';
 import '../../../performances/models/concert_edit_form.dart';
 import '../../data/repositories/recruit_post_repository.dart';
+import '../../models/recruit_post_editable.dart';
+import '../../models/recruit_post_failure.dart';
 
 /// 모집 공고 저장소 연결 Provider. 테스트는 overrides로 바꿔 끼운다.
 final recruitPostRepositoryProvider = Provider<RecruitPostRepository>(
@@ -29,6 +31,20 @@ final recruitPostConcertProvider = FutureProvider.autoDispose
       dependencies: [recruitPostConcertRepositoryProvider],
       retry: (count, error) => switch (error) {
         ApiException(statusCode: 403 || 404) => null,
+        _ => ProviderContainer.defaultRetry(count, error),
+      },
+    );
+
+/// 수정할 공고. 수정 화면이 읽어 폼을 채운다. 마감된 공고는 화면이 수정을 막는다.
+final recruitPostEditableProvider = FutureProvider.autoDispose
+    .family<RecruitPostEditable, int>(
+      (ref, recruitPostId) =>
+          ref.watch(recruitPostRepositoryProvider).fetchEditable(recruitPostId),
+      dependencies: [recruitPostRepositoryProvider],
+      // 없는 공고는 다시 읽어도 같다.
+      retry: (count, error) => switch (error) {
+        RecruitPostFailure(reason: RecruitPostFailureReason.postMissing) =>
+          null,
         _ => ProviderContainer.defaultRetry(count, error),
       },
     );

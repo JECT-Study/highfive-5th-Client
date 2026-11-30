@@ -5,12 +5,14 @@ import 'package:highfive/features/performances/data/repositories/fake_concert_re
 import 'package:highfive/features/performances/models/concert_detail.dart';
 import 'package:highfive/features/recruitments/data/repositories/recruit_post_repository.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_draft.dart';
+import 'package:highfive/features/recruitments/models/recruit_post_editable.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_failure.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_options.dart';
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
 import 'package:highfive/features/recruitments/presentation/views/recruit_post_create_view.dart';
 import 'package:highfive/features/recruitments/presentation/widgets/recruit_deadline_sheet.dart';
 import 'package:highfive/features/recruitments/presentation/widgets/recruit_post_created_sheet.dart';
+import 'package:highfive/features/recruitments/presentation/widgets/recruit_post_form.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/error_view.dart';
 import 'package:highfive/shared/widgets/show/calendar_day_cell.dart';
@@ -36,6 +38,20 @@ class _Posts implements RecruitPostRepository {
     if (error case final error?) throw error;
     return 5;
   }
+
+  @override
+  Future<RecruitPostEditable> fetchEditable(int recruitPostId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> update(int recruitPostId, RecruitPostDraft draft) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> close(int recruitPostId) => throw UnimplementedError();
+
+  @override
+  Future<void> delete(int recruitPostId) => throw UnimplementedError();
 }
 
 Future<List<Object>> _pump(
@@ -79,13 +95,13 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 Future<void> _fill(WidgetTester tester) async {
   await _tap(
     tester,
-    find.byKey(RecruitPostCreateView.careerKey(RecruitCareerLevel.any)),
+    find.byKey(RecruitPostForm.careerKey(RecruitCareerLevel.any)),
   );
   await _tap(
     tester,
-    find.byKey(RecruitPostCreateView.teamTypeKey(RecruitTeamType.anyone)),
+    find.byKey(RecruitPostForm.teamTypeKey(RecruitTeamType.anyone)),
   );
-  await _tap(tester, find.byKey(RecruitPostCreateView.deadlineKey));
+  await _tap(tester, find.byKey(RecruitPostForm.deadlineKey));
   await tester.tap(find.byKey(RecruitDeadlineSheet.nextMonthKey));
   await tester.pumpAndSettle();
   await tester.tap(
@@ -94,10 +110,10 @@ Future<void> _fill(WidgetTester tester) async {
   await tester.pump();
   await tester.tap(find.byKey(RecruitDeadlineSheet.confirmKey));
   await tester.pumpAndSettle();
-  await tester.ensureVisible(find.byKey(RecruitPostCreateView.descriptionKey));
+  await tester.ensureVisible(find.byKey(RecruitPostForm.descriptionKey));
   await tester.enterText(
     find.descendant(
-      of: find.byKey(RecruitPostCreateView.descriptionKey),
+      of: find.byKey(RecruitPostForm.descriptionKey),
       matching: find.byType(TextField),
     ),
     '함께해요',
@@ -110,10 +126,7 @@ void main() {
     await _pump(tester);
 
     for (final type in RecruitTeamType.values) {
-      expect(
-        find.byKey(RecruitPostCreateView.teamTypeKey(type)),
-        findsOneWidget,
-      );
+      expect(find.byKey(RecruitPostForm.teamTypeKey(type)), findsOneWidget);
     }
   });
 
@@ -121,17 +134,17 @@ void main() {
     final posts = _Posts();
     await _pump(tester, posts: posts);
 
-    await _tap(tester, find.byKey(RecruitPostCreateView.submitKey));
+    await _tap(tester, find.byKey(RecruitPostForm.submitKey));
 
     expect(posts.drafts, isEmpty);
     for (final field in RecruitPostField.values) {
-      expect(find.byKey(RecruitPostCreateView.errorKey(field)), findsOneWidget);
+      expect(find.byKey(RecruitPostForm.errorKey(field)), findsOneWidget);
     }
   });
 
   testWidgets('마감일 달력은 오늘 이전과 공연 날짜 이후를 막는다', (tester) async {
     await _pump(tester);
-    await _tap(tester, find.byKey(RecruitPostCreateView.deadlineKey));
+    await _tap(tester, find.byKey(RecruitPostForm.deadlineKey));
 
     bool enabled(DateTime date) =>
         tester
@@ -160,7 +173,7 @@ void main() {
     final events = await _pump(tester, posts: posts);
     await _fill(tester);
 
-    await _tap(tester, find.byKey(RecruitPostCreateView.submitKey));
+    await _tap(tester, find.byKey(RecruitPostForm.submitKey));
 
     expect(posts.drafts.single.deadline, DateTime(2026, 12, 5));
     expect(find.byType(RecruitPostCreatedSheet), findsOneWidget);
@@ -176,7 +189,7 @@ void main() {
     await _pump(tester, posts: posts);
     await _fill(tester);
 
-    await _tap(tester, find.byKey(RecruitPostCreateView.submitKey));
+    await _tap(tester, find.byKey(RecruitPostForm.submitKey));
     expect(find.byType(Dialog), findsOneWidget);
     await tester.tap(
       find
@@ -184,7 +197,7 @@ void main() {
           .last,
     );
     await tester.pumpAndSettle();
-    await _tap(tester, find.byKey(RecruitPostCreateView.submitKey));
+    await _tap(tester, find.byKey(RecruitPostForm.submitKey));
 
     expect(posts.drafts, hasLength(2));
     expect(posts.drafts.last.description, '함께해요');
