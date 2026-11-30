@@ -26,10 +26,9 @@ import '../features/performances/presentation/views/concert_detail_view.dart';
 import '../features/performances/presentation/views/concert_edit_view.dart';
 import '../features/performances/presentation/views/my_concerts_section.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
-import '../features/ticketing/models/ticket_role.dart';
 import '../features/ticketing/presentation/providers/ticket_page_providers.dart';
 import '../features/ticketing/presentation/providers/ticket_settings_providers.dart';
-import '../features/ticketing/presentation/views/ticket_preview_workspace.dart';
+import '../features/ticketing/presentation/views/ticket_management_preview.dart';
 import '../shared/theme/app_colors.dart';
 import 'chat_composition.dart';
 import 'concert_creation_entry.dart';
@@ -203,8 +202,7 @@ final routerProvider = Provider<GoRouter>(
         if (isDev)
           GoRoute(
             path: AppRoutes.devTicketPage,
-            builder: (context, state) =>
-                const TicketPreviewWorkspace(role: TicketRole.organizer),
+            builder: (context, state) => const TicketManagementPreview(),
           ),
         if (isDev)
           GoRoute(
@@ -424,6 +422,8 @@ final routerProvider = Provider<GoRouter>(
     appEnvProvider,
     sessionProvider,
     chatSessionGateProvider,
+    ticketPageRepositoryProvider,
+    ticketSettingsStoreProvider,
     myConcertsRepositoryProvider,
     myConcertsViewModelProvider,
     concertCreationRepositoryProvider,

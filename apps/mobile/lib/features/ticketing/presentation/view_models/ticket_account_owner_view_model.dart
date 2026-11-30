@@ -38,7 +38,10 @@ final ticketAccountOwnerProvider = NotifierProvider.autoDispose
       TicketAccountOwnerViewModel,
       TicketAccountOwnerState,
       TicketOwnerScope
-    >(TicketAccountOwnerViewModel.new);
+    >(
+      TicketAccountOwnerViewModel.new,
+      dependencies: [ticketAccountOwnerRepositoryProvider],
+    );
 
 class TicketAccountOwnerViewModel extends Notifier<TicketAccountOwnerState> {
   TicketAccountOwnerViewModel(this.scope);

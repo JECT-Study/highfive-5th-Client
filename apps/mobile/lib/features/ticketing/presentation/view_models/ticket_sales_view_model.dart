@@ -24,11 +24,12 @@ final ticketSalesRepositoryProvider = Provider<TicketSalesRepository>((ref) {
   );
   ref.onDispose(repository.dispose);
   return repository;
-});
+}, dependencies: [ticketPageRepositoryProvider, ticketSettingsClockProvider]);
 
 final ticketSalesProvider = NotifierProvider.autoDispose
     .family<TicketSalesViewModel, TicketSalesStatus?, TicketSalesScope>(
       TicketSalesViewModel.new,
+      dependencies: [ticketSalesRepositoryProvider],
     );
 
 class TicketSalesViewModel extends Notifier<TicketSalesStatus?> {

@@ -12,10 +12,10 @@ final ticketAccountOwnerRepositoryProvider =
       final repository = LocalTicketAccountOwnerRepository();
       ref.onDispose(repository.dispose);
       return repository;
-    });
+    }, dependencies: [ticketPageRepositoryProvider]);
 
 /// 화면 갱신용. 입금 명령 경계에서는 저장소의 resolveActor를 다시 호출한다.
 final ticketAccountActorProvider = Provider.autoDispose
     .family<TicketAccountActor, TicketOwnerScope>((ref, scope) {
       return ref.watch(ticketAccountOwnerProvider(scope)).snapshot.actor;
-    });
+    }, dependencies: [ticketAccountOwnerProvider]);
