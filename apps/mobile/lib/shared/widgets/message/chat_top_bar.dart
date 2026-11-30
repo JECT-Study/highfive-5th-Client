@@ -32,6 +32,7 @@ class ChatTopBar extends StatelessWidget implements PreferredSizeWidget {
     this.tagLabel,
     this.membersTooltip,
     this.onMembers,
+    this.showMore = true,
   }) : assert(
          type != ChatTopBarType.jointPerformanceChat || membersTooltip != null,
          '합동공연채팅은 참여자 버튼 이름(membersTooltip)이 필요하다.',
@@ -51,6 +52,7 @@ class ChatTopBar extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback? onBack;
   final String moreTooltip;
   final VoidCallback? onMore;
+  final bool showMore;
 
   /// chat만: 상대 프로필 사진. null이면 회색 원.
   final ImageProvider? image;
@@ -144,7 +146,7 @@ class ChatTopBar extends StatelessWidget implements PreferredSizeWidget {
               ],
               if (membersTooltip case final tooltip? when !isChat)
                 button(AppIcons.my, tooltip, onMembers),
-              button(AppIcons.more, moreTooltip, onMore),
+              if (showMore) button(AppIcons.more, moreTooltip, onMore),
             ],
           ),
         ),

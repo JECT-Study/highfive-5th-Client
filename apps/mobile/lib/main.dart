@@ -11,5 +11,6 @@ Future<void> main() async {
   final env = AppEnv.fromEnvironment();
   await KakaoSdk.init(nativeAppKey: env.kakaoNativeAppKey);
   setupDi(env);
+  await clearSessionIfReinstalled();
   runApp(const ProviderScope(child: HighfiveApp()));
 }

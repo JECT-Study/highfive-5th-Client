@@ -13,6 +13,7 @@ class AppEnv {
     required this.kakaoNativeAppKey,
     required this.googleIosClientId,
     required this.googleServerClientId,
+    this.chatFakeEnabled = false,
   });
 
   /// `FLUTTER_APP_FLAVOR` → `FLAVOR` 순서로 읽고, 둘 다 없으면 dev.
@@ -29,6 +30,7 @@ class AppEnv {
     return switch (Flavor.values.byName(name)) {
       Flavor.dev => const AppEnv(
         flavor: Flavor.dev,
+        chatFakeEnabled: bool.fromEnvironment('CHAT_FAKE'),
         // dev 서버. DB는 개발 중 초기화될 수 있다.
         apiBaseUrl: 'https://dev-api.highfive-app.link',
         kakaoNativeAppKey: '8f7351ffe7f85cf74698761a2029c90e', // Dev 키
@@ -47,6 +49,10 @@ class AppEnv {
   }
 
   final Flavor flavor;
+
+  /// 채팅을 실서버 대신 fake 세션으로 돌린다. 명시적 dev fake만 허용하며
+  /// prod에서는 이 값과 무관하게 실서버를 쓴다.
+  final bool chatFakeEnabled;
   final String apiBaseUrl;
 
   /// 카카오 네이티브 앱 키. 같은 값이 네이티브 설정에도 있다 (iOS 빌드 설정
@@ -64,4 +70,12 @@ class AppEnv {
       '620350281095-d3ubpmrm04ipo0gakrommsd3l7qjs4h0.apps.googleusercontent.com';
 
   bool get isDev => flavor == Flavor.dev;
+
+  /// 채팅 WebSocket(STOMP) 주소. API와 같은 호스트의 `/ws` (docs/api/chat.md).
+  String get chatSocketUrl {
+    final api = Uri.parse(apiBaseUrl);
+    return api
+        .replace(scheme: api.scheme == 'http' ? 'ws' : 'wss', path: '/ws')
+        .toString();
+  }
 }

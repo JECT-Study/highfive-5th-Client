@@ -29,7 +29,13 @@ class AuthInterceptor extends QueuedInterceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
+    if (options.cancelToken?.cancelError case final cancellation?) {
+      return handler.reject(cancellation);
+    }
     final accessToken = await _store.read(SecureStore.accessTokenKey);
+    if (options.cancelToken?.cancelError case final cancellation?) {
+      return handler.reject(cancellation);
+    }
     if (accessToken != null) {
       options.headers['Authorization'] = 'Bearer $accessToken';
     }
@@ -41,6 +47,10 @@ class AuthInterceptor extends QueuedInterceptor {
     DioException err,
     ErrorInterceptorHandler handler,
   ) async {
+    final cancelToken = err.requestOptions.cancelToken;
+    if (cancelToken?.cancelError case final cancellation?) {
+      return handler.next(cancellation);
+    }
     switch (_codeOf(err.response)) {
       case 'AUTH_001' || 'AUTH_003':
         _expiry.notify(_codeOf(err.response)!);
@@ -53,24 +63,36 @@ class AuthInterceptor extends QueuedInterceptor {
 
     final sentToken = _bearerOf(err.requestOptions);
     var accessToken = await _store.read(SecureStore.accessTokenKey);
+    if (cancelToken?.cancelError case final cancellation?) {
+      return handler.next(cancellation);
+    }
     // 앞 요청이 이미 재발급했으면 저장된 토큰이 보낸 토큰과 다르다. 그 토큰으로 다시 보낸다.
     if (accessToken == null || accessToken == sentToken) {
-      accessToken = await _refresh();
+      accessToken = await _refresh(cancelToken);
+      if (cancelToken?.cancelError case final cancellation?) {
+        return handler.next(cancellation);
+      }
       if (accessToken == null) return handler.next(err);
     }
 
     final options = err.requestOptions;
     options.headers['Authorization'] = 'Bearer $accessToken';
     try {
-      handler.resolve(await _plainDio.fetch<Object?>(options));
+      final response = await _plainDio.fetch<Object?>(options);
+      if (cancelToken?.cancelError case final cancellation?) {
+        return handler.next(cancellation);
+      }
+      handler.resolve(response);
     } on DioException catch (retryError) {
-      handler.next(retryError);
+      handler.next(cancelToken?.cancelError ?? retryError);
     }
   }
 
   /// 새 액세스 토큰. 재발급하지 못하면 null.
-  Future<String?> _refresh() async {
+  Future<String?> _refresh(CancelToken? cancelToken) async {
+    if (cancelToken?.isCancelled ?? false) return null;
     final refreshToken = await _store.read(SecureStore.refreshTokenKey);
+    if (cancelToken?.isCancelled ?? false) return null;
     if (refreshToken == null) {
       _expiry.notify('AUTH_004');
       return null;
@@ -79,7 +101,9 @@ class AuthInterceptor extends QueuedInterceptor {
       final response = await _plainDio.post<Map<String, dynamic>>(
         refreshPath,
         data: {'refreshToken': refreshToken},
+        cancelToken: cancelToken,
       );
+      if (cancelToken?.isCancelled ?? false) return null;
       final data = response.data!['data'] as Map<String, dynamic>;
       final accessToken = data['accessToken'] as String;
       // 재발급하면 리프레시 토큰도 바뀐다. 쓴 값은 다시 못 쓰므로 새 값으로 바꿔 둔다.
@@ -87,9 +111,12 @@ class AuthInterceptor extends QueuedInterceptor {
         SecureStore.refreshTokenKey,
         data['refreshToken'] as String,
       );
+      if (cancelToken?.isCancelled ?? false) return null;
       await _store.write(SecureStore.accessTokenKey, accessToken);
+      if (cancelToken?.isCancelled ?? false) return null;
       return accessToken;
     } on DioException catch (error) {
+      if (cancelToken?.isCancelled ?? false) return null;
       if (_codeOf(error.response) == 'AUTH_004') _expiry.notify('AUTH_004');
       return null;
     }
