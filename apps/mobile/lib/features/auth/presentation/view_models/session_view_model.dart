@@ -31,8 +31,16 @@ class SessionViewModel extends AsyncNotifier<Session?> {
 
   /// 로그인 성공 후 받은 세션을 저장한다.
   Future<void> signIn(Session session) async {
-    await ref.read(sessionRepositoryProvider).save(session);
-    state = AsyncData(session);
+    final previous = state.value;
+    // 계정 교체라면 보안 저장소가 바뀌기 전에 이전 세션의 요청·소켓을 폐기한다.
+    if (previous != null) state = const AsyncLoading();
+    try {
+      await ref.read(sessionRepositoryProvider).save(session);
+      state = AsyncData(session);
+    } catch (error, stack) {
+      if (previous != null) state = AsyncError(error, stack);
+      rethrow;
+    }
   }
 
   /// 온보딩 한 단계를 마쳤다 (예: 약관 동의 저장). 서버가 준 다음 단계로 바꾸고 저장한다.

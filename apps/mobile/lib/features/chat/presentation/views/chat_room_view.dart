@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_colors.dart';
+import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/message/chat_top_bar.dart';
 import '../../../../shared/widgets/message/message_bubble.dart';
 import '../../../../shared/widgets/message/message_input_bar.dart';
@@ -186,29 +188,7 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                               padding: const EdgeInsets.only(
                                 top: AppSpacing.x5,
                               ),
-                              child: Align(
-                                alignment: room.isMine(message)
-                                    ? Alignment.centerRight
-                                    : Alignment.centerLeft,
-                                child: Semantics(
-                                  key: ValueKey('chat_author_${message.id}'),
-                                  label:
-                                      '${message.authorName}, '
-                                      '${room.isMine(message) ? '내가 보냄' : '받은 메시지'}',
-                                  child: MessageBubble(
-                                    key: ValueKey(message.id),
-                                    direction: room.isMine(message)
-                                        ? MessageBubbleDirection.sent
-                                        : MessageBubbleDirection.received,
-                                    message: message.text,
-                                    // 읽기만 하는 팀원에게는 누가 보냈는지 보여 준다.
-                                    senderName: room.access.canSend
-                                        ? null
-                                        : message.authorName,
-                                    time: _koreanTime(message.sentAt),
-                                  ),
-                                ),
-                              ),
+                              child: _textMessage(room, message),
                             ),
                         ],
                         // 더 오래된 메시지가 남아 있으면 여기는 대화의 시작이 아니다.
@@ -297,6 +277,54 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
           ),
         );
       },
+    );
+  }
+
+  Widget _textMessage(ChatRoom room, ChatMessage message) {
+    final right = room.isMine(message);
+    final authorship = switch (room.viewer.userId) {
+      null => '메시지',
+      final userId => message.authorId == userId ? '내가 보냄' : '받은 메시지',
+    };
+    return Align(
+      alignment: right ? Alignment.centerRight : Alignment.centerLeft,
+      child: Semantics(
+        key: ValueKey('chat_author_${message.id}'),
+        label: '${message.authorName}, $authorship',
+        child: Column(
+          crossAxisAlignment: right
+              ? CrossAxisAlignment.end
+              : CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // sent 말풍선은 이름을 숨긴다. 밴드 기준 오른쪽 정렬이어도
+            // 읽기 전용 팀원은 작성자를 알아야 하므로 이름을 바깥에 표시한다.
+            if (right && !room.access.canSend)
+              Padding(
+                padding: const EdgeInsets.only(
+                  left: AppSpacing.x2_5,
+                  right: AppSpacing.x2_5,
+                  bottom: AppSpacing.x1,
+                ),
+                child: Text(
+                  message.authorName,
+                  style: context.textStyles.caption1Regular.copyWith(
+                    color: context.colors.labelStrong,
+                  ),
+                ),
+              ),
+            MessageBubble(
+              key: ValueKey(message.id),
+              direction: right
+                  ? MessageBubbleDirection.sent
+                  : MessageBubbleDirection.received,
+              message: message.text,
+              senderName: room.access.canSend ? null : message.authorName,
+              time: _koreanTime(message.sentAt),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

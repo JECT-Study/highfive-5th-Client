@@ -107,12 +107,18 @@ class ChatRealtime {
       } on Object {
         // 재발급을 못 했다. 세션이 끝난 것이면 인터셉터가 SessionExpiry로 알려 이 객체가 폐기되고,
         // 네트워크·응답 문제면 간격을 두고 다시 시도한다. 예전 토큰으로는 연결하지 않는다.
-        if (!stale()) unawaited(_connect(wait: _nextWait()));
+        if (!stale()) unawaited(_connect(wait: _nextWait(), refresh: true));
         return;
       }
       if (stale()) return;
     }
-    final accessToken = await _readAccessToken();
+    final String? accessToken;
+    try {
+      accessToken = await _readAccessToken();
+    } on Exception {
+      if (!stale()) unawaited(_connect(wait: _nextWait()));
+      return;
+    }
     if (stale()) return;
     if (accessToken == null) {
       // 저장된 토큰이 없다: 로그인 세션이 끝났다.

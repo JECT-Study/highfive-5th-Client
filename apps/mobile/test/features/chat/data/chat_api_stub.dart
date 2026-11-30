@@ -43,9 +43,12 @@ class ChatApiStub implements HttpClientAdapter {
   );
 
   /// 돌려준 Completer에 data를 넣을 때까지 응답을 미룬다.
-  Completer<Object?> hold(String route) {
+  Completer<Object?> hold(String route, {Completer<void>? requested}) {
     final completer = Completer<Object?>();
-    _add(route, (_) async => (200, _envelope(200, await completer.future)));
+    _add(route, (_) async {
+      if (requested != null && !requested.isCompleted) requested.complete();
+      return (200, _envelope(200, await completer.future));
+    });
     return completer;
   }
 

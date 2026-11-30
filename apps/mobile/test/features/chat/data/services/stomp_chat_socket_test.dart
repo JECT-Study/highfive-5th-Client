@@ -212,7 +212,17 @@ void main() {
     expect(frame.headers['Authorization'], 'Bearer token-2');
   });
 
-  test('연결 전에는 구독할 수 없다', () {
-    expect(() => socket.subscribe(_topic, (_) {}), throwsStateError);
+  test('끊긴 연결에 구독하거나 해제해도 실패하지 않고 프레임도 보내지 않는다', () async {
+    await accept('token-1');
+    final subscribing = server.next('SUBSCRIBE');
+    final unsubscribe = socket.subscribe(_topic, (_) {});
+    await subscribing;
+
+    await server.drop();
+    expect(await nextEvent(), isA<ChatSocketClosed>());
+    unsubscribe();
+    socket.subscribe(_topic, (_) {})();
+
+    expect(server.commands, ['CONNECT', 'SUBSCRIBE']);
   });
 }

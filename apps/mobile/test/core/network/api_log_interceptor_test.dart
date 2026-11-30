@@ -29,13 +29,21 @@ class _FakeAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-Future<List<String>> _logsOf(int statusCode, Map<String, Object?> body) async {
+Future<List<String>> _logsOf(
+  int statusCode,
+  Map<String, Object?> body, {
+  bool omitBody = false,
+}) async {
   final logs = <String>[];
   final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))
     ..httpClientAdapter = _FakeAdapter(statusCode, body)
     ..interceptors.add(ApiLogInterceptor(log: logs.add));
   try {
-    await dio.post<Object?>('/login', data: {'token': 'social-secret'});
+    await dio.post<Object?>(
+      '/login',
+      data: {'token': 'social-secret', 'content': 'private-request'},
+      options: Options(extra: {ApiLogInterceptor.omitBodyKey: omitBody}),
+    );
   } on DioException {
     // 오류 응답도 로그만 본다.
   }
@@ -43,6 +51,22 @@ Future<List<String>> _logsOf(int statusCode, Map<String, Object?> body) async {
 }
 
 void main() {
+  for (final status in [200, 400]) {
+    test('본문 제외 요청은 $status 응답에서도 요청·응답·오류 본문을 출력하지 않는다', () async {
+      final logs = await _logsOf(status, {
+        'content': 'private-response',
+        'nickname': 'private-nickname',
+      }, omitBody: true);
+      final all = logs.join('\n');
+
+      expect(logs, hasLength(2));
+      expect(all, contains('$status'));
+      expect(all, isNot(contains('private-request')));
+      expect(all, isNot(contains('private-response')));
+      expect(all, isNot(contains('private-nickname')));
+    });
+  }
+
   test('요청·응답을 찍되 토큰 값은 가리고 나머지는 그대로 둔다', () async {
     final logs = await _logsOf(200, {
       'code': 'COMMON_000',

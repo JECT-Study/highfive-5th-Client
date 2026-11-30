@@ -1,5 +1,13 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/error/app_exception.dart';
+import 'package:highfive/core/network/api_log_interceptor.dart';
+import 'package:highfive/core/network/auth_interceptor.dart';
+import 'package:highfive/core/network/session_expiry.dart';
+import 'package:highfive/core/storage/secure_store.dart';
 import 'package:highfive/features/chat/data/services/chat_service.dart';
 
 import '../chat_api_stub.dart';
@@ -12,6 +20,96 @@ void main() {
     api = ChatApiStub();
     service = ChatService(chatTestDio(api));
   });
+
+  test('dispose는 같은 서비스의 진행·후속 호출을 취소하고 새 서비스는 유지한다', () async {
+    final started = Completer<void>();
+    final release = Completer<void>();
+    var count = 0;
+    final dio = chatTestDio(api)
+      ..interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) async {
+            if (++count == 2) started.complete();
+            await release.future;
+            handler.next(options);
+          },
+        ),
+      );
+    service = ChatService(dio);
+    final cancelled = isA<UnknownApiException>().having(
+      (error) => error.cause,
+      'cause',
+      DioExceptionType.cancel,
+    );
+    final first = expectLater(service.fetchRoom(3), throwsA(cancelled));
+    final second = expectLater(
+      service.sendMessage(3, content: 'private-message'),
+      throwsA(cancelled),
+    );
+    await started.future.timeout(chatTestTimeout);
+
+    service.dispose();
+    service.dispose();
+    release.complete();
+    await Future.wait([first, second]);
+    await expectLater(service.accept(3), throwsA(cancelled));
+    expect(api.requests, isEmpty);
+
+    api.reply('GET /api/v1/chat-rooms/3', chatDetailJson());
+    final activeService = ChatService(dio);
+    final detail = await activeService.fetchRoom(3);
+    expect(detail.chatRoomId, 3);
+    expect(api.requests, hasLength(1));
+  });
+
+  for (final retryStatus in [200, 400]) {
+    test('채팅 본문은 인증 재발급 후 plain Dio의 $retryStatus 로그에도 노출되지 않는다', () async {
+      FlutterSecureStorage.setMockInitialValues({
+        SecureStore.accessTokenKey: 'old-access',
+        SecureStore.refreshTokenKey: 'old-refresh',
+      });
+      final logs = <String>[];
+      const route = 'POST /api/v1/chat-rooms/3/messages';
+      api
+        ..fail(route, 401, 'AUTH_002')
+        ..reply('POST ${AuthInterceptor.refreshPath}', {
+          'accessToken': 'new-access',
+          'refreshToken': 'new-refresh',
+        })
+        ..reply(
+          route,
+          chatMessageJson(13, content: 'private-response'),
+          status: retryStatus,
+        );
+      final plainDio = chatTestDio(api)
+        ..interceptors.add(ApiLogInterceptor(log: logs.add));
+      final dio = chatTestDio(api)
+        ..interceptors.add(ApiLogInterceptor(log: logs.add))
+        ..interceptors.add(
+          AuthInterceptor(
+            store: SecureStore(const FlutterSecureStorage()),
+            plainDio: plainDio,
+            expiry: SessionExpiry(),
+          ),
+        );
+      service = ChatService(dio);
+
+      final request = service.sendMessage(3, content: 'private-request');
+      if (retryStatus == 200) {
+        expect((await request).content, 'private-response');
+      } else {
+        await expectLater(request, throwsA(isA<ApiException>()));
+      }
+
+      expect(api.requestsTo(route), hasLength(2));
+      final all = logs.join('\n');
+      expect(all, contains('/api/v1/chat-rooms/3/messages'));
+      expect(all, contains('$retryStatus'));
+      expect(all, isNot(contains('private-request')));
+      expect(all, isNot(contains('private-response')));
+      expect(all, isNot(contains('senderNickname')));
+    });
+  }
 
   for (final status in [201, 200]) {
     test('문의하기는 공고와 밴드를 보내고 $status 응답의 방 id를 읽는다', () async {

@@ -36,7 +36,11 @@ class RemoteChatRepository implements ChatRepository {
       readAccessToken: readAccessToken,
       refreshToken: _refreshOpenRooms,
       expiry: expiry,
-      onConnected: () => _rooms.values.toList().forEach(_refill),
+      onConnected: () {
+        for (final room in _rooms.values) {
+          if (room.unsubscribe != null) _refill(room);
+        }
+      },
       delay: delay,
     );
   }
@@ -56,7 +60,8 @@ class RemoteChatRepository implements ChatRepository {
   static const _sessionEnded = ChatException(ChatFailure.sessionEnded);
 
   final _rooms = <String, _OpenRoom>{};
-  final _inboxListeners = <MultiStreamController<List<ChatRoomSummary>>>{};
+  final _inboxListeners = <MultiStreamController<void>>{};
+  List<ChatRoomSummary> _inboxSnapshot = const [];
   bool _inboxLoading = false;
   bool _inboxAgain = false;
   bool _disposed = false;
@@ -92,7 +97,7 @@ class RemoteChatRepository implements ChatRepository {
   }
 
   @override
-  Stream<List<ChatRoomSummary>> inbox() => Stream.multi((sink) {
+  Stream<List<ChatRoomSummary>> inbox() => Stream<void>.multi((sink) {
     if (_disposed) {
       sink
         ..addError(_sessionEnded)
@@ -102,44 +107,52 @@ class RemoteChatRepository implements ChatRepository {
     _inboxListeners.add(sink);
     sink.onCancel = () => _inboxListeners.remove(sink);
     _refreshInbox();
-  });
+  }).where((_) => !_disposed).map((_) => _inboxSnapshot).distinct();
 
   @override
-  Stream<ChatRoom> watchRoom(String roomId) => Stream.multi((sink) {
-    if (_disposed) {
-      sink
-        ..addError(_sessionEnded)
-        ..close();
-      return;
-    }
-    final serverId = int.tryParse(roomId);
-    if (serverId == null) {
-      sink
-        ..addError(const ChatException(ChatFailure.roomMissing))
-        ..close();
-      return;
-    }
-    final existing = _rooms[roomId];
-    final room = existing ?? (_rooms[roomId] = _OpenRoom(roomId, serverId));
-    room.listeners.add(sink);
-    sink.onCancel = () {
-      room.listeners.remove(sink);
-      if (room.listeners.isEmpty) _leave(room);
-    };
-    if (existing == null) {
-      _enter(room);
-    } else if (room.error case final error?) {
-      sink.addError(error);
-    } else if (room.snapshot() case final snapshot?) {
-      sink.add(snapshot);
-    }
-  });
+  Stream<ChatRoom> watchRoom(String roomId) =>
+      Stream<void>.multi((sink) {
+            if (_disposed) {
+              sink
+                ..addError(_sessionEnded)
+                ..close();
+              return;
+            }
+            final serverId = int.tryParse(roomId);
+            if (serverId == null) {
+              sink
+                ..addError(const ChatException(ChatFailure.roomMissing))
+                ..close();
+              return;
+            }
+            final existing = _rooms[roomId];
+            final room =
+                existing ?? (_rooms[roomId] = _OpenRoom(roomId, serverId));
+            room.listeners.add(sink);
+            sink.onCancel = () {
+              room.listeners.remove(sink);
+              if (room.listeners.isEmpty) _leave(room);
+            };
+            if (existing == null) {
+              _enter(room);
+            } else if (room.error case final error?) {
+              sink.addError(error);
+            } else if (room.latest != null) {
+              sink.add(null);
+            }
+          })
+          .map((_) => _rooms[roomId]?.latest)
+          .where((room) => room != null)
+          .cast<ChatRoom>()
+          .distinct();
 
   @override
   Future<void> loadOlder(String roomId) {
     _ensureActive();
     final room = _rooms[roomId];
-    if (room == null || !room.hasOlder) return Future.value();
+    if (room == null || room.accessLost || !room.hasOlder) {
+      return Future.value();
+    }
     return room.loadingOlder ??= _loadOlder(room)
         .whenComplete(() => room.loadingOlder = null);
   }
@@ -156,9 +169,12 @@ class RemoteChatRepository implements ChatRepository {
     final message = await _guard(
       () => _service.sendMessage(serverId, content: content),
     );
-    if (_rooms[roomId] case final room?) {
+    _ensureActive();
+    if (_rooms[roomId] case final room? when !room.accessLost) {
       room.merge([message]);
       _emit(room);
+    } else {
+      _refreshInbox();
     }
   }
 
@@ -186,16 +202,24 @@ class RemoteChatRepository implements ChatRepository {
             ? _service.accept(room.serverId)
             : _service.reject(room.serverId),
       );
+      _ensureActive();
+      if (room.accessLost) throw room.error!;
       room.merge([message]);
     } on ChatException catch (error) {
       // CHAT_003: 이미 수락·거절한 문의다. 지금 결과를 다시 받아 보여 준다.
-      if (error.reason == ChatFailure.decisionConflict && _isOpen(room)) {
+      if (error.reason == ChatFailure.decisionConflict &&
+          _isOpen(room) &&
+          !room.accessLost) {
         unawaited(_loadDetail(room));
         _refill(room);
       }
       rethrow;
     }
-    _emit(room);
+    if (_isOpen(room)) {
+      _emit(room);
+    } else {
+      _refreshInbox();
+    }
     return room.snapshot()!;
   }
 
@@ -209,13 +233,22 @@ class RemoteChatRepository implements ChatRepository {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _service.dispose();
     _realtime.dispose();
-    final sinks = <MultiStreamController<Object?>>[
+    final sinks = <MultiStreamController<void>>[
       for (final room in _rooms.values) ...room.listeners,
       ..._inboxListeners,
     ];
+    for (final room in _rooms.values) {
+      room
+        ..messages.clear()
+        ..latest = null
+        ..detail = null
+        ..grant = null;
+    }
     _rooms.clear();
     _inboxListeners.clear();
+    _inboxSnapshot = const [];
     for (final sink in sinks) {
       sink
         ..addError(_sessionEnded)
@@ -250,10 +283,6 @@ class RemoteChatRepository implements ChatRepository {
   }
 
   void _enter(_OpenRoom room) {
-    room.unsubscribe = _realtime.watch(
-      room.id,
-      (body) => _onSocketMessage(room, body),
-    );
     unawaited(_loadDetail(room));
     _refill(room);
   }
@@ -267,28 +296,51 @@ class RemoteChatRepository implements ChatRepository {
   }
 
   void _emit(_OpenRoom room) {
-    if (!_isOpen(room)) return;
+    if (!_isOpen(room) || room.accessLost) return;
     final snapshot = room.snapshot();
     if (snapshot == null) return;
-    room.error = null;
+    room
+      ..error = null
+      ..latest = snapshot;
+    // Paused subscriptions hold signals, never chat data from this session.
     for (final sink in room.listeners.toList()) {
-      sink.add(snapshot);
+      sink.add(null);
     }
   }
 
   void _fail(_OpenRoom room, Object error, StackTrace stack) {
-    if (!_isOpen(room)) return;
+    if (!_isOpen(room) || room.accessLost) return;
+    if (_accessLost(error)) {
+      room.unsubscribe?.call();
+      room
+        ..accessLost = true
+        ..unsubscribe = null
+        ..detail = null
+        ..latest = null
+        ..grant = null
+        ..messages.clear();
+    }
     room.error = error;
     for (final sink in room.listeners.toList()) {
       sink.addError(error, stack);
     }
   }
 
+  static bool _accessLost(Object error) =>
+      error is ChatException &&
+      (error.reason == ChatFailure.forbidden ||
+          error.reason == ChatFailure.roomMissing);
+
   Future<void> _loadDetail(_OpenRoom room) async {
     try {
       final detail = await _guard(() => _service.fetchRoom(room.serverId));
-      if (!_isOpen(room)) return;
+      // 상세 조회가 시작된 뒤 권한을 잃었으면 이 구독에서는 다시 열지 않는다.
+      if (!_isOpen(room) || room.accessLost) return;
       room.setDetail(detail);
+      room.unsubscribe ??= _realtime.watch(
+        room.id,
+        (body) => _onSocketMessage(room, body),
+      );
       _emit(room);
     } on Object catch (error, stack) {
       _fail(room, error, stack);
@@ -298,61 +350,75 @@ class RemoteChatRepository implements ChatRepository {
   /// 토큰이 만료됐을 때 [ChatRealtime]이 부른다. 인증이 필요한 호출이라 인터셉터가 토큰을 재발급한다.
   /// 방 상세를 다시 받으므로 그 사이 바뀐 권한·상태도 반영된다.
   Future<void> _refreshOpenRooms() async {
-    final rooms = _rooms.values.toList();
-    final details = await Future.wait([
-      for (final room in rooms) _guard(() => _service.fetchRoom(room.serverId)),
-    ]);
-    for (final (index, room) in rooms.indexed) {
-      if (!_isOpen(room)) continue;
-      room.setDetail(details[index]);
+    final rooms = _rooms.values.where((room) => room.unsubscribe != null);
+    await Future.wait(rooms.map(_refreshRoom));
+  }
+
+  Future<void> _refreshRoom(_OpenRoom room) async {
+    try {
+      final detail = await _guard(() => _service.fetchRoom(room.serverId));
+      if (!_isOpen(room) || room.unsubscribe == null) return;
+      room.setDetail(detail);
       _emit(room);
+    } on Object catch (error, stack) {
+      if (!_accessLost(error)) rethrow;
+      _fail(room, error, stack);
     }
   }
 
   /// 최신 메시지를 다시 받아 빈 곳을 채운다. 처음 들어올 때와 (재)연결될 때 부른다.
   /// 받는 중에 또 부르면 끝난 뒤 한 번 더 받는다.
   void _refill(_OpenRoom room) {
-    if (!_isOpen(room)) return;
+    if (!_isOpen(room) || room.accessLost) return;
     if (room.refilling) {
       room.refillAgain = true;
       return;
     }
     room.refilling = true;
     unawaited(() async {
-      try {
-        do {
-          room.refillAgain = false;
+      do {
+        room.refillAgain = false;
+        try {
           await _fetchLatest(room);
-        } while (room.refillAgain && _isOpen(room));
-        _emit(room);
-      } on Object catch (error, stack) {
-        _fail(room, error, stack);
-      } finally {
-        room.refilling = false;
-      }
+          if (!room.refillAgain) _emit(room);
+        } on Object catch (error, stack) {
+          if (!room.refillAgain) _fail(room, error, stack);
+        }
+      } while (room.refillAgain && _isOpen(room) && !room.accessLost);
+      room.refilling = false;
     }());
   }
 
   Future<void> _fetchLatest(_OpenRoom room) async {
-    final newestKnown = room.messages.lastKey();
+    final filledThrough = room.filledThrough;
     var page = await _guard(
       () => _service.fetchMessages(room.serverId, size: messagePageSize),
     );
-    if (!_isOpen(room)) return;
-    room.merge(page.messages);
-    if (!room.loaded || newestKnown == null) {
+    if (!_isOpen(room) || room.accessLost) return;
+    final incoming = [...page.messages];
+    if (!room.loaded) {
       // 처음 받은 쪽이다: 여기서부터 위로 올라가며 더 불러온다.
       room
+        ..merge(incoming)
         ..loaded = true
+        ..filledThrough = page.messages.firstOrNull?.messageId
         ..olderFrom(page);
       return;
     }
-    // 끊긴 동안 한 쪽보다 많이 왔으면, 알고 있던 메시지와 이어질 때까지 더 받는다.
+    // 실시간·전송 응답으로 먼저 본 최신 메시지는 빈틈 없는 조회 기준이 아니다.
+    int? previousCursor;
     while (page.hasNext &&
         page.nextCursor != null &&
         page.messages.isNotEmpty &&
-        page.messages.every((message) => message.messageId > newestKnown)) {
-      final before = page.nextCursor;
+        page.messages.every(
+          (message) =>
+              filledThrough == null || message.messageId > filledThrough,
+        )) {
+      final before = page.nextCursor!;
+      if (previousCursor != null && before >= previousCursor) {
+        throw const FormatException('메시지 커서가 이전으로 이동하지 않음');
+      }
+      previousCursor = before;
       page = await _guard(
         () => _service.fetchMessages(
           room.serverId,
@@ -360,28 +426,34 @@ class RemoteChatRepository implements ChatRepository {
           size: messagePageSize,
         ),
       );
-      if (!_isOpen(room)) return;
-      room.merge(page.messages);
+      if (!_isOpen(room) || room.accessLost) return;
+      incoming.addAll(page.messages);
+    }
+    // 모든 쪽을 성공적으로 읽은 뒤에만 다음 재연결의 기준을 앞으로 옮긴다.
+    room.merge(incoming);
+    if (incoming.firstOrNull?.messageId case final newest?
+        when filledThrough == null || newest > filledThrough) {
+      room.filledThrough = newest;
     }
   }
 
   Future<void> _loadOlder(_OpenRoom room) async {
+    final before = room.olderCursor;
     final page = await _guard(
       () => _service.fetchMessages(
         room.serverId,
-        before: room.olderCursor,
+        before: before,
         size: messagePageSize,
       ),
     );
-    if (!_isOpen(room)) return;
-    room
-      ..merge(page.messages)
-      ..olderFrom(page);
+    if (!_isOpen(room) || room.accessLost) return;
+    room.merge(page.messages);
+    room.olderFrom(page, before: before);
     _emit(room);
   }
 
   void _onSocketMessage(_OpenRoom room, String body) {
-    if (!_isOpen(room)) return;
+    if (!_isOpen(room) || room.accessLost) return;
     final ChatMessageDto message;
     try {
       message = ChatMessageDto.fromJson(
@@ -412,8 +484,10 @@ class RemoteChatRepository implements ChatRepository {
           _inboxAgain = false;
           rooms = await _fetchInbox();
         } while (_inboxAgain && !_disposed);
+        if (_disposed) return;
+        _inboxSnapshot = rooms;
         for (final sink in _inboxListeners.toList()) {
-          sink.add(rooms);
+          sink.add(null);
         }
       } on Object catch (error, stack) {
         // 폐기된 뒤라면 dispose가 구독자에게 이미 알렸다.
@@ -447,14 +521,17 @@ class _OpenRoom {
 
   final String id;
   final int serverId;
-  final listeners = <MultiStreamController<ChatRoom>>{};
+  final listeners = <MultiStreamController<void>>{};
   final messages = SplayTreeMap<int, ChatMessageDto>();
   ChatRoomDetailDto? detail;
   InquiryDecision decision = InquiryDecision.pending;
   ConcertMembershipGrant? grant;
+  ChatRoom? latest;
+  bool accessLost = false;
 
   /// 첫 메시지 쪽을 받았다.
   bool loaded = false;
+  int? filledThrough;
   int? olderCursor;
   bool hasOlder = false;
   Future<void>? loadingOlder;
@@ -465,10 +542,14 @@ class _OpenRoom {
 
   /// [page] 위로 더 불러올 위치를 기록한다.
   /// 빈 쪽이나 커서 없는 쪽이 더 있다고 해도 끝으로 본다: 같은 요청을 끝없이 반복하지 않는다.
-  void olderFrom(ChatMessagePageDto page) {
-    olderCursor = page.nextCursor;
+  void olderFrom(ChatMessagePageDto page, {int? before}) {
+    final next = page.nextCursor;
+    olderCursor = next;
     hasOlder =
-        page.hasNext && page.nextCursor != null && page.messages.isNotEmpty;
+        page.hasNext &&
+        next != null &&
+        (before == null || next < before) &&
+        page.messages.isNotEmpty;
   }
 
   void setDetail(ChatRoomDetailDto value) {

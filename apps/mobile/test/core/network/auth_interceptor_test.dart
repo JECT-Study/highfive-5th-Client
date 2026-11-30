@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -7,6 +8,82 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/network/auth_interceptor.dart';
 import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/core/storage/secure_store.dart';
+
+/// 인증 저장소의 비동기 경계에서 정확히 취소할 수 있게 한다.
+class _PausedStore extends SecureStore {
+  _PausedStore(this.key, {this.pauseWrite = false})
+    : super(const FlutterSecureStorage());
+
+  final String key;
+  final bool pauseWrite;
+  final entered = Completer<void>();
+  final resume = Completer<void>();
+  final values = <String, String>{
+    SecureStore.accessTokenKey: 'old-access',
+    SecureStore.refreshTokenKey: 'old-refresh',
+  };
+  final writes = <String>[];
+
+  Future<void> _pause(String currentKey) async {
+    if (currentKey != key) return;
+    if (!entered.isCompleted) entered.complete();
+    await resume.future;
+  }
+
+  @override
+  Future<String?> read(String key) async {
+    if (!pauseWrite) await _pause(key);
+    return values[key];
+  }
+
+  @override
+  Future<void> write(String key, String value) async {
+    writes.add(key);
+    if (pauseWrite) await _pause(key);
+    values[key] = value;
+  }
+}
+
+/// Dio 자체의 조기 취소와 별개로 인증 인터셉터의 늦은 콜백을 관찰한다.
+class _ErrorResult extends ErrorInterceptorHandler {
+  DioException? error;
+  Response<dynamic>? response;
+
+  @override
+  void next(DioException err) => error = err;
+
+  @override
+  void resolve(Response<dynamic> value) => response = value;
+}
+
+class _RequestResult extends RequestInterceptorHandler {
+  DioException? error;
+  RequestOptions? options;
+
+  @override
+  void next(RequestOptions value) => options = value;
+
+  @override
+  void reject(DioException err, [bool callFollowingErrorInterceptor = false]) =>
+      error = err;
+}
+
+DioException _authError(CancelToken token, {String code = 'AUTH_002'}) {
+  final options = RequestOptions(
+    path: '/me',
+    cancelToken: token,
+    headers: {'Authorization': 'Bearer old-access'},
+  );
+  return DioException.badResponse(
+    statusCode: 401,
+    requestOptions: options,
+    response: Response<Object?>(
+      requestOptions: options,
+      statusCode: 401,
+      data: {'code': code},
+    ),
+  );
+}
 
 /// 재발급 API가 어떻게 답할지.
 enum _Refresh { ok, expired, offline }
@@ -87,6 +164,139 @@ class _FakeServer implements HttpClientAdapter {
 }
 
 void main() {
+  test('요청 토큰 읽기 중 취소되면 새로 읽은 인증 헤더를 적용하지 않는다', () async {
+    final store = _PausedStore(SecureStore.accessTokenKey);
+    final interceptor = AuthInterceptor(
+      store: store,
+      plainDio: Dio(),
+      expiry: SessionExpiry(),
+    );
+    final token = CancelToken();
+    final options = RequestOptions(path: '/me', cancelToken: token);
+    final result = _RequestResult();
+    final handling = interceptor.onRequest(options, result);
+    await store.entered.future.timeout(const Duration(seconds: 5));
+
+    token.cancel();
+    store.values[SecureStore.accessTokenKey] = 'other-account-access';
+    store.resume.complete();
+    await handling;
+
+    expect(result.error?.type, DioExceptionType.cancel);
+    expect(result.options, isNull);
+    expect(options.headers, isNot(contains('Authorization')));
+  });
+
+  test('새 계정 토큰 읽기 중 취소된 이전 요청은 새 계정으로 재시도하지 않는다', () async {
+    final store = _PausedStore(SecureStore.accessTokenKey);
+    final server = _FakeServer();
+    final expired = <String>[];
+    final expiry = SessionExpiry();
+    final subscription = expiry.stream.listen(expired.add);
+    addTearDown(subscription.cancel);
+    final interceptor = AuthInterceptor(
+      store: store,
+      plainDio: Dio(BaseOptions(baseUrl: 'https://api.test'))
+        ..httpClientAdapter = server,
+      expiry: expiry,
+    );
+    final token = CancelToken();
+    final error = _authError(token);
+    final result = _ErrorResult();
+    final handling = interceptor.onError(error, result);
+    await store.entered.future.timeout(const Duration(seconds: 5));
+
+    token.cancel();
+    store.values[SecureStore.accessTokenKey] = 'other-account-access';
+    store.resume.complete();
+    await handling;
+
+    expect(result.error?.type, DioExceptionType.cancel);
+    expect(result.response, isNull);
+    expect(error.requestOptions.headers['Authorization'], 'Bearer old-access');
+    expect(server.meTokens, isEmpty);
+    expect(server.refreshCalls, 0);
+    expect(store.writes, isEmpty);
+    expect(expired, isEmpty);
+  });
+
+  test('리프레시 토큰 읽기 중 취소되면 재발급과 만료 알림을 생략한다', () async {
+    final store = _PausedStore(SecureStore.refreshTokenKey)
+      ..values.remove(SecureStore.refreshTokenKey);
+    final server = _FakeServer();
+    final expired = <String>[];
+    final expiry = SessionExpiry();
+    final subscription = expiry.stream.listen(expired.add);
+    addTearDown(subscription.cancel);
+    final interceptor = AuthInterceptor(
+      store: store,
+      plainDio: Dio(BaseOptions(baseUrl: 'https://api.test'))
+        ..httpClientAdapter = server,
+      expiry: expiry,
+    );
+    final token = CancelToken();
+    final result = _ErrorResult();
+    final handling = interceptor.onError(_authError(token), result);
+    await store.entered.future.timeout(const Duration(seconds: 5));
+
+    token.cancel();
+    store.resume.complete();
+    await handling;
+
+    expect(result.error?.type, DioExceptionType.cancel);
+    expect(server.refreshCalls, 0);
+    expect(store.writes, isEmpty);
+    expect(expired, isEmpty);
+  });
+
+  test('이미 시작한 토큰 저장 중 취소되면 다음 저장과 원래 요청 재시도를 막는다', () async {
+    final store = _PausedStore(SecureStore.refreshTokenKey, pauseWrite: true);
+    final server = _FakeServer();
+    final interceptor = AuthInterceptor(
+      store: store,
+      plainDio: Dio(BaseOptions(baseUrl: 'https://api.test'))
+        ..httpClientAdapter = server,
+      expiry: SessionExpiry(),
+    );
+    final token = CancelToken();
+    final result = _ErrorResult();
+    final handling = interceptor.onError(_authError(token), result);
+    await store.entered.future.timeout(const Duration(seconds: 5));
+
+    token.cancel();
+    store.resume.complete();
+    await handling;
+
+    expect(result.error?.type, DioExceptionType.cancel);
+    expect(server.refreshCalls, 1);
+    expect(server.meTokens, isEmpty);
+    expect(store.writes, [SecureStore.refreshTokenKey]);
+    expect(store.values[SecureStore.accessTokenKey], 'old-access');
+  });
+
+  for (final code in ['AUTH_001', 'AUTH_003']) {
+    test('이미 취소된 요청의 $code는 세션 만료를 알리지 않는다', () async {
+      final store = _PausedStore(SecureStore.accessTokenKey);
+      final expiry = SessionExpiry();
+      final expired = <String>[];
+      final subscription = expiry.stream.listen(expired.add);
+      addTearDown(subscription.cancel);
+      final interceptor = AuthInterceptor(
+        store: store,
+        plainDio: Dio(),
+        expiry: expiry,
+      );
+      final token = CancelToken()..cancel();
+      final result = _ErrorResult();
+
+      await interceptor.onError(_authError(token, code: code), result);
+
+      expect(result.error?.type, DioExceptionType.cancel);
+      expect(expired, isEmpty);
+      expect(store.entered.isCompleted, isFalse);
+    });
+  }
+
   test('저장된 액세스 토큰을 Bearer 헤더로 붙인다', () async {
     final server = _FakeServer();
     final (:dio, store: _, expired: _) = _setUp(

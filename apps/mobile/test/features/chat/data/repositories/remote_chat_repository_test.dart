@@ -511,6 +511,10 @@ void main() {
       final waiting = delays.next;
       socket.drop();
       await waiting;
+      // 전송 응답으로 가장 최신 메시지를 먼저 봐도 중간 이력을 채워야 한다.
+      api.reply(_send, chatMessageJson(16), status: 201);
+      await repository.send('3', '안녕하세요');
+      expect((await next(events)).messages.last.id, '16');
       final connecting = socket.nextConnect;
       delays.finish();
       await connecting;
@@ -551,6 +555,56 @@ void main() {
       await next(events);
       await connect(events);
       expect(socket.subscriptions.keys, [_topic]);
+    });
+
+    test('재발급 중 한 방의 입장이 거절되어도 다른 방은 다시 구독한다', () async {
+      const room4Topic = '/topic/chat-rooms/4';
+      api
+        ..reply('GET /api/v1/chat-rooms/4', {
+          ...chatDetailJson(),
+          'chatRoomId': 4,
+        })
+        ..reply('GET /api/v1/chat-rooms/4/messages', chatPageJson([]));
+      final (room3, _) = await enter();
+      await connect(room3);
+      final room4 = StreamIterator(repository.watchRoom('4'));
+      addTearDown(room4.cancel);
+      await next(room4);
+      expect(socket.subscriptions.keys, containsAll([_topic, room4Topic]));
+      // 권한 오류를 표시하는 화면이 계속 열려 있는 경우를 재현한다.
+      final keepingRoom = repository
+          .watchRoom('3')
+          .listen((_) {}, onError: (Object _) {});
+      addTearDown(keepingRoom.cancel);
+      final detailRequested = Completer<void>();
+      final oldDetail = api.hold(_detail, requested: detailRequested);
+      api.fail('POST /api/v1/chat-rooms/3/accept', 409, 'CHAT_003');
+      await expectLater(
+        repository.decideInquiry('3', InquiryDecision.accepted),
+        _fails(ChatFailure.decisionConflict),
+      );
+      await detailRequested.future.timeout(chatTestTimeout);
+      api.fail(_detail, 403, 'AUTH_005');
+      token = 'token-2';
+      final connecting = socket.nextConnect;
+      socket.reject('AUTH_002');
+
+      expect(await connecting, 'token-2');
+      socket.open();
+      expect(socket.subscriptions.keys, [room4Topic]);
+      oldDetail.complete(chatDetailJson());
+      await pumpEventQueue();
+      expect(socket.subscriptions.keys, [room4Topic]);
+      await expectLater(
+        repository.watchRoom('3').first.timeout(chatTestTimeout),
+        _fails(ChatFailure.forbidden),
+      );
+      socket.push(room4Topic, chatMessageJson(12, roomId: 4));
+      var updated = await next(room4);
+      while (updated.messages.isEmpty) {
+        updated = await next(room4);
+      }
+      expect(updated.messages.single.id, '12');
     });
 
     for (final code in ['AUTH_001', 'AUTH_003']) {
@@ -824,6 +878,21 @@ void main() {
   });
 
   group('세션 종료', () {
+    test('일시정지한 방의 대기 데이터는 폐기 뒤 재개해도 전달하지 않는다', () async {
+      api
+        ..reply(_detail, chatDetailJson())
+        ..reply(_messages, chatPageJson([10]))
+        ..reply(_send, chatMessageJson(11), status: 201);
+      final events = StreamIterator(repository.watchRoom('3'));
+      addTearDown(events.cancel);
+      expect((await next(events)).messages.single.id, '10');
+
+      await repository.send('3', '안녕하세요');
+      repository.dispose();
+
+      await expectLater(events.moveNext(), _fails(ChatFailure.sessionEnded));
+    });
+
     test('폐기하면 구독을 세션 종료로 끝내고 소켓을 닫는다', () async {
       api
         ..reply(_detail, chatDetailJson())

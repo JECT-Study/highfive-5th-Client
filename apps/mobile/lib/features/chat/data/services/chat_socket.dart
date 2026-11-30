@@ -8,7 +8,8 @@ abstract interface class ChatSocket {
   /// CONNECT를 보낸다. 앞선 연결이 있으면 먼저 닫는다.
   void connect({required String accessToken});
 
-  /// [ChatSocketConnected] 뒤에만 부른다. 돌려준 함수를 부르면 구독을 해제한다.
+  /// [ChatSocketConnected] 뒤에 부른다. 돌려준 함수를 부르면 구독을 해제한다.
+  /// 연결이 그 사이 끊겼으면 아무것도 하지 않는다: [ChatSocketClosed] 뒤 다시 연결되면 다시 구독한다.
   void Function() subscribe(
     String destination,
     void Function(String body) onMessage,

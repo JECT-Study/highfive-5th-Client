@@ -22,6 +22,7 @@ class ChatListView extends ConsumerStatefulWidget {
     this.demoControls,
     this.inquiryTarget,
     this.onBack,
+    this.isActive = true,
   });
 
   final ValueChanged<String> onOpenRoom;
@@ -30,6 +31,7 @@ class ChatListView extends ConsumerStatefulWidget {
   /// fake 세션의 데모 공고. 실제 문의하기는 공고 상세에서 시작한다.
   final InquiryTarget? inquiryTarget;
   final VoidCallback? onBack;
+  final bool isActive;
 
   @override
   ConsumerState<ChatListView> createState() => _ChatListViewState();
@@ -37,6 +39,16 @@ class ChatListView extends ConsumerStatefulWidget {
 
 class _ChatListViewState extends ConsumerState<ChatListView> {
   ChatInboxTab _tab = ChatInboxTab.all;
+
+  @override
+  void didUpdateWidget(ChatListView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isActive && widget.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.isActive) ref.invalidate(chatRoomsProvider);
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

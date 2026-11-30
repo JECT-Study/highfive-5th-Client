@@ -14,11 +14,16 @@ import 'package:highfive/features/auth/presentation/view_models/session_view_mod
 import 'package:highfive/features/chat/presentation/views/chat_list_view.dart';
 import 'package:highfive/features/chat/presentation/views/chat_room_view.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
+import 'package:highfive/features/chat/data/repositories/remote_chat_repository.dart';
+import 'package:highfive/features/chat/data/services/chat_service.dart';
 import 'package:highfive/features/chat/presentation/widgets/chat_status.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/shared/widgets/app_bottom_nav_bar.dart';
+import 'package:highfive/shared/widgets/app_tab_list.dart';
+
+import '../features/chat/data/chat_api_stub.dart';
 
 class _Session extends SessionViewModel {
   final logoutGate = Completer<void>();
@@ -29,6 +34,106 @@ class _Session extends SessionViewModel {
 }
 
 void main() {
+  for (final useTab in [true, false]) {
+    testWidgets('메시지함은 ${useTab ? '탭' : '경로'} 복귀 시 필터를 유지하고 새 목록을 받는다', (
+      tester,
+    ) async {
+      final api = ChatApiStub();
+      final summary = <String, Object?>{
+        'chatRoomId': 3,
+        'type': 'INQUIRY',
+        'direction': 'RECEIVED',
+        'inquiryStatus': 'PENDING',
+        'concertId': 7,
+        'concertTitle': 'Loud Sunday',
+        'counterpartBand': {'bandId': 2, 'name': '소음공장'},
+        'lastMessage': {'type': 'TEXT', 'content': '처음 목록'},
+        'lastActivityAt': '2026-11-29T14:00:00',
+      };
+      const inboxRoute = 'GET /api/v1/chat-rooms';
+      api.reply(inboxRoute, {
+        'content': [summary],
+        'hasNext': false,
+      });
+      final expiry = SessionExpiry();
+      final repository = RemoteChatRepository(
+        service: ChatService(chatTestDio(api)),
+        socket: FakeChatSocket(),
+        readAccessToken: () async => 'test-token',
+        expiry: expiry,
+      );
+      addTearDown(repository.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appEnvProvider.overrideWithValue(
+              const AppEnv(
+                flavor: Flavor.prod,
+                apiBaseUrl: '',
+                kakaoNativeAppKey: '',
+                googleIosClientId: '',
+                googleServerClientId: '',
+              ),
+            ),
+            sessionProvider.overrideWith(_Session.new),
+            sessionExpiryProvider.overrideWithValue(expiry),
+            chatRepositoryFactoryProvider.overrideWithValue(() => repository),
+          ],
+          child: const HighfiveApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final router = ProviderScope.containerOf(
+        tester.element(find.byType(HighfiveApp)),
+      ).read(routerProvider);
+      router.go(AppRoutes.chat);
+      await tester.pumpAndSettle();
+      expect(find.text('처음 목록'), findsOneWidget);
+      final inboxState = tester.state(find.byType(ChatListView));
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(AppTabList),
+              matching: find.byType(InkWell),
+            )
+            .at(1),
+      );
+      await tester.pumpAndSettle();
+      router.go(AppRoutes.home);
+      await tester.pumpAndSettle();
+      api.reply(inboxRoute, {
+        'content': [
+          {
+            ...summary,
+            'lastMessage': {'type': 'TEXT', 'content': '복귀 뒤 새 메시지'},
+          },
+        ],
+        'hasNext': false,
+      });
+
+      if (useTab) {
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AppBottomNavBar),
+            matching: find.text('메시지'),
+          ),
+        );
+      } else {
+        router.go(AppRoutes.chat);
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.text('복귀 뒤 새 메시지'), findsOneWidget);
+      expect(find.text('처음 목록'), findsNothing);
+      expect(tester.state(find.byType(ChatListView)), same(inboxState));
+      expect(
+        tester.widget<AppTabList>(find.byType(AppTabList)).selectedIndex,
+        1,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('채팅 첫 진입 전 만료도 앱 수명에서 기록하여 새 fake 생성을 차단한다', (tester) async {
     final expiry = SessionExpiry();
     await tester.pumpWidget(

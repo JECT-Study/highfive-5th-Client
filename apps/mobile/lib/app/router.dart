@@ -132,12 +132,19 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.chat,
-                builder: (context, state) => ChatComposition(
-                  builder: (context, controls, target) => ChatListView(
-                    onBack: () => context.go(AppRoutes.home),
-                    demoControls: controls,
-                    inquiryTarget: target,
-                    onOpenRoom: (id) => context.push(AppRoutes.chatRoomOf(id)),
+                builder: (context, state) => ValueListenableBuilder(
+                  // IndexedStack은 화면·구독을 유지하므로 실제 경로 복귀를 전달한다.
+                  valueListenable: GoRouter.of(context)
+                      .routeInformationProvider,
+                  builder: (context, route, _) => ChatComposition(
+                    builder: (context, controls, target) => ChatListView(
+                      isActive: route.uri.path == AppRoutes.chat,
+                      onBack: () => context.go(AppRoutes.home),
+                      demoControls: controls,
+                      inquiryTarget: target,
+                      onOpenRoom: (id) =>
+                          context.push(AppRoutes.chatRoomOf(id)),
+                    ),
                   ),
                 ),
                 routes: [
