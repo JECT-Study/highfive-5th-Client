@@ -13,6 +13,7 @@ import '../../models/ticket_roster_scope.dart';
 import '../providers/ticket_account_owner_providers.dart';
 import '../view_models/ticket_deposit_view_model.dart';
 import 'ticket_applicant_row.dart';
+import 'ticket_reversal_actions.dart';
 
 /// Figma 2216:134788/134898. 부모 명단의 필터 결과만 받는다.
 /// Layout: 부모 세로 스크롤을 공유하며 체크박스·신청 행·명령을 순서대로 배치한다.
@@ -51,7 +52,8 @@ class _TicketDepositListState extends ConsumerState<TicketDepositList> {
       for (final row in widget.applicants)
         if (ticketDepositRestriction(actor, row) == null) row.id,
     };
-    final selected = _selected.intersection(eligible);
+    _selected.retainAll(eligible);
+    final selected = Set<String>.of(_selected);
     final failure = command.error;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -122,6 +124,8 @@ class _TicketDepositListState extends ConsumerState<TicketDepositList> {
             key: ValueKey('ticketDeposit_qr_${row.id}'),
             style: context.textStyles.caption1Regular,
           ),
+          const SizedBox(height: AppSpacing.x3),
+          TicketReversalActions(scope: widget.scope, applicant: row),
           const SizedBox(height: AppSpacing.x3),
         ],
         if (failure is TicketDepositFailure)

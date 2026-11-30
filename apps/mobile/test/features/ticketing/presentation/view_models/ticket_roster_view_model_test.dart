@@ -163,6 +163,7 @@ void main() {
         'demo-application-08',
         'demo-application-09',
         'demo-application-12',
+        'demo-application-11',
       ],
     );
     expect(

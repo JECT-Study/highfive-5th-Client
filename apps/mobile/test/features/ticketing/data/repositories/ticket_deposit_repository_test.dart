@@ -79,7 +79,19 @@ void main() {
     expect(
       rows.map((row) => row.id),
       unorderedEquals(
-        ['01', '02', '03', '04', '05', '06', '07', '08', '09', '12'].map(_id),
+        [
+          '01',
+          '02',
+          '03',
+          '04',
+          '05',
+          '06',
+          '07',
+          '08',
+          '09',
+          '12',
+          '11',
+        ].map(_id),
       ),
     );
     expect(rows.every((row) => row.depositorLabel == null), isTrue);

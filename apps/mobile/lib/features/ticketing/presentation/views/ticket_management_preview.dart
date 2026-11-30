@@ -14,7 +14,9 @@ import '../providers/ticket_preview_actor_overrides.dart';
 import '../providers/ticket_preview_session_provider.dart';
 import '../providers/ticket_roster_providers.dart';
 import '../providers/ticket_deposit_providers.dart';
+import '../providers/ticket_reversal_providers.dart';
 import '../view_models/ticket_deposit_view_model.dart';
+import '../view_models/ticket_reversal_view_model.dart';
 import '../view_models/ticket_roster_view_model.dart';
 import '../widgets/ticket_sales_section.dart';
 import '../widgets/ticket_sharing_entry.dart';
@@ -110,11 +112,22 @@ class _TicketManagementVisit extends ConsumerWidget {
                         ticketDepositRepositoryProvider.overrideWithValue(
                           session.roster,
                         ),
+                        ticketReversalRepositoryProvider.overrideWithValue(
+                          session.roster,
+                        ),
                         ticketRosterViewModelProvider.overrideWith2(
                           TicketRosterViewModel.new,
                         ),
                         ticketDepositViewModelProvider.overrideWith2(
                           (scope) => TicketDepositViewModel(
+                            scope,
+                            isCurrent: () =>
+                                session.generation == generation &&
+                                session.isCurrent(scope),
+                          ),
+                        ),
+                        ticketReversalViewModelProvider.overrideWith2(
+                          (scope) => TicketReversalViewModel(
                             scope,
                             isCurrent: () =>
                                 session.generation == generation &&
