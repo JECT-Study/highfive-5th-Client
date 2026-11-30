@@ -29,6 +29,8 @@ import '../features/performances/data/repositories/local_concert_creation_reposi
 import '../features/performances/data/repositories/my_concerts_repository.dart';
 import '../features/performances/data/services/concert_detail_service.dart';
 import '../features/performances/data/services/concert_edit_service.dart';
+import '../features/recruitments/data/repositories/recruit_post_repository.dart';
+import '../features/recruitments/data/services/recruit_post_service.dart';
 import 'env.dart';
 
 /// 앱 공통 객체를 생성·연결한다. 앱 시작 시 한 번만 호출한다.
@@ -106,6 +108,10 @@ void setupDi(AppEnv env) {
     )
     ..registerLazySingleton<ConcertEditRepository>(
       () => RemoteConcertEditRepository(getIt<ConcertEditService>()),
+    )
+    ..registerLazySingleton(() => RecruitPostService(getIt<Dio>()))
+    ..registerLazySingleton<RecruitPostRepository>(
+      () => RemoteRecruitPostRepository(getIt<RecruitPostService>()),
     )
     ..registerLazySingleton(LocalConcertCreationRepository.new)
     ..registerLazySingleton(
