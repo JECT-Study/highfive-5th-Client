@@ -12,11 +12,11 @@ import '../../../../shared/widgets/app_text_field.dart';
 import '../../models/ticket_roster_filter.dart';
 import '../../models/ticket_roster_scope.dart';
 import '../view_models/ticket_roster_view_model.dart';
-import '../widgets/ticket_applicant_row.dart';
+import '../widgets/ticket_deposit_list.dart';
 
 /// 티켓 관리 탭 안에 넣는 조회 영역. 외부 페이지/라우터를 소유하지 않는다.
 /// Layout: 한 세로 ListView가 필터·검색·행을 스크롤하고 상태 칩만 가로 스크롤한다.
-/// 우선순위: 상태/팀 선택 → 검색 → 신청 정보. 쓰기 명령은 후속 이슈에서 연결한다.
+/// 우선순위: 상태/팀 선택 → 검색 → 신청 정보와 입금 확인.
 class TicketRosterView extends ConsumerStatefulWidget {
   const TicketRosterView({
     super.key,
@@ -177,11 +177,8 @@ class _TicketRosterViewState extends ConsumerState<TicketRosterView> {
                 style: context.textStyles.body1Regular,
               ),
             ),
-          for (final applicant in visible)
-            TicketApplicantRow(
-              key: ValueKey(applicant.id),
-              applicant: applicant,
-            ),
+          if (visible.isNotEmpty)
+            TicketDepositList(scope: scope, applicants: visible),
         ];
         if (widget.embedded) {
           return Padding(

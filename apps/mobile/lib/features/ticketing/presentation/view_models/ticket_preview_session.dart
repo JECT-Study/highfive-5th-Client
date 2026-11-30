@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../models/ticket_account_owner.dart';
@@ -10,6 +12,8 @@ import '../../data/repositories/local_ticket_account_owner_repository.dart';
 import '../../data/repositories/ticket_page_repository.dart';
 import '../../data/repositories/ticket_sales_repository.dart';
 import '../../data/repositories/ticket_settings_repository.dart';
+import '../../data/repositories/fixture_ticket_roster_repository.dart';
+import '../../data/repositories/ticket_roster_access.dart';
 
 class TicketPreviewAccessDenied implements Exception {
   const TicketPreviewAccessDenied();
@@ -23,7 +27,8 @@ class TicketPreviewSession extends ChangeNotifier
     this._pageRepository,
     this._settingsStore,
     this._ownerData,
-    this._salesData, {
+    this._salesData,
+    this._rosterData, {
     DateTime Function()? now,
   }) : now = now ?? DateTime.now;
 
@@ -36,6 +41,8 @@ class TicketPreviewSession extends ChangeNotifier
 
   final LocalTicketAccountOwnerRepository _ownerData;
   final TicketSalesRepository _salesData;
+  final FixtureTicketRosterRepository _rosterData;
+  TicketRosterAccess? _roster;
   _SessionAccountOwners? _accountOwners;
   _SessionPages? _pages;
   _SessionSales? _sales;
@@ -45,6 +52,17 @@ class TicketPreviewSession extends ChangeNotifier
       _accountOwners ??= _SessionAccountOwners(this);
   TicketPageRepository get pages => _pages ??= _SessionPages(this);
   TicketSalesRepository get sales => _sales ??= _SessionSales(this);
+  TicketRosterAccess get roster {
+    if (!_active) throw const TicketPreviewAccessDenied();
+    final generation = _generation;
+    final currentScope = scope;
+    return _roster ??= TicketRosterAccess(
+      _rosterData,
+      scope: currentScope,
+      isCurrent: () => _generation == generation && isCurrent(currentScope),
+    );
+  }
+
   TicketSettingsRepository get settings {
     if (!_active) throw const TicketPreviewAccessDenied();
     return _settings ??= TicketSettingsRepository(
@@ -78,6 +96,9 @@ class TicketPreviewSession extends ChangeNotifier
     }
     if (_actorId == id) return;
     _settings?.close();
+    final roster = _roster;
+    if (roster != null) unawaited(roster.dispose());
+    _roster = null;
     _settings = null;
     _accountOwners = null;
     _pages = null;
@@ -110,11 +131,27 @@ class TicketPreviewSession extends ChangeNotifier
       settings.readSchedule() ??
       (throw const TicketPageFailure(TicketPageFailureReason.unavailable));
 
-  @override
-  void dispose() {
+  /// 성공한 경로 pop은 퇴장 애니메이션보다 먼저 방문 권한을 폐기한다.
+  void closeVisit() {
+    if (!_invalidateVisit()) return;
+    // 열린 화면의 통지와 provider 자체의 폐기를 구분한다.
+    notifyListeners();
+  }
+
+  bool _invalidateVisit() {
+    if (!_active) return false;
     _active = false;
     _actorId = 'demo-guest';
+    final roster = _roster;
+    _roster = null;
+    if (roster != null) unawaited(roster.dispose());
     _settings?.close();
+    return true;
+  }
+
+  @override
+  void dispose() {
+    _invalidateVisit();
     super.dispose();
   }
 }

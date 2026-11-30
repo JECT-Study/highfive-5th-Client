@@ -36,7 +36,7 @@ void main() {
       ),
       hasLength(1),
     );
-    expect(find.byType(TicketApplicantRow), findsNWidgets(8));
+    expect(find.byType(TicketApplicantRow), findsNWidgets(10));
     expect(tester.takeException(), isNull);
   });
 
@@ -85,7 +85,7 @@ void main() {
     );
     expect(
       container.read(ticketRosterViewModelProvider(_host)).requireValue.visible,
-      hasLength(8),
+      hasLength(10),
     );
     expect(refreshed.first.applicant.id, 'demo-application-01');
     expect(
@@ -142,7 +142,7 @@ void main() {
     final rows = tester.widgetList<TicketApplicantRow>(
       find.byType(TicketApplicantRow),
     );
-    expect(rows, hasLength(4));
+    expect(rows, hasLength(5));
     expect(rows.every((row) => row.applicant.bandId == 'demo-band-b'), isTrue);
     expect(tester.takeException(), isNull);
   });

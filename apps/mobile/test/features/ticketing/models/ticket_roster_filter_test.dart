@@ -10,10 +10,21 @@ void main() {
     final rows = await FixtureTicketRosterRepository(authority)
         .load((concertId: 'demo-concert', actorId: 'demo-host'));
     final expected = {
-      TicketRosterFilter.all: ['01', '02', '03', '04', '05', '06', '07', '08'],
-      TicketRosterFilter.pending: ['01', '02'],
+      TicketRosterFilter.all: [
+        '01',
+        '02',
+        '03',
+        '04',
+        '05',
+        '06',
+        '07',
+        '08',
+        '09',
+        '12',
+      ],
+      TicketRosterFilter.pending: ['01', '02', '09', '12'],
       TicketRosterFilter.confirmed: ['03', '04'],
-      TicketRosterFilter.onSite: ['04', '08'],
+      TicketRosterFilter.onSite: ['04', '08', '09'],
       TicketRosterFilter.entered: ['05'],
       TicketRosterFilter.cancelled: ['06', '07', '08'],
     };

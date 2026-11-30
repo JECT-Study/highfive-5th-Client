@@ -150,7 +150,21 @@ void main() {
       'demo-application-08',
     ]);
     expect(container.read(memberProvider).value?.query.text, isEmpty);
-    expect(container.read(memberProvider).value?.visible, hasLength(8));
+    expect(
+      container.read(memberProvider).requireValue.visible.map((row) => row.id),
+      [
+        'demo-application-01',
+        'demo-application-02',
+        'demo-application-03',
+        'demo-application-04',
+        'demo-application-05',
+        'demo-application-06',
+        'demo-application-07',
+        'demo-application-08',
+        'demo-application-09',
+        'demo-application-12',
+      ],
+    );
     expect(
       container
           .read(memberProvider)

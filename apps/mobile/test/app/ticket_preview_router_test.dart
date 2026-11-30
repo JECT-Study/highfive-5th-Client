@@ -150,8 +150,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final previous = container.read(ticketPreviewSessionProvider)
-      ..selectActor('demo-host');
+    final previous = ProviderScope.containerOf(
+      tester.element(find.byKey(const ValueKey('ticketActor_demo-host'))),
+    ).read(ticketPreviewSessionProvider)..selectActor('demo-host');
     previous.settings.save(
       TicketSettingsDraft(
         price: '10000',
@@ -178,7 +179,9 @@ void main() {
     expect(find.byType(TicketManagementPreview), findsNothing);
     router.go(AppRoutes.devTicketPage);
     await tester.pumpAndSettle();
-    final reopened = container.read(ticketPreviewSessionProvider);
+    final reopened = ProviderScope.containerOf(
+      tester.element(find.byKey(const ValueKey('ticketActor_demo-host'))),
+    ).read(ticketPreviewSessionProvider);
     expect(reopened, isNot(same(previous)));
     expect(reopened.actorId, 'demo-guest');
     await tester.tap(find.byKey(const ValueKey('ticketActor_demo-host')));
@@ -197,7 +200,11 @@ void main() {
       const Session(accessToken: 'new-fixture'),
     );
     await tester.pumpAndSettle();
-    expect(container.read(ticketPreviewSessionProvider).actorId, 'demo-guest');
+    final afterLogin = ProviderScope.containerOf(
+      tester.element(find.byKey(const ValueKey('ticketActor_demo-host'))),
+    ).read(ticketPreviewSessionProvider);
+    expect(afterLogin, isNot(same(reopened)));
+    expect(afterLogin.actorId, 'demo-guest');
     expect(
       () => reopened.selectActor('demo-host'),
       throwsA(isA<TicketPreviewAccessDenied>()),
@@ -241,7 +248,11 @@ void main() {
         if (flavor == Flavor.dev) {
           expect(find.byType(TicketManagementPreview), findsOneWidget);
           expect(
-            container.read(ticketPreviewSessionProvider).actorId,
+            ProviderScope.containerOf(
+              tester.element(
+                find.byKey(const ValueKey('ticketActor_demo-host')),
+              ),
+            ).read(ticketPreviewSessionProvider).actorId,
             'demo-guest',
           );
           expect(find.byType(TicketPageView), findsNothing);

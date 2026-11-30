@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/repositories/ticket_roster_repository.dart';
+import '../../data/repositories/ticket_deposit_repository.dart';
 import '../../models/ticket_applicant.dart';
 import '../../models/ticket_roster_filter.dart';
 import '../../models/ticket_roster_scope.dart';
@@ -49,15 +50,18 @@ class TicketRosterViewModel extends Notifier<AsyncValue<TicketRosterState>> {
 
   final TicketRosterScope scope;
   int _generation = 0;
+  TicketRosterQuery _query = const TicketRosterQuery();
 
   @override
   AsyncValue<TicketRosterState> build() {
+    _query = const TicketRosterQuery();
     final repository = ref.watch(ticketRosterRepositoryProvider);
     final actorScope = ref.watch(ticketRosterActorScopeProvider);
     if (actorScope != null) {
       void onActorChanged() {
         if (!ref.mounted) return;
         ++_generation;
+        _query = const TicketRosterQuery();
         if (_isCurrentActor) {
           retry();
         } else {
@@ -75,17 +79,31 @@ class TicketRosterViewModel extends Notifier<AsyncValue<TicketRosterState>> {
       if (concertId == scope.concertId) retry();
     });
     ref.onDispose(subscription.cancel);
+    final rowChanges = switch (repository) {
+      TicketDepositRepository mutations => mutations.rowChanges,
+      _ => null,
+    };
+    if (rowChanges != null) {
+      final rowSubscription = rowChanges.listen((concertId) {
+        if (concertId == scope.concertId) _refreshRows();
+      });
+      ref.onDispose(rowSubscription.cancel);
+    }
     ref.onDispose(() => _generation++);
     unawaited(_read(repository, ++_generation));
     return const AsyncLoading();
   }
 
   Future<void> _read(TicketRosterRepository repository, int generation) async {
+    final query = _query;
     final result = await AsyncValue.guard(() async {
       if (!_isCurrentActor) {
         throw const TicketRosterFailure(TicketRosterFailureReason.denied);
       }
-      return TicketRosterState(applicants: await repository.load(scope));
+      return TicketRosterState(
+        applicants: await repository.load(scope),
+        query: query,
+      );
     });
     if (ref.mounted && generation == _generation) state = result;
   }
@@ -98,6 +116,11 @@ class TicketRosterViewModel extends Notifier<AsyncValue<TicketRosterState>> {
   }
 
   void retry() {
+    _query = const TicketRosterQuery();
+    _refreshRows();
+  }
+
+  void _refreshRows() {
     state = const AsyncLoading();
     unawaited(_read(ref.read(ticketRosterRepositoryProvider), ++_generation));
   }
@@ -143,6 +166,7 @@ class TicketRosterViewModel extends Notifier<AsyncValue<TicketRosterState>> {
   }
 
   void _setQuery(TicketRosterState current, TicketRosterQuery query) {
+    _query = query;
     state = AsyncData(
       TicketRosterState(applicants: current.applicants, query: query),
     );

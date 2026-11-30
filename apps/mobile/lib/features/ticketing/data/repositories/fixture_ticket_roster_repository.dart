@@ -1,15 +1,20 @@
+import 'dart:async';
+
 import '../../models/ticket_account_owner.dart';
 import '../../models/ticket_applicant.dart';
+import '../../models/ticket_deposit_confirmation.dart';
+import '../../models/ticket_entry_preview.dart';
 import '../../models/ticket_role.dart';
 import '../../models/ticket_roster_scope.dart';
 import 'local_ticket_account_owner_repository.dart';
+import 'ticket_deposit_repository.dart';
 import 'ticket_roster_repository.dart';
 
 /// 고정 합성 공연/행위자만 받는다. 실제 계정·연락처·입금 데이터는 주입받지 않는다.
 /// 명세 없음: 로컬 역할 정책이며 서버의 권한 검증을 대신하지 않는다.
-class FixtureTicketRosterRepository implements TicketRosterRepository {
-  /// [isCurrent] 생략은 분리된 합성 fixture 조회에만 허용한다.
-  /// 실제 프리뷰는 J164 세션의 현재 행위자 검사를 반드시 주입한다.
+class FixtureTicketRosterRepository
+    implements TicketRosterRepository, TicketDepositRepository {
+  /// 실제 프리뷰는 이 공연 저장소를 세대별 TicketRosterAccess로 감싼다.
   FixtureTicketRosterRepository(
     this.authority, {
     bool Function(TicketRosterScope)? isCurrent,
@@ -17,12 +22,20 @@ class FixtureTicketRosterRepository implements TicketRosterRepository {
 
   final LocalTicketAccountOwnerRepository authority;
   final bool Function(TicketRosterScope)? _currentScope;
+  final _rowChanges = StreamController<String>.broadcast(sync: true);
 
   bool _isCurrent(TicketRosterScope scope) =>
       _currentScope?.call(scope) ?? true;
 
   @override
   Stream<String> get changes => authority.changes;
+
+  @override
+  Stream<String> get rowChanges => _rowChanges.stream;
+
+  Future<void> dispose() async {
+    await _rowChanges.close();
+  }
 
   @override
   Future<List<TicketApplicant>> load(TicketRosterScope scope) async {
@@ -33,6 +46,16 @@ class FixtureTicketRosterRepository implements TicketRosterRepository {
     if (actor.role == TicketRole.outsider) {
       throw const TicketRosterFailure(TicketRosterFailureReason.denied);
     }
+    return List.unmodifiable([
+      for (final applicant in _visibleRows(scope, actor))
+        actor.isAccountOwner ? applicant : applicant.withoutDepositor(),
+    ]);
+  }
+
+  Iterable<TicketApplicant> _visibleRows(
+    TicketRosterScope scope,
+    TicketAccountActor actor,
+  ) {
     // 명세 없음: 주최자/현재 계좌 주인은 전체, 그 외 멤버는 초대 밴드 범위.
     final permittedBands = switch ((actor.role, actor.isAccountOwner)) {
       (TicketRole.organizer, _) || (_, true) => null,
@@ -46,11 +69,73 @@ class FixtureTicketRosterRepository implements TicketRosterRepository {
               },
       },
     };
-    return List.unmodifiable([
-      for (final applicant in _applicants)
-        if (permittedBands == null || permittedBands.contains(applicant.bandId))
-          actor.isAccountOwner ? applicant : applicant.withoutDepositor(),
-    ]);
+    return _applicants.where(
+      (row) => permittedBands == null || permittedBands.contains(row.bandId),
+    );
+  }
+
+  @override
+  Future<void> confirmDeposit(TicketRosterScope scope, String applicationId) =>
+      confirmDeposits(scope, {applicationId});
+
+  @override
+  Future<void> confirmDeposits(
+    TicketRosterScope scope,
+    Set<String> applicationIds,
+  ) async {
+    if (!_isCurrent(scope) || scope.concertId != ticketPreviewConcertId) {
+      throw const TicketDepositFailure(TicketDepositFailureReason.denied);
+    }
+    final actor = authority.resolveActor(scope.concertId, scope.actorId);
+    if (actor.role == TicketRole.outsider) {
+      throw const TicketDepositFailure(TicketDepositFailureReason.denied);
+    }
+    if (applicationIds.isEmpty) {
+      throw const TicketDepositFailure(
+        TicketDepositFailureReason.emptySelection,
+      );
+    }
+    final visibleIds = {for (final row in _visibleRows(scope, actor)) row.id};
+    final indices = <int>[];
+    for (final id in applicationIds) {
+      final index = _applicants.indexWhere((row) => row.id == id);
+      if (index < 0) {
+        throw const TicketDepositFailure(TicketDepositFailureReason.missing);
+      }
+      final row = _applicants[index];
+      if (row.concertId != scope.concertId || !visibleIds.contains(row.id)) {
+        throw const TicketDepositFailure(TicketDepositFailureReason.denied);
+      }
+      final restriction = ticketDepositRestriction(actor, row);
+      if (restriction != null) throw TicketDepositFailure(restriction);
+      indices.add(index);
+    }
+    // await·이벤트 발행 없이 모두 검사한 뒤 단일 목록에 원자적으로 반영한다.
+    for (final index in indices) {
+      _applicants[index] = _applicants[index].withConfirmedDeposit();
+    }
+    _rowChanges.add(scope.concertId);
+  }
+
+  @override
+  Future<List<TicketEntryPreview>> loadEntryPreview(
+    TicketRosterScope scope,
+  ) async {
+    var authorityChanged = false;
+    final subscription = authority.changes.listen((concertId) {
+      if (concertId == scope.concertId) authorityChanged = true;
+    });
+    late final List<TicketApplicant> rows;
+    try {
+      rows = await load(scope);
+    } finally {
+      // 취소는 즉시 시작하고 반환 전 권한 검사는 await 없이 끝낸다.
+      unawaited(subscription.cancel());
+    }
+    if (authorityChanged || !_isCurrent(scope)) {
+      throw const TicketDepositFailure(TicketDepositFailureReason.denied);
+    }
+    return List.unmodifiable(rows.map(TicketEntryPreview.fromApplicant));
   }
 
   // 명세 없음: 아래 모든 값은 고정 합성 예시다. 사람 이름과 전화 원문은 없다.
@@ -93,6 +178,12 @@ class FixtureTicketRosterRepository implements TicketRosterRepository {
       channel: TicketApplicationChannel.onSite,
       cancellation: TicketCancellationStatus.completed,
     ),
+    _applicant(
+      '09',
+      TicketApplicationStatus.pending,
+      channel: TicketApplicationChannel.onSite,
+    ),
+    _applicant('12', TicketApplicationStatus.pending),
   ];
 
   static TicketApplicant _applicant(
