@@ -241,6 +241,12 @@ final routerProvider = Provider<GoRouter>(
           pendingLineup = null;
           return restored;
         }
+        // 인증 복원이 먼저 끝난 직접 진입도 보관 후 복원한 경로와 같아야 한다.
+        if (redirect == null &&
+            destination != null &&
+            state.uri.toString() != destination) {
+          return destination;
+        }
         return redirect;
       },
       routes: [
