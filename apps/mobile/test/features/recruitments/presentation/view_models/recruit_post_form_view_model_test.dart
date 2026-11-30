@@ -207,4 +207,59 @@ void main() {
 
     await expectLater(pending, completes);
   });
+
+  test('수정은 읽은 공고로 폼을 채우고 같은 공고 ID로 PUT 한다', () async {
+    final updates = <(int, RecruitPostDraft)>[];
+    final editable = RecruitPostEditable(
+      recruitPostId: 5,
+      closed: false,
+      draft: RecruitPostDraft(
+        careerLevel: RecruitCareerLevel.any,
+        teamTypes: const {RecruitTeamType.hobby},
+        deadline: DateTime(2026, 12, 5),
+        description: '처음 소개',
+      ),
+      performDate: null,
+    );
+    final container = ProviderContainer(
+      overrides: [
+        recruitPostRepositoryProvider.overrideWithValue(
+          _Editing(editable, updates),
+        ),
+        recruitPostTodayProvider.overrideWithValue(() => _today),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(recruitPostEditableProvider(5), (_, _) {});
+    await container.read(recruitPostEditableProvider(5).future);
+    container.listen(recruitPostEditProvider(5), (_, _) {});
+    final viewModel = container.read(recruitPostEditProvider(5).notifier);
+
+    expect(
+      container.read(recruitPostEditProvider(5)).draft.description,
+      '처음 소개',
+    );
+    viewModel.setDescription('바꾼 소개');
+    await viewModel.submit(performDate: null);
+
+    expect(updates.single.$1, 5);
+    expect(updates.single.$2.description, '바꾼 소개');
+    expect(container.read(recruitPostEditProvider(5)).recruitPostId, 5);
+  });
+}
+
+/// 수정 화면용 저장소: 공고 하나를 돌려주고 PUT을 기록한다.
+class _Editing extends _Posts {
+  _Editing(this.editable, this.updates) : super(() async => 0);
+
+  final RecruitPostEditable editable;
+  final List<(int, RecruitPostDraft)> updates;
+
+  @override
+  Future<RecruitPostEditable> fetchEditable(int recruitPostId) async =>
+      editable;
+
+  @override
+  Future<void> update(int recruitPostId, RecruitPostDraft draft) async =>
+      updates.add((recruitPostId, draft));
 }

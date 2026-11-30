@@ -23,6 +23,7 @@ Future<void> _pump(
   WidgetTester tester,
   ConcertDetail detail, {
   VoidCallback? onStartRecruitPost,
+  VoidCallback? onManageRecruitPost,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -48,6 +49,7 @@ Future<void> _pump(
             child: ConcertInfoTab(
               detail: detail,
               onStartRecruitPost: onStartRecruitPost,
+              onManageRecruitPost: onManageRecruitPost,
             ),
           ),
         ),
@@ -292,6 +294,40 @@ void main() {
       await _pump(tester, hostLeader);
 
       expect(find.byType(ShowProgressCard), findsNothing);
+    });
+  });
+
+  group('공고 관리 버튼', () {
+    Finder manageButton() => find.descendant(
+      of: find.byType(ShowProgressCard),
+      matching: find.byType(AppButton),
+    );
+
+    testWidgets('공고가 있고 주최 대표자면 보이고, 누르면 알린다', (tester) async {
+      var managed = 0;
+      await _pump(
+        tester,
+        FakeConcertRepository.sample.copyWith(
+          myPermissions: const ConcertPermissions(
+            isHostLeader: true,
+            isTeamLeader: true,
+          ),
+        ),
+        onManageRecruitPost: () => managed++,
+      );
+
+      await tester.tap(manageButton());
+      expect(managed, 1);
+    });
+
+    testWidgets('주최 대표자가 아니면 보이지 않는다', (tester) async {
+      await _pump(
+        tester,
+        FakeConcertRepository.sample,
+        onManageRecruitPost: () {},
+      );
+
+      expect(manageButton(), findsNothing);
     });
   });
 }

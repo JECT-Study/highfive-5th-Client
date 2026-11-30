@@ -159,4 +159,139 @@ void main() {
     final failure = await _failureFor(server, 400, {'code': 'COMMON_004'});
     expect(failure.reason, RecruitPostFailureReason.failed);
   });
+
+  group('수정·마감·삭제', () {
+    Map<String, Object?> detail({
+      String status = 'RECRUITING',
+      String? performDate = '2026-12-20',
+      String careerLevel = 'Y1_TO_3',
+    }) => {
+      'status': 200,
+      'code': 'COMMON_000',
+      'data': {
+        'recruitPostId': 5,
+        'status': status,
+        'deadline': '2026-12-01',
+        'wantedCareerLevel': careerLevel,
+        'teamTypes': ['ORIGINAL_SONGS', 'NEW_CODE', 'FIRST_PERFORMANCE'],
+        'description': '소개',
+        'joinedTeamCount': 1,
+        'recruitTeamCount': 3,
+        'concert': {'concertId': 12, 'performDate': performDate},
+        'teams': <Object?>[],
+        'isFavorite': false,
+        'isMine': false,
+        'canInquire': true,
+      },
+    };
+
+    test('공고 GET을 수정 폼 값으로 옮기고 모르는 코드는 뺀다', () async {
+      server
+        ..status = 200
+        ..body = detail();
+
+      final post = await _repository(server).fetchEditable(5);
+
+      expect(server.requests.single.method, 'GET');
+      expect(server.requests.single.path, '/api/v1/recruit-posts/5');
+      expect(post.recruitPostId, 5);
+      expect(post.closed, isFalse);
+      expect(post.draft.careerLevel, RecruitCareerLevel.oneToThreeYears);
+      expect(post.draft.teamTypes, {
+        RecruitTeamType.firstPerformance,
+        RecruitTeamType.originalSongs,
+      });
+      expect(post.draft.deadline, DateTime(2026, 12, 1));
+      expect(post.draft.description, '소개');
+      expect(post.performDate, DateTime(2026, 12, 20));
+    });
+
+    test('마감 공고·미정 공연·모르는 연주 기간을 그대로 알린다', () async {
+      server
+        ..status = 200
+        ..body = detail(status: 'CLOSED', performDate: null, careerLevel: 'X');
+
+      final post = await _repository(server).fetchEditable(5);
+
+      expect(post.closed, isTrue);
+      expect(post.performDate, isNull);
+      expect(post.draft.careerLevel, isNull);
+    });
+
+    test('다른 공고의 응답은 받지 않는다', () async {
+      server
+        ..status = 200
+        ..body = detail();
+
+      await expectLater(
+        _repository(server).fetchEditable(6),
+        throwsA(
+          isA<RecruitPostFailure>().having(
+            (failure) => failure.reason,
+            'reason',
+            RecruitPostFailureReason.failed,
+          ),
+        ),
+      );
+    });
+
+    test('수정은 작성과 같은 본문으로 PUT 한다', () async {
+      server
+        ..status = 200
+        ..body = {
+          'status': 200,
+          'code': 'COMMON_000',
+          'data': <String, Object?>{},
+        };
+
+      await _repository(server).update(5, _draft);
+
+      final request = server.requests.single;
+      expect(request.method, 'PUT');
+      expect(request.path, '/api/v1/recruit-posts/5');
+      expect(request.body, containsPair('wantedCareerLevel', 'Y1_TO_3'));
+      expect(request.body, containsPair('deadline', '2026-12-01'));
+    });
+
+    test('마감은 POST close, 삭제는 DELETE로 보낸다', () async {
+      server
+        ..status = 200
+        ..body = {
+          'status': 200,
+          'code': 'COMMON_000',
+          'data': <String, Object?>{},
+        };
+
+      await _repository(server).close(5);
+      await _repository(server).delete(5);
+
+      expect(server.requests.map((request) => (request.method, request.path)), [
+        ('POST', '/api/v1/recruit-posts/5/close'),
+        ('DELETE', '/api/v1/recruit-posts/5'),
+      ]);
+    });
+
+    test('없는 공고·마감된 공고 오류를 이유로 옮긴다', () async {
+      Future<RecruitPostFailureReason> reasonOf(int status, String code) async {
+        server
+          ..status = status
+          ..body = {'code': code};
+        try {
+          await _repository(server).close(5);
+        } on RecruitPostFailure catch (failure) {
+          return failure.reason;
+        }
+        fail('실패해야 한다');
+      }
+
+      expect(
+        await reasonOf(404, 'RECRUIT_001'),
+        RecruitPostFailureReason.postMissing,
+      );
+      expect(
+        await reasonOf(400, 'RECRUIT_004'),
+        RecruitPostFailureReason.postClosed,
+      );
+    });
+  });
 }
