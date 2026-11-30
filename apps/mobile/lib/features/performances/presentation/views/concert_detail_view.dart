@@ -15,6 +15,7 @@ import '../providers/concert_participants_providers.dart';
 import '../widgets/concert_info_tab.dart';
 import '../widgets/concert_page_header.dart';
 import '../widgets/concert_management_feedback.dart';
+import '../widgets/recruit_post_load_sheet.dart';
 
 /// 합동공연 페이지 안의 탭. 경로를 나누지 않고 화면 상태로 둔다 (docs/mobile-architecture.md 11절).
 /// Figma의 `티켓 관리` 탭은 티켓 기능에서 값을 더한다.
@@ -41,6 +42,7 @@ class ConcertDetailView extends ConsumerStatefulWidget {
     required this.onEdit,
     this.onDeleted,
     this.onBandTap,
+    this.onCreateRecruitPost,
     this.clock,
   });
 
@@ -52,6 +54,10 @@ class ConcertDetailView extends ConsumerStatefulWidget {
   /// 공연 정보 수정 화면으로 간다. 라우트 표에 수정 화면이 없으면 null이고, 정보 수정 버튼은 비활성이다.
   final VoidCallback? onEdit;
   final ValueChanged<int>? onBandTap;
+
+  /// 모집 공고 작성 화면을 열고, 닫힐 때 끝나는 Future를 돌려준다. 라우트 표에 작성 화면이 없으면 null이고,
+  /// 정보 탭에 "모집 공고 올리기" 카드를 보이지 않는다.
+  final Future<void> Function()? onCreateRecruitPost;
 
   /// 지금 시각(D-day 기준). 없으면 기기 시각이다. 테스트·골든에서 날짜를 정할 때만 넘긴다.
   final DateTime Function()? clock;
@@ -69,6 +75,9 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
 
   /// 다시 시도로 보낸 요청의 결과를 기다리는 중. 자동 재시도 대기와 상태 값이 같아 화면이 따로 기억한다.
   var _retrying = false;
+
+  /// 불러오기 시트나 작성 화면이 열려 있다. 연타로 두 번 열지 않는다.
+  var _openingRecruitPost = false;
 
   @override
   Widget build(BuildContext context) {
@@ -131,6 +140,29 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
     return _page(concert);
   }
 
+  /// 공연 정보 불러오기 시트를 거쳐 공고 작성 또는 공연 정보 수정으로 간다 (Figma 1372:4560).
+  /// 수정을 고르면 수정 후 공연 페이지로 돌아오고, 다시 "모집 공고 올리기"를 눌러야 작성한다.
+  Future<void> _startRecruitPost(ConcertDetail concert) async {
+    if (_openingRecruitPost) return;
+    _openingRecruitPost = true;
+    try {
+      final choice = await showRecruitPostLoadSheet(context, concert: concert);
+      if (!mounted) return;
+      switch (choice) {
+        case RecruitPostLoadChoice.load:
+          await widget.onCreateRecruitPost?.call();
+          // 작성 화면에서 공고를 올렸거나 이미 있던 공고를 만났을 수 있다. 모집 현황을 다시 읽는다.
+          if (mounted) ref.invalidate(concertDetailProvider(concert.concertId));
+        case RecruitPostLoadChoice.edit:
+          widget.onEdit?.call();
+        case null:
+          break;
+      }
+    } finally {
+      _openingRecruitPost = false;
+    }
+  }
+
   Widget _forbidden() => ErrorView(
     key: ConcertDetailView.forbiddenKey,
     message: '이 공연에 참여한 팀만 볼 수 있어요.',
@@ -182,6 +214,9 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
               child: ConcertInfoTab(
                 detail: concert,
                 onBandTap: widget.onBandTap,
+                onStartRecruitPost: widget.onCreateRecruitPost == null
+                    ? null
+                    : () => _startRecruitPost(concert),
               ),
             ),
           ),
