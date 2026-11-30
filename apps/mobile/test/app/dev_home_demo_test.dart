@@ -41,7 +41,9 @@ class _Session extends SessionViewModel {
 Finder keyed(String key) => find.byKey(ValueKey(key));
 
 Future<void> tap(WidgetTester tester, Finder target) async {
-  await tester.ensureVisible(target);
+  await Scrollable.ensureVisible(tester.element(target), alignment: 0.5);
+  await tester.pumpAndSettle();
+  expect(target.hitTestable(), findsOneWidget);
   await tester.tap(target);
   await tester.pumpAndSettle();
 }
