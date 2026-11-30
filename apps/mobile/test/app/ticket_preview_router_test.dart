@@ -10,6 +10,8 @@ import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/ticketing/models/ticket_application_page.dart';
+import 'package:highfive/features/ticketing/models/ticket_account_owner.dart';
+import 'package:highfive/features/ticketing/presentation/providers/ticket_account_owner_providers.dart';
 import 'package:highfive/features/ticketing/models/ticket_role.dart';
 import 'package:highfive/features/ticketing/models/ticket_sales_status.dart';
 import 'package:highfive/features/ticketing/models/ticket_settings.dart';
@@ -58,6 +60,15 @@ void main() {
       null,
     ]) {
       final old = container.read(ticketPageRepositoryProvider);
+      final owners = container.read(ticketAccountOwnerRepositoryProvider);
+      final organizer = (concertId: host.concertId, actorId: host.actorId);
+      const memberId = 'demo-member-a';
+      expect(owners.read(organizer).owner, isNull);
+      owners.assign(organizer, memberId);
+      expect(
+        owners.resolveActor(host.concertId, memberId).canConfirmOnlineDeposit,
+        isTrue,
+      );
       final lease = ticketSettingsLeaseProvider((
         scope: host,
         actorScope: null,
@@ -82,6 +93,22 @@ void main() {
         same(created),
       );
       session.change(next);
+      final newOwners = container.read(ticketAccountOwnerRepositoryProvider);
+      expect(newOwners.read(organizer).owner, isNull);
+      expect(
+        newOwners
+            .resolveActor(host.concertId, memberId)
+            .canConfirmOnlineDeposit,
+        isFalse,
+      );
+      expect(
+        owners.resolveActor(host.concertId, memberId).canConfirmOnlineDeposit,
+        isFalse,
+      );
+      expect(
+        () => owners.assign(organizer, memberId),
+        throwsA(isA<TicketAccountOwnerException>()),
+      );
       expect(container.read(ticketSalesRepositoryProvider), isNot(same(sales)));
       expect(
         () => sales.change(host, savedSchedule, TicketSalesAction.resume),
