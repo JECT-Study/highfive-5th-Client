@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/entry/data/repositories/synthetic_entry_repository.dart';
 import 'package:highfive/features/entry/models/entry_ticket.dart';
@@ -14,6 +17,268 @@ void main() {
   });
 
   tearDown(() => repository.dispose());
+
+  test('같은 콜백의 각 구독은 독립적이고 과거 해제는 새 구독을 지우지 않는다', () {
+    var notifications = 0;
+    void listener() => notifications++;
+    final stopOld = repository.listenChanges(scope, listener);
+    final stopNew = repository.listenChanges(scope, listener);
+    addTearDown(stopOld);
+    addTearDown(stopNew);
+    repository.cancelBooking('demo-booking-pending');
+    expect(notifications, 2);
+
+    stopOld();
+    repository.admit(scope, 'demo-unit-1');
+    stopOld();
+    repository.admit(scope, 'demo-unit-2');
+    expect(notifications, 4);
+
+    stopNew();
+    repository.cancelBooking('demo-booking-pair');
+    expect(notifications, 4);
+  });
+
+  for (final change in ['revoke', 'dispose']) {
+    test('$change 통지의 첫 콜백 실패는 뒤 구독의 권한 폐기를 막거나 원본 예외를 보고하지 않는다', () async {
+      final reports = <FlutterErrorDetails>[];
+      final previousHandler = FlutterError.onError;
+      FlutterError.onError = reports.add;
+      addTearDown(() => FlutterError.onError = previousHandler);
+      final stopFailing = repository.listenChanges(scope, () {
+        throw StateError('private-callback-payload');
+      });
+      addTearDown(stopFailing);
+      final observed = <EntryTotals?>[];
+      final stopRemaining = repository.listenChanges(
+        scope,
+        () => observed.add(repository.totals(scope)),
+      );
+      addTearDown(stopRemaining);
+
+      expect(() {
+        if (change == 'dispose') {
+          repository.dispose();
+        } else {
+          repository.revokeOperator(scope);
+        }
+      }, returnsNormally);
+      stopFailing();
+
+      expect(observed, [null]);
+      expect(
+        repository.inspect(scope, 'demo-unit-1').verdict,
+        EntryVerdict.denied,
+      );
+      repository.cancelBooking('demo-booking-pair');
+      expect(observed, [null]);
+      await Future<void>.value();
+      expect(reports, hasLength(1));
+      expect(reports.single.library, 'entry');
+      expect(
+        reports.single.exceptionAsString(),
+        isNot(contains('private-callback-payload')),
+      );
+      expect(reports.single.stack, isNull);
+      expect(reports.single.informationCollector, isNull);
+    });
+  }
+
+  test('오류 보고 핸들러가 실패해도 이미 기록한 입장의 반환은 성공이고 재시도는 중복이다', () async {
+    final previousHandler = FlutterError.onError;
+    final reported = <FlutterErrorDetails>[];
+    final reporterFailure = StateError('reporter failed');
+    FlutterError.onError = (details) {
+      reported.add(details);
+      throw reporterFailure;
+    };
+    addTearDown(() => FlutterError.onError = previousHandler);
+    final stop = repository.listenChanges(scope, () {
+      throw StateError('private-callback-payload');
+    });
+    addTearDown(stop);
+    final reportingFailed = Completer<Object>();
+    late EntryResult result;
+
+    runZonedGuarded<void>(
+      () {
+        result = repository.admit(scope, 'demo-unit-1');
+      },
+      (error, _) {
+        reportingFailed.complete(error);
+      },
+    );
+    stop();
+
+    expect(result.verdict, EntryVerdict.admitted);
+    expect(result.guest!.remaining, 1);
+    expect(repository.totals(scope)!.entered, 1);
+    expect(
+      repository.admit(scope, 'demo-unit-1').verdict,
+      EntryVerdict.duplicate,
+    );
+    expect(
+      await reportingFailed.future.timeout(const Duration(seconds: 5)),
+      same(reporterFailure),
+    );
+    expect(reported, hasLength(1));
+    expect(
+      reported.single.exceptionAsString(),
+      isNot(contains('private-callback-payload')),
+    );
+  });
+
+  test('입장 통지에서 다른 티켓도 입장하면 반환 상세는 최신 잔여와 최초 시각을 담는다', () {
+    late void Function() stop;
+    stop = repository.listenChanges(scope, () {
+      stop();
+      now = now.add(const Duration(minutes: 1));
+      repository.admit(scope, 'demo-unit-2');
+    });
+    addTearDown(stop);
+
+    final result = repository.admit(scope, 'demo-unit-1');
+
+    expect(result.verdict, EntryVerdict.admitted);
+    expect(result.guest!.ticketId, 'demo-unit-1');
+    expect(result.guest!.remaining, 0);
+    expect(result.enteredAt, DateTime.utc(2026, 11, 28, 9, 30));
+    expect(repository.totals(scope)!.entered, 2);
+    expect(
+      repository.admit(scope, 'demo-unit-1').verdict,
+      EntryVerdict.duplicate,
+    );
+  });
+
+  for (final change in ['revoke', 'scope', 'cancel', 'dispose']) {
+    test('입장 통지 중 $change 변경은 반환 결과에서도 과거 관객 상세를 제거한다', () {
+      late void Function() stop;
+      stop = repository.listenChanges(scope, () {
+        stop();
+        switch (change) {
+          case 'revoke':
+            repository.revokeOperator(scope);
+          case 'scope':
+            repository.activate('demo-concert', 'demo-operator');
+          case 'cancel':
+            repository.cancelBooking('demo-booking-pair');
+          case 'dispose':
+            repository.dispose();
+        }
+      });
+      addTearDown(stop);
+
+      final result = repository.admit(scope, 'demo-unit-1');
+
+      expect(
+        result.verdict,
+        change == 'cancel' ? EntryVerdict.cancelled : EntryVerdict.denied,
+      );
+      expect(result.guest, isNull);
+      expect(result.enteredAt, isNull);
+    });
+  }
+
+  test('회수된 현재 범위는 권한 통지 후 같은 공연의 취소 통지를 받지 않는다', () {
+    var notifications = 0;
+    final stop = repository.listenChanges(scope, () => notifications++);
+    addTearDown(stop);
+    repository.revokeOperator(scope);
+    expect(notifications, 1);
+
+    repository.cancelBooking('demo-booking-pair');
+    repository.cancelBooking('demo-booking-confirmed');
+
+    expect(notifications, 1);
+    expect(repository.totals(scope), isNull);
+  });
+
+  test('실제 입장과 취소만 현재 공연 구독에 통지하고 조회와 재시도는 통지하지 않는다', () {
+    final observed = <(int, int)>[];
+    final stop = repository.listenChanges(scope, () {
+      final totals = repository.totals(scope)!;
+      observed.add((totals.entered, totals.confirmed));
+    });
+    addTearDown(stop);
+
+    repository.inspect(scope, 'demo-unit-1');
+    repository.search(scope, '가상');
+    repository.totals(scope);
+    repository.admit(scope, 'demo-other');
+    repository.admit(scope, 'demo-pending');
+    repository.admit(scope, 'demo-cancelled');
+    repository.cancelBooking('demo-booking-other');
+    repository.cancelBooking('missing');
+    expect(observed, isEmpty);
+
+    repository.admit(scope, 'demo-unit-1');
+    repository.admit(scope, 'demo-unit-1');
+    repository.cancelBooking('demo-booking-pair');
+    repository.cancelBooking('demo-booking-pair');
+    expect(observed, [(1, 3), (0, 1)]);
+
+    stop();
+    repository.cancelBooking('demo-booking-confirmed');
+    expect(observed, [(1, 3), (0, 1)]);
+    expect(repository.totals(scope)!.progress, 0);
+    expect(repository.totals(scope)!.confirmed, 0);
+  });
+
+  test('집계는 신청 건수나 잔여가 아니라 확인된 각 티켓이며 0부터 전체까지 계산한다', () {
+    now = DateTime.utc(2026, 11, 28, 7);
+    expect(repository.totals(scope)!.progress, 0);
+    repository.admit(scope, 'demo-unit-1');
+    expect(repository.totals(scope)!.progress, closeTo(1 / 3, 0.0001));
+    repository.admit(scope, 'demo-unit-2');
+    repository.admit(scope, 'demo-expired');
+    expect(repository.totals(scope)!.entered, 3);
+    expect(repository.totals(scope)!.confirmed, 3);
+    expect(repository.totals(scope)!.progress, 1);
+    repository.cancelBooking('demo-booking-pair');
+    repository.cancelBooking('demo-booking-confirmed');
+    expect(repository.totals(scope)!.entered, 0);
+    expect(repository.totals(scope)!.confirmed, 0);
+    expect(repository.totals(scope)!.progress.isFinite, isTrue);
+    expect(repository.totals(scope)!.progress, 0);
+  });
+
+  test('권한 변경은 과거 범위를 무효화하며 새 범위의 쓰기는 과거 구독에 통지하지 않는다', () {
+    final observed = <EntryTotals?>[];
+    repository.listenChanges(
+      scope,
+      () => observed.add(repository.totals(scope)),
+    );
+    final fresh = repository.activate('demo-concert', 'demo-operator');
+    expect(observed, [null]);
+    repository.admit(fresh, 'demo-unit-1');
+    expect(observed, [null]);
+
+    final current = <EntryTotals?>[];
+    final stop = repository.listenChanges(
+      fresh,
+      () => current.add(repository.totals(fresh)),
+    );
+    repository.revokeOperator(scope);
+    expect(current, isEmpty);
+    repository.revokeOperator(fresh);
+    repository.revokeOperator(fresh);
+    expect(current, [null]);
+    stop();
+  });
+
+  test('폐기는 살아 있는 구독에 거절을 한 번 알리고 이후 명령은 통지하지 않는다', () {
+    final observed = <EntryTotals?>[];
+    repository.listenChanges(
+      scope,
+      () => observed.add(repository.totals(scope)),
+    );
+    repository.dispose();
+    repository.dispose();
+    repository.activate('demo-concert', 'demo-operator');
+    repository.cancelBooking('demo-booking-pair');
+    repository.admit(scope, 'demo-unit-1');
+    expect(observed, [null]);
+  });
 
   test('빈 이름은 명단을 노출하지 않고 결과 건수는 신청 수이며 가짜 뒷자리는 고유하다', () {
     expect(repository.search(scope, '   '), isEmpty);

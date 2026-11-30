@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
 import '../../models/entry_ticket.dart';
 
 /// JECT-171 dev 전용 메모리 원장. 네트워크·카메라·실제 QR·영속 저장소와 연결하지 않는다.
@@ -80,44 +84,74 @@ class SyntheticEntryRepository {
   final _tickets = <String, EntryTicket>{};
   final _entries = <String, DateTime>{};
   final _operators = <(String, String)>{('demo-concert', 'demo-operator')};
-  final _authorityListeners = <void Function()>{};
+  final _listeners = <Object, ({EntryScope scope, void Function() callback})>{};
   EntryScope _scope = EntryScope('demo-concert', 'demo-operator', 0);
   bool _disposed = false;
 
   EntryScope get scope => _scope;
 
-  /// 이 원장의 권한 변경만 동기 통지한다. 반환한 함수로 화면 수명에 맞춰 해제한다.
-  void Function() listenAuthorityChanges(void Function() listener) {
-    _authorityListeners.add(listener);
+  /// 같은 원장의 범위별 로컬 변경 통지다. 네트워크 실시간 구독이 아니다.
+  /// 권한 변경은 과거 범위에도 알리고, 데이터 변경은 현재 공연 범위에만 알린다.
+  void Function() listenChanges(
+    EntryScope requested,
+    void Function() listener,
+  ) {
+    if (_disposed) return () {};
+    final token = Object();
+    _listeners[token] = (scope: requested, callback: listener);
     return () {
-      _authorityListeners.remove(listener);
+      _listeners.remove(token);
     };
   }
 
-  void _notifyAuthorityChanged() {
-    for (final listener in _authorityListeners.toList()) {
-      if (_authorityListeners.contains(listener)) listener();
+  void _notifyChanged({String? concertId}) {
+    for (final subscription in _listeners.entries.toList()) {
+      if (!_listeners.containsKey(subscription.key)) continue;
+      final requested = subscription.value.scope;
+      if (concertId == null ||
+          (_allowed(requested) && requested.concertId == concertId)) {
+        try {
+          subscription.value.callback();
+        } catch (_) {
+          // 원본 예외/스택은 관객 정보를 포함할 수 있어 보고하지 않는다.
+          // 보고 핸들러의 실패도 이미 기록한 명령의 실패로 오인되지 않게 분리한다.
+          scheduleMicrotask(() {
+            FlutterError.reportError(
+              FlutterErrorDetails(
+                exception: FlutterError('Entry change listener failed.'),
+                library: 'entry',
+                context: ErrorDescription(
+                  'while notifying local entry changes',
+                ),
+              ),
+            );
+          });
+        }
+      }
     }
   }
 
   /// 합성 계정/공연 전환. 이전 세션의 결과를 확정할 수 없도록 세대를 바꾼다.
   EntryScope activate(String concertId, String actorId) {
+    if (_disposed) return _scope;
     _scope = EntryScope(concertId, actorId, _scope.generation + 1);
-    _notifyAuthorityChanged();
+    _notifyChanged();
     return _scope;
   }
 
   void revokeOperator(EntryScope requested) {
     if (!_allowed(requested)) return;
     if (_operators.remove((requested.concertId, requested.actorId))) {
-      _notifyAuthorityChanged();
+      _notifyChanged();
     }
   }
 
   void cancelBooking(String bookingId) {
+    if (_disposed) return;
     final booking = _bookings[bookingId];
-    if (booking != null) {
+    if (booking != null && booking.status != EntryBookingStatus.cancelled) {
       _bookings[bookingId] = booking.withStatus(EntryBookingStatus.cancelled);
+      _notifyChanged(concertId: booking.concertId);
     }
   }
 
@@ -157,6 +191,7 @@ class SyntheticEntryRepository {
     final selected = unused.isEmpty ? units.first : unused.first;
     return EntrySearchRow(
       booking: booking,
+      ticketId: selected.id,
       quantity: units.length,
       remaining: unused.length,
       result: _inspect(requested, selected.id, now),
@@ -206,16 +241,14 @@ class SyntheticEntryRepository {
     final latest = _inspect(requested, ticketId, enteredAt);
     if (latest.verdict != EntryVerdict.ready) return latest;
     _entries[ticketId] = enteredAt;
-    final guest = latest.guest!;
+    _notifyChanged(concertId: requested.concertId);
+    // 통지 콜백이 같은 신청의 다른 티켓을 쓰거나 권한/취소 상태를 바꿀 수 있다.
+    final current = inspect(requested, ticketId);
+    if (current.verdict != EntryVerdict.duplicate) return current;
     return EntryResult(
       EntryVerdict.admitted,
-      enteredAt: enteredAt,
-      guest: EntryGuest(
-        ticketId: ticketId,
-        booking: guest.booking,
-        quantity: guest.quantity,
-        remaining: guest.remaining - 1,
-      ),
+      enteredAt: current.enteredAt,
+      guest: current.guest,
     );
   }
 
@@ -235,11 +268,16 @@ class SyntheticEntryRepository {
   }
 
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
-    _authorityListeners.clear();
-    _entries.clear();
-    _tickets.clear();
-    _bookings.clear();
-    _operators.clear();
+    try {
+      _notifyChanged();
+    } finally {
+      _listeners.clear();
+      _entries.clear();
+      _tickets.clear();
+      _bookings.clear();
+      _operators.clear();
+    }
   }
 }

@@ -90,6 +90,9 @@ class EntryTotals {
 
   final int entered;
   final int confirmed;
+
+  /// 확인된 티켓 단위 중 입장한 비율. 분모가 없는 정상 상태는 0으로 표시한다.
+  double get progress => confirmed == 0 ? 0 : entered / confirmed;
 }
 
 /// 허용된 공연의 신청별 표시. [result]는 선택할 한 티켓의 현재 조회 결과다.
@@ -97,12 +100,14 @@ class EntryTotals {
 class EntrySearchRow {
   const EntrySearchRow({
     required this.booking,
+    required this.ticketId,
     required this.quantity,
     required this.remaining,
     required this.result,
   });
 
   final EntryBooking booking;
+  final String ticketId;
   final int quantity;
   final int remaining;
   final EntryResult result;
