@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -17,6 +17,9 @@ import '../features/chat/presentation/widgets/chat_read_boundary.dart';
 import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import '../features/entry/presentation/views/entry_demo_view.dart';
 import '../features/home/presentation/views/home_view.dart';
+import '../features/lineup/presentation/providers/lineup_providers.dart';
+import '../features/lineup/presentation/views/lineup_view.dart';
+import '../features/lineup/presentation/views/setlist_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
 import '../features/performances/models/host_band.dart';
 import '../features/performances/presentation/providers/concert_creation_providers.dart';
@@ -34,6 +37,7 @@ import '../shared/theme/app_colors.dart';
 import 'chat_composition.dart';
 import 'concert_creation_entry.dart';
 import 'dev_home_demo.dart';
+import 'lineup_route_scope.dart';
 import 'main_shell.dart';
 import 'providers.dart';
 import 'routes.dart';
@@ -174,9 +178,20 @@ final routerProvider = Provider<GoRouter>(
     final homeReselections = isDev ? ValueNotifier<int>(0) : null;
     final session = ValueNotifier(ref.read(sessionProvider));
     final rootNavigator = GlobalKey<NavigatorState>();
+    String? pendingLineup;
+    var discardProtectedLocation = false;
     // 원격 및 dev fake 모두 첫 채팅 진입 전 만료를 기록한다.
     ref.listen(chatSessionGateProvider, (_, _) {}, fireImmediately: true);
     ref.listen(sessionProvider, (previous, next) {
+      if (previous?.isLoading == false && next.hasValue && next.value == null) {
+        pendingLineup = null;
+        discardProtectedLocation = previous?.value != null;
+      }
+      if (previous?.value != null &&
+          previous?.value?.accessToken != next.value?.accessToken &&
+          ref.exists(lineupRepositoryProvider)) {
+        ref.invalidate(lineupRepositoryProvider);
+      }
       if (isDev && previous?.value?.accessToken != next.value?.accessToken) {
         ref.invalidate(ticketSettingsStoreProvider);
         if (ref.exists(ticketPageRepositoryProvider)) {
@@ -205,11 +220,34 @@ final routerProvider = Provider<GoRouter>(
         if (isDev && state.matchedLocation == AppRoutes.devTicketPage) {
           return null;
         }
-        return sessionRedirect(
+        final location = state.matchedLocation;
+        final redirect = sessionRedirect(
           session.value,
-          state.matchedLocation,
+          location,
           allowDevEntry: isDev,
         );
+        final destination = AppRoutes.lineupDestination(state.uri);
+        if (redirect != null && destination != null) {
+          if (!discardProtectedLocation) pendingLineup = destination;
+        } else if (location == AppRoutes.login ||
+            location == AppRoutes.splash ||
+            _isTermsDetail(location)) {
+          discardProtectedLocation = false;
+        } else {
+          pendingLineup = null;
+        }
+        if (redirect == AppRoutes.home && pendingLineup != null) {
+          final restored = pendingLineup;
+          pendingLineup = null;
+          return restored;
+        }
+        // 인증 복원이 먼저 끝난 직접 진입도 보관 후 복원한 경로와 같아야 한다.
+        if (redirect == null &&
+            destination != null &&
+            state.uri.toString() != destination) {
+          return destination;
+        }
+        return redirect;
       },
       routes: [
         if (isDev)
@@ -460,6 +498,54 @@ final routerProvider = Provider<GoRouter>(
           ],
         ),
         // 고정 하위 경로(`/shows/new`)는 이보다 먼저 등록한다. 아니면 `new`가 showId로 잡힌다.
+        GoRoute(
+          path: AppRoutes.showLineup,
+          redirect: (_, state) => AppRoutes.lineupDestination(state.uri) == null
+              ? AppRoutes.home
+              : null,
+          pageBuilder: (context, state) {
+            final showId = state.pathParameters['showId']!;
+            return MaterialPage<void>(
+              key: ValueKey((state.pageKey, showId)),
+              child: LineupRouteScope(
+                child: LineupView(
+                  concertId: int.parse(showId),
+                  onExit: () => _leave(context),
+                  onOpenSetlist: (bandId) async {
+                    await context.push<void>(
+                      AppRoutes.showSetlistOf(showId, '$bandId'),
+                    );
+                  },
+                ),
+              ),
+            );
+          },
+        ),
+        GoRoute(
+          path: AppRoutes.showSetlist,
+          redirect: (_, state) => AppRoutes.lineupDestination(state.uri) == null
+              ? AppRoutes.home
+              : null,
+          pageBuilder: (context, state) {
+            final concert = int.parse(state.pathParameters['showId']!);
+            final band = int.parse(state.pathParameters['bandId']!);
+            return MaterialPage<void>(
+              key: ValueKey((state.pageKey, concert, band)),
+              child: Builder(
+                builder: (pageContext) => LineupRouteScope(
+                  child: SetlistView(
+                    concertId: concert,
+                    bandId: band,
+                    canPopRoute: !ModalRoute.of(pageContext)!.isFirst,
+                    onExit: () => context.canPop()
+                        ? context.pop()
+                        : context.go(AppRoutes.showLineupOf(concert)),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
         concertShowRoute(),
         concertBandRoute(),
       ],
@@ -475,6 +561,7 @@ final routerProvider = Provider<GoRouter>(
     appEnvProvider,
     sessionProvider,
     chatSessionGateProvider,
+    lineupRepositoryProvider,
     ticketPageRepositoryProvider,
     ticketSettingsStoreProvider,
     myConcertsRepositoryProvider,

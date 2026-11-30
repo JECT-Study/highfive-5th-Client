@@ -18,6 +18,8 @@ import '../features/chat/data/repositories/chat_repository.dart';
 import '../features/chat/data/repositories/remote_chat_repository.dart';
 import '../features/chat/data/services/chat_service.dart';
 import '../features/chat/data/services/stomp_chat_socket.dart';
+import '../features/lineup/data/repositories/fake_lineup_repository.dart';
+import '../features/lineup/data/repositories/lineup_repository.dart';
 import '../features/performances/data/repositories/concert_creation_repository.dart';
 import '../features/performances/data/repositories/concert_edit_repository.dart';
 import '../features/performances/data/repositories/concert_participants_repository.dart';
@@ -74,6 +76,7 @@ void setupDi(AppEnv env) {
     )
     ..registerLazySingleton(() => TermsService(getIt<Dio>()))
     ..registerLazySingleton(() => TermsRepository(getIt<TermsService>()))
+    ..registerFactory<LineupRepository>(() => FakeLineupRepository())
     ..registerFactory(() => ChatService(getIt<Dio>()))
     // 요청 취소 토큰·캐시·소켓은 로그인 세션마다 새로 만들고 함께 폐기한다.
     ..registerFactory<ChatRepository>(
