@@ -122,3 +122,7 @@ void setupDi(AppEnv env) {
       ),
     );
 }
+
+/// 재설치 후 첫 실행이면 키체인에 남은 세션을 지운다. `setupDi` 다음, 화면을 띄우기 전에 부른다.
+Future<void> clearSessionIfReinstalled() => getIt<SessionRepository>()
+    .clearIfReinstalled(getIt<SharedPreferencesAsync>());
