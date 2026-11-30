@@ -6,8 +6,10 @@ import 'package:highfive/app/env.dart';
 import 'package:highfive/app/providers.dart';
 import 'package:highfive/app/router.dart';
 import 'package:highfive/app/routes.dart';
+import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/features/auth/models/next_step.dart';
 import 'package:highfive/features/auth/models/session.dart';
+import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import 'package:highfive/features/entry/presentation/providers/entry_providers.dart';
@@ -32,6 +34,7 @@ Future<ProviderContainer> _container(Flavor flavor, Session? session) async {
   final container = ProviderContainer(
     overrides: [
       appEnvProvider.overrideWithValue(AppEnv.forFlavorName(flavor.name)),
+      sessionExpiryProvider.overrideWithValue(SessionExpiry()),
       sessionProvider.overrideWith(() => _PreviewSession(session)),
     ],
   );

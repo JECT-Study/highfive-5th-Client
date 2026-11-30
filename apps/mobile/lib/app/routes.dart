@@ -32,9 +32,13 @@ abstract final class AppRoutes {
 
   // 채팅
   static const chatRoom = '/chat/:roomId';
-  static String chatRoomOf(String roomId) => '/chat/$roomId';
+  static const chatRoomSegment = ':roomId';
+  static String chatRoomOf(String roomId) =>
+      '/chat/${Uri.encodeComponent(roomId)}';
   static const chatMembers = '/chat/:roomId/members';
-  static String chatMembersOf(String roomId) => '/chat/$roomId/members';
+  static const chatMembersSegment = 'members';
+  static String chatMembersOf(String roomId) =>
+      '/chat/${Uri.encodeComponent(roomId)}/members';
 
   // 마이·설정·알림
   static const myProfileEdit = '/my/profile/edit';
@@ -62,6 +66,10 @@ abstract final class AppRoutes {
   static const showSetlist = '/shows/:showId/setlist/:bandId';
   static String showSetlistOf(String showId, String bandId) =>
       '/shows/$showId/setlist/$bandId';
+  // 정보 탭 참여 밴드에서 여는 밴드 프로필 (읽기 전용). 밴드 기능의 /bands/:bandId 화면이 생기면 그쪽으로 옮긴다.
+  static const showBand = '/shows/:showId/bands/:bandId';
+  static String showBandOf(String showId, String bandId) =>
+      '/shows/$showId/bands/$bandId';
   static const showRoles = '/shows/:showId/roles';
   static String showRolesOf(String showId) => '/shows/$showId/roles';
   static const showAccountOwner = '/shows/:showId/account-owner';
@@ -83,6 +91,7 @@ abstract final class AppRoutes {
 
   // dev 빌드 전용 (prod 라우터에는 등록하지 않는다)
   static const devWidgets = '/dev/widgets';
+  static const devTicketPage = '/dev/ticket-page';
   static const devEntry = '/dev/entry';
   static const devHome = '/dev/home';
 }

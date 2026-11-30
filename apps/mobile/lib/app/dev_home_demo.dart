@@ -11,7 +11,6 @@ import '../features/entry/presentation/views/entry_demo_view.dart';
 import '../features/entry/presentation/views/onsite_application_view.dart';
 import '../features/entry/presentation/widgets/entry_dev_cases_panel.dart';
 import '../features/home/models/home_show_phase.dart';
-import '../features/home/presentation/views/home_view.dart';
 import '../features/home/presentation/widgets/home_concert_card.dart';
 import '../shared/theme/app_spacing.dart';
 import '../shared/widgets/app_button.dart';
@@ -26,11 +25,13 @@ class DevHomeDemo extends ConsumerWidget {
     this.onBack,
     this.homeReselections,
     this.canPop = true,
+    this.buildHome,
   });
 
   final VoidCallback? onBack;
   final Listenable? homeReselections;
   final bool canPop;
+  final Widget Function(Widget)? buildHome;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -41,6 +42,7 @@ class DevHomeDemo extends ConsumerWidget {
       onBack: onBack,
       isActive: isActive,
       homeReselections: homeReselections,
+      buildHome: buildHome,
       canPop: canPop,
     );
     if (router == null) return ledger(() => true);
@@ -63,12 +65,14 @@ class _HomeLedgerOwner extends ConsumerStatefulWidget {
     this.onBack,
     required this.isActive,
     this.homeReselections,
+    this.buildHome,
     required this.canPop,
   });
 
   final VoidCallback? onBack;
   final bool Function() isActive;
   final Listenable? homeReselections;
+  final Widget Function(Widget)? buildHome;
   final bool canPop;
 
   @override
@@ -96,6 +100,7 @@ class _HomeLedgerOwnerState extends ConsumerState<_HomeLedgerOwner> {
         onBack: widget.onBack,
         isActive: widget.isActive,
         homeReselections: widget.homeReselections,
+        buildHome: widget.buildHome,
         canPop: widget.canPop,
       ),
     );
@@ -111,6 +116,7 @@ class _HomeNavigation extends ConsumerStatefulWidget {
     required this.isActive,
     this.onBack,
     this.homeReselections,
+    this.buildHome,
     required this.canPop,
   });
 
@@ -119,6 +125,7 @@ class _HomeNavigation extends ConsumerStatefulWidget {
   final VoidCallback? onBack;
   final bool Function() isActive;
   final Listenable? homeReselections;
+  final Widget Function(Widget)? buildHome;
   final bool canPop;
 
   @override
@@ -289,164 +296,178 @@ class _HomeNavigationState extends ConsumerState<_HomeNavigation> {
               (label: '입금 대기', value: '${applications.pending}건'),
             ],
           ];
-    final page = HomeView(
-      concert: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.x4,
-        children: [
-          const AppNotice(message: 'DEV · 합성 공연 · 실제 신청·입금·입장이 아닙니다.'),
-          HomeConcertCard(
-            phase: phase,
-            title: scope.concertId == 'demo-concert' ? '합성 공연' : '다른 합성 공연',
-            details: day
-                ? const ['11.28', '공연 19:00', '입장 18:00']
-                : const ['2026.11.28', '서울', '2팀'],
-            bands: const [
-              (name: '합성 밴드', image: null),
-              (name: '예시 밴드', image: null),
-            ],
-            stats: stats,
-            nextSchedule: (
-              label: '다음 일정',
-              value: _emptySchedule ? '일정 없음' : '11.28 리허설',
-            ),
-            canReadStatus: totals != null,
-            canReadSales: _repository.onsiteSalesOpen(scope) != null,
-            entryLabel: existingListOnly ? '현장 신청 목록' : '현장 입장',
-            onApplication:
-                phase == HomeShowPhase.dayOpen &&
-                    _repository.onsiteSalesOpen(scope) == true
-                ? () {
-                    if (!current() ||
-                        _phase != HomeShowPhase.dayOpen ||
-                        _repository.onsiteSalesOpen(scope) != true) {
-                      return;
-                    }
-                    ref
-                        .read(onsiteApplicationViewModelProvider.notifier)
-                        .openApplicationSheet();
-                    _applicationOrigin = _Surface.home;
-                    _move(_Surface.application);
-                  }
-                : null,
-            onEntry: totals == null && !existingListOnly
-                ? null
-                : () {
-                    if (!current() ||
-                        (_phase != HomeShowPhase.dayOpen &&
-                            _phase != HomeShowPhase.dayClosed)) {
-                      return;
-                    }
-                    if (_repository.totals(scope) != null) {
-                      ref.read(entryViewModelProvider.notifier).closeSearch();
-                      _move(_Surface.entry);
-                    } else if (_phase == HomeShowPhase.dayClosed &&
-                        _repository.onsiteApplications(scope) != null) {
+    final operations = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.x4,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.x4,
+          children: [
+            const AppNotice(message: 'DEV · 합성 공연 · 실제 신청·입금·입장이 아닙니다.'),
+            HomeConcertCard(
+              phase: phase,
+              title: scope.concertId == 'demo-concert' ? '합성 공연' : '다른 합성 공연',
+              details: day
+                  ? const ['11.28', '공연 19:00', '입장 18:00']
+                  : const ['2026.11.28', '서울', '2팀'],
+              bands: const [
+                (name: '합성 밴드', image: null),
+                (name: '예시 밴드', image: null),
+              ],
+              stats: stats,
+              nextSchedule: (
+                label: '다음 일정',
+                value: _emptySchedule ? '일정 없음' : '11.28 리허설',
+              ),
+              canReadStatus: totals != null,
+              canReadSales: _repository.onsiteSalesOpen(scope) != null,
+              entryLabel: existingListOnly ? '현장 신청 목록' : '현장 입장',
+              onApplication:
+                  phase == HomeShowPhase.dayOpen &&
+                      _repository.onsiteSalesOpen(scope) == true
+                  ? () {
+                      if (!current() ||
+                          _phase != HomeShowPhase.dayOpen ||
+                          _repository.onsiteSalesOpen(scope) != true) {
+                        return;
+                      }
+                      ref
+                          .read(onsiteApplicationViewModelProvider.notifier)
+                          .openApplicationSheet();
                       _applicationOrigin = _Surface.home;
                       _move(_Surface.application);
                     }
-                  },
-          ),
-        ],
-      ),
-      devControls: EntryDevCasesPanel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.x2,
-          children: [
-            for (final item in [
-              (
-                key: 'beforeSales',
-                label: '판매 전',
-                now: DateTime.utc(2026, 11, 19),
-                open: true,
-              ),
-              (
-                key: 'selling',
-                label: '판매 중',
-                now: DateTime.utc(2026, 11, 27, 14, 59),
-                open: true,
-              ),
-              (
-                key: 'dayOpen',
-                label: '공연 당일',
-                now: DateTime.utc(2026, 11, 28, 9, 30),
-                open: true,
-              ),
-              (
-                key: 'dayClosed',
-                label: '현장 판매 마감',
-                now: DateTime.utc(2026, 11, 28, 9, 30),
-                open: false,
-              ),
-              (
-                key: 'midnight',
-                label: 'KST 11.28 00:00',
-                now: DateTime.utc(2026, 11, 27, 15),
-                open: true,
-              ),
-            ])
-              AppButton(
-                key: ValueKey('home_case_${item.key}'),
-                label: 'DEV · ${item.label}',
-                variant: AppButtonVariant.weak,
-                onPressed: () {
-                  if (current()) _case(item.now, open: item.open);
-                },
-              ),
-            AppButton(
-              key: const ValueKey('home_empty_schedule'),
-              label: 'DEV · 빈 일정 전환',
-              variant: AppButtonVariant.weak,
-              onPressed: () {
-                if (!current()) return;
-                setState(() {
-                  _emptySchedule = !_emptySchedule;
-                  _revision++;
-                });
-              },
+                  : null,
+              onEntry: totals == null && !existingListOnly
+                  ? null
+                  : () {
+                      if (!current() ||
+                          (_phase != HomeShowPhase.dayOpen &&
+                              _phase != HomeShowPhase.dayClosed)) {
+                        return;
+                      }
+                      if (_repository.totals(scope) != null) {
+                        ref.read(entryViewModelProvider.notifier).closeSearch();
+                        _move(_Surface.entry);
+                      } else if (_phase == HomeShowPhase.dayClosed &&
+                          _repository.onsiteApplications(scope) != null) {
+                        _applicationOrigin = _Surface.home;
+                        _move(_Surface.application);
+                      }
+                    },
             ),
-            for (final actor in [
-              'demo-operator',
-              'demo-deposit-only',
-              'demo-denied',
-            ])
+          ],
+        ),
+        EntryDevCasesPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.x2,
+            children: [
+              for (final item in [
+                (
+                  key: 'beforeSales',
+                  label: '판매 전',
+                  now: DateTime.utc(2026, 11, 19),
+                  open: true,
+                ),
+                (
+                  key: 'selling',
+                  label: '판매 중',
+                  now: DateTime.utc(2026, 11, 27, 14, 59),
+                  open: true,
+                ),
+                (
+                  key: 'dayOpen',
+                  label: '공연 당일',
+                  now: DateTime.utc(2026, 11, 28, 9, 30),
+                  open: true,
+                ),
+                (
+                  key: 'dayClosed',
+                  label: '현장 판매 마감',
+                  now: DateTime.utc(2026, 11, 28, 9, 30),
+                  open: false,
+                ),
+                (
+                  key: 'midnight',
+                  label: 'KST 11.28 00:00',
+                  now: DateTime.utc(2026, 11, 27, 15),
+                  open: true,
+                ),
+              ])
+                AppButton(
+                  key: ValueKey('home_case_${item.key}'),
+                  label: 'DEV · ${item.label}',
+                  variant: AppButtonVariant.weak,
+                  onPressed: () {
+                    if (current()) _case(item.now, open: item.open);
+                  },
+                ),
               AppButton(
-                key: ValueKey('home_actor_$actor'),
-                label: 'DEV · $actor',
+                key: const ValueKey('home_empty_schedule'),
+                label: 'DEV · 빈 일정 전환',
                 variant: AppButtonVariant.weak,
                 onPressed: () {
                   if (!current()) return;
-                  _repository.activate(scope.concertId, actor);
+                  setState(() {
+                    _emptySchedule = !_emptySchedule;
+                    _revision++;
+                  });
                 },
               ),
-            AppButton(
-              key: const ValueKey('home_other_concert'),
-              label: 'DEV · 공연 전환',
-              variant: AppButtonVariant.weak,
-              onPressed: () {
-                if (!current()) return;
-                _repository.activate(
-                  scope.concertId == 'demo-concert'
-                      ? 'demo-other-concert'
-                      : 'demo-concert',
-                  scope.actorId,
-                );
-              },
-            ),
-            if (widget.onBack case final back?)
+              for (final actor in [
+                'demo-operator',
+                'demo-deposit-only',
+                'demo-denied',
+              ])
+                AppButton(
+                  key: ValueKey('home_actor_$actor'),
+                  label: 'DEV · $actor',
+                  variant: AppButtonVariant.weak,
+                  onPressed: () {
+                    if (!current()) return;
+                    _repository.activate(scope.concertId, actor);
+                  },
+                ),
               AppButton(
-                key: const ValueKey('home_preview_back'),
-                label: '프리뷰 닫기',
+                key: const ValueKey('home_other_concert'),
+                label: 'DEV · 공연 전환',
                 variant: AppButtonVariant.weak,
                 onPressed: () {
-                  if (current()) back();
+                  if (!current()) return;
+                  _repository.activate(
+                    scope.concertId == 'demo-concert'
+                        ? 'demo-other-concert'
+                        : 'demo-concert',
+                    scope.actorId,
+                  );
                 },
               ),
-          ],
+              if (widget.onBack case final back?)
+                AppButton(
+                  key: const ValueKey('home_preview_back'),
+                  label: '프리뷰 닫기',
+                  variant: AppButtonVariant.weak,
+                  onPressed: () {
+                    if (current()) back();
+                  },
+                ),
+            ],
+          ),
         ),
-      ),
+      ],
     );
+    final page =
+        widget.buildHome?.call(operations) ??
+        Scaffold(
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.x4),
+              child: operations,
+            ),
+          ),
+        );
     final onBack = widget.onBack;
     if (onBack == null) return page;
     void exitPreview() {

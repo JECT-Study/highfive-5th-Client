@@ -8,8 +8,10 @@ import 'package:highfive/app/main_shell.dart';
 import 'package:highfive/app/providers.dart';
 import 'package:highfive/app/router.dart';
 import 'package:highfive/app/routes.dart';
+import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/features/auth/models/next_step.dart';
 import 'package:highfive/features/auth/models/session.dart';
+import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import 'package:highfive/features/entry/models/entry_ticket.dart';
@@ -68,6 +70,7 @@ Future<ProviderContainer> start(
   final container = ProviderContainer(
     overrides: [
       appEnvProvider.overrideWithValue(AppEnv.forFlavorName(flavor.name)),
+      sessionExpiryProvider.overrideWithValue(SessionExpiry()),
       sessionProvider.overrideWith(() => _Session(session)),
     ],
   );
