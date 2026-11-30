@@ -14,6 +14,10 @@ import '../features/auth/data/services/auth_service.dart';
 import '../features/auth/data/services/google_auth_service.dart';
 import '../features/auth/data/services/kakao_auth_service.dart';
 import '../features/auth/data/services/terms_service.dart';
+import '../features/chat/data/repositories/chat_repository.dart';
+import '../features/chat/data/repositories/remote_chat_repository.dart';
+import '../features/chat/data/services/chat_service.dart';
+import '../features/chat/data/services/stomp_chat_socket.dart';
 import 'env.dart';
 
 /// 앱 공통 객체를 생성·연결한다. 앱 시작 시 한 번만 호출한다.
@@ -58,5 +62,18 @@ void setupDi(AppEnv env) {
       ),
     )
     ..registerLazySingleton(() => TermsService(getIt<Dio>()))
-    ..registerLazySingleton(() => TermsRepository(getIt<TermsService>()));
+    ..registerLazySingleton(() => TermsRepository(getIt<TermsService>()))
+    ..registerLazySingleton(() => ChatService(getIt<Dio>()))
+    // 채팅 저장소는 로그인 세션마다 새로 만든다 (캐시·소켓을 세션과 함께 버린다).
+    // 언제 만들고 폐기할지는 `chat_composition.dart`가 정한다.
+    // 소켓은 연결할 때마다 저장된 액세스 토큰을 읽는다. 재발급은 위 Dio의 인터셉터만 한다.
+    ..registerFactory<ChatRepository>(
+      () => RemoteChatRepository(
+        service: getIt<ChatService>(),
+        socket: StompChatSocket(url: env.chatSocketUrl),
+        readAccessToken: () =>
+            getIt<SecureStore>().read(SecureStore.accessTokenKey),
+        expiry: getIt<SessionExpiry>(),
+      ),
+    );
 }

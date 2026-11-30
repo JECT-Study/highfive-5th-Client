@@ -83,7 +83,7 @@ void main() {
     expect(await pending, isNull);
     expect(container.read(provider).hasError, isFalse);
     expect(
-      await container.read(chatRepositoryProvider)!.rooms().first,
+      await container.read(chatRepositoryProvider)!.inbox().first,
       isEmpty,
     );
   });

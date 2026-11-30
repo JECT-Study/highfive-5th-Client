@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart';
-import 'package:highfive/features/chat/data/repositories/chat_repository.dart';
 import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/models/inquiry_decision.dart';
@@ -43,15 +42,15 @@ InquiryTarget inquiry({
   applicant: applicant,
 );
 
-Future<ChatRoom> performance(ChatRepository repository) async =>
+Future<ChatRoom> performance(FakeChatRepository repository) async =>
     (await repository.rooms().first).singleWhere(
       (room) => room.kind == ChatRoomKind.performance,
     );
 
 void main() {
   late FakeChatStore store;
-  late ChatRepository host;
-  late ChatRepository applicant;
+  late FakeChatRepository host;
+  late FakeChatRepository applicant;
 
   setUp(() {
     store = FakeChatStore(

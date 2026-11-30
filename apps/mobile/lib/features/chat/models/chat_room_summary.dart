@@ -1,0 +1,43 @@
+import 'chat_room.dart';
+import 'inquiry_decision.dart';
+
+/// 문의 방향. 서버 `direction` (RECEIVED 우리 공고에 온 문의 / SENT 보낸 문의).
+enum ChatInquiryDirection { received, sent }
+
+/// 메시지함 한 줄. 서버 `GET /api/v1/chat-rooms` 항목이 주는 정보만 가진다.
+/// 방 전체(양쪽 밴드·메시지·권한)는 방을 열 때 [ChatRoom]으로 받는다.
+class ChatRoomSummary {
+  const ChatRoomSummary({
+    required this.id,
+    required this.kind,
+    required this.name,
+    required this.subtitle,
+    this.direction,
+    this.lastMessage,
+    this.lastActivityAt,
+    this.decision = InquiryDecision.pending,
+    this.unreadCount = 0,
+  });
+
+  final String id;
+  final ChatRoomKind kind;
+
+  /// 문의방은 상대 밴드 이름, 공연방은 공연 제목.
+  final String name;
+
+  /// 공연(공고) 제목.
+  final String subtitle;
+
+  /// 공연방은 null.
+  final ChatInquiryDirection? direction;
+
+  /// 마지막 메시지 문구. 아직 없으면 null.
+  final String? lastMessage;
+
+  /// 정렬 기준 시각. 서버는 메시지가 없으면 방을 만든 시각을 준다.
+  final DateTime? lastActivityAt;
+  final InquiryDecision decision;
+
+  /// 서버에 안 읽은 수 API가 없어 실서버 항목은 항상 0이다.
+  final int unreadCount;
+}

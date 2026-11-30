@@ -31,8 +31,8 @@ class InquiryChatView extends ConsumerWidget {
   final VoidCallback? onMore;
   final Widget? demoControls;
 
-  /// 운영 공연 상세가 연결되면 이 경계에서 서버 확인 후 이동한다.
-  /// 현재 기본 동작은 fake 세션의 참여 밴드만 보여주는 데모 화면이다.
+  /// 합동 공연 페이지로 가는 경계. 주입되지 않으면 바로가기를 비활성으로 둔다.
+  /// fake 세션([demoControls]가 있을 때)만 참여 밴드 데모 화면으로 대신한다.
   final ValueChanged<ConcertMembershipGrant>? onOpenConcert;
 
   @override
@@ -41,7 +41,7 @@ class InquiryChatView extends ConsumerWidget {
     final command = ref.watch(inquiryDecisionProvider(roomId));
 
     Widget panel(BuildContext roomContext, ChatRoom room) {
-      final revision = repository?.actor.roleRevision;
+      final revision = room.access.roleRevision;
       return Padding(
         padding: room.decision == InquiryDecision.pending
             ? const EdgeInsets.all(AppSpacing.x5)
@@ -59,7 +59,9 @@ class InquiryChatView extends ConsumerWidget {
                   .decide(decision, expectedRevision: revision);
             }
           },
-          onOpenConcert: room.membershipGrant == null
+          onOpenConcert:
+              room.membershipGrant == null ||
+                  (onOpenConcert == null && demoControls == null)
               ? null
               : () async {
                   final route = ModalRoute.of(roomContext);

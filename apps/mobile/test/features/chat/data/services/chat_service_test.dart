@@ -1,0 +1,232 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/core/error/app_exception.dart';
+import 'package:highfive/features/chat/data/services/chat_service.dart';
+
+import '../chat_api_stub.dart';
+
+void main() {
+  late ChatApiStub api;
+  late ChatService service;
+
+  setUp(() {
+    api = ChatApiStub();
+    service = ChatService(chatTestDio(api));
+  });
+
+  for (final status in [201, 200]) {
+    test('문의하기는 공고와 밴드를 보내고 $status 응답의 방 id를 읽는다', () async {
+      api.reply('POST /api/v1/chat-rooms/inquiries', {
+        'chatRoomId': 3,
+        'created': status == 201,
+      }, status: status);
+
+      final created = await service.createInquiry(recruitPostId: 11, bandId: 2);
+
+      final request = api.requests.single;
+      expect(request.data, {'recruitPostId': 11, 'bandId': 2});
+      expect(created.chatRoomId, 3);
+    });
+  }
+
+  test('메시지함은 page·size로 조회하고 항목과 다음 쪽 여부를 읽는다', () async {
+    api.reply('GET /api/v1/chat-rooms', {
+      'content': [
+        {
+          'chatRoomId': 3,
+          'type': 'INQUIRY',
+          'direction': 'RECEIVED',
+          'inquiryStatus': 'PENDING',
+          'concertId': 7,
+          'concertTitle': 'Loud Sunday',
+          'counterpartBand': {'bandId': 2, 'name': '소음공장'},
+          'lastMessage': {
+            'messageId': 12,
+            'type': 'TEXT',
+            'systemType': null,
+            'content': '안녕하세요',
+            'createdAt': '2026-11-29T14:00:00',
+          },
+          'lastActivityAt': '2026-11-29T14:00:00',
+        },
+        {
+          'chatRoomId': 4,
+          'type': 'INQUIRY',
+          'direction': 'SENT',
+          'inquiryStatus': 'ACCEPTED',
+          'concertId': 8,
+          'concertTitle': '다른 공연',
+          'counterpartBand': {'bandId': 5, 'name': '상대'},
+          'lastMessage': null,
+          'lastActivityAt': '2026-11-28T09:30:00',
+        },
+      ],
+      'page': 2,
+      'size': 20,
+      'totalElements': 22,
+      'totalPages': 2,
+      'hasNext': false,
+    });
+
+    final page = await service.fetchRooms(page: 2, size: 20);
+
+    expect(api.requests.single.queryParameters, {'page': 2, 'size': 20});
+    expect(page.hasNext, isFalse);
+    expect(page.content.first.chatRoomId, 3);
+    expect(page.content.first.direction, 'RECEIVED');
+    expect(page.content.first.counterpartBand.name, '소음공장');
+    expect(page.content.first.lastMessage!.content, '안녕하세요');
+    expect(page.content.first.lastActivityAt, DateTime(2026, 11, 29, 14));
+    expect(page.content.last.inquiryStatus, 'ACCEPTED');
+    expect(page.content.last.lastMessage, isNull);
+  });
+
+  test('방 상세는 양쪽 밴드·내 밴드·쓰기와 답변 권한을 읽는다', () async {
+    api.reply(
+      'GET /api/v1/chat-rooms/3',
+      chatDetailJson(myBandIds: [3], canWrite: false, canAnswer: true),
+    );
+
+    final detail = await service.fetchRoom(3);
+
+    expect(detail.chatRoomId, 3);
+    expect(detail.inquiryStatus, 'PENDING');
+    expect(detail.recruitPostId, 11);
+    expect(detail.concertId, 7);
+    expect(detail.targetBand.bandId, 3);
+    expect(detail.inquirerBand.name, '소음공장');
+    expect(detail.myBandIds, [3]);
+    expect(detail.canWrite, isFalse);
+    expect(detail.canAnswer, isTrue);
+  });
+
+  test('메시지 조회는 처음에는 size만, 이어서는 before 커서를 보낸다', () async {
+    api
+      ..reply(
+        'GET /api/v1/chat-rooms/3/messages',
+        chatPageJson([12, 11], hasNext: true, nextCursor: 11),
+      )
+      ..reply('GET /api/v1/chat-rooms/3/messages', chatPageJson([10]));
+
+    final first = await service.fetchMessages(3, size: 30);
+    final older = await service.fetchMessages(3, before: 11, size: 30);
+
+    expect(api.requests.first.queryParameters, {'size': 30});
+    expect(api.requests.last.queryParameters, {'before': 11, 'size': 30});
+    expect(first.messages.map((message) => message.messageId), [12, 11]);
+    expect(first.hasNext, isTrue);
+    expect(first.nextCursor, 11);
+    expect(first.messages.first.senderBandId, 2);
+    expect(first.messages.first.createdAt, DateTime(2026, 11, 29, 14));
+    expect(older.hasNext, isFalse);
+    expect(older.nextCursor, isNull);
+  });
+
+  test('메시지 보내기는 content만 보내고 저장된 메시지를 읽는다', () async {
+    api.reply(
+      'POST /api/v1/chat-rooms/3/messages',
+      chatMessageJson(13, content: '안녕하세요'),
+      status: 201,
+    );
+
+    final message = await service.sendMessage(3, content: '안녕하세요');
+
+    expect(api.requests.single.data, {'content': '안녕하세요'});
+    expect(message.messageId, 13);
+    expect(message.type, 'TEXT');
+    expect(message.content, '안녕하세요');
+  });
+
+  for (final (path, systemType) in [
+    ('accept', 'ACCEPTED'),
+    ('reject', 'REJECTED'),
+  ]) {
+    test('$path는 본문 없이 보내고 $systemType 시스템 메시지를 읽는다', () async {
+      api.reply(
+        'POST /api/v1/chat-rooms/3/$path',
+        chatMessageJson(14, systemType: systemType),
+      );
+
+      final message = path == 'accept'
+          ? await service.accept(3)
+          : await service.reject(3);
+
+      expect(api.requests.single.data, isNull);
+      expect(message.type, 'SYSTEM');
+      expect(message.systemType, systemType);
+      expect(message.senderUserId, isNull);
+      expect(message.content, isNull);
+    });
+  }
+
+  // 호출별로 명세가 적은 오류 코드 (Swagger 태그 채팅, docs/api/chat.md).
+  final calls =
+      <String, (String, Future<Object?> Function(ChatService), List<String>)>{
+        '문의하기': (
+          'POST /api/v1/chat-rooms/inquiries',
+          (service) => service.createInquiry(recruitPostId: 11, bandId: 2),
+          ['AUTH_005', 'RECRUIT_001', 'CHAT_002', 'CHAT_004', 'CHAT_006'],
+        ),
+        '메시지함': (
+          'GET /api/v1/chat-rooms',
+          (service) => service.fetchRooms(page: 1, size: 20),
+          [],
+        ),
+        '방 상세': (
+          'GET /api/v1/chat-rooms/3',
+          (service) => service.fetchRoom(3),
+          ['CHAT_001', 'AUTH_005'],
+        ),
+        '메시지 조회': (
+          'GET /api/v1/chat-rooms/3/messages',
+          (service) => service.fetchMessages(3, size: 30),
+          ['CHAT_001', 'AUTH_005'],
+        ),
+        '메시지 보내기': (
+          'POST /api/v1/chat-rooms/3/messages',
+          (service) => service.sendMessage(3, content: '안녕하세요'),
+          ['CHAT_001', 'AUTH_005', 'CHAT_005', 'COMMON_004'],
+        ),
+        '수락': (
+          'POST /api/v1/chat-rooms/3/accept',
+          (service) => service.accept(3),
+          ['CHAT_001', 'AUTH_005', 'CHAT_003', 'CONCERT_001'],
+        ),
+        '거절': (
+          'POST /api/v1/chat-rooms/3/reject',
+          (service) => service.reject(3),
+          ['CHAT_001', 'AUTH_005', 'CHAT_003'],
+        ),
+      };
+  const statusOf = {
+    'CHAT_001': 404,
+    'CHAT_002': 400,
+    'CHAT_003': 409,
+    'CHAT_004': 400,
+    'CHAT_005': 400,
+    'CHAT_006': 409,
+    'RECRUIT_001': 404,
+    'CONCERT_001': 404,
+    'AUTH_005': 403,
+    'AUTH_001': 401,
+    'AUTH_002': 401,
+    'AUTH_003': 401,
+    'COMMON_004': 400,
+  };
+  for (final MapEntry(key: name, value: (route, call, codes))
+      in calls.entries) {
+    for (final code in [...codes, 'AUTH_001', 'AUTH_002', 'AUTH_003']) {
+      test('$name 오류 $code는 상태와 코드를 담은 ApiException이 된다', () async {
+        api.fail(route, statusOf[code]!, code);
+
+        await expectLater(
+          call(service),
+          throwsA(
+            isA<ApiException>()
+                .having((error) => error.statusCode, 'status', statusOf[code])
+                .having((error) => error.code, 'code', code),
+          ),
+        );
+      });
+    }
+  }
+}

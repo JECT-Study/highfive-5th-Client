@@ -50,7 +50,8 @@ class AppEnv {
 
   final Flavor flavor;
 
-  /// 명시적 dev fake만 허용한다. prod에서는 이 값과 무관하게 차단한다.
+  /// 채팅을 실서버 대신 fake 세션으로 돌린다. 명시적 dev fake만 허용하며
+  /// prod에서는 이 값과 무관하게 실서버를 쓴다.
   final bool chatFakeEnabled;
   final String apiBaseUrl;
 
@@ -69,4 +70,12 @@ class AppEnv {
       '620350281095-d3ubpmrm04ipo0gakrommsd3l7qjs4h0.apps.googleusercontent.com';
 
   bool get isDev => flavor == Flavor.dev;
+
+  /// 채팅 WebSocket(STOMP) 주소. API와 같은 호스트의 `/ws` (docs/api/chat.md).
+  String get chatSocketUrl {
+    final api = Uri.parse(apiBaseUrl);
+    return api
+        .replace(scheme: api.scheme == 'http' ? 'ws' : 'wss', path: '/ws')
+        .toString();
+  }
 }

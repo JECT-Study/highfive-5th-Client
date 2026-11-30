@@ -12,6 +12,7 @@ import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart'
 import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/models/inquiry_decision.dart';
+import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/chat/presentation/views/concert_chat_room_view.dart';
 import 'package:highfive/features/chat/presentation/views/inquiry_chat_view.dart';
 import 'package:highfive/features/chat/presentation/view_models/chat_command_view_model.dart';
@@ -48,6 +49,12 @@ ProviderContainer _container([
     appEnvProvider.overrideWithValue(_env(flavor, enabled)),
     sessionProvider.overrideWith(_Session.new),
     sessionExpiryProvider.overrideWithValue(SessionExpiry()),
+    // fake를 켜지 않은 조합은 실서버 저장소를 만든다. 네트워크 없는 저장소로 바꿔 끼운다.
+    chatRepositoryFactoryProvider.overrideWithValue(
+      () =>
+          FakeChatStore(actors: ChatDemoFixture.actors)
+              .bind(ChatDemoFixture.applicant.id),
+    ),
   ],
 );
 
@@ -78,7 +85,7 @@ void main() {
           addTearDown(container.dispose);
           final (store, room, before) = (await tester.runAsync(() async {
             final store = container.read(chatFakeStoreProvider)!;
-            final old = container.read(appChatRepositoryProvider)!;
+            final old = container.read(chatDemoRepositoryProvider)!;
             final inquiry = await old.openInquiry(ChatDemoFixture.target);
             if (kind == ChatRoomKind.performance) {
               await store
@@ -260,7 +267,7 @@ void main() {
             tester.widget<TextField>(find.byType(TextField)).controller!.text,
             '새 대표자 대화',
           );
-          final newActor = container.read(appChatRepositoryProvider)!;
+          final newActor = container.read(chatDemoRepositoryProvider)!;
           expect(
             (await tester.runAsync(() => newActor.watchRoom(room.id).first))!
                 .messages
@@ -272,7 +279,7 @@ void main() {
             find.byTooltip(kind == ChatRoomKind.inquiry ? '보내기' : '메시지 보내기'),
           );
           await tester.pumpAndSettle();
-          final current = container.read(appChatRepositoryProvider)!;
+          final current = container.read(chatDemoRepositoryProvider)!;
           final history = (await tester.runAsync(
             () => current.watchRoom(room.id).first,
           ))!.messages;
@@ -294,7 +301,7 @@ void main() {
           await tester.pumpAndSettle();
           staleEvent();
           await tester.pumpAndSettle();
-          final fresh = container.read(appChatRepositoryProvider)!;
+          final fresh = container.read(chatDemoRepositoryProvider)!;
           expect(fresh.actor.role, ChatRole.leader);
           expect(await tester.runAsync(() => fresh.rooms().first), isEmpty);
           expect(
@@ -320,7 +327,7 @@ void main() {
       addTearDown(container.dispose);
       final (store, room, handle) = (await tester.runAsync(() async {
         final store = container.read(chatFakeStoreProvider)!;
-        final handle = container.read(appChatRepositoryProvider)!;
+        final handle = container.read(chatDemoRepositoryProvider)!;
         final inquiry = await handle.openInquiry(ChatDemoFixture.target);
         if (kind == ChatRoomKind.performance) {
           await store
@@ -380,7 +387,7 @@ void main() {
                 .roleRevision,
           );
       await tester.pumpAndSettle();
-      expect(container.read(appChatRepositoryProvider), same(handle));
+      expect(container.read(chatDemoRepositoryProvider), same(handle));
       expect(handle.actor.roleRevision, 2);
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
@@ -441,7 +448,7 @@ void main() {
       addTearDown(container.dispose);
       final store = container.read(chatFakeStoreProvider)!;
       final inquiry = await container
-          .read(appChatRepositoryProvider)!
+          .read(chatDemoRepositoryProvider)!
           .openInquiry(ChatDemoFixture.target);
       container
           .read(chatDemoActorProvider.notifier)
@@ -503,7 +510,7 @@ void main() {
         find.byKey(const ValueKey('inquiry_invitation_confirm')),
         findsNothing,
       );
-      final current = container.read(appChatRepositoryProvider)!;
+      final current = container.read(chatDemoRepositoryProvider)!;
       final snapshot = (await tester.runAsync(
         () => current.watchRoom(inquiry.id).first,
       ))!;
@@ -545,7 +552,7 @@ void main() {
     addTearDown(container.dispose);
     await container.read(sessionProvider.future);
     final oldStore = container.read(chatFakeStoreProvider)!;
-    final old = container.read(appChatRepositoryProvider)!;
+    final old = container.read(chatDemoRepositoryProvider)!;
     final room = await old.openInquiry(ChatDemoFixture.target);
     await old.send(room.id, 'old session');
     container
@@ -569,7 +576,7 @@ void main() {
       ),
       throwsA(isA<ChatException>()),
     );
-    final fresh = container.read(appChatRepositoryProvider)!;
+    final fresh = container.read(chatDemoRepositoryProvider)!;
     expect(fresh.actor.role, ChatRole.leader);
     expect(await fresh.rooms().first, isEmpty);
     container
@@ -620,7 +627,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.byType(TextButton), findsNothing);
-        expect(container.read(appChatRepositoryProvider), isNull);
+        expect(container.read(chatDemoRepositoryProvider), isNull);
         final blockedStore = FakeChatStore(actors: const []);
         addTearDown(blockedStore.dispose);
         container

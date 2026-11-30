@@ -72,9 +72,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.listen(sessionProvider, (_, next) => session.value = next);
   // 채팅 첫 진입 전 만료도 기록한다. 구독 자체를 router 수명 동안 유지하고,
   // gate 변경으로 GoRouter나 내비게이션 스택을 다시 만들지 않는다.
-  if (isDev && ref.read(appEnvProvider).chatFakeEnabled) {
-    ref.listen(chatSessionGateProvider, (_, _) {}, fireImmediately: true);
-  }
+  ref.listen(chatSessionGateProvider, (_, _) {}, fireImmediately: true);
 
   final router = GoRouter(
     navigatorKey: rootNavigator,
@@ -149,6 +147,9 @@ final routerProvider = Provider<GoRouter>((ref) {
                     builder: (context, state) => ChatComposition(
                       builder: (context, controls, _) {
                         final onPost = ref.read(chatPostNavigationProvider);
+                        final onConcert = ref.read(
+                          chatConcertNavigationProvider,
+                        );
                         final roomId = state.pathParameters['roomId']!;
                         return Consumer(
                           builder: (context, ref, _) {
@@ -174,6 +175,9 @@ final routerProvider = Provider<GoRouter>((ref) {
                                 onViewPost: onPost == null
                                     ? null
                                     : (target) => onPost(context, target),
+                                onOpenConcert: onConcert == null
+                                    ? null
+                                    : (grant) => onConcert(context, grant),
                               ),
                             );
                           },

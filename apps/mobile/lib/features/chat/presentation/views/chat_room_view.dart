@@ -15,6 +15,7 @@ import '../widgets/chat_status.dart';
 
 /// Layout: 상단 바/공고 띠, 메시지 ListView 하나, SafeArea 안의 입력창.
 /// 문의 결정과 결과는 composition에서 주입하며 권한은 저장소가 판단한다.
+/// 메시지는 최신 쪽부터 받고, 위로 스크롤하면 더 오래된 메시지를 불러온다.
 class ChatRoomView extends ConsumerStatefulWidget {
   const ChatRoomView({
     super.key,
@@ -43,6 +44,27 @@ class ChatRoomView extends ConsumerStatefulWidget {
 class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
+
+  /// 가장 오래된 메시지까지 이만큼 남으면 더 불러온다.
+  static const _olderThreshold = 200.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_loadOlderIfNeeded);
+  }
+
+  /// 목록이 뒤집혀 있어 스크롤 끝이 가장 오래된 메시지다.
+  /// 실패한 뒤에는 '다시 시도'로만 다시 부른다.
+  void _loadOlderIfNeeded() {
+    if (!mounted || !_scroll.hasClients) return;
+    final room = ref.read(chatRoomProvider(widget.roomId)).value;
+    if (room == null || !room.hasOlder) return;
+    if (_scroll.position.extentAfter > _olderThreshold) return;
+    final history = chatHistoryProvider(widget.roomId);
+    if (ref.read(history).hasError) return;
+    ref.read(history.notifier).loadOlder();
+  }
 
   @override
   void didUpdateWidget(ChatRoomView oldWidget) {
@@ -73,6 +95,7 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
     final repository = ref.watch(chatRepositoryProvider);
     final roomState = ref.watch(chatRoomProvider(widget.roomId));
     final command = ref.watch(chatCommandProvider);
+    final history = ref.watch(chatHistoryProvider(widget.roomId));
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     return roomState.when(
       loading: () => Scaffold(
@@ -91,8 +114,13 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
         ),
       ),
       data: (room) {
-        final actor = repository!.actor;
-        final host = actor.teamId == room.target.host.id;
+        final host = room.isHostSide;
+        if (room.hasOlder) {
+          // 받은 쪽이 화면을 다 채우지 못하면 스크롤 없이도 이어서 불러온다.
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _loadOlderIfNeeded(),
+          );
+        }
         return Scaffold(
           appBar: ChatTopBar(
             type: ChatTopBarType.chat,
@@ -140,7 +168,10 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                           if (widget.resultBuilder != null &&
                               message.id == room.decisionAfterMessageId)
                             widget.resultBuilder!(context, room),
-                          if (message.kind != ChatMessageKind.text)
+                          // 거절 SYSTEM 메시지는 위의 결과 카드가 대신한다.
+                          if (message.kind == ChatMessageKind.rejection)
+                            const SizedBox.shrink()
+                          else if (message.kind != ChatMessageKind.text)
                             Padding(
                               padding: const EdgeInsets.only(
                                 top: AppSpacing.x5,
@@ -156,35 +187,48 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                                 top: AppSpacing.x5,
                               ),
                               child: Align(
-                                alignment: message.authorId == actor.id
+                                alignment: room.isMine(message)
                                     ? Alignment.centerRight
                                     : Alignment.centerLeft,
                                 child: Semantics(
                                   key: ValueKey('chat_author_${message.id}'),
                                   label:
                                       '${message.authorName}, '
-                                      '${message.authorId == actor.id ? '내가 보냄' : '받은 메시지'}',
+                                      '${room.isMine(message) ? '내가 보냄' : '받은 메시지'}',
                                   child: MessageBubble(
                                     key: ValueKey(message.id),
-                                    direction: message.authorId == actor.id
+                                    direction: room.isMine(message)
                                         ? MessageBubbleDirection.sent
                                         : MessageBubbleDirection.received,
                                     message: message.text,
-                                    senderName: actor.role == ChatRole.member
-                                        ? message.authorName
-                                        : null,
+                                    // 읽기만 하는 팀원에게는 누가 보냈는지 보여 준다.
+                                    senderName: room.access.canSend
+                                        ? null
+                                        : message.authorName,
                                     time: _koreanTime(message.sentAt),
                                   ),
                                 ),
                               ),
                             ),
                         ],
-                        if (widget.resultBuilder != null &&
-                            room.decisionAfterMessageId == null)
-                          widget.resultBuilder!(context, room),
-                        SystemMessage(
-                          message: '${room.target.title}에 문의를 시작했어요.',
-                        ),
+                        // 더 오래된 메시지가 남아 있으면 여기는 대화의 시작이 아니다.
+                        if (!room.hasOlder) ...[
+                          if (widget.resultBuilder != null &&
+                              room.decisionAfterMessageId == null)
+                            widget.resultBuilder!(context, room),
+                          SystemMessage(
+                            message: '${room.target.title}에 문의를 시작했어요.',
+                          ),
+                        ] else if (history.hasError)
+                          ChatStatus(
+                            key: const ValueKey('chat_older_error'),
+                            error: history.error!,
+                            onRetry: () => ref
+                                .read(
+                                  chatHistoryProvider(widget.roomId).notifier,
+                                )
+                                .loadOlder(),
+                          ),
                       ],
                     ),
                   ),
@@ -223,7 +267,7 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                                   .send(
                                     room.id,
                                     text,
-                                    expectedRevision: actor.roleRevision,
+                                    expectedRevision: room.access.roleRevision,
                                   );
                               if (sent &&
                                   mounted &&
@@ -232,8 +276,8 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                                     repository,
                                     ref.read(chatRepositoryProvider),
                                   ) &&
-                                  repository.actor.roleRevision ==
-                                      actor.roleRevision &&
+                                  repository!.roleRevision ==
+                                      room.access.roleRevision &&
                                   _input.text == text) {
                                 _input.clear();
                                 WidgetsBinding.instance.addPostFrameCallback((

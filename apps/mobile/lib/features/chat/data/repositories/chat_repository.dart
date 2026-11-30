@@ -1,13 +1,31 @@
 import '../../models/chat_room.dart';
+import '../../models/chat_room_summary.dart';
 import '../../models/inquiry_decision.dart';
 
-/// 한 actor와 한 로그인 수명에 묶인 핸들. 인증 토큰에서 역할을 추론하지 않는다.
-/// 서버 계약이 생기면 서버가 검증한 actor/권한을 제공하는 구현으로 교체한다.
+/// 한 로그인 수명에 묶인 핸들. 서버 계약은 docs/api/chat.md.
+/// 권한은 서버가 방마다 알려 준 값([ChatRoom.access]·[ChatRoom.viewer])만 쓰고,
+/// 인증 토큰에서 역할을 추론하지 않는다.
 abstract interface class ChatRepository {
-  ChatActor get actor;
-  Future<ChatRoom> openInquiry(InquiryTarget target);
-  Stream<List<ChatRoom>> rooms();
+  /// 이 핸들의 권한 임기. 폐기된 핸들이면 [ChatFailure.sessionEnded]를 던진다.
+  /// 명세 없음: 대표자 변경 안내 API가 없어 실서버 구현은 항상 0이다.
+  int get roleRevision;
+
+  /// 공고에 문의한다. [bandId]는 내가 대표자인 밴드.
+  /// 새 방이든 이미 문의한 공고의 기존 방이든 이동할 방 id를 돌려준다.
+  Future<String> createInquiry({
+    required String recruitPostId,
+    required String bandId,
+  });
+
+  /// 메시지함. 구독을 새로 시작할 때마다 다시 조회한다.
+  Stream<List<ChatRoomSummary>> inbox();
+
+  /// 방에 들어간다. 구독하는 동안만 새 메시지를 실시간으로 받는다.
   Stream<ChatRoom> watchRoom(String roomId);
+
+  /// [ChatRoom.hasOlder]인 방의 더 오래된 메시지를 불러 [watchRoom]에 반영한다.
+  Future<void> loadOlder(String roomId);
+
   Future<void> send(String roomId, String text);
 
   /// 명세 없음: 현재 로그인 세션에서 실제 표시한 메시지까지 읽는다.
@@ -15,10 +33,10 @@ abstract interface class ChatRepository {
   void markRead(String roomId, String throughMessageId);
   Future<ChatRoom> decideInquiry(String roomId, InquiryDecision decision);
 
-  /// 같은 세션의 수락된 방에서만 반환하는 로컬 공연+밴드 합류 증거.
+  /// 수락된 방의 공연+밴드 합류 정보. 수락 전이면 null.
   Future<ConcertMembershipGrant?> membershipGrant(String roomId);
 
-  /// 로그아웃·계정 전환 시 backing store와 함께 폐기한다.
+  /// 로그아웃·계정 전환 시 캐시·소켓과 함께 폐기한다.
   /// 보관된 이전 핸들의 읽기·쓰기·구독도 반드시 거부한다.
   void dispose();
 }

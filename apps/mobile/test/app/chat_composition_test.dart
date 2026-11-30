@@ -9,7 +9,9 @@ import 'package:highfive/features/auth/models/next_step.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart';
+import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
+import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 
 class _Session extends SessionViewModel {
   @override
@@ -39,14 +41,14 @@ void main() {
     );
     addTearDown(container.dispose);
     await container.read(sessionProvider.future);
-    final old = container.read(appChatRepositoryProvider)!;
+    final old = container.read(chatDemoRepositoryProvider)!;
     final room = await old.openInquiry(ChatDemoFixture.target);
     final delivered = expiry.stream.first;
     expiry.notify('AUTH_003');
     await delivered;
     expect(container.read(sessionProvider).value, isNotNull);
     await expectLater(old.send(room.id, 'late'), throwsA(isA<ChatException>()));
-    expect(container.read(appChatRepositoryProvider), isNull);
+    expect(container.read(chatDemoRepositoryProvider), isNull);
   });
   for (final step in [NextStep.home, NextStep.profile, NextStep.bandStart]) {
     test('$step 인증된 앱 진입 단계에서만 독립 fake 신원을 제공한다', () async {
@@ -63,7 +65,7 @@ void main() {
         Session(accessToken: 'fake', nextStep: step),
       );
       expect(
-        container.read(appChatRepositoryProvider)!.actor.id,
+        container.read(chatDemoRepositoryProvider)!.actor.id,
         'fake-applicant-leader',
       );
     });
@@ -79,12 +81,12 @@ void main() {
     );
     addTearDown(container.dispose);
     await container.read(sessionProvider.future);
-    final old = container.read(appChatRepositoryProvider)!;
+    final old = container.read(chatDemoRepositoryProvider)!;
     final room = await old.openInquiry(ChatDemoFixture.target);
     container.read(chatSessionGateProvider.notifier).close();
     expect(container.read(sessionProvider).value, isNotNull);
     await expectLater(old.send(room.id, 'late'), throwsA(isA<ChatException>()));
-    expect(container.read(appChatRepositoryProvider), isNull);
+    expect(container.read(chatDemoRepositoryProvider), isNull);
   });
   for (final (flavor, enabled) in [
     (Flavor.dev, false),
@@ -101,7 +103,7 @@ void main() {
       );
       addTearDown(container.dispose);
       await container.read(sessionProvider.future);
-      expect(container.read(appChatRepositoryProvider), isNull);
+      expect(container.read(chatDemoRepositoryProvider), isNull);
     });
   }
 
@@ -115,11 +117,11 @@ void main() {
     );
     addTearDown(container.dispose);
     await container.read(sessionProvider.future);
-    final old = container.read(appChatRepositoryProvider)!;
+    final old = container.read(chatDemoRepositoryProvider)!;
     final room = await old.openInquiry(ChatDemoFixture.target);
     (container.read(sessionProvider.notifier) as _Session).replace(null);
     await expectLater(old.send(room.id, 'late'), throwsA(isA<ChatException>()));
-    expect(container.read(appChatRepositoryProvider), isNull);
+    expect(container.read(chatDemoRepositoryProvider), isNull);
   });
 
   test('계정 전환은 이전 저장소를 폐기하고 새 세션에 방을 남기지 않는다', () async {
@@ -132,14 +134,14 @@ void main() {
     );
     addTearDown(container.dispose);
     await container.read(sessionProvider.future);
-    final old = container.read(appChatRepositoryProvider)!;
+    final old = container.read(chatDemoRepositoryProvider)!;
     final room = await old.openInquiry(ChatDemoFixture.target);
     (container.read(sessionProvider.notifier) as _Session).replace(
       const Session(accessToken: 'fake-session-b'),
     );
     await expectLater(old.send(room.id, 'late'), throwsA(isA<ChatException>()));
     expect(
-      await container.read(appChatRepositoryProvider)!.rooms().first,
+      await container.read(chatDemoRepositoryProvider)!.rooms().first,
       isEmpty,
     );
   });
@@ -154,7 +156,7 @@ void main() {
     );
     addTearDown(container.dispose);
     await container.read(sessionProvider.future);
-    final applicant = container.read(appChatRepositoryProvider)!;
+    final applicant = container.read(chatDemoRepositoryProvider)!;
     final room = await applicant.openInquiry(ChatDemoFixture.target);
     await applicant.send(room.id, 'applicant');
     container
@@ -164,11 +166,139 @@ void main() {
       applicant.send(room.id, 'late'),
       throwsA(isA<ChatException>()),
     );
-    final host = container.read(appChatRepositoryProvider)!;
+    final host = container.read(chatDemoRepositoryProvider)!;
     expect(
       (await host.watchRoom(room.id).first).messages.single.text,
       'applicant',
     );
     expect(host.actor.id, 'fake-host-leader');
+  });
+
+  group('기본 실서버 연결', () {
+    /// 실서버 저장소 자리에 넣는 네트워크 없는 저장소. 만든 순서대로 기록한다.
+    late List<FakeChatRepository> created;
+
+    ProviderContainer container(Flavor flavor, bool fake) {
+      created = [];
+      final container = ProviderContainer(
+        overrides: [
+          appEnvProvider.overrideWithValue(_env(flavor, fake)),
+          sessionProvider.overrideWith(_Session.new),
+          sessionExpiryProvider.overrideWithValue(SessionExpiry()),
+          chatRepositoryFactoryProvider.overrideWithValue(() {
+            final repository = FakeChatStore(actors: ChatDemoFixture.actors)
+                .bind(ChatDemoFixture.applicant.id);
+            created.add(repository);
+            return repository;
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    Matcher sessionEnded() => throwsA(
+      isA<ChatException>().having(
+        (error) => error.reason,
+        'reason',
+        ChatFailure.sessionEnded,
+      ),
+    );
+
+    for (final (flavor, fake) in [
+      (Flavor.dev, false),
+      (Flavor.prod, false),
+      (Flavor.prod, true),
+    ]) {
+      test('$flavor/$fake 로그인 세션에 실서버 저장소 하나를 주입한다', () async {
+        final scope = container(flavor, fake);
+        await scope.read(sessionProvider.future);
+
+        final repository = scope.read(appChatRepositoryProvider);
+
+        expect(repository, same(created.single));
+        expect(scope.read(appChatRepositoryProvider), same(repository));
+        expect(scope.read(chatDemoRepositoryProvider), isNull);
+      });
+    }
+
+    test('dev fake를 켜면 실서버 저장소를 만들지 않는다', () async {
+      final scope = container(Flavor.dev, true);
+      await scope.read(sessionProvider.future);
+
+      expect(
+        scope.read(appChatRepositoryProvider),
+        same(scope.read(chatDemoRepositoryProvider)),
+      );
+      expect(created, isEmpty);
+    });
+
+    for (final session in [
+      null,
+      const Session(accessToken: 'a', nextStep: NextStep.terms),
+    ]) {
+      test('로그인 전·약관 동의 전(${session?.nextStep})에는 저장소를 만들지 않는다', () async {
+        final scope = container(Flavor.prod, false);
+        await scope.read(sessionProvider.future);
+        (scope.read(sessionProvider.notifier) as _Session).replace(session);
+
+        expect(scope.read(appChatRepositoryProvider), isNull);
+        expect(created, isEmpty);
+      });
+    }
+
+    test('로그아웃하면 화면이 없어도 이전 세션의 저장소를 바로 폐기한다', () async {
+      final scope = container(Flavor.prod, false);
+      await scope.read(sessionProvider.future);
+      final old = scope.read(appChatRepositoryProvider)!;
+
+      (scope.read(sessionProvider.notifier) as _Session).replace(null);
+
+      expect(() => old.roleRevision, sessionEnded());
+      expect(scope.read(appChatRepositoryProvider), isNull);
+    });
+
+    test('계정을 바꾸면 이전 저장소를 폐기하고 새 세션의 저장소를 만든다', () async {
+      final scope = container(Flavor.prod, false);
+      await scope.read(sessionProvider.future);
+      final old = scope.read(appChatRepositoryProvider)!;
+
+      (scope.read(sessionProvider.notifier) as _Session).replace(
+        const Session(accessToken: 'fake-session-b'),
+      );
+
+      expect(() => old.roleRevision, sessionEnded());
+      final fresh = scope.read(appChatRepositoryProvider)!;
+      expect(fresh, isNot(same(old)));
+      expect(fresh.roleRevision, 0);
+      expect(created, hasLength(2));
+    });
+
+    test('로그아웃 시작과 서버 만료 신호에서 세션 삭제를 기다리지 않고 폐기한다', () async {
+      final expiry = SessionExpiry();
+      final scope = ProviderContainer(
+        overrides: [
+          appEnvProvider.overrideWithValue(_env(Flavor.prod, false)),
+          sessionProvider.overrideWith(_Session.new),
+          sessionExpiryProvider.overrideWithValue(expiry),
+          chatRepositoryFactoryProvider.overrideWithValue(
+            () =>
+                FakeChatStore(actors: ChatDemoFixture.actors)
+                    .bind(ChatDemoFixture.applicant.id),
+          ),
+        ],
+      );
+      addTearDown(scope.dispose);
+      await scope.read(sessionProvider.future);
+      final old = scope.read(appChatRepositoryProvider)!;
+
+      final delivered = expiry.stream.first;
+      expiry.notify('AUTH_003');
+      await delivered;
+
+      expect(scope.read(sessionProvider).value, isNotNull);
+      expect(() => old.roleRevision, sessionEnded());
+      expect(scope.read(appChatRepositoryProvider), isNull);
+    });
   });
 }

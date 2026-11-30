@@ -1,18 +1,26 @@
 import 'dart:async';
 
 import '../../models/chat_room.dart';
+import '../../models/chat_room_summary.dart';
 import '../../models/chat_read_cursor.dart';
 import '../../models/inquiry_decision.dart';
 import 'chat_repository.dart';
 
-/// 명세 없음: 네트워크·영속 저장 없이 한 로그인 동안만 쓰는 fake 저장소.
+/// 네트워크·영속 저장 없이 한 로그인 동안만 쓰는 fake 저장소 (테스트·dev 데모).
 /// 두 팀의 독립 핸들이 같은 메시지 스트림을 관찰한다.
+/// 공연 채팅방·안 읽은 수·대표자 변경 안내는 서버 API가 없어 여기에만 있다.
 class FakeChatStore {
-  FakeChatStore({required List<ChatActor> actors, DateTime Function()? clock})
-    : _actors = {for (final actor in actors) actor.id: actor},
-      _clock = clock ?? DateTime.now;
+  /// [posts]는 [ChatRepository.createInquiry]가 문의할 수 있는 공고다.
+  FakeChatStore({
+    required List<ChatActor> actors,
+    List<InquiryTarget> posts = const [],
+    DateTime Function()? clock,
+  }) : _actors = {for (final actor in actors) actor.id: actor},
+       _posts = {for (final post in posts) post.postId: post},
+       _clock = clock ?? DateTime.now;
 
   final Map<String, ChatActor> _actors;
+  final Map<String, InquiryTarget> _posts;
   final DateTime Function() _clock;
   final _targets = <String, InquiryTarget>{};
   final _roomIds = <(String, String, String), String>{};
@@ -25,7 +33,7 @@ class FakeChatStore {
   final _acceptedTeams = <(String, String), InquiryTeam>{};
   final _joins = <String, List<ConcertTeamJoin>>{};
   final _updates = StreamController<void>.broadcast(sync: true);
-  final _handles = <_FakeChatRepository>{};
+  final _handles = <FakeChatRepository>{};
   bool _disposed = false;
   int _messageSequence = 0;
 
@@ -34,12 +42,12 @@ class FakeChatStore {
     return List.unmodifiable(_actors.values);
   }
 
-  ChatRepository bind(String actorId) {
+  FakeChatRepository bind(String actorId) {
     if (_disposed) throw const ChatException(ChatFailure.sessionEnded);
     if (!_actors.containsKey(actorId)) {
       throw const ChatException(ChatFailure.forbidden);
     }
-    final handle = _FakeChatRepository(this, actorId);
+    final handle = FakeChatRepository._(this, actorId);
     _handles.add(handle);
     return handle;
   }
@@ -115,6 +123,7 @@ class FakeChatStore {
       handle.dispose();
     }
     _actors.clear();
+    _posts.clear();
     _targets.clear();
     _roomIds.clear();
     _messages.clear();
@@ -129,20 +138,24 @@ class FakeChatStore {
   }
 }
 
-class _FakeChatRepository implements ChatRepository {
-  _FakeChatRepository(this._store, this._actorId);
+/// 한 actor에 묶인 fake 핸들. [actor]·[openInquiry]·[rooms]는 서버 계약에 없는 fake 전용이다.
+class FakeChatRepository implements ChatRepository {
+  FakeChatRepository._(this._store, this._actorId);
   final FakeChatStore _store;
   final String _actorId;
   final _subscriptions = <void Function()>{};
   bool _disposed = false;
 
-  @override
+  /// 인증과 독립적인 fake 신원.
   ChatActor get actor {
     if (_disposed || _store._disposed) {
       throw const ChatException(ChatFailure.sessionEnded);
     }
     return _store._actors[_actorId]!;
   }
+
+  @override
+  int get roleRevision => actor.roleRevision;
 
   ChatRoom _room(String id) {
     final current = actor;
@@ -178,6 +191,7 @@ class _FakeChatRepository implements ChatRepository {
       ],
       joins: performance == null ? const [] : _store._joins[id] ?? const [],
       messages: _store._messages[id]!,
+      viewer: ChatViewer(userId: current.id, teamIds: {current.teamId}),
       unreadCount: (_store._readCursors[current.id] ?? ChatReadCursor())
           .unreadCount(id, [
             for (final message in _store._messages[id]!)
@@ -204,6 +218,38 @@ class _FakeChatRepository implements ChatRepository {
   }
 
   @override
+  Future<String> createInquiry({
+    required String recruitPostId,
+    required String bandId,
+  }) async {
+    final current = actor;
+    final post = _store._posts[recruitPostId];
+    if (post == null) throw const ChatException(ChatFailure.postMissing);
+    if (bandId == post.host.id) throw const ChatException(ChatFailure.ownPost);
+    if (bandId != current.teamId) {
+      throw const ChatException(ChatFailure.forbidden);
+    }
+    final applicant = [
+      for (final known in _store._posts.values) ...[
+        known.applicant,
+        known.host,
+      ],
+    ].where((team) => team.id == bandId).firstOrNull;
+    if (applicant == null) throw const ChatException(ChatFailure.forbidden);
+    final room = await openInquiry(
+      InquiryTarget(
+        postId: post.postId,
+        concertId: post.concertId,
+        title: post.title,
+        details: post.details,
+        host: post.host,
+        applicant: applicant,
+      ),
+    );
+    return room.id;
+  }
+
+  /// 공고·주최팀·참여희망팀 조합으로 문의방을 연다. 같은 조합이면 기존 방을 돌려준다.
   Future<ChatRoom> openInquiry(InquiryTarget target) async {
     final current = actor;
     if (current.role != ChatRole.leader ||
@@ -262,7 +308,36 @@ class _FakeChatRepository implements ChatRepository {
   }).where((_) => !_disposed && !_store._disposed).map((_) => snapshot());
 
   @override
-  Stream<List<ChatRoom>> rooms() => _watch(() {
+  Stream<List<ChatRoomSummary>> inbox() => _watch(() {
+    return List.unmodifiable([
+      for (final room in _visibleRooms())
+        ChatRoomSummary(
+          id: room.id,
+          kind: room.kind,
+          name: room.kind == ChatRoomKind.performance
+              ? room.target.title
+              : room.isHostSide
+              ? room.target.applicant.name
+              : room.target.host.name,
+          subtitle: room.target.title,
+          direction: room.kind == ChatRoomKind.performance
+              ? null
+              : room.isHostSide
+              ? ChatInquiryDirection.received
+              : ChatInquiryDirection.sent,
+          lastMessage: room.messages.lastOrNull?.text,
+          // 메시지 없는 방은 생성 시각을 추정하지 않는다.
+          lastActivityAt: room.messages.lastOrNull?.sentAt,
+          decision: room.decision,
+          unreadCount: room.unreadCount,
+        ),
+    ]);
+  });
+
+  /// actor 소속 팀이 참여한 방 전체 스냅샷.
+  Stream<List<ChatRoom>> rooms() => _watch(_visibleRooms);
+
+  List<ChatRoom> _visibleRooms() {
     final current = actor;
     return List.unmodifiable([
       for (final entry in _store._targets.entries)
@@ -274,10 +349,16 @@ class _FakeChatRepository implements ChatRepository {
             _store._grants.containsKey((entry.value.concertId, current.teamId)))
           _room(entry.key),
     ]);
-  });
+  }
 
   @override
   Stream<ChatRoom> watchRoom(String roomId) => _watch(() => _room(roomId));
+
+  /// fake는 방의 메시지를 한 번에 다 주므로 더 불러올 것이 없다.
+  @override
+  Future<void> loadOlder(String roomId) async {
+    _room(roomId);
+  }
 
   @override
   void markRead(String roomId, String throughMessageId) {

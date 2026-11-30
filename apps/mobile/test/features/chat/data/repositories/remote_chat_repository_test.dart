@@ -1,0 +1,886 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/core/error/app_exception.dart';
+import 'package:highfive/core/network/session_expiry.dart';
+import 'package:highfive/features/chat/data/repositories/remote_chat_repository.dart';
+import 'package:highfive/features/chat/data/services/chat_service.dart';
+import 'package:highfive/features/chat/models/chat_room.dart';
+import 'package:highfive/features/chat/models/chat_room_summary.dart';
+import 'package:highfive/features/chat/models/inquiry_decision.dart';
+
+import '../chat_api_stub.dart';
+
+const _detail = 'GET /api/v1/chat-rooms/3';
+const _messages = 'GET /api/v1/chat-rooms/3/messages';
+const _send = 'POST /api/v1/chat-rooms/3/messages';
+const _inbox = 'GET /api/v1/chat-rooms';
+const _inquiry = 'POST /api/v1/chat-rooms/inquiries';
+const _topic = '/topic/chat-rooms/3';
+
+Matcher _fails(ChatFailure reason) => throwsA(
+  isA<ChatException>().having((error) => error.reason, 'reason', reason),
+);
+
+Map<String, Object?> _summaryJson(
+  int id, {
+  String direction = 'RECEIVED',
+  String status = 'PENDING',
+  Map<String, Object?>? lastMessage,
+}) => {
+  'chatRoomId': id,
+  'type': 'INQUIRY',
+  'direction': direction,
+  'inquiryStatus': status,
+  'concertId': 7,
+  'concertTitle': 'Loud Sunday',
+  'counterpartBand': {'bandId': 2, 'name': '소음공장'},
+  'lastMessage': lastMessage,
+  'lastActivityAt': '2026-11-29T14:00:00',
+};
+
+Map<String, Object?> _inboxJson(
+  List<Map<String, Object?>> rooms, {
+  bool hasNext = false,
+}) => {'content': rooms, 'hasNext': hasNext};
+
+void main() {
+  late ChatApiStub api;
+  late FakeChatSocket socket;
+  late HeldDelays delays;
+  late SessionExpiry expiry;
+  late String token;
+  late RemoteChatRepository repository;
+
+  setUp(() {
+    api = ChatApiStub();
+    socket = FakeChatSocket();
+    delays = HeldDelays();
+    expiry = SessionExpiry();
+    token = 'token-1';
+    repository = RemoteChatRepository(
+      service: ChatService(chatTestDio(api)),
+      socket: socket,
+      readAccessToken: () async => token,
+      expiry: expiry,
+      delay: delays.call,
+    );
+  });
+  tearDown(() => repository.dispose());
+
+  /// 다음 스냅샷. 오지 않으면 시간 초과로 실패한다.
+  Future<T> next<T>(StreamIterator<T> events) async {
+    expect(await events.moveNext().timeout(chatTestTimeout), isTrue);
+    return events.current;
+  }
+
+  /// 방 3에 들어가 첫 스냅샷을 받는다. 소켓은 아직 연결 전이다.
+  Future<(StreamIterator<ChatRoom>, ChatRoom)> enter() async {
+    final events = StreamIterator(repository.watchRoom('3'));
+    addTearDown(events.cancel);
+    return (events, await next(events));
+  }
+
+  /// 소켓을 연결하고, 연결 뒤 빈 곳을 채운 스냅샷을 받는다.
+  Future<ChatRoom> connect(StreamIterator<ChatRoom> events) async {
+    if (socket.tokens.isEmpty) await socket.nextConnect;
+    socket.open();
+    return next(events);
+  }
+
+  group('메시지함', () {
+    test('모든 쪽을 받아 방향·상대 밴드·결정 상태를 담는다', () async {
+      api
+        ..reply(
+          _inbox,
+          _inboxJson([
+            _summaryJson(3, lastMessage: {'type': 'TEXT', 'content': '안녕하세요'}),
+          ], hasNext: true),
+        )
+        ..reply(
+          _inbox,
+          _inboxJson([_summaryJson(4, direction: 'SENT', status: 'REJECTED')]),
+        );
+
+      final rooms = await repository.inbox().first.timeout(chatTestTimeout);
+
+      expect(
+        [for (final request in api.requests) request.queryParameters],
+        [
+          {'page': 1, 'size': 100},
+          {'page': 2, 'size': 100},
+        ],
+      );
+      expect(rooms.map((room) => room.id), ['3', '4']);
+      expect(rooms.first.kind, ChatRoomKind.inquiry);
+      expect(rooms.first.direction, ChatInquiryDirection.received);
+      expect(rooms.first.name, '소음공장');
+      expect(rooms.first.subtitle, 'Loud Sunday');
+      expect(rooms.first.lastMessage, '안녕하세요');
+      expect(rooms.first.lastActivityAt, DateTime(2026, 11, 29, 14));
+      expect(rooms.first.decision, InquiryDecision.pending);
+      expect(rooms.first.unreadCount, 0);
+      expect(rooms.last.direction, ChatInquiryDirection.sent);
+      expect(rooms.last.decision, InquiryDecision.rejected);
+      expect(rooms.last.lastMessage, isNull);
+    });
+
+    for (final systemType in ['ACCEPTED', 'REJECTED']) {
+      test('마지막 메시지가 $systemType 시스템 메시지면 앱이 문구를 만든다', () async {
+        api.reply(
+          _inbox,
+          _inboxJson([
+            _summaryJson(
+              3,
+              lastMessage: {
+                'type': 'SYSTEM',
+                'systemType': systemType,
+                'content': null,
+              },
+            ),
+          ]),
+        );
+
+        final rooms = await repository.inbox().first.timeout(chatTestTimeout);
+
+        expect(rooms.single.lastMessage, isNotEmpty);
+      });
+    }
+
+    test('조회 실패는 빈 목록이 아니라 오류로 알린다', () async {
+      api.fail(_inbox, 403, 'AUTH_005');
+
+      await expectLater(
+        repository.inbox().first.timeout(chatTestTimeout),
+        _fails(ChatFailure.forbidden),
+      );
+    });
+
+    test('방에서 나오면 메시지함을 다시 조회한다', () async {
+      api
+        ..reply(_inbox, _inboxJson([_summaryJson(3)]))
+        ..reply(
+          _inbox,
+          _inboxJson([
+            _summaryJson(3, lastMessage: {'type': 'TEXT', 'content': '새 메시지'}),
+          ]),
+        )
+        ..reply(_detail, chatDetailJson())
+        ..reply(_messages, chatPageJson([]));
+      final inbox = StreamIterator(repository.inbox());
+      addTearDown(inbox.cancel);
+      expect((await next(inbox)).single.lastMessage, isNull);
+      final (room, _) = await enter();
+
+      await room.cancel();
+
+      expect((await next(inbox)).single.lastMessage, '새 메시지');
+    });
+  });
+
+  group('방 들어가기', () {
+    test('최신순으로 받은 메시지를 오래된 순으로 두고 방 권한을 담는다', () async {
+      api
+        ..reply(
+          _detail,
+          chatDetailJson(myBandIds: [3], canWrite: false, canAnswer: true),
+        )
+        ..reply(
+          _messages,
+          chatPageJson([12, 11, 10], hasNext: true, nextCursor: 10),
+        );
+
+      final (_, room) = await enter();
+
+      expect(api.requestsTo(_messages).single.queryParameters, {'size': 30});
+      expect(room.id, '3');
+      expect(room.kind, ChatRoomKind.inquiry);
+      expect(room.messages.map((message) => message.id), ['10', '11', '12']);
+      expect(room.messages.first.text, '메시지 10');
+      expect(room.messages.first.teamId, '2');
+      expect(room.target.postId, '11');
+      expect(room.target.concertId, '7');
+      expect(room.target.title, 'Loud Sunday');
+      expect(room.target.host.name, '오프비트');
+      expect(room.target.applicant.name, '소음공장');
+      expect(room.viewer.teamIds, {'3'});
+      expect(room.isHostSide, isTrue);
+      expect(room.isMine(room.messages.first), isFalse);
+      expect(room.access.canSend, isFalse);
+      expect(room.access.canDecide, isTrue);
+      expect(room.decision, InquiryDecision.pending);
+      expect(room.hasOlder, isTrue);
+      expect(room.unreadCount, 0);
+    });
+
+    test('내 밴드가 보낸 메시지를 내 쪽으로 가른다', () async {
+      api
+        ..reply(_detail, chatDetailJson(myBandIds: [2]))
+        ..reply(_messages, {
+          'messages': [chatMessageJson(11, bandId: 3), chatMessageJson(10)],
+          'hasNext': false,
+          'nextCursor': null,
+        });
+
+      final (_, room) = await enter();
+
+      expect(room.isHostSide, isFalse);
+      expect(room.isMine(room.messages.first), isTrue);
+      expect(room.isMine(room.messages.last), isFalse);
+    });
+
+    test('이미 수락된 방은 결정을 막고 시스템 메시지 위치에 결과를 고정한다', () async {
+      api
+        ..reply(_detail, chatDetailJson(status: 'ACCEPTED', canAnswer: true))
+        ..reply(_messages, {
+          'messages': [
+            chatMessageJson(12),
+            chatMessageJson(11, systemType: 'ACCEPTED', bandId: 3),
+            chatMessageJson(10),
+          ],
+          'hasNext': false,
+          'nextCursor': null,
+        });
+
+      final (_, room) = await enter();
+
+      expect(room.decision, InquiryDecision.accepted);
+      expect(room.access.canDecide, isFalse);
+      expect(room.decisionAfterMessageId, '11');
+      expect(room.messages[1].kind, ChatMessageKind.invitation);
+      expect(room.messages[1].text, isNotEmpty);
+      expect(room.membershipGrant!.concertId, '7');
+      expect(room.membershipGrant!.hostTeamId, '3');
+      expect(room.membershipGrant!.applicantTeamId, '2');
+      expect(await repository.membershipGrant('3'), same(room.membershipGrant));
+    });
+
+    test('거절 시스템 메시지는 줄이 아니라 결과 위치로만 쓴다', () async {
+      api
+        ..reply(_detail, chatDetailJson(status: 'REJECTED'))
+        ..reply(_messages, {
+          'messages': [chatMessageJson(11, systemType: 'REJECTED', bandId: 3)],
+          'hasNext': false,
+          'nextCursor': null,
+        });
+
+      final (_, room) = await enter();
+
+      expect(room.decision, InquiryDecision.rejected);
+      expect(room.messages.single.kind, ChatMessageKind.rejection);
+      expect(room.decisionAfterMessageId, '11');
+      expect(room.membershipGrant, isNull);
+    });
+
+    test('결정된 방의 시스템 메시지를 아직 못 받았으면 결과 위치를 비워 둔다', () async {
+      api
+        ..reply(_detail, chatDetailJson(status: 'ACCEPTED'))
+        ..reply(_messages, chatPageJson([12], hasNext: true, nextCursor: 12));
+
+      final (_, room) = await enter();
+
+      expect(room.decision, InquiryDecision.accepted);
+      expect(room.decisionAfterMessageId, isNull);
+      expect(room.hasOlder, isTrue);
+    });
+
+    for (final (code, status, reason) in [
+      ('CHAT_001', 404, ChatFailure.roomMissing),
+      ('AUTH_005', 403, ChatFailure.forbidden),
+      ('AUTH_001', 401, ChatFailure.sessionEnded),
+      ('AUTH_003', 401, ChatFailure.sessionEnded),
+    ]) {
+      test('방 상세 오류 $code는 $reason 상태가 된다', () async {
+        api
+          ..fail(_detail, status, code)
+          ..reply(_messages, chatPageJson([]));
+        final events = StreamIterator(repository.watchRoom('3'));
+        addTearDown(events.cancel);
+
+        await expectLater(
+          events.moveNext().timeout(chatTestTimeout),
+          _fails(reason),
+        );
+      });
+    }
+
+    test('서버에 닿지 못하면 오프라인 상태로 알린다', () async {
+      api
+        ..offline(_detail)
+        ..offline(_messages);
+      final events = StreamIterator(repository.watchRoom('3'));
+      addTearDown(events.cancel);
+
+      await expectLater(
+        events.moveNext().timeout(chatTestTimeout),
+        _fails(ChatFailure.offline),
+      );
+    });
+
+    test('숫자가 아닌 방 id는 요청 없이 없는 방으로 알린다', () async {
+      await expectLater(
+        repository.watchRoom('fake-room-1').first,
+        _fails(ChatFailure.roomMissing),
+      );
+      expect(api.requests, isEmpty);
+    });
+  });
+
+  group('이전 메시지', () {
+    test('nextCursor를 before로 보내 위쪽에 붙이고 끝나면 더 불러오지 않는다', () async {
+      api
+        ..reply(_detail, chatDetailJson())
+        ..reply(
+          _messages,
+          chatPageJson([12, 11], hasNext: true, nextCursor: 11),
+        )
+        ..reply(_messages, chatPageJson([10, 9]));
+      final (events, _) = await enter();
+
+      await repository.loadOlder('3');
+      final room = await next(events);
+
+      expect(api.requestsTo(_messages).last.queryParameters, {
+        'before': 11,
+        'size': 30,
+      });
+      expect(room.messages.map((message) => message.id), [
+        '9',
+        '10',
+        '11',
+        '12',
+      ]);
+      expect(room.hasOlder, isFalse);
+      await repository.loadOlder('3');
+      expect(api.requestsTo(_messages), hasLength(2));
+    });
+
+    test('빈 쪽이 더 있다고 해도 끝으로 보고 같은 요청을 반복하지 않는다', () async {
+      api
+        ..reply(_detail, chatDetailJson())
+        ..reply(
+          _messages,
+          chatPageJson([12, 11], hasNext: true, nextCursor: 11),
+        )
+        ..reply(_messages, chatPageJson([], hasNext: true, nextCursor: 11));
+      final (events, _) = await enter();
+
+      await repository.loadOlder('3');
+
+      expect((await next(events)).hasOlder, isFalse);
+      await repository.loadOlder('3');
+      expect(api.requestsTo(_messages), hasLength(2));
+    });
+
+    test('불러오는 중에 다시 불러도 요청은 한 번만 나간다', () async {
+      api
+        ..reply(_detail, chatDetailJson())
+        ..reply(
+          _messages,
+          chatPageJson([12, 11], hasNext: true, nextCursor: 11),
+        );
+      final (events, _) = await enter();
+      final held = api.hold(_messages);
+
+      final first = repository.loadOlder('3');
+      final second = repository.loadOlder('3');
+      held.complete(chatPageJson([10]));
+      await Future.wait([first, second]);
+
+      expect(api.requestsTo(_messages), hasLength(2));
+      expect((await next(events)).messages, hasLength(3));
+    });
+  });
+
+  group('실시간', () {
+    setUp(() {
+      api
+        ..reply(_detail, chatDetailJson())
+        ..reply(_messages, chatPageJson([11, 10]));
+    });
+
+    test('저장된 토큰으로 연결하고 들어간 방의 topic을 구독한다', () async {
+      final (events, _) = await enter();
+
+      await connect(events);
+
+      expect(socket.tokens, ['token-1']);
+      expect(socket.subscriptions.keys, [_topic]);
+    });
+
+    test('구독으로 온 새 메시지를 뒤에 붙인다', () async {
+      final (events, _) = await enter();
+      await connect(events);
+
+      socket.push(_topic, chatMessageJson(12, content: '새 메시지', bandId: 3));
+      final room = await next(events);
+
+      expect(room.messages.map((message) => message.id), ['10', '11', '12']);
+      expect(room.messages.last.text, '새 메시지');
+    });
+
+    test('내가 보낸 메시지가 구독으로 한 번 더 와도 한 번만 담는다', () async {
+      api.reply(_send, chatMessageJson(12, content: '안녕하세요'), status: 201);
+      final (events, _) = await enter();
+      await connect(events);
+
+      await repository.send('3', '  안녕하세요  ');
+      expect(api.requestsTo(_send).single.data, {'content': '안녕하세요'});
+      expect((await next(events)).messages, hasLength(3));
+      socket
+        ..push(_topic, chatMessageJson(12, content: '안녕하세요'))
+        ..push(_topic, chatMessageJson(13, bandId: 3));
+
+      // 중복은 스냅샷을 만들지 않으므로 다음 스냅샷이 바로 13번까지 담는다.
+      final room = await next(events);
+      expect(room.messages.map((message) => message.id), [
+        '10',
+        '11',
+        '12',
+        '13',
+      ]);
+    });
+
+    test('구독이 먼저 전한 메시지를 보내기 응답이 다시 담지 않는다', () async {
+      api.reply(_send, chatMessageJson(12, content: '안녕하세요'), status: 201);
+      final (events, _) = await enter();
+      await connect(events);
+
+      socket.push(_topic, chatMessageJson(12, content: '안녕하세요'));
+      expect((await next(events)).messages, hasLength(3));
+      await repository.send('3', '안녕하세요');
+
+      expect((await next(events)).messages, hasLength(3));
+    });
+
+    test('다른 방의 메시지는 담지 않는다', () async {
+      final (events, _) = await enter();
+      await connect(events);
+
+      socket
+        ..push(_topic, chatMessageJson(50, roomId: 9))
+        ..push(_topic, chatMessageJson(12));
+
+      expect((await next(events)).messages.map((message) => message.id), [
+        '10',
+        '11',
+        '12',
+      ]);
+    });
+
+    test('다시 연결되면 REST로 끊긴 동안의 메시지를 채운다', () async {
+      final (events, _) = await enter();
+      await connect(events);
+      api.reply(_messages, chatPageJson([13, 12, 11]));
+
+      final waiting = delays.next;
+      socket.drop();
+      await waiting;
+      final connecting = socket.nextConnect;
+      delays.finish();
+      await connecting;
+      final room = await connect(events);
+
+      expect(room.messages.map((message) => message.id), [
+        '10',
+        '11',
+        '12',
+        '13',
+      ]);
+      expect(socket.subscriptions.keys, [_topic]);
+    });
+
+    test('끊긴 동안 한 쪽보다 많이 왔으면 알던 메시지와 이어질 때까지 더 받는다', () async {
+      final (events, _) = await enter();
+      await connect(events);
+      api
+        ..reply(
+          _messages,
+          chatPageJson([16, 15], hasNext: true, nextCursor: 15),
+        )
+        ..reply(
+          _messages,
+          chatPageJson([14, 13], hasNext: true, nextCursor: 13),
+        )
+        ..reply(
+          _messages,
+          chatPageJson([12, 11], hasNext: true, nextCursor: 11),
+        );
+      final before = api.requestsTo(_messages).length;
+
+      final waiting = delays.next;
+      socket.drop();
+      await waiting;
+      final connecting = socket.nextConnect;
+      delays.finish();
+      await connecting;
+      final room = await connect(events);
+
+      expect(
+        [
+          for (final request in api.requestsTo(_messages).skip(before))
+            request.queryParameters['before'],
+        ],
+        [null, 15, 13],
+      );
+      expect(room.messages.map((message) => message.id), [
+        '10',
+        '11',
+        '12',
+        '13',
+        '14',
+        '15',
+        '16',
+      ]);
+      // 위로 더 불러올 위치는 빈 곳을 채우면서 바뀌지 않는다.
+      expect(room.hasOlder, isFalse);
+    });
+
+    test('ERROR AUTH_002면 REST 호출로 토큰을 재발급받고 새 토큰으로 다시 연결한다', () async {
+      final (events, _) = await enter();
+      await connect(events);
+      final details = api.requestsTo(_detail).length;
+
+      final connecting = socket.nextConnect;
+      // 인터셉터가 재발급해 저장소의 토큰을 바꿔 둔 상황.
+      token = 'token-2';
+      socket.reject('AUTH_002');
+
+      expect(await connecting, 'token-2');
+      expect(api.requestsTo(_detail), hasLength(details + 1));
+      await next(events);
+      await connect(events);
+      expect(socket.subscriptions.keys, [_topic]);
+    });
+
+    for (final code in ['AUTH_001', 'AUTH_003']) {
+      test('ERROR $code면 SessionExpiry로 로그아웃을 알린다', () async {
+        final (events, _) = await enter();
+        await connect(events);
+        final notified = expiry.stream.first.timeout(chatTestTimeout);
+
+        socket.reject(code);
+
+        expect(await notified, code);
+        expect(socket.tokens, hasLength(1));
+      });
+    }
+
+    test('읽을 수 없는 프레임이 오면 REST로 다시 받는다', () async {
+      final (events, _) = await enter();
+      await connect(events);
+      api.reply(_messages, chatPageJson([12, 11, 10]));
+
+      socket.subscriptions[_topic]!('not json');
+
+      expect((await next(events)).messages, hasLength(3));
+    });
+
+    test('방에서 나가면 구독을 해제하고 연결을 닫는다', () async {
+      final (events, _) = await enter();
+      await connect(events);
+
+      await events.cancel();
+
+      expect(socket.log, [
+        'subscribe $_topic',
+        'unsubscribe $_topic',
+        'disconnect',
+      ]);
+    });
+  });
+
+  group('보내기', () {
+    setUp(() {
+      api
+        ..reply(_detail, chatDetailJson())
+        ..reply(_messages, chatPageJson([]));
+    });
+
+    test('빈 메시지와 1000자 초과는 요청 없이 막는다', () async {
+      await expectLater(
+        repository.send('3', '   '),
+        _fails(ChatFailure.emptyMessage),
+      );
+      await expectLater(
+        repository.send('3', 'a' * 1001),
+        _fails(ChatFailure.invalidInput),
+      );
+      expect(api.requests, isEmpty);
+    });
+
+    test('1000자는 보낸다', () async {
+      api.reply(_send, chatMessageJson(12), status: 201);
+
+      await repository.send('3', 'a' * 1000);
+
+      expect(api.requestsTo(_send), hasLength(1));
+    });
+
+    for (final (code, status, reason) in [
+      ('CHAT_001', 404, ChatFailure.roomMissing),
+      ('AUTH_005', 403, ChatFailure.forbidden),
+      ('CHAT_005', 400, ChatFailure.senderBandRequired),
+      ('COMMON_004', 400, ChatFailure.invalidInput),
+      ('AUTH_001', 401, ChatFailure.sessionEnded),
+      ('AUTH_003', 401, ChatFailure.sessionEnded),
+    ]) {
+      test('보내기 오류 $code는 $reason 상태가 된다', () async {
+        api.fail(_send, status, code);
+
+        await expectLater(repository.send('3', '안녕하세요'), _fails(reason));
+      });
+    }
+
+    test('서버에 닿지 못하면 오프라인 상태가 된다', () async {
+      api.offline(_send);
+
+      await expectLater(
+        repository.send('3', '안녕하세요'),
+        _fails(ChatFailure.offline),
+      );
+    });
+
+    test('표에 없는 서버 오류는 원래 오류를 그대로 던진다', () async {
+      api.fail(_send, 500, 'COMMON_999');
+
+      await expectLater(
+        repository.send('3', '안녕하세요'),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.code,
+            'code',
+            'COMMON_999',
+          ),
+        ),
+      );
+    });
+  });
+
+  group('문의하기', () {
+    for (final status in [201, 200]) {
+      test('$status 응답 모두 이동할 방 id를 돌려준다', () async {
+        api.reply(_inquiry, {
+          'chatRoomId': 3,
+          'created': status == 201,
+        }, status: status);
+
+        final roomId = await repository.createInquiry(
+          recruitPostId: '11',
+          bandId: '2',
+        );
+
+        expect(roomId, '3');
+        expect(api.requests.single.data, {'recruitPostId': 11, 'bandId': 2});
+      });
+    }
+
+    test('CHAT_006이면 한 번 더 요청해 기존 방을 받는다', () async {
+      api
+        ..fail(_inquiry, 409, 'CHAT_006')
+        ..reply(_inquiry, {'chatRoomId': 3, 'created': false});
+
+      expect(
+        await repository.createInquiry(recruitPostId: '11', bandId: '2'),
+        '3',
+      );
+      expect(api.requests, hasLength(2));
+    });
+
+    for (final (code, status, reason) in [
+      ('AUTH_005', 403, ChatFailure.forbidden),
+      ('RECRUIT_001', 404, ChatFailure.postMissing),
+      ('CHAT_002', 400, ChatFailure.ownPost),
+      ('CHAT_004', 400, ChatFailure.postClosed),
+      ('CHAT_006', 409, ChatFailure.inquiryBusy),
+    ]) {
+      test('문의하기 오류 $code는 $reason 상태가 된다', () async {
+        api.fail(_inquiry, status, code);
+
+        await expectLater(
+          repository.createInquiry(recruitPostId: '11', bandId: '2'),
+          _fails(reason),
+        );
+      });
+    }
+
+    test('만든 뒤 메시지함을 다시 조회한다', () async {
+      api
+        ..reply(_inbox, _inboxJson([]))
+        ..reply(_inbox, _inboxJson([_summaryJson(3, direction: 'SENT')]))
+        ..reply(_inquiry, {'chatRoomId': 3, 'created': true}, status: 201);
+      final inbox = StreamIterator(repository.inbox());
+      addTearDown(inbox.cancel);
+      expect(await next(inbox), isEmpty);
+
+      await repository.createInquiry(recruitPostId: '11', bandId: '2');
+
+      expect((await next(inbox)).single.id, '3');
+    });
+  });
+
+  group('수락·거절', () {
+    for (final (decision, path, kind) in [
+      (InquiryDecision.accepted, 'accept', ChatMessageKind.invitation),
+      (InquiryDecision.rejected, 'reject', ChatMessageKind.rejection),
+    ]) {
+      test('$path 응답의 시스템 메시지로 결정과 버튼 권한을 바꾼다', () async {
+        api
+          ..reply(_detail, chatDetailJson(myBandIds: [3], canAnswer: true))
+          ..reply(_messages, chatPageJson([10]))
+          ..reply(
+            'POST /api/v1/chat-rooms/3/$path',
+            chatMessageJson(
+              11,
+              systemType: decision == InquiryDecision.accepted
+                  ? 'ACCEPTED'
+                  : 'REJECTED',
+              bandId: 3,
+            ),
+          );
+        final (events, entered) = await enter();
+        expect(entered.access.canDecide, isTrue);
+
+        final decided = await repository.decideInquiry('3', decision);
+
+        expect(decided.decision, decision);
+        expect(decided.access.canDecide, isFalse);
+        expect(decided.messages.last.kind, kind);
+        expect(decided.decisionAfterMessageId, '11');
+        expect(
+          decided.membershipGrant == null,
+          decision != InquiryDecision.accepted,
+        );
+        expect((await next(events)).decision, decision);
+      });
+    }
+
+    test('구독으로 온 수락 시스템 메시지는 결정과 버튼 권한을 바꾼다', () async {
+      api
+        ..reply(_detail, chatDetailJson(myBandIds: [3], canAnswer: true))
+        ..reply(_messages, chatPageJson([10]));
+      final (events, entered) = await enter();
+      expect(entered.access.canDecide, isTrue);
+      await connect(events);
+
+      socket.push(
+        _topic,
+        chatMessageJson(12, systemType: 'ACCEPTED', bandId: 3),
+      );
+      final room = await next(events);
+
+      expect(room.decision, InquiryDecision.accepted);
+      expect(room.access.canDecide, isFalse);
+      expect(room.decisionAfterMessageId, '12');
+    });
+
+    for (final (code, status, reason) in [
+      ('CHAT_001', 404, ChatFailure.roomMissing),
+      ('AUTH_005', 403, ChatFailure.forbidden),
+      ('CONCERT_001', 404, ChatFailure.concertMissing),
+    ]) {
+      test('수락 오류 $code는 $reason 상태가 된다', () async {
+        api
+          ..reply(_detail, chatDetailJson(myBandIds: [3], canAnswer: true))
+          ..reply(_messages, chatPageJson([]))
+          ..fail('POST /api/v1/chat-rooms/3/accept', status, code);
+        await enter();
+
+        await expectLater(
+          repository.decideInquiry('3', InquiryDecision.accepted),
+          _fails(reason),
+        );
+      });
+    }
+
+    test('CHAT_003이면 이미 처리됐다고 알리고 지금 결과를 다시 받는다', () async {
+      api
+        ..reply(_detail, chatDetailJson(myBandIds: [3], canAnswer: true))
+        ..reply(_detail, chatDetailJson(status: 'REJECTED', myBandIds: [3]))
+        ..reply(_messages, chatPageJson([]))
+        ..fail('POST /api/v1/chat-rooms/3/accept', 409, 'CHAT_003');
+      final (events, _) = await enter();
+
+      await expectLater(
+        repository.decideInquiry('3', InquiryDecision.accepted),
+        _fails(ChatFailure.decisionConflict),
+      );
+
+      // 방 상세와 메시지를 함께 다시 받는다. 상세가 반영된 스냅샷까지 기다린다.
+      var room = await next(events);
+      while (room.decision != InquiryDecision.rejected) {
+        room = await next(events);
+      }
+      expect(room.access.canDecide, isFalse);
+    });
+
+    test('열려 있지 않은 방은 요청 없이 막는다', () async {
+      await expectLater(
+        repository.decideInquiry('3', InquiryDecision.accepted),
+        _fails(ChatFailure.roomMissing),
+      );
+      expect(api.requests, isEmpty);
+    });
+  });
+
+  group('세션 종료', () {
+    test('폐기하면 구독을 세션 종료로 끝내고 소켓을 닫는다', () async {
+      api
+        ..reply(_detail, chatDetailJson())
+        ..reply(_messages, chatPageJson([]))
+        ..reply(_inbox, _inboxJson([]));
+      final (room, _) = await enter();
+      final inbox = StreamIterator(repository.inbox());
+      addTearDown(inbox.cancel);
+      await next(inbox);
+
+      repository.dispose();
+
+      await expectLater(room.moveNext(), _fails(ChatFailure.sessionEnded));
+      await expectLater(inbox.moveNext(), _fails(ChatFailure.sessionEnded));
+      expect(socket.disposed, isTrue);
+    });
+
+    test('폐기된 핸들은 읽기·쓰기·구독을 모두 거부한다', () async {
+      repository.dispose();
+
+      expect(() => repository.roleRevision, _fails(ChatFailure.sessionEnded));
+      expect(
+        () => repository.markRead('3', '1'),
+        _fails(ChatFailure.sessionEnded),
+      );
+      await expectLater(
+        repository.send('3', '안녕하세요'),
+        _fails(ChatFailure.sessionEnded),
+      );
+      await expectLater(
+        repository.createInquiry(recruitPostId: '11', bandId: '2'),
+        _fails(ChatFailure.sessionEnded),
+      );
+      await expectLater(
+        repository.decideInquiry('3', InquiryDecision.accepted),
+        _fails(ChatFailure.sessionEnded),
+      );
+      await expectLater(
+        repository.watchRoom('3').first,
+        _fails(ChatFailure.sessionEnded),
+      );
+      await expectLater(
+        repository.inbox().first,
+        _fails(ChatFailure.sessionEnded),
+      );
+      expect(api.requests, isEmpty);
+    });
+
+    test('폐기 뒤에 도착한 이전 세션의 응답은 버린다', () async {
+      final held = api.hold(_send);
+      final sending = repository.send('3', '안녕하세요');
+      final rejected = expectLater(sending, _fails(ChatFailure.sessionEnded));
+
+      repository.dispose();
+      held.complete(chatMessageJson(12));
+
+      await rejected;
+    });
+  });
+}

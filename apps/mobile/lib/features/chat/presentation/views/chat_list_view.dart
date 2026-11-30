@@ -26,6 +26,8 @@ class ChatListView extends ConsumerStatefulWidget {
 
   final ValueChanged<String> onOpenRoom;
   final Widget? demoControls;
+
+  /// fake 세션의 데모 공고. 실제 문의하기는 공고 상세에서 시작한다.
   final InquiryTarget? inquiryTarget;
   final VoidCallback? onBack;
 
@@ -68,11 +70,14 @@ class _ChatListViewState extends ConsumerState<ChatListView> {
                   onPressed: command.isLoading
                       ? null
                       : () async {
-                          final room = await ref
+                          final roomId = await ref
                               .read(chatCommandProvider.notifier)
-                              .openInquiry(target);
-                          if (room != null && context.mounted) {
-                            widget.onOpenRoom(room.id);
+                              .createInquiry(
+                                recruitPostId: target.postId,
+                                bandId: target.applicant.id,
+                              );
+                          if (roomId != null && context.mounted) {
+                            widget.onOpenRoom(roomId);
                           }
                         },
                 ),

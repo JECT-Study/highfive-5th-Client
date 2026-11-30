@@ -12,6 +12,9 @@ import 'package:highfive/core/storage/secure_store.dart';
 import 'package:highfive/features/auth/data/repositories/session_repository.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/chat/presentation/views/chat_list_view.dart';
+import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart';
+import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
+import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/home/presentation/views/home_view.dart';
 import 'package:highfive/features/my_page/presentation/views/my_page_view.dart';
 import 'package:highfive/features/recruitments/presentation/views/recruitment_list_view.dart';
@@ -38,6 +41,12 @@ Future<void> _open(WidgetTester tester, String location) async {
         sessionExpiryProvider.overrideWithValue(SessionExpiry()),
         sessionRepositoryProvider.overrideWithValue(
           SessionRepository(SecureStore(const FlutterSecureStorage())),
+        ),
+        // 메시지 탭이 실서버 저장소를 만든다. 네트워크 없는 저장소로 바꿔 끼운다.
+        chatRepositoryFactoryProvider.overrideWithValue(
+          () =>
+              FakeChatStore(actors: ChatDemoFixture.actors)
+                  .bind(ChatDemoFixture.applicant.id),
         ),
       ],
       child: const HighfiveApp(),
