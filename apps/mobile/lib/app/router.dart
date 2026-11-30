@@ -9,6 +9,7 @@ import '../features/auth/presentation/views/login_view.dart';
 import '../features/auth/presentation/views/splash_view.dart';
 import '../features/auth/presentation/views/terms_detail_view.dart';
 import '../features/chat/presentation/views/chat_list_view.dart';
+import '../features/chat/presentation/views/chat_room_view.dart';
 import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import '../features/home/presentation/views/home_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
@@ -21,6 +22,7 @@ import '../features/performances/presentation/views/concert_detail_view.dart';
 import '../features/performances/presentation/views/concert_edit_view.dart';
 import '../features/performances/presentation/views/my_concerts_section.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
+import 'chat_composition.dart';
 import 'concert_creation_entry.dart';
 import 'main_shell.dart';
 import 'providers.dart';
@@ -154,6 +156,12 @@ final routerProvider = Provider<GoRouter>(
     // flavor는 앱 실행 중 바뀌지 않으므로 read로 한 번만 읽는다.
     final isDev = ref.read(appEnvProvider).isDev;
     final session = ValueNotifier(ref.read(sessionProvider));
+    final rootNavigator = GlobalKey<NavigatorState>();
+    final chatFakeActive = isDev && ref.read(appEnvProvider).chatFakeEnabled;
+    if (chatFakeActive) {
+      // 첫 채팅 진입 전 만료도 기록하되 라우터 스택은 다시 만들지 않는다.
+      ref.listen(chatSessionGateProvider, (_, _) {}, fireImmediately: true);
+    }
     ref.listen(sessionProvider, (previous, next) {
       if (next.hasValue &&
           previous?.value?.accessToken != next.value?.accessToken) {
@@ -169,6 +177,7 @@ final routerProvider = Provider<GoRouter>(
     });
 
     final router = GoRouter(
+      navigatorKey: rootNavigator,
       initialLocation: AppRoutes.splash,
       refreshListenable: session,
       observers: [concertEditRouteObserver],
@@ -261,7 +270,33 @@ final routerProvider = Provider<GoRouter>(
               routes: [
                 GoRoute(
                   path: AppRoutes.chat,
-                  builder: (context, state) => const ChatListView(),
+                  builder: (context, state) => ChatComposition(
+                    builder: (context, controls, target) => ChatListView(
+                      demoControls: controls,
+                      inquiryTarget: target,
+                      onOpenRoom: (id) =>
+                          context.push(AppRoutes.chatRoomOf(id)),
+                    ),
+                  ),
+                  routes: [
+                    GoRoute(
+                      path: AppRoutes.chatRoomSegment,
+                      parentNavigatorKey: rootNavigator,
+                      builder: (context, state) => ChatComposition(
+                        builder: (context, controls, _) {
+                          final onPost = ref.read(chatPostNavigationProvider);
+                          return ChatRoomView(
+                            roomId: state.pathParameters['roomId']!,
+                            demoControls: controls,
+                            onBack: () => context.go(AppRoutes.chat),
+                            onViewPost: onPost == null
+                                ? null
+                                : (target) => onPost(context, target),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -270,8 +305,12 @@ final routerProvider = Provider<GoRouter>(
                 GoRoute(
                   path: AppRoutes.my,
                   builder: (context, state) => MyPageView(
-                    onSignOut: () =>
-                        ref.read(sessionProvider.notifier).logout(),
+                    onSignOut: () async {
+                      if (chatFakeActive) {
+                        ref.read(chatSessionGateProvider.notifier).close();
+                      }
+                      await ref.read(sessionProvider.notifier).logout();
+                    },
                     activity: MyConcertsSection(
                       onOpenConcert: (id) async {
                         await context.push<void>(AppRoutes.showOf('$id'));
@@ -300,6 +339,7 @@ final routerProvider = Provider<GoRouter>(
   dependencies: [
     appEnvProvider,
     sessionProvider,
+    chatSessionGateProvider,
     myConcertsRepositoryProvider,
     myConcertsViewModelProvider,
     concertCreationRepositoryProvider,
