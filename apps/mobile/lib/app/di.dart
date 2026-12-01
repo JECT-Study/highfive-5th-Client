@@ -41,6 +41,7 @@ import '../features/performances/data/repositories/my_concerts_repository.dart';
 import '../features/performances/data/services/concert_detail_service.dart';
 import '../features/performances/data/services/concert_edit_service.dart';
 import '../features/recruitments/data/repositories/dev_mock_recruit_post_repository.dart';
+import '../features/recruitments/data/repositories/recruit_post_list_repository.dart';
 import '../features/recruitments/data/repositories/recruit_post_repository.dart';
 import '../features/recruitments/data/services/recruit_post_service.dart';
 import '../features/uploads/data/repositories/upload_repository.dart';
@@ -157,6 +158,9 @@ void setupDi(AppEnv env) {
               getIt<DevMockConcertRepository>(),
             )
           : RemoteRecruitPostRepository(getIt<RecruitPostService>()),
+    )
+    ..registerLazySingleton<RecruitPostListRepository>(
+      () => RemoteRecruitPostListRepository(getIt<RecruitPostService>()),
     )
     ..registerLazySingleton(LocalConcertCreationRepository.new)
     ..registerLazySingleton(

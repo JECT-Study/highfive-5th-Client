@@ -28,6 +28,10 @@ import 'package:highfive/shared/widgets/app_bottom_nav_bar.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/home/home_show_card.dart';
 
+import '../features/recruitments/fake_recruit_post_list_repository.dart';
+
+import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
+
 class _Session extends SessionViewModel {
   _Session(this.initial);
   final Session? initial;
@@ -74,6 +78,9 @@ Future<ProviderContainer> start(
       appEnvProvider.overrideWithValue(AppEnv.forFlavorName(flavor.name)),
       sessionExpiryProvider.overrideWithValue(SessionExpiry()),
       sessionProvider.overrideWith(() => _Session(session)),
+      recruitPostListRepositoryProvider.overrideWithValue(
+        FakeRecruitPostListRepository(),
+      ),
     ],
   );
   addTearDown(container.dispose);

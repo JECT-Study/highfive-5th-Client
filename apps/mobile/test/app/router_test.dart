@@ -71,6 +71,10 @@ import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/app_chip.dart';
 
 import '../support/capture.dart';
+import '../features/recruitments/fake_recruit_post_list_repository.dart';
+
+import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
+import 'package:highfive/features/recruitments/presentation/views/recruit_search_view.dart';
 
 const _session = Session(accessToken: 'a');
 
@@ -227,6 +231,10 @@ Future<void> _start(
         concertTodayProvider.overrideWithValue(() => DateTime(2026, 11, 28)),
         bandRepositoryProvider.overrideWithValue(
           bands ?? _FakeBandRepository(),
+        ),
+        // 팀 모집 탭이 공고 목록을 바로 읽는다. 네트워크 없는 저장소로 바꿔 끼운다.
+        recruitPostListRepositoryProvider.overrideWithValue(
+          FakeRecruitPostListRepository(),
         ),
       ],
       child: capturable(const HighfiveApp()),
@@ -816,6 +824,33 @@ void main() {
     await tester.tap(find.byKey(HomeView.findRecruitmentsKey));
     await tester.pumpAndSettle();
 
+    expect(find.byType(RecruitmentListView), findsOneWidget);
+  });
+
+  testWidgets('팀 모집 검색은 하단 탭 없이 열리고 뒤로 가면 탭으로 돌아온다', (tester) async {
+    await _start(tester, {SecureStore.accessTokenKey: 'a'});
+    ProviderScope.containerOf(tester.element(find.byType(HighfiveApp)))
+        .read(routerProvider)
+        .go(AppRoutes.recruit);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('recruitList_search')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RecruitSearchView), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(RecruitSearchView),
+        matching: find.byType(AppBottomNavBar),
+      ),
+      findsNothing,
+    );
+    expect(find.byType(AppBottomNavBar).hitTestable(), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('recruitSearch_back')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RecruitSearchView), findsNothing);
     expect(find.byType(RecruitmentListView), findsOneWidget);
   });
 }

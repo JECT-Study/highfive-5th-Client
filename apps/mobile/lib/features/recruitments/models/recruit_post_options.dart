@@ -14,6 +14,25 @@ enum RecruitCareerLevel {
   final String label;
 }
 
+/// 공연 장르. 목록 필터에서 여러 개 고른다.
+///
+/// [code]는 Swagger `GET /api/v1/recruit-posts`의 `genre` 코드, [label]은 Figma
+/// `필터`(1770:20012) 칩 글자다. 순서도 Figma 칩 순서와 같다.
+enum RecruitGenre {
+  rock('ROCK', '록'),
+  indie('INDIE', '인디'),
+  metal('METAL', '메탈'),
+  punk('PUNK', '펑크'),
+  pop('POP', '팝'),
+  jazz('JAZZ', '재즈'),
+  etc('ETC', '기타');
+
+  const RecruitGenre(this.code, this.label);
+
+  final String code;
+  final String label;
+}
+
 /// 이런 팀이면 좋아요. 여러 개 고른다.
 ///
 /// [code]는 Swagger `RecruitPostRequest.teamTypes`의 코드, [label]은 기능명세서 12 문구다.

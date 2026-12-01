@@ -45,7 +45,13 @@ enum AppIcons {
   lock('assets/icons/lock.svg'), // Icon: lock
   chevronLeft('assets/icons/chevron_left.svg'), // Icon:arrow (16)
   camera('assets/icons/camera.svg'), // Camera (20, 프로필 사진 고르기)
-  checkCircleLarge('assets/icons/check_circle_large.svg'); // Icon60Check (60)
+  checkCircleLarge('assets/icons/check_circle_large.svg'), // Icon60Check (60)
+  filter('assets/icons/filter.svg'), // filter (20, 목록 위 전체 필터 버튼)
+  emptyNoWifi('assets/icons/empty_no_wifi.svg'), // clarity:no-wifi-solid (64)
+  emptyMenuSearch(
+    'assets/icons/empty_menu_search.svg',
+  ), // boxicons:menu-search (64)
+  emptySearchX('assets/icons/empty_search_x.svg'); // boxicons:search-x (64)
 
   const AppIcons(this.asset, {this.keepsOwnColors = false});
 
