@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../shared/widgets/app_tag.dart';
 import '../../../../shared/widgets/list/show_list_item.dart';
 import '../../models/recruit_post_summary.dart';
 
@@ -30,9 +31,12 @@ class RecruitPostCard extends StatelessWidget {
       poster: posterUrl == null ? null : NetworkImage(posterUrl),
       statusTags: [
         if (post.closed)
-          '마감'
+          (label: '마감', style: AppTagStyle.neutral)
         else if (daysLeft != null)
-          daysLeft == 0 ? 'D-DAY' : 'D-$daysLeft',
+          (
+            label: daysLeft == 0 ? 'D-DAY' : 'D-$daysLeft',
+            style: AppTagStyle.outlined,
+          ),
       ],
       details: [
         if (post.region.isNotEmpty) post.region,

@@ -12,6 +12,7 @@ import 'package:highfive/features/recruitments/presentation/views/recruitment_li
 import 'package:highfive/features/recruitments/presentation/widgets/recruit_empty_state.dart';
 import 'package:highfive/features/recruitments/presentation/widgets/recruit_post_filter_sheet.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_tag.dart';
 import 'package:highfive/shared/widgets/list/show_list_item.dart';
 
 import '../../fake_recruit_post_list_repository.dart';
@@ -111,12 +112,12 @@ void main() {
         .widgetList<ShowListItem>(find.byType(ShowListItem))
         .toList();
     expect(cards, hasLength(2));
-    expect(cards[0].statusTags, ['D-10']);
+    expect(cards[0].statusTags, [(label: 'D-10', style: AppTagStyle.outlined)]);
     expect(cards[0].details, ['서울 마포구', '연주 1~3년']);
     expect(cards[0].summary, '2팀 더 모집');
     expect(cards[0].tags, ['록', '인디']);
     expect(cards[0].bookmarked, isFalse);
-    expect(cards[1].statusTags, ['마감']);
+    expect(cards[1].statusTags, [(label: '마감', style: AppTagStyle.neutral)]);
     expect(cards[1].bookmarked, isTrue);
   });
 
