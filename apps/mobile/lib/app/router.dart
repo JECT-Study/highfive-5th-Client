@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -10,9 +10,18 @@ import '../features/auth/presentation/views/profile_info_view.dart';
 import '../features/auth/presentation/views/profile_photo_view.dart';
 import '../features/auth/presentation/views/splash_view.dart';
 import '../features/auth/presentation/views/terms_detail_view.dart';
+import '../features/chat/models/chat_room.dart';
+import '../features/chat/presentation/providers/chat_providers.dart';
 import '../features/chat/presentation/views/chat_list_view.dart';
+import '../features/chat/presentation/views/concert_chat_room_view.dart';
+import '../features/chat/presentation/views/inquiry_chat_view.dart';
+import '../features/chat/presentation/widgets/chat_read_boundary.dart';
 import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
+import '../features/entry/presentation/views/entry_demo_view.dart';
 import '../features/home/presentation/views/home_view.dart';
+import '../features/lineup/presentation/providers/lineup_providers.dart';
+import '../features/lineup/presentation/views/lineup_view.dart';
+import '../features/lineup/presentation/views/setlist_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
 import '../features/performances/models/host_band.dart';
 import '../features/performances/presentation/providers/concert_creation_providers.dart';
@@ -23,7 +32,14 @@ import '../features/performances/presentation/views/concert_detail_view.dart';
 import '../features/performances/presentation/views/concert_edit_view.dart';
 import '../features/performances/presentation/views/my_concerts_section.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
+import '../features/ticketing/presentation/providers/ticket_page_providers.dart';
+import '../features/ticketing/presentation/providers/ticket_settings_providers.dart';
+import '../features/ticketing/presentation/views/ticket_management_preview.dart';
+import '../shared/theme/app_colors.dart';
+import 'chat_composition.dart';
 import 'concert_creation_entry.dart';
+import 'dev_home_demo.dart';
+import 'lineup_route_scope.dart';
 import 'main_shell.dart';
 import 'providers.dart';
 import 'routes.dart';
@@ -51,9 +67,15 @@ const _profileRoutes = {
 /// - 로그인 됨 → 스플래시·로그인 전 화면·약관 상세·프로필 화면에 있으면 홈으로
 ///   (프로필을 저장하면 세션이 바뀌어 사진 화면에서 나간다)
 /// 밴드 시작 단계는 그 화면이 생길 때 추가한다. 그 전까지는 홈으로 간다.
-String? sessionRedirect(AsyncValue<Session?> session, String location) {
+String? sessionRedirect(
+  AsyncValue<Session?> session,
+  String location, {
+  bool allowDevEntry = false,
+}) {
   // dev 위젯 모음은 로그인과 상관없이 연다 (dev flavor 라우터에만 등록된다).
   if (location == AppRoutes.devWidgets) return null;
+  if (allowDevEntry && location == AppRoutes.devEntry) return null;
+  if (allowDevEntry && location == AppRoutes.devHome) return null;
   if (session.isLoading && !session.hasValue && !session.hasError) {
     return location == AppRoutes.splash ? null : AppRoutes.splash;
   }
@@ -169,8 +191,29 @@ final routerProvider = Provider<GoRouter>(
   (ref) {
     // flavor는 앱 실행 중 바뀌지 않으므로 read로 한 번만 읽는다.
     final isDev = ref.read(appEnvProvider).isDev;
+    final homeReselections = isDev ? ValueNotifier<int>(0) : null;
     final session = ValueNotifier(ref.read(sessionProvider));
+    final rootNavigator = GlobalKey<NavigatorState>();
+    String? pendingLineup;
+    var discardProtectedLocation = false;
+    // 원격 및 dev fake 모두 첫 채팅 진입 전 만료를 기록한다.
+    ref.listen(chatSessionGateProvider, (_, _) {}, fireImmediately: true);
     ref.listen(sessionProvider, (previous, next) {
+      if (previous?.isLoading == false && next.hasValue && next.value == null) {
+        pendingLineup = null;
+        discardProtectedLocation = previous?.value != null;
+      }
+      if (previous?.value != null &&
+          previous?.value?.accessToken != next.value?.accessToken &&
+          ref.exists(lineupRepositoryProvider)) {
+        ref.invalidate(lineupRepositoryProvider);
+      }
+      if (isDev && previous?.value?.accessToken != next.value?.accessToken) {
+        ref.invalidate(ticketSettingsStoreProvider);
+        if (ref.exists(ticketPageRepositoryProvider)) {
+          ref.invalidate(ticketPageRepositoryProvider);
+        }
+      }
       if (next.hasValue &&
           previous?.value?.accessToken != next.value?.accessToken) {
         ref.invalidate(myConcertsViewModelProvider);
@@ -185,17 +228,80 @@ final routerProvider = Provider<GoRouter>(
     });
 
     final router = GoRouter(
+      navigatorKey: rootNavigator,
       initialLocation: AppRoutes.splash,
       refreshListenable: session,
       observers: [concertEditRouteObserver],
-      redirect: (context, state) =>
-          sessionRedirect(session.value, state.matchedLocation),
+      redirect: (context, state) {
+        if (isDev && state.matchedLocation == AppRoutes.devTicketPage) {
+          return null;
+        }
+        final location = state.matchedLocation;
+        final redirect = sessionRedirect(
+          session.value,
+          location,
+          allowDevEntry: isDev,
+        );
+        final destination = AppRoutes.lineupDestination(state.uri);
+        if (redirect != null && destination != null) {
+          if (!discardProtectedLocation) pendingLineup = destination;
+        } else if (location == AppRoutes.login ||
+            location == AppRoutes.splash ||
+            _isTermsDetail(location)) {
+          discardProtectedLocation = false;
+        } else {
+          pendingLineup = null;
+        }
+        if (redirect == AppRoutes.home && pendingLineup != null) {
+          final restored = pendingLineup;
+          pendingLineup = null;
+          return restored;
+        }
+        // 인증 복원이 먼저 끝난 직접 진입도 보관 후 복원한 경로와 같아야 한다.
+        if (redirect == null &&
+            destination != null &&
+            state.uri.toString() != destination) {
+          return destination;
+        }
+        return redirect;
+      },
       routes: [
+        if (isDev)
+          GoRoute(
+            path: AppRoutes.devTicketPage,
+            builder: (context, state) => const TicketManagementPreview(),
+          ),
         if (isDev)
           GoRoute(
             path: AppRoutes.devWidgets,
             builder: (context, state) => WidgetGalleryView(
               initialFolder: state.uri.queryParameters['folder'],
+              onOpenEntry: () => context.push(AppRoutes.devEntry),
+              onOpenHome: () => context.push(AppRoutes.devHome),
+            ),
+          ),
+        if (isDev)
+          GoRoute(
+            path: AppRoutes.devHome,
+            builder: (context, state) => DevHomeDemo(
+              canPop: context.canPop(),
+              onBack: () => context.canPop()
+                  ? context.pop()
+                  : context.go(AppRoutes.devWidgets),
+            ),
+          ),
+        if (isDev)
+          GoRoute(
+            path: AppRoutes.devEntry,
+            builder: (context, state) => EntryDemoRoot(
+              canPop: context.canPop(),
+              onBack: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go(AppRoutes.devWidgets);
+                }
+              },
             ),
           ),
         GoRoute(
@@ -265,17 +371,30 @@ final routerProvider = Provider<GoRouter>(
         // 하단 탭. 탭마다 스택을 따로 유지한다. 순서 = MainShell의 탭 순서.
         // 탭 안에서 이어지는 화면(예: /recruit/:postId)은 해당 branch의 routes 아래에 붙인다.
         StatefulShellRoute.indexedStack(
-          builder: (context, state, navigationShell) =>
-              MainShell(navigationShell: navigationShell),
+          builder: (context, state, navigationShell) => MainShell(
+            navigationShell: navigationShell,
+            onReselectHome: homeReselections == null
+                ? null
+                : () => homeReselections.value++,
+          ),
           branches: [
             StatefulShellBranch(
               routes: [
                 GoRoute(
                   path: AppRoutes.home,
-                  builder: (context, state) => HomeView(
-                    onCreateConcert: () => context.push(AppRoutes.showNew),
-                    onFindRecruitments: () => context.go(AppRoutes.recruit),
-                  ),
+                  builder: (context, state) {
+                    HomeView home([Widget? operations]) => HomeView(
+                      onCreateConcert: () => context.push(AppRoutes.showNew),
+                      onFindRecruitments: () => context.go(AppRoutes.recruit),
+                      operations: operations,
+                    );
+                    return isDev
+                        ? DevHomeDemo(
+                            homeReselections: homeReselections,
+                            buildHome: home,
+                          )
+                        : home();
+                  },
                 ),
               ],
             ),
@@ -291,7 +410,97 @@ final routerProvider = Provider<GoRouter>(
               routes: [
                 GoRoute(
                   path: AppRoutes.chat,
-                  builder: (context, state) => const ChatListView(),
+                  builder: (context, state) => ValueListenableBuilder(
+                    valueListenable: GoRouter.of(context)
+                        .routeInformationProvider,
+                    builder: (context, route, _) => ChatComposition(
+                      builder: (context, controls, target) => ChatListView(
+                        isActive: route.uri.path == AppRoutes.chat,
+                        onBack: () => context.go(AppRoutes.home),
+                        demoControls: controls,
+                        inquiryTarget: target,
+                        onOpenRoom: (id) =>
+                            context.push(AppRoutes.chatRoomOf(id)),
+                      ),
+                    ),
+                  ),
+                  routes: [
+                    GoRoute(
+                      path: AppRoutes.chatRoomSegment,
+                      parentNavigatorKey: rootNavigator,
+                      builder: (context, state) => ChatComposition(
+                        builder: (context, controls, _) {
+                          final onPost = ref.read(chatPostNavigationProvider);
+                          final onConcert = ref.read(
+                            chatConcertNavigationProvider,
+                          );
+                          final roomId = state.pathParameters['roomId']!;
+                          return Consumer(
+                            builder: (context, ref, _) {
+                              final room = ref.watch(chatRoomProvider(roomId));
+                              if (room.value?.kind ==
+                                  ChatRoomKind.performance) {
+                                return ConcertChatRoomView(
+                                  roomId: roomId,
+                                  demoControls: controls,
+                                  onBack: () => context.go(AppRoutes.chat),
+                                  onMembers: () => context.push(
+                                    AppRoutes.chatMembersOf(roomId),
+                                  ),
+                                );
+                              }
+                              return ChatReadBoundary(
+                                roomId: roomId,
+                                child: InquiryChatView(
+                                  roomId: roomId,
+                                  demoControls: controls,
+                                  onBack: () => context.go(AppRoutes.chat),
+                                  onBrowseRecruitments: () =>
+                                      context.go(AppRoutes.recruit),
+                                  onViewPost: onPost == null
+                                      ? null
+                                      : (target) => onPost(context, target),
+                                  onOpenConcert: onConcert == null
+                                      ? null
+                                      : (grant) => onConcert(context, grant),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
+                      routes: [
+                        // 직접 진입해도 참여자 패널 아래의 방과 뒤로가기 경로를 유지한다.
+                        GoRoute(
+                          path: AppRoutes.chatMembersSegment,
+                          parentNavigatorKey: rootNavigator,
+                          pageBuilder: (context, state) => CustomTransitionPage(
+                            key: state.pageKey,
+                            opaque: false,
+                            barrierDismissible: true,
+                            barrierColor: context.colors.materialDimmer,
+                            transitionsBuilder:
+                                (context, animation, secondary, child) =>
+                                    SlideTransition(
+                                      position: Tween(
+                                        begin: const Offset(1, 0),
+                                        end: Offset.zero,
+                                      ).animate(animation),
+                                      child: child,
+                                    ),
+                            child: ChatComposition(
+                              builder: (context, controls, target) =>
+                                  ConcertChatRoomView(
+                                    roomId: state.pathParameters['roomId']!,
+                                    showParticipants: true,
+                                    onBack: () => context.pop(),
+                                  ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -300,8 +509,10 @@ final routerProvider = Provider<GoRouter>(
                 GoRoute(
                   path: AppRoutes.my,
                   builder: (context, state) => MyPageView(
-                    onSignOut: () =>
-                        ref.read(sessionProvider.notifier).logout(),
+                    onSignOut: () async {
+                      ref.read(chatSessionGateProvider.notifier).close();
+                      await ref.read(sessionProvider.notifier).logout();
+                    },
                     activity: MyConcertsSection(
                       onOpenConcert: (id) async {
                         await context.push<void>(AppRoutes.showOf('$id'));
@@ -317,12 +528,61 @@ final routerProvider = Provider<GoRouter>(
           ],
         ),
         // 고정 하위 경로(`/shows/new`)는 이보다 먼저 등록한다. 아니면 `new`가 showId로 잡힌다.
+        GoRoute(
+          path: AppRoutes.showLineup,
+          redirect: (_, state) => AppRoutes.lineupDestination(state.uri) == null
+              ? AppRoutes.home
+              : null,
+          pageBuilder: (context, state) {
+            final showId = state.pathParameters['showId']!;
+            return MaterialPage<void>(
+              key: ValueKey((state.pageKey, showId)),
+              child: LineupRouteScope(
+                child: LineupView(
+                  concertId: int.parse(showId),
+                  onExit: () => _leave(context),
+                  onOpenSetlist: (bandId) async {
+                    await context.push<void>(
+                      AppRoutes.showSetlistOf(showId, '$bandId'),
+                    );
+                  },
+                ),
+              ),
+            );
+          },
+        ),
+        GoRoute(
+          path: AppRoutes.showSetlist,
+          redirect: (_, state) => AppRoutes.lineupDestination(state.uri) == null
+              ? AppRoutes.home
+              : null,
+          pageBuilder: (context, state) {
+            final concert = int.parse(state.pathParameters['showId']!);
+            final band = int.parse(state.pathParameters['bandId']!);
+            return MaterialPage<void>(
+              key: ValueKey((state.pageKey, concert, band)),
+              child: Builder(
+                builder: (pageContext) => LineupRouteScope(
+                  child: SetlistView(
+                    concertId: concert,
+                    bandId: band,
+                    canPopRoute: !ModalRoute.of(pageContext)!.isFirst,
+                    onExit: () => context.canPop()
+                        ? context.pop()
+                        : context.go(AppRoutes.showLineupOf(concert)),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
         concertShowRoute(),
         concertBandRoute(),
       ],
     );
     ref.onDispose(() {
       router.dispose();
+      homeReselections?.dispose();
       session.dispose();
     });
     return router;
@@ -330,6 +590,10 @@ final routerProvider = Provider<GoRouter>(
   dependencies: [
     appEnvProvider,
     sessionProvider,
+    chatSessionGateProvider,
+    lineupRepositoryProvider,
+    ticketPageRepositoryProvider,
+    ticketSettingsStoreProvider,
     myConcertsRepositoryProvider,
     myConcertsViewModelProvider,
     concertCreationRepositoryProvider,

@@ -43,7 +43,7 @@ class TermDto {
   final bool required;
 
   /// 본문 페이지 주소. 없거나(null) 비어 있으면 앱은 "보기"를 숨긴다.
-  /// 명세는 null이 아니라고 하지만 dev 서버는 null을 보낸다 (본문 미정).
+  /// 서버는 본문이 아직 없으면 null을 보낸다 (Swagger `TermItem`).
   final String? contentUrl;
 
   Term toModel() => Term(

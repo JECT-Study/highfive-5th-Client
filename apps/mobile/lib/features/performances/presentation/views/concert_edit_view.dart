@@ -15,6 +15,7 @@ import '../../../../shared/widgets/app_selection_controls.dart';
 import '../../../../shared/widgets/app_stepper.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import '../../../../shared/widgets/qr/qr_list_card.dart';
 import '../../../../shared/widgets/show/image_input.dart';
 import '../../../../shared/widgets/show/show_confirm_popup.dart';
@@ -143,7 +144,7 @@ class _ConcertEditViewState extends ConsumerState<ConcertEditView>
           loading: () => _Frame(
             onClose: onClose,
             interceptBack: true,
-            body: const Center(child: CircularProgressIndicator()),
+            body: const LoadingView(),
           ),
         );
   }

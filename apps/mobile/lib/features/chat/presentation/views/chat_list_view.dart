@@ -1,19 +1,131 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../shared/widgets/app_tab_list.dart';
+import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import '../../../../shared/theme/app_spacing.dart';
-import '../../../../shared/theme/app_typography.dart';
+import '../../models/chat_inbox_item.dart';
+import '../../models/chat_room.dart';
+import '../providers/chat_providers.dart';
+import '../view_models/chat_command_view_model.dart';
+import '../view_models/chat_inbox_view_model.dart';
+import '../widgets/chat_inbox_list.dart';
+import '../widgets/chat_status.dart';
 
-/// 하단 탭 메시지 첫 화면. 대화 목록은 채팅 기능 작업에서 채운다.
-class ChatListView extends StatelessWidget {
-  const ChatListView({super.key});
+/// Layout: 상단 제목·탭 고정, 본문 ListView 한 곳만 스크롤한다.
+class ChatListView extends ConsumerStatefulWidget {
+  const ChatListView({
+    super.key,
+    required this.onOpenRoom,
+    this.demoControls,
+    this.inquiryTarget,
+    this.onBack,
+    this.isActive = true,
+  });
+
+  final ValueChanged<String> onOpenRoom;
+  final Widget? demoControls;
+
+  /// fake 세션의 데모 공고. 실제 문의하기는 공고 상세에서 시작한다.
+  final InquiryTarget? inquiryTarget;
+  final VoidCallback? onBack;
+  final bool isActive;
+
+  @override
+  ConsumerState<ChatListView> createState() => _ChatListViewState();
+}
+
+class _ChatListViewState extends ConsumerState<ChatListView> {
+  ChatInboxTab _tab = ChatInboxTab.all;
+
+  @override
+  void didUpdateWidget(ChatListView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isActive && widget.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.isActive) ref.invalidate(chatRoomsProvider);
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final inbox = ref.watch(chatInboxProvider);
+    final command = ref.watch(chatCommandProvider);
+    final repository = ref.watch(chatRepositoryProvider);
     return Scaffold(
+      appBar: AppTopBar(
+        title: '메시지',
+        leading: widget.onBack == null
+            ? null
+            : AppIconButton(
+                key: const ValueKey('chat_inbox_back'),
+                icon: const AppIcon(AppIcons.arrowBack),
+                tooltip: '뒤로',
+                onPressed: widget.onBack,
+              ),
+      ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.x4),
-          child: Text('메시지', style: context.textStyles.head),
+        top: false,
+        child: Column(
+          children: [
+            ?widget.demoControls,
+            if (widget.inquiryTarget case final target?)
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.x5),
+                child: AppButton(
+                  key: const ValueKey('chat_open_inquiry'),
+                  label: 'FAKE · 공연 문의 시작하기',
+                  loading: command.isLoading,
+                  onPressed: command.isLoading
+                      ? null
+                      : () async {
+                          final roomId = await ref
+                              .read(chatCommandProvider.notifier)
+                              .createInquiry(
+                                recruitPostId: target.postId,
+                                bandId: target.applicant.id,
+                              );
+                          if (roomId != null && context.mounted) {
+                            widget.onOpenRoom(roomId);
+                          }
+                        },
+                ),
+              ),
+            if (command.hasError) ChatStatus(error: command.error!),
+            AppTabList(
+              labels: const ['전체', '받은 문의', '보낸 문의', '공연 채팅'],
+              selectedIndex: _tab.index,
+              onSelected: (index) =>
+                  setState(() => _tab = ChatInboxTab.values[index]),
+            ),
+            Expanded(
+              child: inbox.when(
+                skipLoadingOnReload: false,
+                skipLoadingOnRefresh: false,
+                loading: () => const LoadingView(),
+                error: (error, _) => Center(
+                  child: ChatStatus(
+                    error: error,
+                    onRetry: repository == null
+                        ? null
+                        : () => ref.invalidate(chatRoomsProvider),
+                  ),
+                ),
+                data: (items) => ChatInboxList(
+                  tab: _tab,
+                  items: [
+                    for (final item in items)
+                      if (_tab == ChatInboxTab.all || item.tab == _tab) item,
+                  ],
+                  onOpenRoom: widget.onOpenRoom,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
