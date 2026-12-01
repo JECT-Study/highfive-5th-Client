@@ -13,12 +13,20 @@ import 'recruit_post_list_body.dart';
 /// 필터 줄 → 공고·팀 탭 → 목록 (Figma 1946:17693 · 1946:17725).
 /// 팀 모집 탭과 검색 결과 화면이 [mode]만 바꿔 같이 쓴다.
 class RecruitResultsPane extends ConsumerStatefulWidget {
-  const RecruitResultsPane({super.key, required this.mode, this.onSearchAgain});
+  const RecruitResultsPane({
+    super.key,
+    required this.mode,
+    this.onSearchAgain,
+    this.onOpenPost,
+  });
 
   final RecruitPostListMode mode;
 
   /// 검색 결과가 없을 때 `다른 키워드로 검색하기`.
   final VoidCallback? onSearchAgain;
+
+  /// 공고 카드를 누르면 공고 ID를 넘긴다. null이면 카드를 눌러도 아무것도 하지 않는다.
+  final ValueChanged<int>? onOpenPost;
 
   @override
   ConsumerState<RecruitResultsPane> createState() => _RecruitResultsPaneState();
@@ -65,6 +73,7 @@ class _RecruitResultsPaneState extends ConsumerState<RecruitResultsPane> {
               ? RecruitPostListBody(
                   mode: widget.mode,
                   onSearchAgain: widget.onSearchAgain,
+                  onOpenPost: widget.onOpenPost,
                 )
               : RecruitBandListBody(
                   mode: widget.mode,

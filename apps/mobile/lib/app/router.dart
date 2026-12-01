@@ -579,6 +579,8 @@ final routerProvider = Provider<GoRouter>(
                   path: AppRoutes.recruit,
                   builder: (context, state) => RecruitmentListView(
                     onSearch: () => context.push(AppRoutes.recruitSearch),
+                    onOpenPost: (postId) =>
+                        context.push(AppRoutes.recruitDetailOf('$postId')),
                   ),
                   routes: [
                     // 검색은 하단 탭 없이 전체 화면이다(Figma 1946:17714). 탭 화면은 아래에 남아
@@ -586,8 +588,11 @@ final routerProvider = Provider<GoRouter>(
                     GoRoute(
                       path: AppRoutes.recruitSearchSegment,
                       parentNavigatorKey: rootNavigator,
-                      builder: (context, state) =>
-                          RecruitSearchView(onBack: () => context.pop()),
+                      builder: (context, state) => RecruitSearchView(
+                        onBack: () => context.pop(),
+                        onOpenPost: (postId) =>
+                            context.push(AppRoutes.recruitDetailOf('$postId')),
+                      ),
                     ),
                   ],
                 ),

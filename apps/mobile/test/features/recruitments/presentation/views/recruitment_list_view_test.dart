@@ -78,6 +78,7 @@ Future<void> _pump(
   WidgetTester tester,
   RecruitPostListRepository repository, {
   VoidCallback? onSearch,
+  ValueChanged<int>? onOpenPost,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -87,7 +88,7 @@ Future<void> _pump(
       ],
       child: MaterialApp(
         theme: AppTheme.light,
-        home: RecruitmentListView(onSearch: onSearch),
+        home: RecruitmentListView(onSearch: onSearch, onOpenPost: onOpenPost),
       ),
     ),
   );
@@ -211,6 +212,19 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('공고 카드를 누르면 그 공고 ID로 onOpenPost를 부른다', (tester) async {
+    final opened = <int>[];
+    await _pump(
+      tester,
+      FakeRecruitPostListRepository(posts: [_post(1), _post(2)]),
+      onOpenPost: opened.add,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('recruitPost_2')));
+
+    expect(opened, [2]);
   });
 
   testWidgets('검색 아이콘은 onSearch를 부른다', (tester) async {
