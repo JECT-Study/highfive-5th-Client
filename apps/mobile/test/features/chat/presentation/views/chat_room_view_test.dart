@@ -260,7 +260,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ChatStatus), findsOneWidget);
     expect(find.byType(MessageInputBar), findsNothing);
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byTooltip('뒤로'));
     expect(backs, 1);
   });
 

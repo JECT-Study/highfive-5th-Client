@@ -11,7 +11,7 @@ import '../view_models/ticket_settings_view_model.dart';
 final ticketSettingsStoreProvider =
     Provider.family<TicketSettingsStore, TicketPageScope>((ref, scope) {
       final store = TicketSettingsStore(scope);
-      ref.onDispose(store.close);
+      ref.onDispose(store.dispose);
       return store;
     });
 
@@ -41,9 +41,16 @@ final ticketSettingsLeaseProvider = Provider.autoDispose
       );
       // 한 프레임 사이에 같은 actor로 복귀해도 이전 핸들은 다시 살아나지 않는다.
       void revoke() => model.revoke();
-      key.actorScope?.addListener(revoke);
+      // 계정 전환 직후 이전 화면이 한 번 더 빌드돼도 폐기된 세션에 재구독하지 않는다.
+      final actorScope = key.actorScope;
+      final subscribe = actorScope != null && model.canEdit;
+      if (subscribe) {
+        actorScope.addListener(revoke);
+      } else if (!model.canEdit) {
+        revoke();
+      }
       ref.onDispose(() {
-        key.actorScope?.removeListener(revoke);
+        if (subscribe) actorScope.removeListener(revoke);
         model.dispose();
       });
       return model;

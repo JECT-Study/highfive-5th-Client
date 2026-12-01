@@ -5,6 +5,7 @@ import '../../../../shared/widgets/app_tab_list.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../models/chat_inbox_item.dart';
 import '../../models/chat_room.dart';
@@ -105,7 +106,7 @@ class _ChatListViewState extends ConsumerState<ChatListView> {
               child: inbox.when(
                 skipLoadingOnReload: false,
                 skipLoadingOnRefresh: false,
-                loading: () => const Center(child: CircularProgressIndicator()),
+                loading: () => const LoadingView(),
                 error: (error, _) => Center(
                   child: ChatStatus(
                     error: error,

@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../shared/theme/app_spacing.dart';
+
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../models/ticket_application_page.dart';
@@ -11,7 +13,10 @@ import '../providers/ticket_settings_providers.dart';
 import '../providers/ticket_page_providers.dart';
 import '../view_models/ticket_settings_view_model.dart';
 import '../widgets/ticket_settings_section.dart';
+import '../widgets/ticket_sharing_entry.dart';
+import '../widgets/ticket_sales_section.dart';
 import '../widgets/ticket_description_section.dart';
+import 'ticket_account_owner_view.dart';
 import 'ticket_page_view.dart';
 
 /// 명세 없음: 경로의 설정 폼과 합성 dev 세션 메모리의 생성 상태를 연결한다.
@@ -151,6 +156,7 @@ class _ScopedWorkspaceState extends ConsumerState<_ScopedWorkspace> {
   Widget build(BuildContext context) {
     ref.watch(ticketSettingsLeaseProvider(_lease));
     final parentNavigator = Navigator.of(context);
+    final canLeaveParent = ModalRoute.of(context)?.canPop ?? false;
     return PopScope<Object?>(
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) _model.revoke();
@@ -165,7 +171,7 @@ class _ScopedWorkspaceState extends ConsumerState<_ScopedWorkspace> {
               actorId: widget.scope.actorId,
               role: widget.scope.role,
               actorScope: widget.actorScope,
-              onBack: parentNavigator.canPop()
+              onBack: canLeaveParent
                   ? () {
                       _model.revoke();
                       parentNavigator.pop();
@@ -173,7 +179,29 @@ class _ScopedWorkspaceState extends ConsumerState<_ScopedWorkspace> {
                   : null,
               onConfigure: _configure,
               createdBuilder: widget.createdBuilder == null
-                  ? null
+                  ? widget.scope.role == TicketRole.organizer
+                        ? (context, page) => Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: AppSpacing.x4,
+                            children: [
+                              TicketSalesSection(
+                                scope: (
+                                  actor: widget.scope,
+                                  source: _model.scheduleSource,
+                                ),
+                              ),
+                              TicketSharingEntry(
+                                scope: widget.scope,
+                                isCurrent: () => _model.canEdit,
+                              ),
+                              TicketAccountOwnerEntry(
+                                concertId: widget.scope.concertId,
+                                actorId: widget.scope.actorId,
+                                isCurrent: () => _model.canEdit,
+                              ),
+                            ],
+                          )
+                        : null
                   : (context, page) => widget.createdBuilder!(
                       context,
                       page,

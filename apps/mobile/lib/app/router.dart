@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -6,8 +6,14 @@ import '../features/auth/models/next_step.dart';
 import '../features/auth/models/session.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
 import '../features/auth/presentation/views/login_view.dart';
+import '../features/auth/presentation/views/profile_info_view.dart';
+import '../features/auth/presentation/views/profile_photo_view.dart';
 import '../features/auth/presentation/views/splash_view.dart';
 import '../features/auth/presentation/views/terms_detail_view.dart';
+import '../features/bands/presentation/views/band_basics_view.dart';
+import '../features/bands/presentation/views/band_details_view.dart';
+import '../features/bands/presentation/views/band_photo_view.dart';
+import '../features/bands/presentation/views/band_start_view.dart';
 import '../features/chat/models/chat_room.dart';
 import '../features/chat/presentation/providers/chat_providers.dart';
 import '../features/chat/presentation/views/chat_list_view.dart';
@@ -15,7 +21,11 @@ import '../features/chat/presentation/views/concert_chat_room_view.dart';
 import '../features/chat/presentation/views/inquiry_chat_view.dart';
 import '../features/chat/presentation/widgets/chat_read_boundary.dart';
 import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
+import '../features/entry/presentation/views/entry_demo_view.dart';
 import '../features/home/presentation/views/home_view.dart';
+import '../features/lineup/presentation/providers/lineup_providers.dart';
+import '../features/lineup/presentation/views/lineup_view.dart';
+import '../features/lineup/presentation/views/setlist_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
 import '../features/performances/models/host_band.dart';
 import '../features/performances/presentation/providers/concert_creation_providers.dart';
@@ -29,13 +39,14 @@ import '../features/recruitments/presentation/views/recruit_post_create_view.dar
 import '../features/recruitments/presentation/views/recruit_post_edit_view.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
 import '../features/recruitments/presentation/widgets/recruit_post_created_sheet.dart';
-import '../features/ticketing/models/ticket_role.dart';
 import '../features/ticketing/presentation/providers/ticket_page_providers.dart';
 import '../features/ticketing/presentation/providers/ticket_settings_providers.dart';
-import '../features/ticketing/presentation/views/ticket_preview_workspace.dart';
+import '../features/ticketing/presentation/views/ticket_management_preview.dart';
 import '../shared/theme/app_colors.dart';
 import 'chat_composition.dart';
 import 'concert_creation_entry.dart';
+import 'dev_home_demo.dart';
+import 'lineup_route_scope.dart';
 import 'main_shell.dart';
 import 'providers.dart';
 import 'routes.dart';
@@ -47,17 +58,41 @@ const _signedOutRoutes = {AppRoutes.login, AppRoutes.signup};
 bool _isTermsDetail(String location) =>
     location.startsWith('${AppRoutes.terms}/');
 
+/// 온보딩 개인 프로필 두 화면. 프로필을 만들기 전(`nextStep` profile)에만 연다.
+const _profileRoutes = {
+  AppRoutes.onboardingProfile,
+  AppRoutes.onboardingProfilePhoto,
+};
+
+/// 온보딩 밴드 시작 화면들. 속한 밴드가 없을 때(`nextStep` bandStart)만 연다.
+/// 코드로 합류하기(`onboardingBandJoin`)는 그 화면을 만들 때 추가한다.
+const _bandStartRoutes = {
+  AppRoutes.onboardingBand,
+  AppRoutes.onboardingBandNew,
+  AppRoutes.onboardingBandNewDetails,
+  AppRoutes.onboardingBandNewPhoto,
+};
+
 /// 세션 상태에 맞는 경로. 그대로 두면 null.
 ///
 /// - 세션을 읽는 중 → 스플래시
 /// - 로그인 안 됨(복원 실패 포함) → 로그인 전 화면만, 나머지는 로그인으로
 /// - 로그인 됨 + 약관 동의 전(`nextStep` terms) → 로그인 화면에 머문다. 약관 동의 시트는 로그인 화면이 띄우고,
 ///   약관 상세는 그 위에 쌓인다. 나머지는 로그인으로
-/// - 로그인 됨 → 스플래시·로그인 전 화면·약관 상세에 있으면 홈으로
-/// 프로필·밴드 시작 단계는 그 화면이 생길 때 추가한다. 그 전까지는 홈으로 간다.
-String? sessionRedirect(AsyncValue<Session?> session, String location) {
+/// - 로그인 됨 + 프로필 만들기 전(`nextStep` profile) → 프로필 정보·사진 화면만, 나머지는 프로필 정보로
+/// - 로그인 됨 + 속한 밴드가 없음(`nextStep` bandStart) → 밴드 시작·새 밴드 화면만, 나머지는 밴드 시작으로
+///   (프로필을 저장하면 세션이 바뀌어 사진 화면에서 밴드 시작으로 간다)
+/// - 로그인 됨 → 스플래시·로그인 전 화면·약관 상세·프로필·밴드 시작 화면에 있으면 홈으로
+///   (밴드를 만들고 방 코드 팝업을 닫으면 세션이 바뀌어 홈으로 간다)
+String? sessionRedirect(
+  AsyncValue<Session?> session,
+  String location, {
+  bool allowDevEntry = false,
+}) {
   // dev 위젯 모음은 로그인과 상관없이 연다 (dev flavor 라우터에만 등록된다).
   if (location == AppRoutes.devWidgets) return null;
+  if (allowDevEntry && location == AppRoutes.devEntry) return null;
+  if (allowDevEntry && location == AppRoutes.devHome) return null;
   if (session.isLoading && !session.hasValue && !session.hasError) {
     return location == AppRoutes.splash ? null : AppRoutes.splash;
   }
@@ -70,9 +105,21 @@ String? sessionRedirect(AsyncValue<Session?> session, String location) {
         ? null
         : AppRoutes.login;
   }
+  if (session.value!.nextStep == NextStep.profile) {
+    return _profileRoutes.contains(location)
+        ? null
+        : AppRoutes.onboardingProfile;
+  }
+  if (session.value!.nextStep == NextStep.bandStart) {
+    return _bandStartRoutes.contains(location)
+        ? null
+        : AppRoutes.onboardingBand;
+  }
   if (location == AppRoutes.splash ||
       _signedOutRoutes.contains(location) ||
-      _isTermsDetail(location)) {
+      _isTermsDetail(location) ||
+      _profileRoutes.contains(location) ||
+      _bandStartRoutes.contains(location)) {
     return AppRoutes.home;
   }
   return null;
@@ -250,11 +297,23 @@ final routerProvider = Provider<GoRouter>(
   (ref) {
     // flavor는 앱 실행 중 바뀌지 않으므로 read로 한 번만 읽는다.
     final isDev = ref.read(appEnvProvider).isDev;
+    final homeReselections = isDev ? ValueNotifier<int>(0) : null;
     final session = ValueNotifier(ref.read(sessionProvider));
     final rootNavigator = GlobalKey<NavigatorState>();
+    String? pendingLineup;
+    var discardProtectedLocation = false;
     // 원격 및 dev fake 모두 첫 채팅 진입 전 만료를 기록한다.
     ref.listen(chatSessionGateProvider, (_, _) {}, fireImmediately: true);
     ref.listen(sessionProvider, (previous, next) {
+      if (previous?.isLoading == false && next.hasValue && next.value == null) {
+        pendingLineup = null;
+        discardProtectedLocation = previous?.value != null;
+      }
+      if (previous?.value != null &&
+          previous?.value?.accessToken != next.value?.accessToken &&
+          ref.exists(lineupRepositoryProvider)) {
+        ref.invalidate(lineupRepositoryProvider);
+      }
       if (isDev && previous?.value?.accessToken != next.value?.accessToken) {
         ref.invalidate(ticketSettingsStoreProvider);
         if (ref.exists(ticketPageRepositoryProvider)) {
@@ -283,20 +342,72 @@ final routerProvider = Provider<GoRouter>(
         if (isDev && state.matchedLocation == AppRoutes.devTicketPage) {
           return null;
         }
-        return sessionRedirect(session.value, state.matchedLocation);
+        final location = state.matchedLocation;
+        final redirect = sessionRedirect(
+          session.value,
+          location,
+          allowDevEntry: isDev,
+        );
+        final destination = AppRoutes.lineupDestination(state.uri);
+        if (redirect != null && destination != null) {
+          if (!discardProtectedLocation) pendingLineup = destination;
+        } else if (location == AppRoutes.login ||
+            location == AppRoutes.splash ||
+            _isTermsDetail(location)) {
+          discardProtectedLocation = false;
+        } else {
+          pendingLineup = null;
+        }
+        if (redirect == AppRoutes.home && pendingLineup != null) {
+          final restored = pendingLineup;
+          pendingLineup = null;
+          return restored;
+        }
+        // 인증 복원이 먼저 끝난 직접 진입도 보관 후 복원한 경로와 같아야 한다.
+        if (redirect == null &&
+            destination != null &&
+            state.uri.toString() != destination) {
+          return destination;
+        }
+        return redirect;
       },
       routes: [
         if (isDev)
           GoRoute(
             path: AppRoutes.devTicketPage,
-            builder: (context, state) =>
-                const TicketPreviewWorkspace(role: TicketRole.organizer),
+            builder: (context, state) => const TicketManagementPreview(),
           ),
         if (isDev)
           GoRoute(
             path: AppRoutes.devWidgets,
             builder: (context, state) => WidgetGalleryView(
               initialFolder: state.uri.queryParameters['folder'],
+              onOpenEntry: () => context.push(AppRoutes.devEntry),
+              onOpenHome: () => context.push(AppRoutes.devHome),
+            ),
+          ),
+        if (isDev)
+          GoRoute(
+            path: AppRoutes.devHome,
+            builder: (context, state) => DevHomeDemo(
+              canPop: context.canPop(),
+              onBack: () => context.canPop()
+                  ? context.pop()
+                  : context.go(AppRoutes.devWidgets),
+            ),
+          ),
+        if (isDev)
+          GoRoute(
+            path: AppRoutes.devEntry,
+            builder: (context, state) => EntryDemoRoot(
+              canPop: context.canPop(),
+              onBack: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go(AppRoutes.devWidgets);
+                }
+              },
             ),
           ),
         GoRoute(
@@ -317,6 +428,62 @@ final routerProvider = Provider<GoRouter>(
           builder: (context, state) => TermsDetailView(
             termId: int.tryParse(state.pathParameters['termId']!) ?? -1,
           ),
+        ),
+        GoRoute(
+          path: AppRoutes.onboardingProfile,
+          // push: 사진 화면을 정보 화면 위에 쌓아 두 화면이 같은 입력을 본다.
+          builder: (context, state) => ProfileInfoView(
+            onNext: () => context.push(AppRoutes.onboardingProfilePhoto),
+          ),
+          routes: [
+            GoRoute(
+              path: 'photo',
+              builder: (context, state) =>
+                  ProfilePhotoView(onBack: () => context.pop()),
+            ),
+          ],
+        ),
+        GoRoute(
+          path: AppRoutes.onboardingBand,
+          // push: 새 밴드 화면들을 차례로 쌓아 모두 같은 입력(BandCreateViewModel)을 본다.
+          builder: (context, state) => BandStartView(
+            onCreate: () => context.push(AppRoutes.onboardingBandNew),
+          ),
+          routes: [
+            GoRoute(
+              path: 'new',
+              builder: (context, state) => BandBasicsView(
+                onBack: () => context.pop(),
+                onNext: () => context.push(AppRoutes.onboardingBandNewDetails),
+              ),
+              routes: [
+                GoRoute(
+                  path: 'details',
+                  builder: (context, state) => BandDetailsView(
+                    onBack: () => context.pop(),
+                    onNext: () =>
+                        context.push(AppRoutes.onboardingBandNewPhoto),
+                  ),
+                  routes: [
+                    GoRoute(
+                      path: 'photo',
+                      builder: (context, state) => BandPhotoView(
+                        onBack: () => context.pop(),
+                        // 사진·정보 2를 닫고 정보 1로 돌아가 이름을 다시 확인한다.
+                        onNameTaken: () =>
+                            context.go(AppRoutes.onboardingBandNew),
+                        // 밴드가 생겼다: 서버 규칙상 다음은 홈이다 (docs/api/band-create.md).
+                        // 세션이 바뀌면 redirect가 홈으로 옮긴다.
+                        onCreated: (_) => ref
+                            .read(sessionProvider.notifier)
+                            .updateNextStep(NextStep.home),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
         ),
         GoRoute(
           path: AppRoutes.showNew,
@@ -352,17 +519,30 @@ final routerProvider = Provider<GoRouter>(
         // 하단 탭. 탭마다 스택을 따로 유지한다. 순서 = MainShell의 탭 순서.
         // 탭 안에서 이어지는 화면(예: /recruit/:postId)은 해당 branch의 routes 아래에 붙인다.
         StatefulShellRoute.indexedStack(
-          builder: (context, state, navigationShell) =>
-              MainShell(navigationShell: navigationShell),
+          builder: (context, state, navigationShell) => MainShell(
+            navigationShell: navigationShell,
+            onReselectHome: homeReselections == null
+                ? null
+                : () => homeReselections.value++,
+          ),
           branches: [
             StatefulShellBranch(
               routes: [
                 GoRoute(
                   path: AppRoutes.home,
-                  builder: (context, state) => HomeView(
-                    onCreateConcert: () => context.push(AppRoutes.showNew),
-                    onFindRecruitments: () => context.go(AppRoutes.recruit),
-                  ),
+                  builder: (context, state) {
+                    HomeView home([Widget? operations]) => HomeView(
+                      onCreateConcert: () => context.push(AppRoutes.showNew),
+                      onFindRecruitments: () => context.go(AppRoutes.recruit),
+                      operations: operations,
+                    );
+                    return isDev
+                        ? DevHomeDemo(
+                            homeReselections: homeReselections,
+                            buildHome: home,
+                          )
+                        : home();
+                  },
                 ),
               ],
             ),
@@ -496,6 +676,54 @@ final routerProvider = Provider<GoRouter>(
           ],
         ),
         // 고정 하위 경로(`/shows/new`)는 이보다 먼저 등록한다. 아니면 `new`가 showId로 잡힌다.
+        GoRoute(
+          path: AppRoutes.showLineup,
+          redirect: (_, state) => AppRoutes.lineupDestination(state.uri) == null
+              ? AppRoutes.home
+              : null,
+          pageBuilder: (context, state) {
+            final showId = state.pathParameters['showId']!;
+            return MaterialPage<void>(
+              key: ValueKey((state.pageKey, showId)),
+              child: LineupRouteScope(
+                child: LineupView(
+                  concertId: int.parse(showId),
+                  onExit: () => _leave(context),
+                  onOpenSetlist: (bandId) async {
+                    await context.push<void>(
+                      AppRoutes.showSetlistOf(showId, '$bandId'),
+                    );
+                  },
+                ),
+              ),
+            );
+          },
+        ),
+        GoRoute(
+          path: AppRoutes.showSetlist,
+          redirect: (_, state) => AppRoutes.lineupDestination(state.uri) == null
+              ? AppRoutes.home
+              : null,
+          pageBuilder: (context, state) {
+            final concert = int.parse(state.pathParameters['showId']!);
+            final band = int.parse(state.pathParameters['bandId']!);
+            return MaterialPage<void>(
+              key: ValueKey((state.pageKey, concert, band)),
+              child: Builder(
+                builder: (pageContext) => LineupRouteScope(
+                  child: SetlistView(
+                    concertId: concert,
+                    bandId: band,
+                    canPopRoute: !ModalRoute.of(pageContext)!.isFirst,
+                    onExit: () => context.canPop()
+                        ? context.pop()
+                        : context.go(AppRoutes.showLineupOf(concert)),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
         concertShowRoute(),
         concertBandRoute(),
         recruitPostCreateRoute(),
@@ -504,6 +732,7 @@ final routerProvider = Provider<GoRouter>(
     );
     ref.onDispose(() {
       router.dispose();
+      homeReselections?.dispose();
       session.dispose();
     });
     return router;
@@ -512,6 +741,9 @@ final routerProvider = Provider<GoRouter>(
     appEnvProvider,
     sessionProvider,
     chatSessionGateProvider,
+    lineupRepositoryProvider,
+    ticketPageRepositoryProvider,
+    ticketSettingsStoreProvider,
     myConcertsRepositoryProvider,
     myConcertsViewModelProvider,
     concertCreationRepositoryProvider,

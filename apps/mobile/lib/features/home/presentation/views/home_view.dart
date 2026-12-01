@@ -14,6 +14,7 @@ class HomeView extends StatelessWidget {
     super.key,
     required this.onCreateConcert,
     required this.onFindRecruitments,
+    this.operations,
   });
 
   /// "공연 열고 팀 모집하기". 라우터가 주최 밴드 선택 → 공연 만들기로 연결한다.
@@ -21,6 +22,7 @@ class HomeView extends StatelessWidget {
 
   /// "모집 중인 공연 찾기". 라우터가 팀 모집 탭으로 연결한다.
   final VoidCallback onFindRecruitments;
+  final Widget? operations;
 
   static const createConcertKey = ValueKey('home_createConcert');
   static const findRecruitmentsKey = ValueKey('home_findRecruitments');
@@ -66,6 +68,7 @@ class HomeView extends StatelessWidget {
                 ),
               ],
             ),
+            ?operations,
           ],
         ),
       ),

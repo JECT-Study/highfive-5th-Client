@@ -10,6 +10,7 @@ import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_selection_controls.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import '../../models/term.dart';
 import '../../models/terms_failure.dart';
 import '../view_models/terms_view_model.dart';
@@ -122,9 +123,7 @@ class _Loading extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.x8),
-      child: Center(
-        child: CircularProgressIndicator(color: context.colors.labelAssistive),
-      ),
+      child: const LoadingView(),
     );
   }
 }

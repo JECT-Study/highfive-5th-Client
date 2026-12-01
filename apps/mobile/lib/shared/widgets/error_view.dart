@@ -14,12 +14,16 @@ class ErrorView extends StatelessWidget {
     required this.message,
     required this.actionLabel,
     required this.onAction,
+    this.actionKey,
     this.loading = false,
   });
 
   final String message;
   final String actionLabel;
   final VoidCallback onAction;
+
+  /// 행동 버튼에 붙는 키. 화면이 재시도 버튼을 키로 찾아 누르는 테스트 계약을 유지한다.
+  final Key? actionKey;
 
   /// 행동이 진행 중이다 (예: 다시 시도한 요청을 기다리는 중). 버튼이 눌리지 않아 같은 요청을 겹쳐 보내지 않는다.
   final bool loading;
@@ -42,6 +46,7 @@ class ErrorView extends StatelessWidget {
             ),
             // large: 누르는 높이 52. medium(42)은 체크리스트 A8의 최소 44에 못 미친다.
             AppButton(
+              key: actionKey,
               label: actionLabel,
               onPressed: onAction,
               variant: AppButtonVariant.weak,

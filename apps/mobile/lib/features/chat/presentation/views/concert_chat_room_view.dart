@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/error_view.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import '../../../../shared/widgets/message/chat_top_bar.dart';
 import '../../../../shared/widgets/message/message_bubble.dart';
 import '../../../../shared/widgets/message/system_message.dart';
@@ -94,6 +98,15 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
     super.dispose();
   }
 
+  /// 방 정보가 없는 로딩·오류 화면의 상단 바. 성공 화면은 ChatTopBar를 그대로 쓴다.
+  PreferredSizeWidget _fallbackTopBar() => AppTopBar(
+    leading: AppIconButton(
+      icon: const AppIcon(AppIcons.arrowBack),
+      tooltip: '뒤로',
+      onPressed: widget.onBack,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     ref.listen(chatRepositoryProvider, (previous, next) {
@@ -114,25 +127,15 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
     final repository = ref.watch(chatRepositoryProvider);
     return snapshot.when(
       skipLoadingOnReload: false,
-      loading: () => Scaffold(
-        appBar: AppBar(leading: BackButton(onPressed: widget.onBack)),
-        body: const Center(child: CircularProgressIndicator()),
-      ),
+      loading: () =>
+          Scaffold(appBar: _fallbackTopBar(), body: const LoadingView()),
       error: (error, stack) => Scaffold(
-        appBar: AppBar(leading: BackButton(onPressed: widget.onBack)),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('채팅방을 열 수 없어요. 참여 권한을 확인해 주세요.'),
-              TextButton(
-                key: const ValueKey('concert_chat_retry'),
-                onPressed: () =>
-                    ref.invalidate(chatRoomProvider(widget.roomId)),
-                child: const Text('다시 시도'),
-              ),
-            ],
-          ),
+        appBar: _fallbackTopBar(),
+        body: ErrorView(
+          message: '채팅방을 열 수 없어요. 참여 권한을 확인해 주세요.',
+          actionLabel: '다시 시도',
+          actionKey: const ValueKey('concert_chat_retry'),
+          onAction: () => ref.invalidate(chatRoomProvider(widget.roomId)),
         ),
       ),
       data: (room) {
