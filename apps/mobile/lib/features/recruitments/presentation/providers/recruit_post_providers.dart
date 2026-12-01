@@ -5,14 +5,28 @@ import '../../../../core/error/app_exception.dart';
 import '../../../performances/data/repositories/concert_repository.dart';
 import '../../../performances/models/concert_detail.dart';
 import '../../../performances/models/concert_edit_form.dart';
+import '../../data/repositories/recruit_post_list_repository.dart';
 import '../../data/repositories/recruit_post_repository.dart';
 import '../../models/recruit_post_editable.dart';
 import '../../models/recruit_post_failure.dart';
+import '../../models/recruit_post_filter.dart';
 
 /// 모집 공고 저장소 연결 Provider. 테스트는 overrides로 바꿔 끼운다.
 final recruitPostRepositoryProvider = Provider<RecruitPostRepository>(
   (ref) => getIt<RecruitPostRepository>(),
   dependencies: const [],
+);
+
+/// 팀 모집 탭 공고 목록·찜 저장소 연결 Provider. 테스트는 overrides로 바꿔 끼운다.
+final recruitPostListRepositoryProvider = Provider<RecruitPostListRepository>(
+  (ref) => getIt<RecruitPostListRepository>(),
+  dependencies: const [],
+);
+
+/// 필터 시트의 공연 지역 선택지. 저장소가 한 번 받은 값을 담아 둔다.
+final recruitRegionsProvider = FutureProvider.autoDispose<List<RecruitRegion>>(
+  (ref) => ref.watch(recruitPostListRepositoryProvider).fetchRegions(),
+  dependencies: [recruitPostListRepositoryProvider],
 );
 
 /// 공고를 쓸 공연 조회 저장소. 공연 기능의 저장소를 그대로 쓴다.

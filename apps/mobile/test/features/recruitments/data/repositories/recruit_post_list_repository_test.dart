@@ -128,6 +128,7 @@ void main() {
           .fetchPage(const RecruitPostFilter(), page: 1);
 
       expect(page.hasNext, isTrue);
+      expect(page.totalCount, 1);
       final post = page.items.single;
       expect(post.recruitPostId, 7);
       expect(post.genres, [RecruitGenre.rock, RecruitGenre.indie]);

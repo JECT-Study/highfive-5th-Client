@@ -8,7 +8,11 @@ part 'recruit_post_list_dto.g.dart';
 /// 공고 목록 응답의 `data` (`PageResponseRecruitPostSummaryResponse`) 중 앱이 쓰는 필드.
 @JsonSerializable(createToJson: false)
 class RecruitPostListDto {
-  const RecruitPostListDto({required this.content, required this.hasNext});
+  const RecruitPostListDto({
+    required this.content,
+    required this.hasNext,
+    this.totalElements = 0,
+  });
 
   factory RecruitPostListDto.fromJson(Map<String, dynamic> json) =>
       _$RecruitPostListDtoFromJson(json);
@@ -18,8 +22,15 @@ class RecruitPostListDto {
   /// 다음 페이지가 있다. false면 더 불러오지 않는다.
   final bool hasNext;
 
-  ({List<RecruitPostSummary> items, bool hasNext}) toModel() =>
-      (items: [for (final post in content) post.toModel()], hasNext: hasNext);
+  /// 조건에 맞는 공고 전체 수. 탭(`공고 12`)과 필터 버튼(`공고 8개 보기`)에 보인다.
+  final int totalElements;
+
+  ({List<RecruitPostSummary> items, bool hasNext, int totalCount}) toModel() =>
+      (
+        items: [for (final post in content) post.toModel()],
+        hasNext: hasNext,
+        totalCount: totalElements,
+      );
 }
 
 /// 목록의 공고 한 장 (`RecruitPostSummaryResponse`) 중 카드에 보이는 필드.

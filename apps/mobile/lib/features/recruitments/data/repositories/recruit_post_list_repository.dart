@@ -5,8 +5,13 @@ import '../../models/recruit_post_summary.dart';
 import '../dto/recruit_post_error_dto.dart';
 import '../services/recruit_post_service.dart';
 
-/// 공고 목록 한 페이지. [hasNext]가 false면 더 불러오지 않는다.
-typedef RecruitPostPage = ({List<RecruitPostSummary> items, bool hasNext});
+/// 공고 목록 한 페이지. `hasNext`가 false면 더 불러오지 않는다.
+/// `totalCount`는 조건에 맞는 공고 전체 수.
+typedef RecruitPostPage = ({
+  List<RecruitPostSummary> items,
+  bool hasNext,
+  int totalCount,
+});
 
 /// 팀 모집 탭 공고 목록·찜 계약. 실패는 [RecruitPostFailure]로 던진다.
 abstract interface class RecruitPostListRepository {

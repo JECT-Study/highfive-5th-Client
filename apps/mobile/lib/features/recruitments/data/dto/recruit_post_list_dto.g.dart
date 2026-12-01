@@ -12,6 +12,7 @@ RecruitPostListDto _$RecruitPostListDtoFromJson(Map<String, dynamic> json) =>
           .map((e) => RecruitPostSummaryDto.fromJson(e as Map<String, dynamic>))
           .toList(),
       hasNext: json['hasNext'] as bool,
+      totalElements: (json['totalElements'] as num?)?.toInt() ?? 0,
     );
 
 RecruitPostSummaryDto _$RecruitPostSummaryDtoFromJson(
