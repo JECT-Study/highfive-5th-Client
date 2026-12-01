@@ -130,8 +130,12 @@ class ChatRoomAccess {
     required this.canSend,
     required this.canDecide,
     this.roleRevision = 0,
+    this.senderBandRequired = false,
   });
   final bool canSend;
+
+  /// 서버가 이 방의 전송을 CHAT_005로 거절하면 발신 밴드를 고른다.
+  final bool senderBandRequired;
   final int roleRevision;
 
   /// JECT-156: 참가 수락·거절은 주최팀 대표자만 가능하다.

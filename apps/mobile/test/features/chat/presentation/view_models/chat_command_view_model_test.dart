@@ -40,7 +40,7 @@ class _HeldRepository implements ChatRepository {
   }
 
   @override
-  Future<void> send(String roomId, String text) async {
+  Future<void> send(String roomId, String text, {String? bandId}) async {
     await gate.future;
     return delegate.send(roomId, text);
   }

@@ -26,7 +26,7 @@ abstract interface class ChatRepository {
   /// [ChatRoom.hasOlder]인 방의 더 오래된 메시지를 불러 [watchRoom]에 반영한다.
   Future<void> loadOlder(String roomId);
 
-  Future<void> send(String roomId, String text);
+  Future<void> send(String roomId, String text, {String? bandId});
 
   /// 명세 없음: 현재 로그인 세션에서 실제 표시한 메시지까지 읽는다.
   /// 더 오래된 스냅샷은 이미 기록한 읽음 위치를 되돌리지 않는다.

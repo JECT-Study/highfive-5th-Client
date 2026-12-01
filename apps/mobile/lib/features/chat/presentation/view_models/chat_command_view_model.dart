@@ -100,6 +100,7 @@ class ChatCommandViewModel extends Notifier<AsyncValue<void>> {
     String roomId,
     String text, {
     int? expectedRevision,
+    String? bandId,
   }) async =>
       await _run(() async {
         final repository = ref.read(chatRepositoryProvider)!;
@@ -107,7 +108,7 @@ class ChatCommandViewModel extends Notifier<AsyncValue<void>> {
             repository.roleRevision != expectedRevision) {
           throw const ChatException(ChatFailure.forbidden);
         }
-        await repository.send(roomId, text);
+        await repository.send(roomId, text, bandId: bandId);
         return true;
       }) ??
       false;

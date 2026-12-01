@@ -157,7 +157,7 @@ class RemoteChatRepository implements ChatRepository {
   }
 
   @override
-  Future<void> send(String roomId, String text) async {
+  Future<void> send(String roomId, String text, {String? bandId}) async {
     _ensureActive();
     final serverId = _serverIdOf(roomId);
     final content = text.trim();
@@ -165,9 +165,29 @@ class RemoteChatRepository implements ChatRepository {
     if (content.length > maxMessageLength) {
       throw const ChatException(ChatFailure.invalidInput);
     }
-    final message = await _guard(
-      () => _service.sendMessage(serverId, content: content),
-    );
+    final open = _rooms[roomId];
+    final detail = open?.detail;
+    final band = bandId == null ? null : int.tryParse(bandId);
+    if (bandId != null &&
+        (band == null ||
+            band <= 0 ||
+            detail == null ||
+            (band != detail.targetBand.bandId &&
+                band != detail.inquirerBand.bandId))) {
+      throw const ChatException(ChatFailure.invalidInput);
+    }
+    final ChatMessageDto message;
+    try {
+      message = await _guard(
+        () => _service.sendMessage(serverId, content: content, bandId: band),
+      );
+    } on ChatException catch (error) {
+      if (error.reason == ChatFailure.senderBandRequired && open != null) {
+        open.senderBandRequired = true;
+        _emit(open);
+      }
+      rethrow;
+    }
     _ensureActive();
     if (_rooms[roomId] case final room? when !room.accessLost) {
       room.merge([message]);
@@ -644,6 +664,7 @@ class _OpenRoom {
   ConcertMembershipGrant? grant;
   ChatRoom? latest;
   bool accessLost = false;
+  bool senderBandRequired = false;
 
   /// 첫 메시지 쪽을 받았다.
   bool loaded = false;
@@ -711,6 +732,7 @@ class _OpenRoom {
       messages: history,
       access: ChatRoomAccess(
         canSend: detail.canWrite,
+        senderBandRequired: senderBandRequired,
         canDecide: detail.canAnswer && decision == InquiryDecision.pending,
       ),
       decision: decision,

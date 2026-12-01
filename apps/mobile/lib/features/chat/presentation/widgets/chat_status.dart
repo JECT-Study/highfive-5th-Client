@@ -23,8 +23,7 @@ class ChatStatus extends StatelessWidget {
       ChatFailure.decisionConflict => '이미 처리된 문의예요. 현재 결과를 확인해 주세요.',
       ChatFailure.offline => '인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
       ChatFailure.invalidInput => '메시지는 1,000자까지 보낼 수 있어요. 내용을 확인해 주세요.',
-      ChatFailure.senderBandRequired =>
-        '두 밴드 모두의 대표자라 보낼 밴드를 정해야 해요. 아직 이 화면에서는 보낼 수 없어요.',
+      ChatFailure.senderBandRequired => '메시지를 보낼 밴드를 선택해 주세요.',
       ChatFailure.postMissing => '공고를 찾지 못했어요. 삭제된 공고일 수 있어요.',
       ChatFailure.ownPost => '우리 밴드의 공고에는 문의할 수 없어요.',
       ChatFailure.postClosed => '마감되었거나 문의할 수 없는 공고예요.',
