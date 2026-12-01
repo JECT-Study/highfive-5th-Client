@@ -1,0 +1,185 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../models/recruit_post_failure.dart';
+import '../../models/recruit_post_summary.dart';
+import '../providers/recruit_post_providers.dart';
+
+/// 저장한 공고 목록 읽기 상태.
+enum RecruitFavoriteListStatus { loading, ready, failed }
+
+/// 저장한 공고 목록 (기능명세서 18, Figma 1439:10778).
+class RecruitFavoriteListState {
+  const RecruitFavoriteListState({
+    this.status = RecruitFavoriteListStatus.loading,
+    this.items = const [],
+    this.pending = const {},
+    this.released,
+    this.failure,
+  });
+
+  final RecruitFavoriteListStatus status;
+
+  /// 최근 찜 순. 찜을 푼 공고는 안내가 닫힐 때까지 선 아이콘으로 남는다 (Figma 1439:10922).
+  final List<RecruitPostSummary> items;
+
+  /// 서버에 찜을 보내는 중인 공고. 응답 전에는 다시 누를 수 없다.
+  final Set<int> pending;
+
+  /// 방금 찜을 푼 공고. 화면이 "되돌리기" 안내를 한 번 띄우고 [RecruitFavoriteListViewModel.releaseShown]을 부른다.
+  final int? released;
+
+  /// 찜을 바꾸지 못했다. 화면이 안내를 한 번 띄우고 [RecruitFavoriteListViewModel.dismissFailure]를 부른다.
+  final RecruitPostFailureReason? failure;
+
+  RecruitFavoriteListState copyWith({
+    RecruitFavoriteListStatus? status,
+    List<RecruitPostSummary>? items,
+    Set<int>? pending,
+    int? Function()? released,
+    RecruitPostFailureReason? Function()? failure,
+  }) => RecruitFavoriteListState(
+    status: status ?? this.status,
+    items: items ?? this.items,
+    pending: pending ?? this.pending,
+    released: released != null ? released() : this.released,
+    failure: failure != null ? failure() : this.failure,
+  );
+}
+
+final recruitFavoriteListProvider =
+    NotifierProvider.autoDispose<
+      RecruitFavoriteListViewModel,
+      RecruitFavoriteListState
+    >(
+      RecruitFavoriteListViewModel.new,
+      dependencies: [recruitFavoriteRepositoryProvider],
+    );
+
+class RecruitFavoriteListViewModel extends Notifier<RecruitFavoriteListState> {
+  /// 읽기 요청 번호. 늦게 온 이전 응답이 새 목록을 덮지 않게 한다.
+  int _loadId = 0;
+
+  @override
+  RecruitFavoriteListState build() {
+    _load();
+    return const RecruitFavoriteListState();
+  }
+
+  /// 처음부터 다시 읽는다 (오류 화면의 다시 시도, 당겨서 새로고침).
+  Future<void> reload() {
+    state = state.copyWith(
+      status: state.items.isEmpty ? RecruitFavoriteListStatus.loading : null,
+    );
+    return _load();
+  }
+
+  /// 카드의 찜 버튼. 찜한 공고는 풀고, 방금 푼 공고는 다시 찜한다.
+  Future<void> toggleFavorite(int recruitPostId) async {
+    final post = _find(recruitPostId);
+    if (post == null) return;
+    await _send(recruitPostId, favorite: !post.favorite);
+  }
+
+  /// "되돌리기": 방금 푼 찜을 다시 건다.
+  Future<void> undo(int recruitPostId) async {
+    final post = _find(recruitPostId);
+    if (post == null || post.favorite) return;
+    await _send(recruitPostId, favorite: true);
+  }
+
+  /// 되돌리기 안내가 닫혔다. 그 사이 다시 찜하지 않았으면 목록에서 뺀다.
+  void removeReleased(int recruitPostId) {
+    final post = _find(recruitPostId);
+    // 응답 전에 안내가 닫혀도(다른 공고를 연달아 풀었을 때) 뺀다. 실패하면 실패 안내가 뜬다.
+    if (post == null || post.favorite) return;
+    state = state.copyWith(
+      items: [
+        for (final item in state.items)
+          if (item.recruitPostId != recruitPostId) item,
+      ],
+    );
+  }
+
+  /// 되돌리기 안내를 띄웠다.
+  void releaseShown() {
+    if (state.released == null) return;
+    state = state.copyWith(released: () => null);
+  }
+
+  /// 실패 안내를 닫았다.
+  void dismissFailure() {
+    if (state.failure == null) return;
+    state = state.copyWith(failure: () => null);
+  }
+
+  RecruitPostSummary? _find(int recruitPostId) => state.items
+      .where((item) => item.recruitPostId == recruitPostId)
+      .firstOrNull;
+
+  /// 먼저 바꿔 보이고 서버에 보낸다. 실패하면 되돌린다.
+  Future<void> _send(int recruitPostId, {required bool favorite}) async {
+    if (state.pending.contains(recruitPostId)) return;
+    state = state.copyWith(
+      items: _replace(state.items, recruitPostId, favorite),
+      pending: {...state.pending, recruitPostId},
+      // 찜을 풀면 응답을 기다리지 않고 바로 되돌리기 안내를 띄운다.
+      released: favorite ? null : () => recruitPostId,
+    );
+    try {
+      await ref
+          .read(recruitFavoriteRepositoryProvider)
+          .setFavorite(recruitPostId, favorite: favorite);
+      if (!ref.mounted) return;
+      state = state.copyWith(
+        pending: {...state.pending}..remove(recruitPostId),
+      );
+    } catch (error) {
+      if (!ref.mounted) return;
+      if (kDebugMode) debugPrint('[RecruitFavoriteList] 찜 실패: $error');
+      final reason = error is RecruitPostFailure
+          ? error.reason
+          : RecruitPostFailureReason.failed;
+      state = state.copyWith(
+        // 지워진 공고는 목록에서 뺀다 (명세: 삭제된 공고는 자동으로 빠진다).
+        items: reason == RecruitPostFailureReason.postMissing
+            ? [
+                for (final item in state.items)
+                  if (item.recruitPostId != recruitPostId) item,
+              ]
+            : _replace(state.items, recruitPostId, !favorite),
+        pending: {...state.pending}..remove(recruitPostId),
+        failure: () => reason,
+      );
+    }
+  }
+
+  Future<void> _load() async {
+    final loadId = ++_loadId;
+    try {
+      final items = await ref
+          .read(recruitFavoriteRepositoryProvider)
+          .fetchFavorites();
+      if (!ref.mounted || loadId != _loadId) return;
+      state = state.copyWith(
+        status: RecruitFavoriteListStatus.ready,
+        items: items,
+      );
+    } catch (error) {
+      if (!ref.mounted || loadId != _loadId) return;
+      if (kDebugMode) debugPrint('[RecruitFavoriteList] 목록 실패: $error');
+      state = state.copyWith(status: RecruitFavoriteListStatus.failed);
+    }
+  }
+
+  static List<RecruitPostSummary> _replace(
+    List<RecruitPostSummary> items,
+    int recruitPostId,
+    bool favorite,
+  ) => [
+    for (final item in items)
+      item.recruitPostId == recruitPostId
+          ? item.copyWith(favorite: favorite)
+          : item,
+  ];
+}
