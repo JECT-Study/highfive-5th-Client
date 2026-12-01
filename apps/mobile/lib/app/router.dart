@@ -36,6 +36,7 @@ import '../features/performances/presentation/views/concert_detail_view.dart';
 import '../features/performances/presentation/views/concert_edit_view.dart';
 import '../features/performances/presentation/views/my_concerts_section.dart';
 import '../features/recruitments/presentation/views/recruit_post_create_view.dart';
+import '../features/recruitments/presentation/views/recruit_post_detail_view.dart';
 import '../features/recruitments/presentation/views/recruit_post_edit_view.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
 import '../features/recruitments/presentation/widgets/recruit_post_created_sheet.dart';
@@ -185,6 +186,14 @@ GoRoute concertShowRoute() => GoRoute(
                 AppRoutes.showRecruitEditOf(showId, '$postId'),
               )
             : null,
+        onViewRecruitPost:
+            hasRoutePath(
+              GoRouter.of(context).configuration,
+              AppRoutes.recruitDetail,
+            )
+            ? (postId) =>
+                  context.push<void>(AppRoutes.recruitDetailOf('$postId'))
+            : null,
       ),
     );
   },
@@ -282,6 +291,23 @@ GoRoute recruitPostEditRoute() => GoRoute(
         recruitPostId: _positiveIdFrom(state.pathParameters['postId']!),
         onClose: close,
         onSaved: close,
+      ),
+    );
+  },
+);
+
+/// 모집 공고 상세. 하단 탭 없는 전체 화면이라 탭 branch가 아닌 최상위에 둔다
+/// (`/recruit/search`처럼 탭 아래 붙은 경로가 먼저 맞는다). 바로 들어온 주소에서 뒤로 가면 팀 모집 탭으로 간다.
+GoRoute recruitPostDetailRoute() => GoRoute(
+  path: AppRoutes.recruitDetail,
+  builder: (context, state) {
+    void back() =>
+        context.canPop() ? context.pop() : context.go(AppRoutes.recruit);
+    return RecruitPostDetailView(
+      recruitPostId: _positiveIdFrom(state.pathParameters['postId']!),
+      onBack: back,
+      onEdit: (concertId, postId) => context.push<void>(
+        AppRoutes.showRecruitEditOf('$concertId', '$postId'),
       ),
     );
   },
@@ -517,7 +543,7 @@ final routerProvider = Provider<GoRouter>(
           ),
         ),
         // 하단 탭. 탭마다 스택을 따로 유지한다. 순서 = MainShell의 탭 순서.
-        // 탭 안에서 이어지는 화면(예: /recruit/:postId)은 해당 branch의 routes 아래에 붙인다.
+        // 탭 안에서 이어지는 화면은 해당 branch의 routes 아래에 붙인다.
         StatefulShellRoute.indexedStack(
           builder: (context, state, navigationShell) => MainShell(
             navigationShell: navigationShell,
@@ -728,6 +754,7 @@ final routerProvider = Provider<GoRouter>(
         concertBandRoute(),
         recruitPostCreateRoute(),
         recruitPostEditRoute(),
+        recruitPostDetailRoute(),
       ],
     );
     ref.onDispose(() {

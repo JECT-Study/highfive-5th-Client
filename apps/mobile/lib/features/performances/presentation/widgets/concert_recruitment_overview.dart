@@ -8,14 +8,15 @@ import '../../models/concert_detail.dart';
 import '../../models/concert_status.dart';
 import '../../models/recruitment_status.dart';
 
-/// 공연 상세의 모집 공고 요약. 주최 대표자에게는 공고 관리 버튼을 보인다 (Figma 1297:6169).
-/// Figma `ProgressCard`(2217:123232)를 재사용하되 도착 화면이 없는 버튼(공고 보기)은 만들지 않는다.
+/// 공연 상세의 모집 공고 요약. 공고 보기와, 주최 대표자에게는 공고 관리 버튼을 보인다 (Figma 1297:6169).
+/// Figma `ProgressCard`(2217:123232)를 재사용한다.
 class ConcertRecruitmentOverview extends StatelessWidget {
   const ConcertRecruitmentOverview({
     super.key,
     required this.recruitment,
     required this.concertStatus,
     this.onManage,
+    this.onView,
   });
 
   final ConcertRecruitment recruitment;
@@ -23,6 +24,9 @@ class ConcertRecruitmentOverview extends StatelessWidget {
 
   /// 공고 관리 시트를 연다. null이면 버튼을 보이지 않는다.
   final VoidCallback? onManage;
+
+  /// 공고 상세 화면을 연다. null이면 버튼을 보이지 않는다.
+  final VoidCallback? onView;
 
   @override
   Widget build(BuildContext context) {
@@ -65,6 +69,8 @@ class ConcertRecruitmentOverview extends StatelessWidget {
       actions: [
         if (onManage case final onManage?)
           (label: '공고 관리', onPressed: onManage, icon: null),
+        if (onView case final onView?)
+          (label: '공고 보기', onPressed: onView, icon: null),
       ],
     );
   }

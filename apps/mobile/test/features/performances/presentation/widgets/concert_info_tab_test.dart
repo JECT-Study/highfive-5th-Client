@@ -24,6 +24,7 @@ Future<void> _pump(
   ConcertDetail detail, {
   VoidCallback? onStartRecruitPost,
   VoidCallback? onManageRecruitPost,
+  VoidCallback? onViewRecruitPost,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -50,6 +51,7 @@ Future<void> _pump(
               detail: detail,
               onStartRecruitPost: onStartRecruitPost,
               onManageRecruitPost: onManageRecruitPost,
+              onViewRecruitPost: onViewRecruitPost,
             ),
           ),
         ),
@@ -328,6 +330,50 @@ void main() {
       );
 
       expect(manageButton(), findsNothing);
+    });
+  });
+
+  group('공고 보기 버튼', () {
+    testWidgets('공고가 있으면 참여자 누구에게나 보이고, 누르면 알린다', (tester) async {
+      var viewed = 0;
+      await _pump(
+        tester,
+        FakeConcertRepository.sample,
+        onViewRecruitPost: () => viewed++,
+      );
+
+      await tester.tap(find.widgetWithText(AppButton, '공고 보기'));
+      expect(viewed, 1);
+    });
+
+    testWidgets('주최 대표자는 공고 관리와 공고 보기를 나란히 본다', (tester) async {
+      await _pump(
+        tester,
+        FakeConcertRepository.sample.copyWith(
+          myPermissions: const ConcertPermissions(
+            isHostLeader: true,
+            isTeamLeader: true,
+          ),
+        ),
+        onManageRecruitPost: () {},
+        onViewRecruitPost: () {},
+      );
+
+      final labels = tester
+          .widgetList<AppButton>(
+            find.descendant(
+              of: find.byType(ShowProgressCard),
+              matching: find.byType(AppButton),
+            ),
+          )
+          .map((button) => button.label);
+      expect(labels, ['공고 관리', '공고 보기']);
+    });
+
+    testWidgets('연결하지 않으면 보이지 않는다', (tester) async {
+      await _pump(tester, FakeConcertRepository.sample);
+
+      expect(find.text('공고 보기'), findsNothing);
     });
   });
 }
