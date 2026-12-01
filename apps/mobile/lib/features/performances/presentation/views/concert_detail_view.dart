@@ -10,6 +10,7 @@ import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
+import '../../../../shared/widgets/show/recruit_post_manage_sheet.dart';
 import '../../../recruitments/models/recruit_post_failure.dart';
 import '../../models/concert_detail.dart';
 import '../../models/recruitment_status.dart';
@@ -20,7 +21,6 @@ import '../widgets/concert_info_tab.dart';
 import '../widgets/concert_page_header.dart';
 import '../widgets/concert_management_feedback.dart';
 import '../widgets/recruit_post_load_sheet.dart';
-import '../widgets/recruit_post_manage_sheet.dart';
 
 /// 합동공연 페이지 안의 탭. 경로를 나누지 않고 화면 상태로 둔다 (docs/mobile-architecture.md 11절).
 /// Figma의 `티켓 관리` 탭은 티켓 기능에서 값을 더한다.
