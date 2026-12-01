@@ -30,4 +30,10 @@ describe('TextField', () => {
     const input = screen.getByRole<HTMLInputElement>('textbox', { name: '검색' });
     expect(input.value).toBe('소음공장');
   });
+
+  it('search와 subtext는 타입에서 함께 쓸 수 없다 (앱 AppTextField assert와 동일)', () => {
+    // @ts-expect-error -- 검색형 2Fill(1701:13048)에는 보조행이 없고, .search의 font 단축이 보조행 line-height를 덮어쓴다
+    const combo = <TextField aria-label="검색" variant="search" subtext="보조" />;
+    expect(combo).toBeTruthy();
+  });
 });

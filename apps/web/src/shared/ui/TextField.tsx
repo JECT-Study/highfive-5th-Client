@@ -8,11 +8,20 @@ type TextFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'prefix'> & {
   prefix?: ReactNode;
   /** 입력칸 뒤 (Figma `>`, 지우기 버튼, `원`·`장` 같은 단위) */
   suffix?: ReactNode;
-  /** V3 Fill/서브텍스트(1959:20282). 입력값 아래, 테두리 안에 놓는 보조행 */
-  subtext?: string;
-  /** search는 V3 2Fill(1701:13048): 간격 8, 값 Body-1(M). 아이콘·삭제는 prefix/suffix로 전달한다 */
-  variant?: 'standard' | 'search';
-};
+} & // 앱 AppTextField의 assert처럼 search와 subtext는 함께 쓸 수 없다
+  // (.search의 font 단축이 보조행 line-height 17을 덮어쓰는 조합을 타입에서 막는다).
+  (
+    | {
+        /** V3 Fill/서브텍스트(1959:20282). 입력값 아래, 테두리 안에 놓는 보조행 */
+        subtext?: string;
+        variant?: 'standard';
+      }
+    /** search는 V3 2Fill(1701:13048): 간격 8, 값 Body-1(M). 아이콘·삭제는 prefix/suffix로 전달한다 */
+    | {
+        subtext?: never;
+        variant: 'search';
+      }
+  );
 
 /**
  * Figma `Input` 공통 입력창.

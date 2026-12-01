@@ -23,7 +23,7 @@ enum AppTextFieldVariant { standard, search }
 /// Figma Variant의 Weak(입력 전 안내 문구)와 Fill(입력한 값)은 입력 여부로 자동으로 바뀐다.
 /// Disabled는 [enabled] = false, Error는 [invalid] = true.
 /// 아이콘·단위가 필요하면 [prefix]·[suffix]에 넣는다 (Figma 검색 아이콘, `>`, 지우기 버튼, `원`·`장`).
-class AppTextField extends StatelessWidget {
+class AppTextField extends StatefulWidget {
   const AppTextField({
     super.key,
     this.controller,
@@ -49,7 +49,7 @@ class AppTextField extends StatelessWidget {
   final String? hintText;
 
   /// V3 `Fill/서브텍스트`(`1959:20282`): 테두리 안에서 입력값 아래에 놓는 보조행
-  /// (높이 56, 줄상자 17, Body-1(R) label.neutral).
+  /// (최소 높이 56, 줄상자 17, Body-1(R) label.neutral).
   final String? subtext;
   final AppTextFieldVariant variant;
   final bool enabled;
@@ -69,11 +69,38 @@ class AppTextField extends StatelessWidget {
   final bool readOnly;
 
   @override
+  State<AppTextField> createState() => _AppTextFieldState();
+}
+
+class _AppTextFieldState extends State<AppTextField> {
+  /// 보조문구형에서 호출자가 [AppTextField.focusNode]를 주지 않았을 때
+  /// 상자 전체 탭 → 포커스 처리를 위해 만드는 노드.
+  FocusNode? _internalFocusNode;
+
+  FocusNode get _effectiveFocusNode =>
+      widget.focusNode ?? (_internalFocusNode ??= FocusNode());
+
+  @override
+  void dispose() {
+    _internalFocusNode?.dispose();
+    super.dispose();
+  }
+
+  /// 보조문구형은 테두리 여백·장식 영역을 눌러도 입력처럼 동작한다(A8 탭 영역 ≥ 44).
+  /// 버튼 같은 상호작용 prefix·suffix는 제스처 경쟁에서 자손이 이기므로 탭을 뺏기지 않는다.
+  void _handleBoxTap() {
+    _effectiveFocusNode.requestFocus();
+    widget.onTap?.call();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textStyles = context.textStyles;
-    final subtext = this.subtext;
-    final textStyle = switch (variant) {
+    final subtext = widget.subtext;
+    final prefix = widget.prefix;
+    final suffix = widget.suffix;
+    final textStyle = switch (widget.variant) {
       AppTextFieldVariant.standard => textStyles.body1Regular,
       AppTextFieldVariant.search => textStyles.body1Medium,
     };
@@ -83,13 +110,13 @@ class AppTextField extends StatelessWidget {
         : textStyle.copyWith(
             height: AppInputTokens.subtextLineHeight / textStyle.fontSize!,
           );
-    final gap = switch (variant) {
+    final gap = switch (widget.variant) {
       AppTextFieldVariant.standard => AppInputTokens.gap,
       AppTextFieldVariant.search => AppInputTokens.searchGap,
     };
-    final foreground = !enabled
+    final foreground = !widget.enabled
         ? colors.labelAlternative
-        : variant == AppTextFieldVariant.search
+        : widget.variant == AppTextFieldVariant.search
         ? colors.labelStrong
         : colors.labelNormal;
 
@@ -103,27 +130,27 @@ class AppTextField extends StatelessWidget {
 
     // Figma에는 포커스 상태가 없어 기본 테두리와 같게 둔다.
     final normal = border(
-      invalid ? colors.statusDestructive : colors.lineStrong,
+      widget.invalid ? colors.statusDestructive : colors.lineStrong,
     );
 
     final field = TextField(
-      controller: controller,
-      focusNode: focusNode,
-      enabled: enabled,
-      readOnly: readOnly,
-      onTap: onTap,
-      keyboardType: keyboardType,
-      textInputAction: textInputAction,
-      obscureText: obscureText,
-      onChanged: onChanged,
-      onSubmitted: onSubmitted,
+      controller: widget.controller,
+      focusNode: subtext == null ? widget.focusNode : _effectiveFocusNode,
+      enabled: widget.enabled,
+      readOnly: widget.readOnly,
+      onTap: widget.onTap,
+      keyboardType: widget.keyboardType,
+      textInputAction: widget.textInputAction,
+      obscureText: widget.obscureText,
+      onChanged: widget.onChanged,
+      onSubmitted: widget.onSubmitted,
       textAlignVertical: TextAlignVertical.center,
       style: valueStyle.copyWith(color: foreground),
       cursorColor: colors.labelNormal,
       decoration: subtext != null
           // 보조행은 helperText로 테두리 안에 둔다. M3 subtextGap 4 = Figma 값·보조행 간격 4.
           ? InputDecoration(
-              hintText: hintText,
+              hintText: widget.hintText,
               hintStyle: valueStyle.copyWith(color: colors.labelAlternative),
               helperText: subtext,
               helperMaxLines: 1,
@@ -136,10 +163,10 @@ class AppTextField extends StatelessWidget {
               disabledBorder: InputBorder.none,
             )
           : InputDecoration(
-              hintText: hintText,
+              hintText: widget.hintText,
               hintStyle: textStyle.copyWith(color: colors.labelAlternative),
               filled: true,
-              fillColor: enabled
+              fillColor: widget.enabled
                   ? colors.backgroundNormal
                   : colors.interactionDisable,
               constraints: const BoxConstraints.tightFor(
@@ -177,23 +204,35 @@ class AppTextField extends StatelessWidget {
 
     // helperText는 안쪽 입력칸의 보조행으로 배치하고 테두리는 두 행·아이콘 전체를 감싼다
     // (1959:20282 높이 56 = 테두리 1 + 위아래 8 + 줄상자 17×2 + 간격 4).
-    return SizedBox(
-      height: AppInputTokens.subtextHeight,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: enabled ? colors.backgroundNormal : colors.interactionDisable,
-          border: Border.all(color: normal.borderSide.color),
-          borderRadius: BorderRadius.circular(AppInputTokens.radius),
+    // 56은 최소 높이: 글자 확대(textScaler)에서는 두 행이 잘리지 않게 상자가 늘어난다.
+    // 상자 전체가 탭 영역이고(테두리 여백 포함), 시맨틱 탭은 입력창 노드가 맡으므로 여기서는 뺀다.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: widget.enabled ? _handleBoxTap : null,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: AppInputTokens.subtextHeight,
         ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: _inset),
-          child: Row(
-            spacing: gap,
-            children: [
-              ?prefix,
-              Expanded(child: field),
-              ?suffix,
-            ],
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: widget.enabled
+                ? colors.backgroundNormal
+                : colors.interactionDisable,
+            border: Border.all(color: normal.borderSide.color),
+            borderRadius: BorderRadius.circular(AppInputTokens.radius),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: _inset),
+            child: Row(
+              spacing: gap,
+              children: [
+                ?prefix,
+                // 보조행은 웹 aria-describedby처럼 입력창 노드에 합쳐 한 번만 읽히게 한다.
+                Expanded(child: MergeSemantics(child: field)),
+                ?suffix,
+              ],
+            ),
           ),
         ),
       ),
