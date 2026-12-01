@@ -35,6 +35,9 @@ abstract final class AppRoutes {
 
   // 팀 모집
   static const recruitSearch = '/recruit/search';
+
+  /// [recruit] 아래 붙는 검색 화면 경로 조각.
+  static const recruitSearchSegment = 'search';
   static const recruitNew = '/recruit/new';
   static const recruitDetail = '/recruit/:postId';
   static String recruitDetailOf(String postId) => '/recruit/$postId';
