@@ -4,6 +4,7 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
+import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
@@ -38,59 +39,45 @@ class _LineupSlotSettingsState extends State<LineupSlotSettings> {
 
   Future<void> _pick() async {
     var draft = _selected;
-    final selected = await showModalBottomSheet<LineupTeam>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: context.colors.backgroundNormal,
+    final selected = await showAppBottomSheet<LineupTeam>(
+      context,
       builder: (context) => StatefulBuilder(
-        builder: (context, update) => SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.x5),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: AppSpacing.x3,
-              children: [
-                Text('참여 밴드 불러오기', style: context.textStyles.body1Bold),
-                Text(
-                  '${widget.targetIndex + 1}번째 순서에 공연할 밴드를 골라주세요.',
-                  style: context.textStyles.caption1Medium.copyWith(
-                    color: context.colors.labelAlternative,
-                  ),
-                ),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      spacing: AppSpacing.x2,
-                      children: [
-                        for (final team in widget.teams)
-                          Semantics(
-                            selected: draft == team,
-                            child: _BandRow(
-                              key: LineupSlotSettings.optionKey(
-                                team.band.bandId,
-                              ),
-                              team: team,
-                              selected: draft == team,
-                              onTap: () => update(() => draft = team),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                AppButton(
-                  key: LineupSlotSettings.loadKey,
-                  label: '불러오기',
-                  onPressed: draft == null
-                      ? null
-                      : () => Navigator.of(context).pop(draft),
-                ),
-              ],
+        builder: (context, update) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.x3,
+          children: [
+            AppModalHeader(
+              title: '참여 밴드 불러오기',
+              subtitle: '${widget.targetIndex + 1}번째 순서에 공연할 밴드를 골라주세요.',
             ),
-          ),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  spacing: AppSpacing.x2,
+                  children: [
+                    for (final team in widget.teams)
+                      Semantics(
+                        selected: draft == team,
+                        child: _BandRow(
+                          key: LineupSlotSettings.optionKey(team.band.bandId),
+                          team: team,
+                          selected: draft == team,
+                          onTap: () => update(() => draft = team),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            AppButton(
+              key: LineupSlotSettings.loadKey,
+              label: '불러오기',
+              onPressed: draft == null
+                  ? null
+                  : () => Navigator.of(context).pop(draft),
+            ),
+          ],
         ),
       ),
     );

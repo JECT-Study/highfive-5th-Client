@@ -10,6 +10,8 @@ import '../../../../shared/widgets/message/message_input_bar.dart';
 import '../../../../shared/widgets/message/post_link_bar.dart';
 import '../../../../shared/widgets/message/system_message.dart';
 import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import '../../models/chat_room.dart';
 import '../providers/chat_providers.dart';
 import '../view_models/chat_command_view_model.dart';
@@ -81,6 +83,15 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
     super.dispose();
   }
 
+  /// 방 정보가 없는 로딩·오류 화면의 상단 바. 성공 화면은 ChatTopBar를 그대로 쓴다.
+  PreferredSizeWidget _fallbackTopBar() => AppTopBar(
+    leading: AppIconButton(
+      icon: const AppIcon(AppIcons.arrowBack),
+      tooltip: '뒤로',
+      onPressed: widget.onBack,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     ref.listen(chatRepositoryProvider, (_, _) => _input.clear());
@@ -100,12 +111,10 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
     final history = ref.watch(chatHistoryProvider(widget.roomId));
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     return roomState.when(
-      loading: () => Scaffold(
-        appBar: AppBar(leading: BackButton(onPressed: widget.onBack)),
-        body: const Center(child: CircularProgressIndicator()),
-      ),
+      loading: () =>
+          Scaffold(appBar: _fallbackTopBar(), body: const LoadingView()),
       error: (error, _) => Scaffold(
-        appBar: AppBar(leading: BackButton(onPressed: widget.onBack)),
+        appBar: _fallbackTopBar(),
         body: Center(
           child: ChatStatus(
             error: error,

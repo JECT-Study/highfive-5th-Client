@@ -5,6 +5,7 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import '../../models/chat_room.dart';
 import '../../models/inquiry_decision.dart';
 import '../providers/chat_providers.dart';
@@ -35,7 +36,7 @@ class ChatConcertParticipantView extends ConsumerWidget {
         ),
       ),
       body: room.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const LoadingView(),
         error: (error, stack) => Center(child: ChatStatus(error: error)),
         data: (room) {
           if (!identical(room.membershipGrant, grant)) {

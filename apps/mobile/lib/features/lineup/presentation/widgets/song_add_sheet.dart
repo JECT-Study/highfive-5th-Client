@@ -9,6 +9,7 @@ import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_text_field.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import '../../models/lineup.dart';
 import '../view_models/lineup_view_models.dart';
 import 'lineup_formats.dart';
@@ -168,10 +169,7 @@ class _SongAddSheetState extends ConsumerState<SongAddSheet> {
       );
     }
     if (songs == null) {
-      return Center(
-        key: SongAddSheet.loadingKey,
-        child: CircularProgressIndicator(color: context.colors.labelAssistive),
-      );
+      return const LoadingView(key: SongAddSheet.loadingKey);
     }
     if (songs.isEmpty) {
       return const _SearchNotice(
