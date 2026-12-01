@@ -2,7 +2,6 @@ import 'package:dio/dio.dart';
 
 import '../../../../core/error/app_exception.dart';
 import '../../../../core/network/api_error_mapper.dart';
-import '../../../../core/network/api_log_interceptor.dart';
 import '../dto/recruit_band_list_dto.dart';
 import '../dto/recruit_post_create_request_dto.dart';
 import '../dto/recruit_post_detail_dto.dart';
@@ -21,11 +20,7 @@ class RecruitPostService {
       final response = await _dio.post<Object?>(
         '/api/v1/concerts/$concertId/recruit-posts',
         data: request.toJson(),
-        options: Options(
-          followRedirects: false,
-          // 공고 소개는 사용자가 쓴 글이라 로그에 남기지 않는다.
-          extra: {ApiLogInterceptor.omitBody: true},
-        ),
+        options: Options(followRedirects: false),
       );
       if (response.data case {
         'data': {'recruitPostId': final int recruitPostId},
@@ -48,10 +43,7 @@ class RecruitPostService {
     try {
       final response = await _dio.get<Object?>(
         '/api/v1/recruit-posts/$recruitPostId',
-        options: Options(
-          followRedirects: false,
-          extra: {ApiLogInterceptor.omitBody: true},
-        ),
+        options: Options(followRedirects: false),
       );
       if (response.data case {'data': final Map<String, dynamic> data}) {
         final dto = RecruitPostDetailDto.fromJson(data);
@@ -222,11 +214,7 @@ class RecruitPostService {
     ),
   );
 
-  static Options get _writeOptions => Options(
-    followRedirects: false,
-    // 공고 소개는 사용자가 쓴 글이라 로그에 남기지 않는다.
-    extra: {ApiLogInterceptor.omitBody: true},
-  );
+  static Options get _writeOptions => Options(followRedirects: false);
 
   /// 성공 본문(`data: {}`)은 쓰지 않는다. 2xx면 성공으로 본다.
   Future<void> _write(Future<Response<Object?>> Function() send) async {

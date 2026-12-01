@@ -427,6 +427,27 @@ void main() {
       await notified;
     });
 
+    test('계정 교체 뒤 도착한 회원 없음 응답은 새 세션을 만료시키지 않는다', () async {
+      var generation = 0;
+      final expiry = SessionExpiry(currentGeneration: () => generation);
+      final expired = <String>[];
+      final subscription = expiry.stream.listen(expired.add);
+      addTearDown(subscription.cancel);
+      final create = Completer<CreatedBand>();
+      final container = await _filled(
+        _FakeBandRepository(create: create),
+        expiry,
+      );
+
+      final pending = _viewModel(container).create();
+      generation++;
+      create.completeError(const BandFailure(BandFailureReason.userNotFound));
+      await pending;
+
+      expect(expired, isEmpty);
+      expect(_state(container), const BandCreateState());
+    });
+
     test('연결 실패면 이유를 담고 다시 누를 수 있다', () async {
       final container = await _filled(
         _FakeBandRepository(

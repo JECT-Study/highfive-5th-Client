@@ -26,7 +26,7 @@ lib/
 │   │   ├── dio_client.dart          (있음) createDio: baseUrl·timeout·디버그 로그
 │   │   ├── auth_interceptor.dart    (있음) 토큰 첨부, AUTH_002 → 한 번만 재발급 후 재시도, AUTH_001·003·004 → SessionExpiry
 │   │   ├── session_expiry.dart      (있음) 서버가 세션을 끝냈다는 알림. 세션 ViewModel이 듣고 로그아웃
-│   │   ├── api_log_interceptor.dart (있음) 디버그 요청·응답 로그 (토큰 값 가림)
+│   │   ├── api_log_interceptor.dart (있음) 디버그 요청·응답 로그 (메서드·경로·상태와 서버 오류 코드)
 │   │   └── api_error_mapper.dart    (있음) DioException → AppException 변환 (서버 본문의 code를 담는다)
 │   ├── error/app_exception.dart     (있음) sealed class: NetworkException / ApiException(statusCode, code) / UnknownApiException
 │   ├── storage/
@@ -154,7 +154,8 @@ View ── 사용자 명령 ──► ViewModel ──► Repository ──► 
 | 영속 | `core/storage` (인증은 secure, 설정은 prefs) | 토큰, 마지막 본 탭 |
 
 - 결과가 남는 명령(신청·예매·결제·입금 확인)은 Provider `build()`에서 실행하지 않는다. 버튼 → ViewModel 메서드. ViewModel은 `state.isLoading`이면 무시한다. 서버 멱등성 키가 있으면 같은 작업에 같은 키를 쓴다. 타임아웃은 실패 확정이 아니므로 결과를 먼저 조회한다.
-- 로그아웃·계정 전환: 세션 Provider 초기화 → Repository 캐시·소켓 정리 → secure storage 삭제. 이전 세션 요청의 늦은 응답은 세션 ID를 비교해 버린다. Riverpod 초기화만으로 Repository 캐시가 사라졌다고 가정하지 않는다.
+- 로그인·로그아웃을 시작하면 `SecureStore`가 세션 번호를 바꾼다. Dio는 요청을 만들 때 번호를 보관한다. 응답·재시도·만료 알림·토큰 저장은 현재 세션과 번호가 맞을 때만 처리한다. 같은 세션의 동시 만료 요청은 재발급 결과를 공유한다.
+- 계정이 바뀌면 이전 계정의 Repository 캐시와 소켓을 정리한다. dev의 `MOCK_CONCERT=true`에서는 공연 990100의 목록·상세·정보 수정·공고가 같은 로그인 세션의 메모리를 사용한다. 목업 삭제·계정 전환은 실제 `setupDi`와 `ConcertSessionScope`를 거쳐 확인한다.
 
 ## 5. 흐름 예시: 공연 상세
 

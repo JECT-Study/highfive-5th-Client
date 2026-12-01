@@ -16,12 +16,13 @@ final appEnvProvider = Provider<AppEnv>((ref) => getIt<AppEnv>());
 final sessionConcertRepositoryProvider = Provider<ConcertManagementRepository>((
   ref,
 ) {
-  ref.watch(sessionProvider.select((state) => state.value?.accessToken));
+  final token = sessionProvider.select(
+    (state) =>
+        state.isLoading || state.hasError ? null : state.value?.accessToken,
+  );
+  ref.watch(token);
   final repository = getIt<ConcertManagementRepository>();
-  ref.listen(sessionProvider.select((state) => state.value?.accessToken), (
-    previous,
-    next,
-  ) {
+  ref.listen(token, (previous, next) {
     if (previous != next) repository.endSession();
   });
   ref.onDispose(repository.endSession);

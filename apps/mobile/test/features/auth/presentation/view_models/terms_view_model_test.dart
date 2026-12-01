@@ -10,6 +10,7 @@ import 'package:highfive/features/auth/data/repositories/session_repository.dart
 import 'package:highfive/features/auth/data/repositories/terms_repository.dart';
 import 'package:highfive/features/auth/data/services/terms_service.dart';
 import 'package:highfive/features/auth/models/next_step.dart';
+import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/models/term.dart';
 import 'package:highfive/features/auth/models/terms_failure.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
@@ -50,7 +51,10 @@ class _FakeTermsRepository extends TermsRepository {
   }
 }
 
-Future<ProviderContainer> _container(_FakeTermsRepository repository) async {
+Future<ProviderContainer> _container(
+  _FakeTermsRepository repository, {
+  bool loadTerms = true,
+}) async {
   FlutterSecureStorage.setMockInitialValues({
     SecureStore.accessTokenKey: 'a',
     SecureStore.nextStepKey: NextStep.terms.name,
@@ -66,9 +70,9 @@ Future<ProviderContainer> _container(_FakeTermsRepository repository) async {
   );
   addTearDown(container.dispose);
   // autoDispose라 테스트 동안 구독해 둔다.
-  container.listen(termsViewModelProvider, (_, _) {});
   await container.read(sessionProvider.future);
-  await container.read(termsViewModelProvider.future);
+  container.listen(termsViewModelProvider, (_, _) {});
+  if (loadTerms) await container.read(termsViewModelProvider.future);
   return container;
 }
 
@@ -91,12 +95,7 @@ void main() {
     final repository = _FakeTermsRepository(
       fetchError: const TermsFailure(TermsFailureReason.network),
     );
-    FlutterSecureStorage.setMockInitialValues({});
-    final container = ProviderContainer(
-      overrides: [termsRepositoryProvider.overrideWithValue(repository)],
-    );
-    addTearDown(container.dispose);
-    container.listen(termsViewModelProvider, (_, _) {});
+    final container = await _container(repository, loadTerms: false);
 
     await expectLater(
       container.read(termsViewModelProvider.future),
@@ -183,6 +182,36 @@ void main() {
     save.complete(NextStep.home);
     await first;
   });
+
+  for (final succeeded in [true, false]) {
+    test('계정 전환 뒤 도착한 약관 저장 결과(${succeeded ? '성공' : '실패'})를 버린다', () async {
+      final response = Completer<NextStep>();
+      final repository = _FakeTermsRepository(save: response);
+      final container = await _container(repository);
+      _viewModel(container).toggleAll();
+      final submitting = _viewModel(container).submit();
+      expect(repository.saved, hasLength(1));
+
+      const replacement = Session(accessToken: 'b', nextStep: NextStep.terms);
+      await container.read(sessionProvider.notifier).signIn(replacement);
+      await container.read(termsViewModelProvider.future);
+      if (succeeded) {
+        response.complete(NextStep.profile);
+      } else {
+        response.completeError(const TermsFailure(TermsFailureReason.network));
+      }
+      await submitting;
+
+      expect(container.read(sessionProvider).value, replacement);
+      expect(
+        await container.read(sessionRepositoryProvider).restore(),
+        replacement,
+      );
+      expect(_state(container).agreedIds, isEmpty);
+      expect(_state(container).failure, isNull);
+      expect(_state(container).submitting, isFalse);
+    });
+  }
 
   test('저장에 실패하면 이유를 상태에 담고 버튼을 다시 누를 수 있다', () async {
     final container = await _container(

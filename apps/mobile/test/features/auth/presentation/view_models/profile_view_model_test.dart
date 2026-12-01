@@ -17,6 +17,7 @@ import 'package:highfive/features/auth/models/nickname_check_result.dart';
 import 'package:highfive/features/auth/models/photo_pick_problem.dart';
 import 'package:highfive/features/auth/models/profile_draft.dart';
 import 'package:highfive/features/auth/models/profile_failure.dart';
+import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/presentation/providers/profile_providers.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/profile_view_model.dart';
@@ -58,8 +59,9 @@ class _FakeProfileRepository extends ProfileRepository {
 
 /// 사진 선택기 대신 [result]를 돌려준다. [error]가 있으면 그것을 던진다.
 class _FakePhotoPicker extends PhotoPicker {
-  _FakePhotoPicker() : super(ImagePicker());
+  _FakePhotoPicker({this.pending}) : super(ImagePicker());
 
+  final Completer<PickedPhoto?>? pending;
   PickedPhoto? result;
   Object? error;
   final sources = <PhotoSource>[];
@@ -68,7 +70,7 @@ class _FakePhotoPicker extends PhotoPicker {
   Future<PickedPhoto?> pick(PhotoSource source) async {
     sources.add(source);
     if (error case final error?) throw error;
-    return result;
+    return pending?.future ?? Future.value(result);
   }
 }
 
@@ -83,7 +85,9 @@ PickedPhoto _photo({
 
 /// 저장소 대신 [fileUrl]을 돌려주고 올린 파일 경로를 기록한다. [error]가 있으면 실패한다.
 class _FakeUploadRepository extends UploadRepository {
-  _FakeUploadRepository() : super(UploadService(Dio(), Dio()));
+  _FakeUploadRepository({this.pending}) : super(UploadService(Dio(), Dio()));
+
+  final Completer<String>? pending;
 
   Object? error;
   final uploaded = <String>[];
@@ -99,7 +103,7 @@ class _FakeUploadRepository extends UploadRepository {
   }) async {
     uploaded.add(path);
     if (error case final error?) throw error;
-    return fileUrl;
+    return pending?.future ?? Future.value(fileUrl);
   }
 }
 
@@ -372,6 +376,22 @@ void main() {
       expect(_state(container).pickingPhoto, isFalse);
     });
 
+    test('계정 교체 전에 연 선택기의 사진은 새 초안에 담지 않는다', () async {
+      final pending = Completer<PickedPhoto?>();
+      final container = await _container(
+        _FakeProfileRepository(),
+        _FakePhotoPicker(pending: pending),
+      );
+      final picking = _viewModel(container).pickPhoto(PhotoSource.album);
+      const next = Session(accessToken: 'b', nextStep: NextStep.profile);
+      await container.read(sessionProvider.notifier).signIn(next);
+
+      pending.complete(_photo());
+      await picking;
+
+      expect(_state(container), const ProfileState());
+    });
+
     test('취소하면 이전 사진을 그대로 둔다', () async {
       final picker = _FakePhotoPicker()..result = _photo();
       final container = await _container(_FakeProfileRepository(), picker);
@@ -472,6 +492,68 @@ void main() {
         NextStep.bandStart,
       );
     });
+
+    test('사진을 올리는 사이 계정이 바뀌면 이전 초안과 주소를 새 계정에서 저장하지 않는다', () async {
+      final pending = Completer<String>();
+      final repository = _FakeProfileRepository();
+      final upload = _FakeUploadRepository(pending: pending);
+      final container = await _filled(
+        repository,
+        _FakePhotoPicker()..result = _photo(),
+        upload,
+      );
+      await _viewModel(container).pickPhoto(PhotoSource.album);
+
+      final saving = _viewModel(container).save();
+      expect(upload.uploaded, hasLength(1));
+      const next = Session(accessToken: 'b', nextStep: NextStep.profile);
+      await container.read(sessionProvider.notifier).signIn(next);
+      pending.complete(_FakeUploadRepository.fileUrl);
+      await saving;
+
+      expect(repository.saved, isEmpty);
+      expect(container.read(sessionProvider).value, next);
+      expect(_state(container), const ProfileState());
+
+      _viewModel(container)
+        ..changeNickname('새계정')
+        ..toggleGenre('ROCK')
+        ..togglePosition('VOCAL');
+      await _viewModel(container).checkNickname();
+      await _viewModel(container).pickPhoto(PhotoSource.album);
+      await _viewModel(container).save();
+
+      expect(upload.uploaded, hasLength(2));
+      expect(repository.saved.single.nickname, '새계정');
+    });
+
+    for (final failure in [
+      null,
+      ProfileFailureReason.userNotFound,
+      ProfileFailureReason.termsRequired,
+      ProfileFailureReason.nicknameTaken,
+    ]) {
+      test('계정 교체 뒤 도착한 저장 결과(${failure?.name ?? '성공'})를 버린다', () async {
+        final response = Completer<NextStep>();
+        final repository = _FakeProfileRepository(save: response);
+        final container = await _filled(repository);
+        final saving = _viewModel(container).save();
+        expect(repository.saved, hasLength(1));
+        const next = Session(accessToken: 'b', nextStep: NextStep.profile);
+        await container.read(sessionProvider.notifier).signIn(next);
+
+        if (failure == null) {
+          response.complete(NextStep.bandStart);
+        } else {
+          response.completeError(ProfileFailure(failure));
+        }
+        await saving;
+
+        expect(container.read(sessionProvider).value, next);
+        expect(await container.read(sessionRepositoryProvider).restore(), next);
+        expect(_state(container), const ProfileState());
+      });
+    }
 
     test('사진을 못 올리면 저장하지 않고 이유를 담는다', () async {
       for (final (reason, expected) in [

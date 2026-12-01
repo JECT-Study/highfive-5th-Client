@@ -225,7 +225,10 @@ class BandCreateViewModel extends Notifier<BandCreateState> {
     final careerLevel = current.careerLevel;
     final regionCode = current.regionCode;
     if (careerLevel == null || regionCode == null) return;
-    state = current.copyWith(creating: true, failure: null);
+    final expiry = ref.read(bandSessionExpiryProvider);
+    final generation = expiry.sessionGeneration;
+    final creating = current.copyWith(creating: true, failure: null);
+    state = creating;
     CreatedBand? created;
     BandFailureReason? failure;
     try {
@@ -251,10 +254,15 @@ class BandCreateViewModel extends Notifier<BandCreateState> {
       failure = BandFailureReason.unknown;
     }
     // 서버가 세션을 끝냈다: 세션 ViewModel이 듣고 토큰을 지운 뒤 로그인 화면으로.
-    if (failure == BandFailureReason.userNotFound) {
-      ref.read(bandSessionExpiryProvider).notify('USER_005');
+    if (failure == BandFailureReason.userNotFound &&
+        generation == expiry.sessionGeneration) {
+      expiry.notify('USER_005');
     }
-    if (!ref.mounted) return;
+    if (!ref.mounted || !identical(state, creating)) return;
+    if (generation != expiry.sessionGeneration) {
+      state = const BandCreateState();
+      return;
+    }
     state = state.copyWith(
       creating: false,
       created: created,

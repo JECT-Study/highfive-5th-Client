@@ -439,17 +439,22 @@ class RemoteChatRepository implements ChatRepository {
 
   Future<void> _loadOlder(_OpenRoom room) async {
     final before = room.olderCursor;
-    final page = await _guard(
-      () => _service.fetchMessages(
-        room.serverId,
-        before: before,
-        size: messagePageSize,
-      ),
-    );
-    if (!_isOpen(room) || room.accessLost) return;
-    room.merge(page.messages);
-    room.olderFrom(page, before: before);
-    _emit(room);
+    try {
+      final page = await _guard(
+        () => _service.fetchMessages(
+          room.serverId,
+          before: before,
+          size: messagePageSize,
+        ),
+      );
+      if (!_isOpen(room) || room.accessLost) return;
+      room.merge(page.messages);
+      room.olderFrom(page, before: before);
+      _emit(room);
+    } on ChatException catch (error, stack) {
+      if (_accessLost(error)) _fail(room, error, stack);
+      rethrow;
+    }
   }
 
   void _onSocketMessage(_OpenRoom room, String body) {

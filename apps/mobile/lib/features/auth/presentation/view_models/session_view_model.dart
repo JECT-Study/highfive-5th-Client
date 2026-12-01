@@ -16,63 +16,91 @@ final sessionProvider = AsyncNotifierProvider<SessionViewModel, Session?>(
 );
 
 class SessionViewModel extends AsyncNotifier<Session?> {
-  /// 로그아웃 중이면 다시 눌러도 서버에 한 번만 보낸다.
-  bool _loggingOut = false;
+  /// 같은 세션의 로그아웃만 중복으로 처리하지 않는다.
+  int? _loggingOutGeneration;
 
   @override
-  Future<Session?> build() {
+  Future<Session?> build() async {
+    // 서버 알림에는 반환값을 받을 호출자가 없다. 삭제 실패는 아래 AsyncError로 전달한다.
     final subscription = ref
         .read(sessionExpiryProvider)
         .stream
-        .listen((_) => signOut());
+        .listen((_) => signOut().ignore());
     ref.onDispose(subscription.cancel);
-    return ref.read(sessionRepositoryProvider).restore();
+    final repository = ref.read(sessionRepositoryProvider);
+    final generation = repository.sessionGeneration;
+    try {
+      final stored = await repository.restore();
+      if (!ref.mounted || generation == repository.sessionGeneration) {
+        return stored;
+      }
+    } catch (_) {
+      if (!ref.mounted || generation == repository.sessionGeneration) rethrow;
+    }
+    // 복원 중 로그인·로그아웃이 시작됐다. 그 명령이 게시하는 상태를 따른다.
+    return future;
   }
 
   /// 로그인 성공 후 받은 세션을 저장한다.
-  Future<void> signIn(Session session) async {
-    final previous = state.value;
-    // 계정 교체라면 보안 저장소가 바뀌기 전에 이전 세션의 요청·소켓을 폐기한다.
-    if (previous != null) state = const AsyncLoading();
-    try {
-      await ref.read(sessionRepositoryProvider).save(session);
-      state = AsyncData(session);
-    } catch (error, stack) {
-      if (previous != null) state = AsyncError(error, stack);
-      rethrow;
-    }
-  }
+  Future<void> signIn(Session session) => _replaceSession(session);
 
   /// 온보딩 한 단계를 마쳤다 (예: 약관 동의 저장). 서버가 준 다음 단계로 바꾸고 저장한다.
   /// 그 사이 로그아웃했으면 늦게 온 결과는 버린다.
   Future<void> updateNextStep(NextStep nextStep) async {
     final session = state.value;
-    if (session == null) return;
-    await ref.read(sessionRepositoryProvider).saveNextStep(nextStep);
-    if (state.value?.accessToken != session.accessToken) return;
+    if (session == null || state.isLoading || state.hasError) return;
+    final repository = ref.read(sessionRepositoryProvider);
+    final generation = repository.sessionGeneration;
+    await repository.saveNextStep(nextStep);
+    if (!ref.mounted || generation != repository.sessionGeneration) return;
     state = AsyncData(session.copyWith(nextStep: nextStep));
   }
 
   /// 사용자가 로그아웃을 눌렀다. 서버의 리프레시 토큰을 지우고, 서버 호출이 실패해도
   /// 저장된 세션은 지운다 (명세: 앱은 응답과 상관없이 저장된 토큰을 지운다).
   Future<void> logout() async {
-    if (_loggingOut) return;
-    _loggingOut = true;
+    final repository = ref.read(sessionRepositoryProvider);
+    final generation = repository.sessionGeneration;
+    if (state.value == null ||
+        state.isLoading ||
+        _loggingOutGeneration == generation) {
+      return;
+    }
+    _loggingOutGeneration = generation;
     try {
       await ref.read(authRepositoryProvider).logout();
     } on Exception catch (error) {
       if (kDebugMode) debugPrint('[Session] 서버 로그아웃 실패, 저장된 토큰만 지운다: $error');
     } finally {
-      _loggingOut = false;
+      if (_loggingOutGeneration == generation) _loggingOutGeneration = null;
     }
-    await signOut();
+    if (ref.mounted && generation == repository.sessionGeneration) {
+      await signOut();
+    }
   }
 
   /// 저장된 세션을 지우고 로그인 안 된 상태로 바꾼다. 서버에는 알리지 않는다.
   /// 서버가 세션을 끝냈을 때(`SessionExpiry`)도 이것을 부른다.
-  /// 기능별 캐시·소켓 정리는 그 기능이 생길 때 여기서 같이 부른다 (mobile-architecture 4절).
-  Future<void> signOut() async {
-    await ref.read(sessionRepositoryProvider).clear();
-    state = const AsyncData(null);
+  Future<void> signOut() => _replaceSession(null);
+
+  Future<void> _replaceSession(Session? next) async {
+    final repository = ref.read(sessionRepositoryProvider);
+    final operation = next == null ? repository.clear() : repository.save(next);
+    final generation = repository.sessionGeneration;
+    // 기능별 요청·소켓은 세션이 대기로 바뀌는 시점에 닫힌다.
+    if (state.value != null) state = const AsyncLoading();
+    try {
+      await operation;
+      if (ref.mounted && generation == repository.sessionGeneration) {
+        state = AsyncData(next);
+      }
+    } catch (error, stack) {
+      if (ref.mounted &&
+          generation == repository.sessionGeneration &&
+          (next == null || state.isLoading)) {
+        state = AsyncError(error, stack);
+      }
+      rethrow;
+    }
   }
 }

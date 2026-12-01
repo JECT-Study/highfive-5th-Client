@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/term.dart';
 import '../../models/terms_failure.dart';
+import '../providers/session_providers.dart';
 import '../providers/terms_providers.dart';
 import 'session_view_model.dart';
 
@@ -63,6 +64,13 @@ class TermsState {
 class TermsViewModel extends AsyncNotifier<TermsState> {
   @override
   Future<TermsState> build() async {
+    final sessions = ref.watch(sessionRepositoryProvider);
+    final generation = ref.watch(
+      sessionProvider.select(
+        (session) => session.value == null ? null : sessions.sessionGeneration,
+      ),
+    );
+    if (generation == null) return const TermsState(terms: []);
     final terms = await ref.read(termsRepositoryProvider).fetchTerms();
     return TermsState(terms: terms);
   }
@@ -72,7 +80,7 @@ class TermsViewModel extends AsyncNotifier<TermsState> {
 
   /// 약관 하나의 체크를 바꾼다. 저장 중에는 무시한다.
   void toggle(Term term) {
-    final current = state.value;
+    final current = state.asData?.value;
     if (current == null || current.submitting) return;
     final agreedIds = {...current.agreedIds};
     if (!agreedIds.remove(term.id)) agreedIds.add(term.id);
@@ -81,7 +89,7 @@ class TermsViewModel extends AsyncNotifier<TermsState> {
 
   /// 모두 체크되어 있으면 모두 풀고, 하나라도 비어 있으면 모두 체크한다.
   void toggleAll() {
-    final current = state.value;
+    final current = state.asData?.value;
     if (current == null || current.submitting) return;
     state = AsyncData(
       current._with(
@@ -96,20 +104,27 @@ class TermsViewModel extends AsyncNotifier<TermsState> {
   /// 성공하면 세션의 `nextStep`이 바뀌고 라우터가 다음 화면으로 옮긴다 (시트도 같이 닫힌다).
   /// 보낸 약관이 최신이 아니면(`COMMON_004`) 안내한 뒤 목록을 다시 받는다.
   Future<void> submit() async {
-    final current = state.value;
+    final current = state.asData?.value;
     if (current == null || current.submitting || !current.canSubmit) return;
+    final owner = ref;
+    final sessions = owner.read(sessionRepositoryProvider);
+    final generation = sessions.sessionGeneration;
+    bool isCurrent() =>
+        owner.mounted && sessions.sessionGeneration == generation;
+
     state = AsyncData(current._with(submitting: true));
     final result = await AsyncValue.guard(() async {
       final nextStep = await ref
           .read(termsRepositoryProvider)
           .saveAgreements(current.terms, current.agreedIds);
-      await ref.read(sessionProvider.notifier).updateNextStep(nextStep);
+      if (!isCurrent()) return;
+      await owner.read(sessionProvider.notifier).updateNextStep(nextStep);
     });
+    if (!isCurrent()) return;
     if (kDebugMode && result.hasError) {
       debugPrint('[Terms] 동의 저장 실패: ${result.error}');
     }
     // 성공하면 화면이 바뀌며 이 ViewModel도 정리된다. 남아 있으면 버튼을 풀어 둔다.
-    if (!ref.mounted) return;
     final failure = switch (result.error) {
       null => null,
       TermsFailure(:final reason) => reason,

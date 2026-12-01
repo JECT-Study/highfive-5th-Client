@@ -43,39 +43,46 @@ class LoginView extends ConsumerStatefulWidget {
 }
 
 class _LoginViewState extends ConsumerState<LoginView> {
-  /// 약관 동의 시트가 떠 있는지. 같은 시트를 두 번 띄우지 않게 한다.
-  bool _termsSheetOpen = false;
+  GlobalKey? _termsSheetKey;
 
   @override
   void initState() {
     super.initState();
     // 로그인 직후(세션이 바뀔 때)와 앱을 다시 켜서 이 화면에 왔을 때(fireImmediately) 모두 본다.
     ref.listenManual(
-      sessionProvider.select(
-        (session) => session.value?.nextStep == NextStep.terms,
-      ),
-      (_, needsTerms) {
-        if (needsTerms) _openTermsSheet();
-      },
+      sessionProvider.select((session) {
+        if (session.isLoading || session.hasError) return null;
+        final account = session.value;
+        return account?.nextStep == NextStep.terms
+            ? account?.accessToken
+            : null;
+      }),
+      (_, account) => _updateTermsSheet(account != null),
       fireImmediately: true,
     );
   }
 
-  /// 바깥 누르기·끌어내리기로 닫히지 않는 약관 동의 시트를 띄운다.
-  /// 동의하면 라우터가 다음 화면으로 옮기고, 이 화면과 함께 시트도 사라진다.
-  void _openTermsSheet() {
-    if (_termsSheetOpen) return;
-    _termsSheetOpen = true;
-    // build 중에 불릴 수 있어 화면을 다 그린 뒤 띄운다.
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      await showAppBottomSheet<void>(
+  /// 로그인 화면에 계속 머무르는 계정 교체·오류에서도 이전 계정의 시트를 닫는다.
+  void _updateTermsSheet(bool needsTerms) {
+    final previous = _termsSheetKey;
+    final next = _termsSheetKey = needsTerms ? GlobalKey() : null;
+    if (previous == null && next == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final sheet = previous?.currentContext;
+      if (sheet != null) {
+        final route = ModalRoute.of(sheet);
+        if (route != null && route.isActive) {
+          route.navigator?.removeRoute(route);
+        }
+      }
+      if (!mounted || next == null || next != _termsSheetKey) return;
+      showAppBottomSheet<void>(
         context,
         isDismissible: false,
         enableDrag: false,
-        builder: (_) => TermsAgreementSheet(onViewTerm: widget.onViewTerm),
+        builder: (_) =>
+            TermsAgreementSheet(key: next, onViewTerm: widget.onViewTerm),
       );
-      _termsSheetOpen = false;
     });
   }
 
