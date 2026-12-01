@@ -3,8 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_tab_list.dart';
-import '../../../../shared/widgets/empty_view.dart';
+import '../view_models/recruit_band_list_view_model.dart';
 import '../view_models/recruit_post_list_view_model.dart';
+import 'recruit_band_list_body.dart';
 import 'recruit_post_filter_bar.dart';
 import 'recruit_post_filter_sheet.dart';
 import 'recruit_post_list_body.dart';
@@ -40,6 +41,7 @@ class _RecruitResultsPaneState extends ConsumerState<RecruitResultsPane> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(recruitPostListProvider(widget.mode));
+    final bands = ref.watch(recruitBandListProvider(widget.mode));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -51,7 +53,9 @@ class _RecruitResultsPaneState extends ConsumerState<RecruitResultsPane> {
             state.status == RecruitPostListStatus.ready
                 ? '공고 ${state.totalCount}'
                 : '공고',
-            '팀',
+            bands.status == RecruitPostListStatus.ready
+                ? '팀 ${bands.totalCount}'
+                : '팀',
           ],
           selectedIndex: _tab,
           onSelected: (index) => setState(() => _tab = index),
@@ -62,7 +66,10 @@ class _RecruitResultsPaneState extends ConsumerState<RecruitResultsPane> {
                   mode: widget.mode,
                   onSearchAgain: widget.onSearchAgain,
                 )
-              : const EmptyView(message: '팀 목록을 준비하고 있어요.'),
+              : RecruitBandListBody(
+                  mode: widget.mode,
+                  onSearchAgain: widget.onSearchAgain,
+                ),
         ),
       ],
     );

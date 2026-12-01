@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/recruitments/data/repositories/recruit_post_list_repository.dart';
+import 'package:highfive/features/recruitments/models/recruit_band_summary.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_failure.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_filter.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_options.dart';
@@ -223,5 +224,63 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('recruitList_search')));
 
     expect(searched, 1);
+  });
+
+  testWidgets('팀 탭은 팀 수와 팀 줄을 보인다', (tester) async {
+    await _pump(
+      tester,
+      FakeRecruitPostListRepository(
+        posts: [_post(1)],
+        bands: const [
+          RecruitBandSummary(
+            bandId: 9,
+            name: '소음공장',
+            profileImageUrl: null,
+            genres: [RecruitGenre.punk],
+            careerLabel: '3년 이상',
+            regionCode: 'SEOUL',
+            memberCount: 4,
+          ),
+        ],
+        regions: const [RecruitRegion(code: 'SEOUL', name: '서울')],
+      ),
+    );
+
+    expect(find.text('팀 1'), findsOneWidget);
+    await tester.tap(find.text('팀 1'));
+    await tester.pumpAndSettle();
+
+    final row = tester.widget<ShowListItem>(find.byType(ShowListItem));
+    expect(row.title, '소음공장');
+    expect(row.details, ['서울', '연주 3년 이상', '팀원 4명']);
+    expect(row.tags, ['펑크']);
+    expect(row.showBookmark, isFalse);
+  });
+
+  testWidgets('필터 시트 개수는 칩을 빠르게 눌러도 마지막 조건만 묻는다', (tester) async {
+    final repository = FakeRecruitPostListRepository(posts: [_post(1)]);
+    await _pump(tester, repository);
+    await tester.tap(find.byKey(const ValueKey('recruitFilter_genre')));
+    await tester.pumpAndSettle();
+    final before = repository.requests.length;
+
+    for (final genre in ['록', '인디', '메탈']) {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(RecruitPostFilterSheet),
+          matching: find.text(genre),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pumpAndSettle();
+
+    final asked = repository.requests.skip(before).toList();
+    expect(asked, hasLength(1));
+    expect(asked.single.filter.genres, {
+      RecruitGenre.rock,
+      RecruitGenre.indie,
+      RecruitGenre.metal,
+    });
   });
 }

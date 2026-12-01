@@ -17,6 +17,7 @@ class ShowListItem extends StatelessWidget {
     this.tags = const [],
     this.poster,
     this.bookmarked = false,
+    this.showBookmark = true,
     this.onBookmarkChanged,
     this.bookmarkSemanticLabel,
     this.onTap,
@@ -41,6 +42,9 @@ class ShowListItem extends StatelessWidget {
 
   /// 찜했는지 (Figma IconBookmark `bookmark`).
   final bool bookmarked;
+
+  /// 찜 아이콘을 보일지. 찜할 수 없는 줄(예: 팀 목록)은 false.
+  final bool showBookmark;
 
   /// 찜 아이콘을 누르면 바뀔 값(`!bookmarked`)을 넘긴다. null이면 아이콘만 보이고 눌리지 않는다.
   final ValueChanged<bool>? onBookmarkChanged;
@@ -86,13 +90,14 @@ class ShowListItem extends StatelessWidget {
                       ],
                     ),
                   ),
-                  AppIcon(
-                    AppIcons.bookmark,
-                    size: _bookmarkSize,
-                    color: bookmarked
-                        ? colors.labelNormal
-                        : colors.labelAssistive,
-                  ),
+                  if (showBookmark)
+                    AppIcon(
+                      AppIcons.bookmark,
+                      size: _bookmarkSize,
+                      color: bookmarked
+                          ? colors.labelNormal
+                          : colors.labelAssistive,
+                    ),
                 ],
               ),
               Text(
@@ -164,7 +169,7 @@ class ShowListItem extends StatelessWidget {
                     child: Stack(
                       children: [
                         content,
-                        if (onBookmarkChanged != null)
+                        if (showBookmark && onBookmarkChanged != null)
                           Positioned(
                             top: 0,
                             right: 0,

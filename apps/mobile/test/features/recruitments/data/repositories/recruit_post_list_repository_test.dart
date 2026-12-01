@@ -168,6 +168,51 @@ void main() {
     });
   });
 
+  group('fetchBandPage', () {
+    test('팀 검색 주소로 같은 조건을 보내고, 마감 숨기기는 보내지 않는다', () async {
+      server.body = {
+        'status': 200,
+        'data': {
+          'content': [
+            {
+              'bandId': 4,
+              'name': '소음공장',
+              'profileImageUrl': '',
+              'genres': ['PUNK'],
+              'careerLevel': 'OVER_5Y',
+              'region': 'SEOUL',
+              'memberCount': 5,
+            },
+          ],
+          'hasNext': false,
+          'totalElements': 1,
+        },
+      };
+
+      final page = await _repository(server).fetchBandPage(
+        const RecruitPostFilter(
+          genres: {RecruitGenre.punk},
+          keyword: ' 소음 ',
+          hideClosed: true,
+        ),
+        page: 1,
+      );
+
+      final uri = server.requests.single.uri;
+      expect(uri.path, '/api/v1/recruit-posts/bands');
+      expect(uri.queryParametersAll['genre'], ['PUNK']);
+      expect(uri.queryParameters['keyword'], '소음');
+      expect(uri.queryParameters.containsKey('hideClosed'), isFalse);
+      final band = page.items.single;
+      expect(band.name, '소음공장');
+      expect(band.profileImageUrl, isNull);
+      expect(band.careerLabel, '5년 이상');
+      expect(band.regionCode, 'SEOUL');
+      expect(band.memberCount, 5);
+      expect(page.totalCount, 1);
+    });
+  });
+
   group('fetchRegions', () {
     test('지역 코드만 묻고 한 번 받으면 다시 묻지 않는다', () async {
       server.body = {

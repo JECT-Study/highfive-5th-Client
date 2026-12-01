@@ -29,6 +29,12 @@ class _Posts implements RecruitPostListRepository {
   }
 
   @override
+  Future<RecruitBandPage> fetchBandPage(
+    RecruitPostFilter filter, {
+    required int page,
+  }) => throw UnimplementedError();
+
+  @override
   Future<List<RecruitRegion>> fetchRegions() async => const [];
 
   @override

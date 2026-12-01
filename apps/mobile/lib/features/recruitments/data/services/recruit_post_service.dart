@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../../../core/network/api_error_mapper.dart';
 import '../../../../core/network/api_log_interceptor.dart';
+import '../dto/recruit_band_list_dto.dart';
 import '../dto/recruit_post_create_request_dto.dart';
 import '../dto/recruit_post_detail_dto.dart';
 import '../dto/recruit_post_error_dto.dart';
@@ -99,6 +100,45 @@ class RecruitPostService {
         return RecruitPostListDto.fromJson(data);
       }
       throw const FormatException('공고 목록 응답이 계약과 다릅니다.');
+    } on DioException catch (error) {
+      throw RecruitPostErrorDto(
+        mapDioException(error),
+        fieldErrors: RecruitPostErrorDto.fieldErrorsOf(error.response?.data),
+      );
+    } on TypeError catch (error) {
+      throw RecruitPostErrorDto(UnknownApiException(error));
+    } on FormatException catch (error) {
+      throw RecruitPostErrorDto(UnknownApiException(error));
+    }
+  }
+
+  /// 팀 검색 한 페이지(최신 등록순). [keyword]는 밴드 이름에서 찾는다. 빈 조건은 보내지 않는다.
+  /// 실패는 [RecruitPostErrorDto]로 던진다.
+  Future<RecruitBandListDto> fetchBands({
+    String? region,
+    List<String> genres = const [],
+    List<String> careerLevels = const [],
+    String keyword = '',
+    required int page,
+    required int size,
+  }) async {
+    try {
+      final response = await _dio.get<Object?>(
+        '/api/v1/recruit-posts/bands',
+        queryParameters: {
+          'region': ?region,
+          if (genres.isNotEmpty) 'genre': genres,
+          if (careerLevels.isNotEmpty) 'careerLevel': careerLevels,
+          if (keyword.isNotEmpty) 'keyword': keyword,
+          'page': page,
+          'size': size,
+        },
+        options: Options(followRedirects: false, listFormat: ListFormat.multi),
+      );
+      if (response.data case {'data': final Map<String, dynamic> data}) {
+        return RecruitBandListDto.fromJson(data);
+      }
+      throw const FormatException('팀 검색 응답이 계약과 다릅니다.');
     } on DioException catch (error) {
       throw RecruitPostErrorDto(
         mapDioException(error),

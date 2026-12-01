@@ -1,4 +1,5 @@
 import 'package:highfive/features/recruitments/data/repositories/recruit_post_list_repository.dart';
+import 'package:highfive/features/recruitments/models/recruit_band_summary.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_filter.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_summary.dart';
 
@@ -6,12 +7,15 @@ import 'package:highfive/features/recruitments/models/recruit_post_summary.dart'
 class FakeRecruitPostListRepository implements RecruitPostListRepository {
   FakeRecruitPostListRepository({
     this.posts = const [],
+    this.bands = const [],
     this.regions = const [],
   });
 
   final List<RecruitPostSummary> posts;
+  final List<RecruitBandSummary> bands;
   final List<RecruitRegion> regions;
   final requests = <({RecruitPostFilter filter, int page})>[];
+  final bandRequests = <({RecruitPostFilter filter, int page})>[];
   final favorites = <({int id, bool favorite})>[];
 
   @override
@@ -24,6 +28,19 @@ class FakeRecruitPostListRepository implements RecruitPostListRepository {
       items: page == 1 ? posts : const <RecruitPostSummary>[],
       hasNext: false,
       totalCount: posts.length,
+    );
+  }
+
+  @override
+  Future<RecruitBandPage> fetchBandPage(
+    RecruitPostFilter filter, {
+    required int page,
+  }) async {
+    bandRequests.add((filter: filter, page: page));
+    return (
+      items: page == 1 ? bands : const <RecruitBandSummary>[],
+      hasNext: false,
+      totalCount: bands.length,
     );
   }
 

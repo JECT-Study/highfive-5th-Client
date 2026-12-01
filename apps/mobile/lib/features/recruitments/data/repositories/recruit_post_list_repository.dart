@@ -1,4 +1,5 @@
 import '../../../../core/error/app_exception.dart';
+import '../../models/recruit_band_summary.dart';
 import '../../models/recruit_post_failure.dart';
 import '../../models/recruit_post_filter.dart';
 import '../../models/recruit_post_summary.dart';
@@ -13,10 +14,23 @@ typedef RecruitPostPage = ({
   int totalCount,
 });
 
+/// 팀 목록 한 페이지. 모양은 [RecruitPostPage]와 같다.
+typedef RecruitBandPage = ({
+  List<RecruitBandSummary> items,
+  bool hasNext,
+  int totalCount,
+});
+
 /// 팀 모집 탭 공고 목록·찜 계약. 실패는 [RecruitPostFailure]로 던진다.
 abstract interface class RecruitPostListRepository {
   /// [filter] 조건의 [page]번째 페이지(1부터).
   Future<RecruitPostPage> fetchPage(
+    RecruitPostFilter filter, {
+    required int page,
+  });
+
+  /// 팀 탭: [filter] 조건의 [page]번째 팀 페이지. 검색어는 밴드 이름에서 찾고, 마감 숨기기는 쓰지 않는다.
+  Future<RecruitBandPage> fetchBandPage(
     RecruitPostFilter filter, {
     required int page,
   });
@@ -47,15 +61,12 @@ class RemoteRecruitPostListRepository implements RecruitPostListRepository {
     RecruitPostFilter filter, {
     required int page,
   }) async {
-    final keyword = filter.keyword.trim();
     try {
       final dto = await _service.fetchList(
         region: filter.region?.code,
         genres: [for (final genre in filter.genres) genre.code],
         careerLevels: [for (final level in filter.careerLevels) level.code],
-        keyword: keyword.length > keywordMaxLength
-            ? keyword.substring(0, keywordMaxLength)
-            : keyword,
+        keyword: _keyword(filter),
         hideClosed: filter.hideClosed,
         page: page,
         size: pageSize,
@@ -64,6 +75,34 @@ class RemoteRecruitPostListRepository implements RecruitPostListRepository {
     } on RecruitPostErrorDto catch (error) {
       throw RecruitPostFailure(RecruitPostFailureReason.failed, cause: error);
     }
+  }
+
+  @override
+  Future<RecruitBandPage> fetchBandPage(
+    RecruitPostFilter filter, {
+    required int page,
+  }) async {
+    try {
+      final dto = await _service.fetchBands(
+        region: filter.region?.code,
+        genres: [for (final genre in filter.genres) genre.code],
+        careerLevels: [for (final level in filter.careerLevels) level.code],
+        keyword: _keyword(filter),
+        page: page,
+        size: pageSize,
+      );
+      return dto.toModel();
+    } on RecruitPostErrorDto catch (error) {
+      throw RecruitPostFailure(RecruitPostFailureReason.failed, cause: error);
+    }
+  }
+
+  /// 앞뒤 공백을 빼고 서버 최대 길이로 자른다.
+  static String _keyword(RecruitPostFilter filter) {
+    final keyword = filter.keyword.trim();
+    return keyword.length > keywordMaxLength
+        ? keyword.substring(0, keywordMaxLength)
+        : keyword;
   }
 
   @override
