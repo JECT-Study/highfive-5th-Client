@@ -8,6 +8,7 @@ import '../core/network/auth_interceptor.dart';
 import '../core/network/dio_client.dart';
 import '../core/network/session_expiry.dart';
 import '../core/sdk/photo_picker.dart';
+import '../core/sdk/share_sheet.dart';
 import '../core/storage/secure_store.dart';
 import '../features/auth/data/repositories/auth_repository.dart';
 import '../features/auth/data/repositories/session_repository.dart';
@@ -18,6 +19,8 @@ import '../features/auth/data/services/google_auth_service.dart';
 import '../features/auth/data/services/kakao_auth_service.dart';
 import '../features/auth/data/services/profile_service.dart';
 import '../features/auth/data/services/terms_service.dart';
+import '../features/bands/data/repositories/band_repository.dart';
+import '../features/bands/data/services/band_service.dart';
 import '../features/chat/data/repositories/chat_repository.dart';
 import '../features/chat/data/repositories/remote_chat_repository.dart';
 import '../features/chat/data/services/chat_service.dart';
@@ -84,7 +87,10 @@ void setupDi(AppEnv env) {
     ..registerLazySingleton(() => TermsRepository(getIt<TermsService>()))
     ..registerLazySingleton(() => ProfileService(getIt<Dio>()))
     ..registerLazySingleton(() => ProfileRepository(getIt<ProfileService>()))
+    ..registerLazySingleton(() => BandService(getIt<Dio>()))
+    ..registerLazySingleton(() => BandRepository(getIt<BandService>()))
     ..registerLazySingleton(() => PhotoPicker(ImagePicker()))
+    ..registerLazySingleton(ShareSheet.new)
     ..registerLazySingleton(
       () => UploadService(getIt<Dio>(), createStorageDio()),
     )
