@@ -31,13 +31,18 @@ import '../features/performances/data/repositories/concert_creation_repository.d
 import '../features/performances/data/repositories/concert_edit_repository.dart';
 import '../features/performances/data/repositories/concert_participants_repository.dart';
 import '../features/performances/data/repositories/concert_repository.dart';
+import '../features/performances/data/repositories/dev_mock_concert_repository.dart';
 import '../features/performances/data/repositories/fake_concert_management_repository.dart';
+import '../features/performances/data/repositories/fake_my_concerts_repository.dart';
 import '../features/performances/data/repositories/concert_management_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
 import '../features/performances/data/repositories/local_concert_creation_repository.dart';
 import '../features/performances/data/repositories/my_concerts_repository.dart';
 import '../features/performances/data/services/concert_detail_service.dart';
 import '../features/performances/data/services/concert_edit_service.dart';
+import '../features/recruitments/data/repositories/dev_mock_recruit_post_repository.dart';
+import '../features/recruitments/data/repositories/recruit_post_repository.dart';
+import '../features/recruitments/data/services/recruit_post_service.dart';
 import '../features/uploads/data/repositories/upload_repository.dart';
 import '../features/uploads/data/services/upload_service.dart';
 import 'env.dart';
@@ -119,15 +124,39 @@ void setupDi(AppEnv env) {
       ),
     )
     ..registerLazySingleton(() => ConcertDetailService(getIt<Dio>()))
+    // MOCK_CONCERT: 목록 API가 없어 목업 공연 하나만 보인다 (모집 공고 흐름 확인용). 기본은 목록을 열지 않는다.
     ..registerLazySingleton<MyConcertsRepository>(
-      UnavailableMyConcertsRepository.new,
+      () => env.usesConcertMock
+          ? FakeMyConcertsRepository(
+              getIt<ConcertRepository>(),
+              concertIds: const [DevMockConcertRepository.mockConcertId],
+            )
+          : UnavailableMyConcertsRepository(),
     )
     ..registerLazySingleton(() => ConcertEditService(getIt<Dio>()))
+    ..registerLazySingleton(
+      () => DevMockConcertRepository(
+        RemoteConcertRepository(getIt<ConcertDetailService>()),
+      ),
+    )
+    // MOCK_CONCERT: 목업 공연(990100)만 메모리로, 나머지는 서버로 읽는다.
     ..registerLazySingleton<ConcertRepository>(
-      () => RemoteConcertRepository(getIt<ConcertDetailService>()),
+      () => env.usesConcertMock
+          ? getIt<DevMockConcertRepository>()
+          : RemoteConcertRepository(getIt<ConcertDetailService>()),
     )
     ..registerLazySingleton<ConcertEditRepository>(
       () => RemoteConcertEditRepository(getIt<ConcertEditService>()),
+    )
+    ..registerLazySingleton(() => RecruitPostService(getIt<Dio>()))
+    // MOCK_CONCERT: 목업 공연의 공고만 메모리로, 나머지는 서버로 보낸다.
+    ..registerLazySingleton<RecruitPostRepository>(
+      () => env.usesConcertMock
+          ? DevMockRecruitPostRepository(
+              RemoteRecruitPostRepository(getIt<RecruitPostService>()),
+              getIt<DevMockConcertRepository>(),
+            )
+          : RemoteRecruitPostRepository(getIt<RecruitPostService>()),
     )
     ..registerLazySingleton(LocalConcertCreationRepository.new)
     ..registerLazySingleton(

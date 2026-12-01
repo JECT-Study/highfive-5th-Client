@@ -61,6 +61,12 @@ abstract final class AppRoutes {
   static String showOf(String showId) => '/shows/$showId';
   static const showEdit = '/shows/:showId/edit';
   static String showEditOf(String showId) => '/shows/$showId/edit';
+  // 공연 페이지에서 쓰는 모집 공고 (공연당 하나).
+  static const showRecruitNew = '/shows/:showId/recruit/new';
+  static String showRecruitNewOf(String showId) => '/shows/$showId/recruit/new';
+  static const showRecruitEdit = '/shows/:showId/recruit/:postId/edit';
+  static String showRecruitEditOf(String showId, String postId) =>
+      '/shows/$showId/recruit/$postId/edit';
   static const showFeedNew = '/shows/:showId/feed/new';
   static String showFeedNewOf(String showId) => '/shows/$showId/feed/new';
   static const showFeedPost = '/shows/:showId/feed/:postId';

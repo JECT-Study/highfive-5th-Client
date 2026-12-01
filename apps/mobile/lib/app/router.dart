@@ -35,7 +35,10 @@ import '../features/performances/presentation/views/concert_band_profile_view.da
 import '../features/performances/presentation/views/concert_detail_view.dart';
 import '../features/performances/presentation/views/concert_edit_view.dart';
 import '../features/performances/presentation/views/my_concerts_section.dart';
+import '../features/recruitments/presentation/views/recruit_post_create_view.dart';
+import '../features/recruitments/presentation/views/recruit_post_edit_view.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
+import '../features/recruitments/presentation/widgets/recruit_post_created_sheet.dart';
 import '../features/ticketing/presentation/providers/ticket_page_providers.dart';
 import '../features/ticketing/presentation/providers/ticket_settings_providers.dart';
 import '../features/ticketing/presentation/views/ticket_management_preview.dart';
@@ -166,6 +169,59 @@ GoRoute concertShowRoute() => GoRoute(
             hasRoutePath(GoRouter.of(context).configuration, AppRoutes.showBand)
             ? (bandId) => context.push(AppRoutes.showBandOf(showId, '$bandId'))
             : null,
+        onCreateRecruitPost:
+            hasRoutePath(
+              GoRouter.of(context).configuration,
+              AppRoutes.showRecruitNew,
+            )
+            ? () => context.push<void>(AppRoutes.showRecruitNewOf(showId))
+            : null,
+        onEditRecruitPost:
+            hasRoutePath(
+              GoRouter.of(context).configuration,
+              AppRoutes.showRecruitEdit,
+            )
+            ? (postId) => context.push<void>(
+                AppRoutes.showRecruitEditOf(showId, '$postId'),
+              )
+            : null,
+      ),
+    );
+  },
+);
+
+/// 공연 페이지에서 push하는 모집 공고 작성. 닫거나 "공연 페이지로 돌아가기"면 공연 페이지로,
+/// "팀 모집에서 보기"면 팀 모집 탭으로 간다. 직접 연 주소도 닫으면 공연 페이지로 간다.
+GoRoute recruitPostCreateRoute() => GoRoute(
+  path: AppRoutes.showRecruitNew,
+  builder: (context, state) {
+    final showId = state.pathParameters['showId']!;
+    final concertId = _positiveIdFrom(showId);
+    void close() {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(
+          concertId == null ? AppRoutes.home : AppRoutes.showOf(showId),
+        );
+      }
+    }
+
+    return PopScope(
+      canPop: context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) close();
+      },
+      child: RecruitPostCreateView(
+        concertId: concertId,
+        onClose: close,
+        onCreated: (action) => switch (action) {
+          // 팀 모집 목록은 아직 없어 탭으로만 간다 (docs/api/recruit-post-create.md).
+          RecruitPostCreatedAction.viewRecruitments => context.go(
+            AppRoutes.recruit,
+          ),
+          RecruitPostCreatedAction.backToConcert => close(),
+        },
       ),
     );
   },
@@ -196,6 +252,36 @@ GoRoute concertBandRoute() => GoRoute(
         concertId: concertId,
         bandId: _positiveIdFrom(state.pathParameters['bandId']!),
         onClose: close,
+      ),
+    );
+  },
+);
+
+/// 공연 페이지의 공고 관리에서 push하는 모집 공고 수정. 닫거나 저장하면 공연 페이지로 돌아간다.
+GoRoute recruitPostEditRoute() => GoRoute(
+  path: AppRoutes.showRecruitEdit,
+  builder: (context, state) {
+    final showId = state.pathParameters['showId']!;
+    final concertId = _positiveIdFrom(showId);
+    void close() {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(
+          concertId == null ? AppRoutes.home : AppRoutes.showOf(showId),
+        );
+      }
+    }
+
+    return PopScope(
+      canPop: context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) close();
+      },
+      child: RecruitPostEditView(
+        recruitPostId: _positiveIdFrom(state.pathParameters['postId']!),
+        onClose: close,
+        onSaved: close,
       ),
     );
   },
@@ -640,6 +726,8 @@ final routerProvider = Provider<GoRouter>(
         ),
         concertShowRoute(),
         concertBandRoute(),
+        recruitPostCreateRoute(),
+        recruitPostEditRoute(),
       ],
     );
     ref.onDispose(() {

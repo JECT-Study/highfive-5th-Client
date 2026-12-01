@@ -5,6 +5,8 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/utils/date_format.dart';
 import '../../../../shared/widgets/show/show_header.dart';
+import '../../../../shared/widgets/show/show_progress_card.dart';
+import '../../models/concert_access.dart';
 import '../../models/concert_detail.dart';
 import '../../models/concert_status.dart';
 import '../../models/recruitment_status.dart';
@@ -16,10 +18,24 @@ import 'concert_delete_button.dart';
 /// 합동공연 페이지의 정보 탭 (Figma `정보탭_*`, 2217:122814·2217:123232).
 /// 모집 요약·공연 정보·참여 밴드를 보인다. 순서 변경·셋리스트는 라인업 기능이 다룬다.
 class ConcertInfoTab extends StatelessWidget {
-  const ConcertInfoTab({super.key, required this.detail, this.onBandTap});
+  const ConcertInfoTab({
+    super.key,
+    required this.detail,
+    this.onBandTap,
+    this.onStartRecruitPost,
+    this.onManageRecruitPost,
+  });
 
   final ConcertDetail detail;
   final ValueChanged<int>? onBandTap;
+
+  /// 공고가 없을 때 "모집 공고 올리기"를 누르면 부른다. null이면 카드를 보이지 않는다.
+  final VoidCallback? onStartRecruitPost;
+
+  /// 공고가 있을 때 "공고 관리"를 누르면 부른다. null이면 버튼을 보이지 않는다.
+  final VoidCallback? onManageRecruitPost;
+
+  static const startRecruitPostKey = ValueKey('concertInfo_startRecruitPost');
 
   // Figma: 정보 줄의 이름 칸 40 + 간격 12. 주소도 오른쪽 값과 같은 곳에서 시작한다.
   static const _valueInset = 40.0 + AppSpacing.x3;
@@ -29,6 +45,7 @@ class ConcertInfoTab extends StatelessWidget {
     final date = formatLocalDate(detail.performDate);
     final time = _timeRange(detail.startTime, detail.endTime);
     final place = detail.place;
+    final onStartRecruitPost = this.onStartRecruitPost;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -38,6 +55,26 @@ class ConcertInfoTab extends StatelessWidget {
             child: ConcertRecruitmentOverview(
               recruitment: recruitment,
               concertStatus: detail.status,
+              // 주최 대표자만 공고를 수정·마감·삭제한다 (기능명세서 13). 최종 판단은 서버가 한다.
+              onManage: ConcertAccess(detail).canManage
+                  ? onManageRecruitPost
+                  : null,
+            ),
+          )
+        // 공연당 공고는 하나. 공고를 쓸 수 있는지는 서버가 최종 판단한다 (RECRUIT_002·006, AUTH_005).
+        else if (onStartRecruitPost != null &&
+            ConcertAccess(detail).canManage &&
+            detail.status != ConcertStatus.ended)
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.x5),
+            // Figma `정보탭_팀 모집 전` 1372:3929.
+            child: ShowProgressCard(
+              stage: ShowProgressStage.beforeRecruit,
+              title: '함께할 팀을 모집해보세요',
+              description: '공고를 올리면 팀 모집 탭에 노출되고, 관심 있는 팀이 문의할 수 있어요.',
+              actions: [
+                (label: '모집 공고 올리기', onPressed: onStartRecruitPost, icon: null),
+              ],
             ),
           ),
         ConcertSection(

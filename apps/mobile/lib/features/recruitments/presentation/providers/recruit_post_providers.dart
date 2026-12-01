@@ -1,0 +1,57 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/di/locator.dart';
+import '../../../../core/error/app_exception.dart';
+import '../../../performances/data/repositories/concert_repository.dart';
+import '../../../performances/models/concert_detail.dart';
+import '../../../performances/models/concert_edit_form.dart';
+import '../../data/repositories/recruit_post_repository.dart';
+import '../../models/recruit_post_editable.dart';
+import '../../models/recruit_post_failure.dart';
+
+/// 모집 공고 저장소 연결 Provider. 테스트는 overrides로 바꿔 끼운다.
+final recruitPostRepositoryProvider = Provider<RecruitPostRepository>(
+  (ref) => getIt<RecruitPostRepository>(),
+  dependencies: const [],
+);
+
+/// 공고를 쓸 공연 조회 저장소. 공연 기능의 저장소를 그대로 쓴다.
+final recruitPostConcertRepositoryProvider = Provider<ConcertRepository>(
+  (ref) => getIt<ConcertRepository>(),
+  dependencies: const [],
+);
+
+/// 공고를 쓸 공연. 작성 화면이 마감일 상한(공연 날짜)과 작성 가능 여부(대표자·공고 없음)를 본다.
+/// 주소로 바로 열어도 같은 값을 쓰도록 공연 페이지에서 넘겨받지 않고 다시 읽는다.
+final recruitPostConcertProvider = FutureProvider.autoDispose
+    .family<ConcertDetail, int>(
+      (ref, concertId) => ref
+          .watch(recruitPostConcertRepositoryProvider)
+          .fetchDetail(concertId),
+      dependencies: [recruitPostConcertRepositoryProvider],
+      retry: (count, error) => switch (error) {
+        ApiException(statusCode: 403 || 404) => null,
+        _ => ProviderContainer.defaultRetry(count, error),
+      },
+    );
+
+/// 수정할 공고. 수정 화면이 읽어 폼을 채운다. 마감된 공고는 화면이 수정을 막는다.
+final recruitPostEditableProvider = FutureProvider.autoDispose
+    .family<RecruitPostEditable, int>(
+      (ref, recruitPostId) =>
+          ref.watch(recruitPostRepositoryProvider).fetchEditable(recruitPostId),
+      dependencies: [recruitPostRepositoryProvider],
+      // 없는 공고는 다시 읽어도 같다.
+      retry: (count, error) => switch (error) {
+        RecruitPostFailure(reason: RecruitPostFailureReason.postMissing) =>
+          null,
+        _ => ProviderContainer.defaultRetry(count, error),
+      },
+    );
+
+/// 서버 업무 시간대(Asia/Seoul) 기준 오늘. 마감일 검증과 달력이 같은 값을 쓰고, 테스트는 고정 날짜로 바꿔 끼운다.
+final recruitPostTodayProvider = Provider<DateTime Function()>(
+  (ref) =>
+      () => concertBusinessDate(DateTime.now()),
+  dependencies: const [],
+);
