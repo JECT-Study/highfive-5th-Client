@@ -8,6 +8,7 @@ import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_selection_controls.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import '../../../../shared/widgets/show/show_meta_text.dart';
 import '../../models/host_band.dart';
 import '../providers/concert_creation_providers.dart';
@@ -60,10 +61,7 @@ class _HostBandPickerSheetState extends ConsumerState<HostBandPickerSheet> {
           subtitle: '내가 대표자인 밴드만 보여요.',
         ),
         bands.when(
-          loading: () => const Center(
-            key: HostBandPickerSheet.loadingKey,
-            child: CircularProgressIndicator(),
-          ),
+          loading: () => const LoadingView(key: HostBandPickerSheet.loadingKey),
           error: (_, _) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: AppSpacing.x2,

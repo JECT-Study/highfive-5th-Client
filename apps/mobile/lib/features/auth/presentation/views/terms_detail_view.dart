@@ -5,6 +5,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import '../view_models/terms_view_model.dart';
 
 /// 약관 상세 (Figma `1965:11556`). 약관 동의 시트의 "보기"로 시트 위에 쌓인다.
@@ -74,10 +75,7 @@ class _TermsDetailViewState extends ConsumerState<TermsDetailView> {
         child: Stack(
           children: [
             if (controller != null) WebViewWidget(controller: controller),
-            if (controller != null && _loading)
-              Center(
-                child: CircularProgressIndicator(color: colors.labelAssistive),
-              ),
+            if (controller != null && _loading) const LoadingView(),
           ],
         ),
       ),

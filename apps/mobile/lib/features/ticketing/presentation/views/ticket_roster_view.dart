@@ -9,6 +9,7 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_text_field.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import '../../models/ticket_roster_filter.dart';
 import '../../models/ticket_roster_scope.dart';
 import '../../models/ticket_team_totals.dart';
@@ -88,7 +89,7 @@ class _TicketRosterViewState extends ConsumerState<TicketRosterView> {
       // 권한 변경 중 이전 입금자 표기를 남기지 않는다.
       skipLoadingOnRefresh: false,
       skipLoadingOnReload: false,
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const LoadingView(),
       error: (error, _) =>
           error is TicketRosterFailure &&
               error.reason == TicketRosterFailureReason.expired

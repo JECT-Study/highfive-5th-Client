@@ -2,19 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_radius.dart';
-import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
-import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/error_view.dart';
+import '../../../../shared/widgets/loading_view.dart';
 
-/// 처음 불러오는 중. 로딩 시안이 없어 기존 화면(약관)과 같은 회색 원형 표시를 쓴다.
+/// 처음 불러오는 중. 공통 [LoadingView]를 그대로 쓴다. 화면들이 쓰던 이름과 키를 유지한다.
 class LineupLoading extends StatelessWidget {
   const LineupLoading({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: CircularProgressIndicator(color: context.colors.labelAssistive),
-    );
+    return const LoadingView();
   }
 }
 
@@ -38,30 +36,11 @@ class LineupLoadFailure extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.x5),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: AppSpacing.x3,
-          children: [
-            Text(
-              '$title\n$message',
-              textAlign: TextAlign.center,
-              style: context.textStyles.body1Regular.copyWith(
-                color: context.colors.labelNeutral,
-              ),
-            ),
-            AppButton(
-              key: retryKey,
-              label: '다시 시도',
-              variant: AppButtonVariant.weak,
-              size: AppButtonSize.medium,
-              onPressed: onRetry,
-            ),
-          ],
-        ),
-      ),
+    return ErrorView(
+      message: '$title\n$message',
+      actionLabel: '다시 시도',
+      actionKey: retryKey,
+      onAction: onRetry,
     );
   }
 }

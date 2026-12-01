@@ -8,6 +8,7 @@ import 'package:highfive/features/lineup/presentation/view_models/lineup_view_mo
 import 'package:highfive/features/lineup/presentation/views/lineup_view.dart';
 import 'package:highfive/features/lineup/presentation/widgets/lineup_slot_settings.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_button.dart';
 
 class _Repository extends FakeLineupRepository {
   final writes = <List<int>>[];
@@ -113,6 +114,34 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('320 폭에서 선택 전 불러오기는 비활성이고 바깥 탭은 선택 없이 닫힌다', (tester) async {
+    final repository = _Repository();
+    await _open(tester, repository);
+    tester.view.physicalSize = const Size(320, 568);
+    await tester.pumpAndSettle();
+    await _tap(tester, LineupView.positionKey(1));
+    await _tap(tester, LineupSlotSettings.pickerKey);
+    AppButton load() =>
+        tester.widget<AppButton>(find.byKey(LineupSlotSettings.loadKey));
+    expect(load().onPressed, isNull);
+    await tester.ensureVisible(find.byKey(LineupSlotSettings.optionKey(12)));
+    await tester.tap(find.byKey(LineupSlotSettings.optionKey(12)));
+    await tester.pumpAndSettle();
+    expect(load().onPressed, isNotNull);
+    // 시트 바깥(배리어)을 누르면 불러오기 없이 닫히고 저장은 여전히 비활성이다.
+    await tester.tapAt(const Offset(160, 20));
+    await tester.pumpAndSettle();
+    expect(find.byKey(LineupSlotSettings.loadKey), findsNothing);
+    expect(
+      tester
+          .widget<AppButton>(find.byKey(LineupSlotSettings.saveKey))
+          .onPressed,
+      isNull,
+    );
+    expect(repository.writes, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final membershipChanged in [false, true]) {
     testWidgets(

@@ -55,6 +55,7 @@ void main() {
     WidgetTester tester,
     ChatRepository repository, {
     bool showParticipants = false,
+    VoidCallback? onBack,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -65,7 +66,7 @@ void main() {
             key: const ValueKey('capture'),
             child: ConcertChatRoomView(
               roomId: roomId,
-              onBack: () {},
+              onBack: onBack ?? () {},
               onMembers: () {},
               showParticipants: showParticipants,
             ),
@@ -75,6 +76,21 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('오류 화면의 다시 시도는 재조회하고 뒤로는 onBack을 부른다', (tester) async {
+    await prepare(tester);
+    var backs = 0;
+    await mount(tester, store.bind('outsider'), onBack: () => backs++);
+    expect(find.byKey(const ValueKey('concert_chat_retry')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('concert_chat_retry')));
+    await tester.pumpAndSettle();
+    // 외부인은 다시 시도해도 권한이 없어 같은 오류 화면이 남는다.
+    expect(find.byKey(const ValueKey('concert_chat_retry')), findsOneWidget);
+    await captureChatWidget(tester, 'concert_chat_error_reuse');
+    await tester.tap(find.byTooltip('뒤로'));
+    expect(backs, 1);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('대표자가 보낸 메시지는 같은 공연 멤버 스트림에 작성자와 함께 도착한다', (tester) async {
     await prepare(tester);
