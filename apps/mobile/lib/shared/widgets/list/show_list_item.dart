@@ -13,6 +13,7 @@ class ShowListItem extends StatelessWidget {
     required this.title,
     this.statusTags = const [],
     this.details = const [],
+    this.summary,
     this.tags = const [],
     this.poster,
     this.bookmarked = false,
@@ -28,6 +29,9 @@ class ShowListItem extends StatelessWidget {
 
   /// 제목 아래 정보. 구분 점으로 나눠 한 줄에 보인다 (예: `서울 마포구`, `장소 미정`, `연주 1~3년`).
   final List<String> details;
+
+  /// 정보 아래 굵은 한 줄 (Figma `2팀 더 모집`). null이면 없다.
+  final String? summary;
 
   /// 맨 아래 작은 둥근 태그 (Figma TagRound M: 장르 `록`, `팝`).
   final List<String> tags;
@@ -102,6 +106,15 @@ class ShowListItem extends StatelessWidget {
             ],
           ),
           if (details.isNotEmpty) _DotSeparatedText(details),
+          if (summary case final summary?)
+            Text(
+              summary,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textStyles.caption1SemiBold.copyWith(
+                color: colors.labelStrong,
+              ),
+            ),
           if (tags.isNotEmpty)
             Wrap(
               spacing: AppSpacing.x1_5,

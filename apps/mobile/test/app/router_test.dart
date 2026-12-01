@@ -71,6 +71,9 @@ import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/app_chip.dart';
 
 import '../support/capture.dart';
+import '../features/recruitments/fake_recruit_post_list_repository.dart';
+
+import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
 
 const _session = Session(accessToken: 'a');
 
@@ -227,6 +230,10 @@ Future<void> _start(
         concertTodayProvider.overrideWithValue(() => DateTime(2026, 11, 28)),
         bandRepositoryProvider.overrideWithValue(
           bands ?? _FakeBandRepository(),
+        ),
+        // 팀 모집 탭이 공고 목록을 바로 읽는다. 네트워크 없는 저장소로 바꿔 끼운다.
+        recruitPostListRepositoryProvider.overrideWithValue(
+          FakeRecruitPostListRepository(),
         ),
       ],
       child: capturable(const HighfiveApp()),

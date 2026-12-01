@@ -29,6 +29,19 @@ final recruitRegionsProvider = FutureProvider.autoDispose<List<RecruitRegion>>(
   dependencies: [recruitPostListRepositoryProvider],
 );
 
+/// 필터 시트에서 고르는 중인 조건의 공고 수 (`공고 8개 보기`). 시트를 닫으면 버린다.
+final recruitPostCountProvider = FutureProvider.autoDispose
+    .family<int, RecruitPostFilter>(
+      (ref, filter) async =>
+          (await ref
+                  .watch(recruitPostListRepositoryProvider)
+                  .fetchPage(filter, page: 1))
+              .totalCount,
+      dependencies: [recruitPostListRepositoryProvider],
+      // 개수는 버튼 글자일 뿐이라 실패해도 다시 묻지 않고 `공고 보기`로 둔다.
+      retry: (count, error) => null,
+    );
+
 /// 공고를 쓸 공연 조회 저장소. 공연 기능의 저장소를 그대로 쓴다.
 final recruitPostConcertRepositoryProvider = Provider<ConcertRepository>(
   (ref) => getIt<ConcertRepository>(),
