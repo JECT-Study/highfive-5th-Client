@@ -24,6 +24,10 @@ import 'package:highfive/features/performances/data/repositories/fake_concert_pa
 import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/widgets/app_bottom_nav_bar.dart';
 
+import '../features/recruitments/fake_recruit_post_list_repository.dart';
+
+import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
+
 /// 로그인된 상태(저장된 토큰 있음)로 앱을 띄우고 [location]으로 이동한다.
 Future<void> _open(WidgetTester tester, String location) async {
   FlutterSecureStorage.setMockInitialValues({
@@ -48,6 +52,10 @@ Future<void> _open(WidgetTester tester, String location) async {
           ),
         ),
         sessionExpiryProvider.overrideWithValue(SessionExpiry()),
+        // 팀 모집 탭이 공고 목록을 바로 읽는다. 네트워크 없는 저장소로 바꿔 끼운다.
+        recruitPostListRepositoryProvider.overrideWithValue(
+          FakeRecruitPostListRepository(),
+        ),
         sessionRepositoryProvider.overrideWithValue(
           SessionRepository(SecureStore(const FlutterSecureStorage())),
         ),

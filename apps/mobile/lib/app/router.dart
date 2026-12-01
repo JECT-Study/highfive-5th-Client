@@ -38,6 +38,7 @@ import '../features/performances/presentation/views/my_concerts_section.dart';
 import '../features/recruitments/presentation/views/recruit_post_create_view.dart';
 import '../features/recruitments/presentation/views/recruit_post_detail_view.dart';
 import '../features/recruitments/presentation/views/recruit_post_edit_view.dart';
+import '../features/recruitments/presentation/views/recruit_search_view.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
 import '../features/recruitments/presentation/widgets/recruit_post_created_sheet.dart';
 import '../features/ticketing/presentation/providers/ticket_page_providers.dart';
@@ -576,7 +577,19 @@ final routerProvider = Provider<GoRouter>(
               routes: [
                 GoRoute(
                   path: AppRoutes.recruit,
-                  builder: (context, state) => const RecruitmentListView(),
+                  builder: (context, state) => RecruitmentListView(
+                    onSearch: () => context.push(AppRoutes.recruitSearch),
+                  ),
+                  routes: [
+                    // 검색은 하단 탭 없이 전체 화면이다(Figma 1946:17714). 탭 화면은 아래에 남아
+                    // 최근 검색어를 붙잡아 둔다.
+                    GoRoute(
+                      path: AppRoutes.recruitSearchSegment,
+                      parentNavigatorKey: rootNavigator,
+                      builder: (context, state) =>
+                          RecruitSearchView(onBack: () => context.pop()),
+                    ),
+                  ],
                 ),
               ],
             ),
