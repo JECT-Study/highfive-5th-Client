@@ -242,6 +242,18 @@ class RecruitPostListViewModel extends Notifier<RecruitPostListState> {
     }
   }
 
+  /// 다른 화면(공고 상세)에서 바꾼 찜을 카드에 옮긴다. 서버에는 보내지 않는다.
+  /// 목록에 없거나 이 화면에서 찜을 보내는 중인 공고는 그대로 둔다.
+  void applyFavorite(int recruitPostId, {required bool favorite}) {
+    if (state.favoritePending.contains(recruitPostId)) return;
+    if (!state.items.any((item) => item.recruitPostId == recruitPostId)) {
+      return;
+    }
+    state = state.copyWith(
+      items: _replaceFavorite(state.items, recruitPostId, favorite),
+    );
+  }
+
   /// 찜 실패 안내를 닫았다.
   void dismissFavoriteFailure() {
     if (state.favoriteFailure == null) return;

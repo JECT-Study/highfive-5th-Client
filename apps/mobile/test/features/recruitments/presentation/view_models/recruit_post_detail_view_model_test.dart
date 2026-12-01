@@ -7,10 +7,14 @@ import 'package:highfive/features/recruitments/models/recruit_post_detail.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_draft.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_editable.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_failure.dart';
+import 'package:highfive/features/recruitments/models/recruit_post_options.dart';
+import 'package:highfive/features/recruitments/models/recruit_post_summary.dart';
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
 import 'package:highfive/features/recruitments/presentation/view_models/recruit_post_detail_view_model.dart';
+import 'package:highfive/features/recruitments/presentation/view_models/recruit_post_list_view_model.dart';
 
 import '../../../../helpers/recruit_post_detail_sample.dart';
+import '../../fake_recruit_post_list_repository.dart';
 
 /// 요청을 기록한다. [detail]·[write]가 서버 응답을 흉내 낸다.
 class _Posts implements RecruitPostRepository {
@@ -207,6 +211,52 @@ void main() {
     expect(
       container.read(recruitPostDetailProvider(5)).failure?.reason,
       RecruitPostFailureReason.postClosed,
+    );
+  });
+
+  test('찜을 바꾸면 뒤에 열린 목록 카드도 같은 값이 된다', () async {
+    final posts = _Posts(detail: () async => recruitPostDetailSample());
+    final list = FakeRecruitPostListRepository(
+      posts: [
+        RecruitPostSummary(
+          recruitPostId: 5,
+          title: '소음공장 합동공연',
+          posterImageUrl: null,
+          genres: const [RecruitGenre.rock],
+          region: '서울 마포구',
+          closed: false,
+          deadline: null,
+          careerLevel: RecruitCareerLevel.any,
+          joinedTeamCount: 2,
+          recruitTeamCount: 3,
+          favorite: false,
+        ),
+      ],
+    );
+    final container = ProviderContainer(
+      overrides: [
+        recruitPostRepositoryProvider.overrideWithValue(posts),
+        recruitPostListRepositoryProvider.overrideWithValue(list),
+      ],
+    );
+    addTearDown(container.dispose);
+    final browse = recruitPostListProvider(RecruitPostListMode.browse);
+    container
+      ..listen(browse, (_, _) {})
+      ..listen(recruitPostDetailProvider(5), (_, _) {});
+    await pumpEventQueue();
+
+    await container
+        .read(recruitPostDetailProvider(5).notifier)
+        .toggleFavorite();
+
+    expect(container.read(browse).items.single.favorite, isTrue);
+    // 목록 쪽은 서버에 다시 보내지 않는다.
+    expect(list.favorites, isEmpty);
+    // 열려 있지 않은 검색 목록은 만들지 않는다.
+    expect(
+      container.exists(recruitPostListProvider(RecruitPostListMode.search)),
+      isFalse,
     );
   });
 }

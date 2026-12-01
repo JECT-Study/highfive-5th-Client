@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/recruit_post_detail.dart';
 import '../../models/recruit_post_failure.dart';
 import '../providers/recruit_post_providers.dart';
+import 'recruit_post_list_view_model.dart';
 
 /// 공고 상세에서 하는 쓰기 명령.
 enum RecruitPostDetailCommand { favorite, close, delete }
@@ -56,7 +57,7 @@ class RecruitPostDetailState {
 final recruitPostDetailProvider = NotifierProvider.autoDispose
     .family<RecruitPostDetailViewModel, RecruitPostDetailState, int>(
       RecruitPostDetailViewModel.new,
-      dependencies: [recruitPostRepositoryProvider],
+      dependencies: [recruitPostRepositoryProvider, recruitPostListProvider],
     );
 
 class RecruitPostDetailViewModel extends Notifier<RecruitPostDetailState> {
@@ -97,6 +98,15 @@ class RecruitPostDetailViewModel extends Notifier<RecruitPostDetailState> {
           .setFavorite(recruitPostId, favorite: favorite);
       if (!ref.mounted) return;
       state = state.copyWith(running: () => null);
+      // 뒤에 열려 있는 목록(팀 모집 탭·검색 결과) 카드도 같은 값으로 바꾼다.
+      for (final mode in RecruitPostListMode.values) {
+        final list = recruitPostListProvider(mode);
+        if (ref.exists(list)) {
+          ref
+              .read(list.notifier)
+              .applyFavorite(recruitPostId, favorite: favorite);
+        }
+      }
     } catch (error) {
       if (!ref.mounted) return;
       _log(RecruitPostDetailCommand.favorite, error);
