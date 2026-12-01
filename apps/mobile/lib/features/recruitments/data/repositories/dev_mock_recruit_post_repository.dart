@@ -1,3 +1,4 @@
+import '../../../../core/error/app_exception.dart';
 import '../../../performances/data/repositories/dev_mock_concert_repository.dart';
 import '../../../performances/models/concert_detail.dart';
 import '../../../performances/models/recruitment_status.dart';
@@ -6,35 +7,67 @@ import '../../models/recruit_post_editable.dart';
 import '../../models/recruit_post_failure.dart';
 import 'recruit_post_repository.dart';
 
+/// 서버 공고는 양수다. 목업은 음수로 발급하고 같은 실행에서 계정이 바뀌어도 재사용하지 않는다.
+class DevMockRecruitPostIds {
+  int _last = -DateTime.now().microsecondsSinceEpoch;
+
+  int issue() => --_last;
+}
+
 /// dev flavor + `--dart-define=MOCK_CONCERT=true` 전용: 목업 공연([DevMockConcertRepository])의 공고를 메모리로 쓴다. 다른 공연·공고는 [_remote]로 보낸다.
 /// 서버 규칙(공연당 공고 하나, 마감 공고는 수정·마감 불가, 삭제 후 다시 작성)을 흉내 낸다.
 /// 기본 dev·prod에는 등록하지 않는다 (`app/di.dart`).
 class DevMockRecruitPostRepository implements RecruitPostRepository {
-  DevMockRecruitPostRepository(this._remote, this._concerts);
+  DevMockRecruitPostRepository(
+    this._remote,
+    this._concerts, {
+    required this._ids,
+    required this._checkAvailable,
+  });
 
+  final DevMockRecruitPostIds _ids;
+  final void Function(int?) _checkAvailable;
   final RecruitPostRepository _remote;
   final DevMockConcertRepository _concerts;
 
-  /// 목업 공고 ID. 다시 쓰면 서버처럼 새 ID를 준다.
-  int _nextPostId = 990100;
   int? _postId;
   RecruitPostDraft? _draft;
   bool _closed = false;
 
   static const _delay = Duration(milliseconds: 400);
 
-  bool _isMockPost(int recruitPostId) => recruitPostId == _postId;
+  void _requireAccess([int? concertId]) {
+    try {
+      _checkAvailable(concertId);
+    } on ApiException catch (error) {
+      throw RecruitPostFailure(
+        error.statusCode == 404
+            ? RecruitPostFailureReason.concertMissing
+            : RecruitPostFailureReason.forbidden,
+        cause: error,
+      );
+    }
+  }
+
+  void _requireMockPost(int postId) {
+    _requireAccess(DevMockConcertRepository.mockConcertId);
+    if (postId != _postId) {
+      throw const RecruitPostFailure(RecruitPostFailureReason.postMissing);
+    }
+  }
 
   @override
   Future<int> create(int concertId, RecruitPostDraft draft) async {
+    _requireAccess(concertId);
     if (concertId != DevMockConcertRepository.mockConcertId) {
       return _remote.create(concertId, draft);
     }
     await Future<void>.delayed(_delay);
+    _requireAccess(concertId);
     if (_postId != null) {
       throw const RecruitPostFailure(RecruitPostFailureReason.alreadyExists);
     }
-    _postId = ++_nextPostId;
+    _postId = _ids.issue();
     _draft = draft;
     _closed = false;
     _publish();
@@ -43,10 +76,12 @@ class DevMockRecruitPostRepository implements RecruitPostRepository {
 
   @override
   Future<RecruitPostEditable> fetchEditable(int recruitPostId) async {
-    if (!_isMockPost(recruitPostId)) {
+    _requireAccess();
+    if (recruitPostId > 0) {
       return _remote.fetchEditable(recruitPostId);
     }
     await Future<void>.delayed(_delay);
+    _requireMockPost(recruitPostId);
     return RecruitPostEditable(
       recruitPostId: recruitPostId,
       closed: _closed,
@@ -57,10 +92,12 @@ class DevMockRecruitPostRepository implements RecruitPostRepository {
 
   @override
   Future<void> update(int recruitPostId, RecruitPostDraft draft) async {
-    if (!_isMockPost(recruitPostId)) {
+    _requireAccess();
+    if (recruitPostId > 0) {
       return _remote.update(recruitPostId, draft);
     }
     await Future<void>.delayed(_delay);
+    _requireMockPost(recruitPostId);
     if (_closed) {
       throw const RecruitPostFailure(RecruitPostFailureReason.postClosed);
     }
@@ -70,8 +107,10 @@ class DevMockRecruitPostRepository implements RecruitPostRepository {
 
   @override
   Future<void> close(int recruitPostId) async {
-    if (!_isMockPost(recruitPostId)) return _remote.close(recruitPostId);
+    _requireAccess();
+    if (recruitPostId > 0) return _remote.close(recruitPostId);
     await Future<void>.delayed(_delay);
+    _requireMockPost(recruitPostId);
     if (_closed) {
       throw const RecruitPostFailure(RecruitPostFailureReason.postClosed);
     }
@@ -81,8 +120,10 @@ class DevMockRecruitPostRepository implements RecruitPostRepository {
 
   @override
   Future<void> delete(int recruitPostId) async {
-    if (!_isMockPost(recruitPostId)) return _remote.delete(recruitPostId);
+    _requireAccess();
+    if (recruitPostId > 0) return _remote.delete(recruitPostId);
     await Future<void>.delayed(_delay);
+    _requireMockPost(recruitPostId);
     _postId = null;
     _draft = null;
     _closed = false;

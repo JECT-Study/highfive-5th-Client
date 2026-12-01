@@ -1,7 +1,6 @@
 import 'package:dio/dio.dart';
 
 import '../../../../core/network/api_error_mapper.dart';
-import '../../../../core/network/api_log_interceptor.dart';
 import '../../../../core/network/api_response.dart';
 import '../dto/chat_dto.dart';
 
@@ -12,7 +11,6 @@ class ChatService {
 
   final Dio _dio;
   final _cancelToken = CancelToken();
-  final _options = Options(extra: {ApiLogInterceptor.omitBody: true});
 
   static const _rooms = '/api/v1/chat-rooms';
 
@@ -28,7 +26,6 @@ class ChatService {
       '$_rooms/inquiries',
       data: {'recruitPostId': recruitPostId, 'bandId': bandId},
       cancelToken: _cancelToken,
-      options: _options,
     ),
     InquiryCreatedDto.fromJson,
   );
@@ -40,7 +37,6 @@ class ChatService {
           _rooms,
           queryParameters: {'page': page, 'size': size},
           cancelToken: _cancelToken,
-          options: _options,
         ),
         ChatRoomPageDto.fromJson,
       );
@@ -49,7 +45,6 @@ class ChatService {
     () => _dio.get<Map<String, dynamic>>(
       '$_rooms/$roomId',
       cancelToken: _cancelToken,
-      options: _options,
     ),
     ChatRoomDetailDto.fromJson,
   );
@@ -64,7 +59,6 @@ class ChatService {
       '$_rooms/$roomId/messages',
       queryParameters: {'before': ?before, 'size': size},
       cancelToken: _cancelToken,
-      options: _options,
     ),
     ChatMessagePageDto.fromJson,
   );
@@ -76,7 +70,6 @@ class ChatService {
           '$_rooms/$roomId/messages',
           data: {'content': content},
           cancelToken: _cancelToken,
-          options: _options,
         ),
         ChatMessageDto.fromJson,
       );
@@ -86,7 +79,6 @@ class ChatService {
     () => _dio.post<Map<String, dynamic>>(
       '$_rooms/$roomId/accept',
       cancelToken: _cancelToken,
-      options: _options,
     ),
     ChatMessageDto.fromJson,
   );
@@ -96,7 +88,6 @@ class ChatService {
     () => _dio.post<Map<String, dynamic>>(
       '$_rooms/$roomId/reject',
       cancelToken: _cancelToken,
-      options: _options,
     ),
     ChatMessageDto.fromJson,
   );

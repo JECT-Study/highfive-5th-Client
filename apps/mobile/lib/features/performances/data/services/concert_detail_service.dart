@@ -2,7 +2,6 @@ import 'package:dio/dio.dart';
 
 import '../../../../core/error/app_exception.dart';
 import '../../../../core/network/api_error_mapper.dart';
-import '../../../../core/network/api_log_interceptor.dart';
 import '../dto/concert_detail_dto.dart';
 
 class ConcertDetailService {
@@ -14,10 +13,7 @@ class ConcertDetailService {
     try {
       final response = await _dio.get<Object?>(
         '/api/v1/concerts/$concertId',
-        options: Options(
-          followRedirects: false,
-          extra: {ApiLogInterceptor.omitBody: true},
-        ),
+        options: Options(followRedirects: false),
       );
       if ((response.statusCode, response.data) case (
         200,

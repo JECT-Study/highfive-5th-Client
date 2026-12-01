@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/performances/data/repositories/dev_mock_concert_repository.dart';
-import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_edit_repository.dart';
 import 'package:highfive/features/performances/models/recruitment_status.dart';
 import 'package:highfive/features/recruitments/data/repositories/dev_mock_recruit_post_repository.dart';
 import 'package:highfive/features/recruitments/data/repositories/recruit_post_repository.dart';
@@ -51,8 +51,14 @@ void main() {
 
   setUp(() {
     remote = _Remote();
-    concerts = DevMockConcertRepository(FakeConcertRepository());
-    posts = DevMockRecruitPostRepository(remote, concerts);
+    final remoteConcerts = FakeConcertEditRepository();
+    concerts = DevMockConcertRepository(remoteConcerts, remoteConcerts);
+    posts = DevMockRecruitPostRepository(
+      remote,
+      concerts,
+      ids: DevMockRecruitPostIds(),
+      checkAvailable: (_) {},
+    );
   });
 
   test('목업 공연은 대표자이고 공고 없이 시작하며, 다른 ID는 원래 저장소로 읽는다', () async {

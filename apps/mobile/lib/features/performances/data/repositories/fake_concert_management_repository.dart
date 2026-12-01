@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import '../../../../core/error/app_exception.dart';
 import '../../models/concert_access.dart';
 import '../../models/concert_detail.dart';
@@ -42,7 +44,8 @@ class FakeConcertManagementRepository implements ConcertManagementRepository {
     }
   }
 
-  void _checkAvailable(int concertId) {
+  @protected
+  void checkAvailable(int? concertId) {
     _checkSession();
     if (_deletedIds.contains(concertId)) {
       throw const ApiException(statusCode: 404, code: 'CONCERT_001');
@@ -51,14 +54,14 @@ class FakeConcertManagementRepository implements ConcertManagementRepository {
 
   @override
   Future<ConcertDetail> fetchDetail(int concertId) async {
-    _checkAvailable(concertId);
+    checkAvailable(concertId);
     final detail = await _details.fetchDetail(concertId);
-    _checkAvailable(concertId);
+    checkAvailable(concertId);
     final removed = _removedBandIds[concertId];
     if (removed == null) return detail;
     final recruitment = detail.recruitment;
     final participants = await _participantReads.fetchParticipants(concertId);
-    _checkAvailable(concertId);
+    checkAvailable(concertId);
     return detail.copyWith(
       myBandIds: detail.myBandIds.where((id) => !removed.contains(id)).toList(),
       recruitment: recruitment?.copyWith(
@@ -71,9 +74,9 @@ class FakeConcertManagementRepository implements ConcertManagementRepository {
 
   @override
   Future<List<ConcertParticipant>> fetchParticipants(int concertId) async {
-    _checkAvailable(concertId);
+    checkAvailable(concertId);
     final participants = await _participantReads.fetchParticipants(concertId);
-    _checkAvailable(concertId);
+    checkAvailable(concertId);
     final removed = _removedBandIds[concertId] ?? const <int>{};
     return List.unmodifiable(
       participants.where((team) => !removed.contains(team.bandId)),
@@ -82,9 +85,10 @@ class FakeConcertManagementRepository implements ConcertManagementRepository {
 
   @override
   Future<void> deleteConcert(int concertId) async {
+    checkAvailable(concertId);
     // 쓰기 판정은 모집 현황을 합성하는 조회가 아닌 원본의 마지막 권한·상태로 한다.
     final detail = await _details.fetchDetail(concertId);
-    _checkAvailable(concertId);
+    checkAvailable(concertId);
     final access = ConcertAccess(detail);
     if (!access.canManage) {
       throw const ApiException(statusCode: 403, code: 'AUTH_005');
@@ -106,7 +110,7 @@ class FakeConcertManagementRepository implements ConcertManagementRepository {
     final participants = await fetchParticipants(concertId);
     // 조회 중 권한이 바뀔 수 있으므로 마지막 await 뒤의 값으로 확정한다.
     final detail = await _details.fetchDetail(concertId);
-    _checkAvailable(concertId);
+    checkAvailable(concertId);
     if (!ConcertAccess(detail).canManage) {
       throw const ApiException(statusCode: 403, code: 'AUTH_005');
     }
