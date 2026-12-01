@@ -29,14 +29,22 @@ final recruitRegionsProvider = FutureProvider.autoDispose<List<RecruitRegion>>(
   dependencies: [recruitPostListRepositoryProvider],
 );
 
+/// 필터 시트 개수 미리보기를 묻기 전 기다리는 시간.
+const recruitPostCountDebounce = Duration(milliseconds: 300);
+
 /// 필터 시트에서 고르는 중인 조건의 공고 수 (`공고 8개 보기`). 시트를 닫으면 버린다.
 final recruitPostCountProvider = FutureProvider.autoDispose
     .family<int, RecruitPostFilter>(
-      (ref, filter) async =>
-          (await ref
-                  .watch(recruitPostListRepositoryProvider)
-                  .fetchPage(filter, page: 1))
-              .totalCount,
+      (ref, filter) async {
+        // 칩을 빠르게 여러 번 누르면 마지막 조건만 묻는다. 그사이 조건이 바뀌면
+        // 이 Provider는 버려지고(autoDispose) 서버에 보내지 않는다.
+        await Future<void>.delayed(recruitPostCountDebounce);
+        if (!ref.mounted) return 0;
+        final page = await ref
+            .read(recruitPostListRepositoryProvider)
+            .fetchPage(filter, page: 1);
+        return page.totalCount;
+      },
       dependencies: [recruitPostListRepositoryProvider],
       // 개수는 버튼 글자일 뿐이라 실패해도 다시 묻지 않고 `공고 보기`로 둔다.
       retry: (count, error) => null,

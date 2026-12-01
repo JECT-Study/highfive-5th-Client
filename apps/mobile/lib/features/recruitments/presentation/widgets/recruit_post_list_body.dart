@@ -157,7 +157,7 @@ class _PostList extends ConsumerWidget {
     if (state.loadingMore) {
       return const Padding(
         padding: EdgeInsets.all(AppSpacing.x4),
-        child: Center(child: CircularProgressIndicator()),
+        child: LoadingView(),
       );
     }
     if (state.loadMoreFailed) {

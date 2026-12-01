@@ -6,6 +6,7 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import '../../../../shared/widgets/app_chip_group.dart';
 import '../../../../shared/widgets/app_selection_controls.dart';
 import '../../models/recruit_post_filter.dart';
@@ -130,7 +131,7 @@ class _RecruitPostFilterSheetState
               ),
               _ => const Padding(
                 padding: EdgeInsets.all(AppSpacing.x2),
-                child: Center(child: CircularProgressIndicator()),
+                child: LoadingView(),
               ),
             },
           ],
