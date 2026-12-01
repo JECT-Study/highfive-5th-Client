@@ -4,6 +4,7 @@ import 'package:highfive/features/performances/data/repositories/fake_concert_re
 import 'package:highfive/features/performances/models/recruitment_status.dart';
 import 'package:highfive/features/recruitments/data/repositories/dev_mock_recruit_post_repository.dart';
 import 'package:highfive/features/recruitments/data/repositories/recruit_post_repository.dart';
+import 'package:highfive/features/recruitments/models/recruit_post_detail.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_draft.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_editable.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_failure.dart';
@@ -21,6 +22,14 @@ class _Remote implements RecruitPostRepository {
 
   @override
   Future<RecruitPostEditable> fetchEditable(int recruitPostId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<RecruitPostDetail> fetchDetail(int recruitPostId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> setFavorite(int recruitPostId, {required bool favorite}) =>
       throw UnimplementedError();
 
   @override

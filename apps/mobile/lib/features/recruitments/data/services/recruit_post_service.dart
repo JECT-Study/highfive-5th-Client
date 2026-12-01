@@ -65,6 +65,22 @@ class RecruitPostService {
     }
   }
 
+  /// 공고를 찜한다. 이미 찜했어도 성공한다.
+  Future<void> addFavorite(int recruitPostId) => _write(
+    () => _dio.put<Object?>(
+      '/api/v1/recruit-posts/$recruitPostId/favorite',
+      options: _writeOptions,
+    ),
+  );
+
+  /// 공고 찜을 푼다. 찜하지 않았거나 지워진 공고여도 성공한다.
+  Future<void> removeFavorite(int recruitPostId) => _write(
+    () => _dio.delete<Object?>(
+      '/api/v1/recruit-posts/$recruitPostId/favorite',
+      options: _writeOptions,
+    ),
+  );
+
   /// 공고 내용을 통째로 바꾼다. 본문은 작성과 같다.
   Future<void> update(int recruitPostId, RecruitPostCreateRequestDto request) =>
       _write(

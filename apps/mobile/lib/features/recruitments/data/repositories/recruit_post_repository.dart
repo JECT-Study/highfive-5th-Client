@@ -1,4 +1,5 @@
 import '../../../../core/error/app_exception.dart';
+import '../../models/recruit_post_detail.dart';
 import '../../models/recruit_post_draft.dart';
 import '../../models/recruit_post_editable.dart';
 import '../../models/recruit_post_failure.dart';
@@ -6,13 +7,19 @@ import '../dto/recruit_post_create_request_dto.dart';
 import '../dto/recruit_post_error_dto.dart';
 import '../services/recruit_post_service.dart';
 
-/// 모집 공고 쓰기 계약. 실패는 [RecruitPostFailure]로 던진다.
+/// 모집 공고 읽기·쓰기 계약. 실패는 [RecruitPostFailure]로 던진다.
 abstract interface class RecruitPostRepository {
   /// [draft]로 공연에 공고를 만들고 새 공고 ID를 돌려준다.
   Future<int> create(int concertId, RecruitPostDraft draft);
 
   /// 수정 화면을 채울 공고를 읽는다.
   Future<RecruitPostEditable> fetchEditable(int recruitPostId);
+
+  /// 공고 상세 화면 값을 읽는다. 마감된 공고도 열린다.
+  Future<RecruitPostDetail> fetchDetail(int recruitPostId);
+
+  /// [favorite]이면 찜하고 아니면 푼다. 서버는 같은 요청을 여러 번 받아도 같다.
+  Future<void> setFavorite(int recruitPostId, {required bool favorite});
 
   /// 공고 내용을 [draft]로 통째로 바꾼다.
   Future<void> update(int recruitPostId, RecruitPostDraft draft);
@@ -46,6 +53,28 @@ class RemoteRecruitPostRepository implements RecruitPostRepository {
   Future<RecruitPostEditable> fetchEditable(int recruitPostId) async {
     try {
       return (await _service.fetch(recruitPostId)).toModel();
+    } on RecruitPostErrorDto catch (error) {
+      throw _failureOf(error);
+    }
+  }
+
+  @override
+  Future<RecruitPostDetail> fetchDetail(int recruitPostId) async {
+    try {
+      return (await _service.fetch(recruitPostId)).toDetail();
+    } on RecruitPostErrorDto catch (error) {
+      throw _failureOf(error);
+    }
+  }
+
+  @override
+  Future<void> setFavorite(int recruitPostId, {required bool favorite}) async {
+    try {
+      if (favorite) {
+        await _service.addFavorite(recruitPostId);
+      } else {
+        await _service.removeFavorite(recruitPostId);
+      }
     } on RecruitPostErrorDto catch (error) {
       throw _failureOf(error);
     }

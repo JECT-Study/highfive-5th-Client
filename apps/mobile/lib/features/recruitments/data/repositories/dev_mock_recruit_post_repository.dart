@@ -1,6 +1,8 @@
 import '../../../performances/data/repositories/dev_mock_concert_repository.dart';
 import '../../../performances/models/concert_detail.dart';
+import '../../../performances/models/concert_genre_label.dart';
 import '../../../performances/models/recruitment_status.dart';
+import '../../models/recruit_post_detail.dart';
 import '../../models/recruit_post_draft.dart';
 import '../../models/recruit_post_editable.dart';
 import '../../models/recruit_post_failure.dart';
@@ -20,6 +22,7 @@ class DevMockRecruitPostRepository implements RecruitPostRepository {
   int? _postId;
   RecruitPostDraft? _draft;
   bool _closed = false;
+  bool _favorite = false;
 
   static const _delay = Duration(milliseconds: 400);
 
@@ -53,6 +56,59 @@ class DevMockRecruitPostRepository implements RecruitPostRepository {
       draft: _draft!,
       performDate: DateTime.tryParse(_concerts.mock.performDate ?? ''),
     );
+  }
+
+  /// 목업 공연은 내가 주최 대표자라 공고 관리 화면(`mine`)으로 보인다.
+  @override
+  Future<RecruitPostDetail> fetchDetail(int recruitPostId) async {
+    if (!_isMockPost(recruitPostId)) return _remote.fetchDetail(recruitPostId);
+    await Future<void>.delayed(_delay);
+    final draft = _draft!;
+    final concert = _concerts.mock;
+    String two(int value) => value.toString().padLeft(2, '0');
+    final deadline = draft.deadline!;
+    return RecruitPostDetail(
+      recruitPostId: recruitPostId,
+      closed: _closed,
+      deadline: '${deadline.year}-${two(deadline.month)}-${two(deadline.day)}',
+      careerLevel: draft.careerLevel,
+      teamTypes: draft.teamTypes.toList(),
+      description: draft.description,
+      joinedTeamCount: 0,
+      recruitTeamCount: concert.recruitTeamCount,
+      concert: RecruitPostConcert(
+        concertId: concert.concertId,
+        title: concert.title,
+        genres: concert.genres.map(concertGenreLabel).nonNulls.toList(),
+        performDate: concert.performDate,
+        startTime: concert.startTime,
+        endTime: concert.endTime,
+        place: concert.place,
+        address: concert.address,
+        region: concert.region,
+        rentalFee: concert.rentalFee,
+        posterImageUrl: concert.posterImageUrl,
+      ),
+      teams: [
+        RecruitPostTeam(
+          bandId: concert.hostBandId,
+          name: '[목업] 주최 밴드',
+          host: true,
+        ),
+      ],
+      favorite: _favorite,
+      mine: true,
+      canInquire: false,
+    );
+  }
+
+  @override
+  Future<void> setFavorite(int recruitPostId, {required bool favorite}) async {
+    if (!_isMockPost(recruitPostId)) {
+      return _remote.setFavorite(recruitPostId, favorite: favorite);
+    }
+    await Future<void>.delayed(_delay);
+    _favorite = favorite;
   }
 
   @override
