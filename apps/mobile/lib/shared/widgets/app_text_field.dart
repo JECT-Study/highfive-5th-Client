@@ -14,6 +14,10 @@ const _inset = AppInputTokens.paddingX + _borderWidth;
 /// (`prefixToInputGap`·`inputToSuffixGap`, 설정 불가). Figma 간격(gap)에서 빼서 맞춘다.
 const _materialIconGap = 4.0;
 
+/// search는 V3 `2Fill`(`1701:13048`): 간격 8, 값 Body-1(M) label.strong.
+/// 검색·지우기 아이콘과 동작은 기존 [AppTextField.prefix]·suffix로 넣는다.
+enum AppTextFieldVariant { standard, search }
+
 /// Figma `Input` 공통 입력창.
 ///
 /// Figma Variant의 Weak(입력 전 안내 문구)와 Fill(입력한 값)은 입력 여부로 자동으로 바뀐다.
@@ -25,6 +29,8 @@ class AppTextField extends StatelessWidget {
     this.controller,
     this.focusNode,
     this.hintText,
+    this.subtext,
+    this.variant = AppTextFieldVariant.standard,
     this.enabled = true,
     this.invalid = false,
     this.prefix,
@@ -36,11 +42,16 @@ class AppTextField extends StatelessWidget {
     this.onSubmitted,
     this.onTap,
     this.readOnly = false,
-  });
+  }) : assert(subtext == null || variant == AppTextFieldVariant.standard);
 
   final TextEditingController? controller;
   final FocusNode? focusNode;
   final String? hintText;
+
+  /// V3 `Fill/서브텍스트`(`1959:20282`): 테두리 안에서 입력값 아래에 놓는 보조행
+  /// (높이 56, 줄상자 17, Body-1(R) label.neutral).
+  final String? subtext;
+  final AppTextFieldVariant variant;
   final bool enabled;
 
   /// 테두리를 오류 색으로 바꾼다. 오류 문구는 화면이 입력창 아래에 따로 둔다.
@@ -60,7 +71,27 @@ class AppTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final textStyle = context.textStyles.body1Regular;
+    final textStyles = context.textStyles;
+    final subtext = this.subtext;
+    final textStyle = switch (variant) {
+      AppTextFieldVariant.standard => textStyles.body1Regular,
+      AppTextFieldVariant.search => textStyles.body1Medium,
+    };
+    // 보조행이 있으면 값·보조행이 Figma 줄상자 17에 들어가도록 행간을 좁힌다.
+    final valueStyle = subtext == null
+        ? textStyle
+        : textStyle.copyWith(
+            height: AppInputTokens.subtextLineHeight / textStyle.fontSize!,
+          );
+    final gap = switch (variant) {
+      AppTextFieldVariant.standard => AppInputTokens.gap,
+      AppTextFieldVariant.search => AppInputTokens.searchGap,
+    };
+    final foreground = !enabled
+        ? colors.labelAlternative
+        : variant == AppTextFieldVariant.search
+        ? colors.labelStrong
+        : colors.labelNormal;
 
     // M3는 OutlineInputBorder.gapPadding(기본 4)을 입력 앞뒤 여백에도 더한다.
     // 떠 있는 라벨이 없으므로 0으로 두어 글자를 Figma처럼 테두리 안쪽 여백에 둔다.
@@ -75,7 +106,7 @@ class AppTextField extends StatelessWidget {
       invalid ? colors.statusDestructive : colors.lineStrong,
     );
 
-    return TextField(
+    final field = TextField(
       controller: controller,
       focusNode: focusNode,
       enabled: enabled,
@@ -87,45 +118,84 @@ class AppTextField extends StatelessWidget {
       onChanged: onChanged,
       onSubmitted: onSubmitted,
       textAlignVertical: TextAlignVertical.center,
-      style: textStyle.copyWith(
-        color: enabled ? colors.labelNormal : colors.labelAlternative,
-      ),
+      style: valueStyle.copyWith(color: foreground),
       cursorColor: colors.labelNormal,
-      decoration: InputDecoration(
-        hintText: hintText,
-        hintStyle: textStyle.copyWith(color: colors.labelAlternative),
-        filled: true,
-        fillColor: enabled
-            ? colors.backgroundNormal
-            : colors.interactionDisable,
-        constraints: const BoxConstraints.tightFor(
-          height: AppInputTokens.height,
+      decoration: subtext != null
+          // 보조행은 helperText로 테두리 안에 둔다. M3 subtextGap 4 = Figma 값·보조행 간격 4.
+          ? InputDecoration(
+              hintText: hintText,
+              hintStyle: valueStyle.copyWith(color: colors.labelAlternative),
+              helperText: subtext,
+              helperMaxLines: 1,
+              helperStyle: valueStyle.copyWith(color: colors.labelNeutral),
+              isDense: true,
+              contentPadding: EdgeInsets.zero,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              disabledBorder: InputBorder.none,
+            )
+          : InputDecoration(
+              hintText: hintText,
+              hintStyle: textStyle.copyWith(color: colors.labelAlternative),
+              filled: true,
+              fillColor: enabled
+                  ? colors.backgroundNormal
+                  : colors.interactionDisable,
+              constraints: const BoxConstraints.tightFor(
+                height: AppInputTokens.height,
+              ),
+              contentPadding: const EdgeInsets.symmetric(horizontal: _inset),
+              prefixIcon: prefix == null
+                  ? null
+                  : Padding(
+                      padding: EdgeInsets.only(
+                        left: _inset,
+                        right: gap - _materialIconGap,
+                      ),
+                      child: prefix,
+                    ),
+              prefixIconConstraints: const BoxConstraints(),
+              suffixIcon: suffix == null
+                  ? null
+                  : Padding(
+                      padding: EdgeInsets.only(
+                        left: gap - _materialIconGap,
+                        right: _inset,
+                      ),
+                      child: suffix,
+                    ),
+              suffixIconConstraints: const BoxConstraints(),
+              border: normal,
+              enabledBorder: normal,
+              focusedBorder: normal,
+              disabledBorder: border(colors.lineStrong),
+            ),
+    );
+
+    if (subtext == null) return field;
+
+    // helperText는 안쪽 입력칸의 보조행으로 배치하고 테두리는 두 행·아이콘 전체를 감싼다
+    // (1959:20282 높이 56 = 테두리 1 + 위아래 8 + 줄상자 17×2 + 간격 4).
+    return SizedBox(
+      height: AppInputTokens.subtextHeight,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: enabled ? colors.backgroundNormal : colors.interactionDisable,
+          border: Border.all(color: normal.borderSide.color),
+          borderRadius: BorderRadius.circular(AppInputTokens.radius),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: _inset),
-        prefixIcon: prefix == null
-            ? null
-            : Padding(
-                padding: const EdgeInsets.only(
-                  left: _inset,
-                  right: AppInputTokens.gap - _materialIconGap,
-                ),
-                child: prefix,
-              ),
-        prefixIconConstraints: const BoxConstraints(),
-        suffixIcon: suffix == null
-            ? null
-            : Padding(
-                padding: const EdgeInsets.only(
-                  left: AppInputTokens.gap - _materialIconGap,
-                  right: _inset,
-                ),
-                child: suffix,
-              ),
-        suffixIconConstraints: const BoxConstraints(),
-        border: normal,
-        enabledBorder: normal,
-        focusedBorder: normal,
-        disabledBorder: border(colors.lineStrong),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _inset),
+          child: Row(
+            spacing: gap,
+            children: [
+              ?prefix,
+              Expanded(child: field),
+              ?suffix,
+            ],
+          ),
+        ),
       ),
     );
   }

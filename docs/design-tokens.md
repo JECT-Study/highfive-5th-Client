@@ -386,6 +386,7 @@ Figma `디자인` 파일 `디자인시스템_v4` 페이지(`107:315`)의 `디자
 | background.warning | `#F1E1E1` | `#FFE7E7` | 변수 `색상/Background/Normal/Warning`(공통·Button 컴포넌트) |
 | Head(B) | 없음 | Bold 24 / 130% | 타이포그래피 표 `1502:11355`~`11358` |
 | 입력창·칩 여백 | 앱만 테두리 포함 14(글자는 18) | 테두리 안쪽 14 = 바깥에서 15 | Input `654:5752`·`1501:10747`, Chip `1497:9998` 높이 38 |
+| 입력창 보조행·검색 | 없음 | 보조행 높이 56·줄상자 17·값·보조행 간격 4(Body-1(R) Label/Neutral), 검색 간격 8·값 Body-1(M) Label/Strong | Input `1959:20282`(스케줄 수정 인스턴스 `2216:135334`), `1701:13048` — 2026-11-30 버전 REST 값 확인 |
 
 디자이너 확인 필요:
 
@@ -398,8 +399,7 @@ Figma `디자인` 파일 `디자인시스템_v4` 페이지(`107:315`)의 `디자
 
 코드에 아직 없는 v4 항목:
 
-- Input `Fill/서브텍스트`(`1959:20282`, 높이 56, 값 아래 `상세주소` 한 줄 Label/Neutral). 글자에 스타일이 연결되지 않아 값을 확인한 뒤 추가한다.
-- Input `2Fill`(`1701:13048`, 검색 아이콘 + 지우기 20)은 지금 `prefix`·`suffix`로 만든다.
+- Input `Fill/서브텍스트`(`1959:20282`)는 `AppTextField.subtext`/웹 `TextField subtext`로, `2Fill`(`1701:13048`)은 `variant: search` + `prefix`·`suffix`로 추가했다 (위 v4 대조 표 참고).
 - 밴드 합동공연 Dark(`2218:149494`, `밴드 합동공연/Dark/*` 변수)는 다크 화면을 만들 때 추가한다. Lime·Purple·Glow·Primary·Secondary 일부는 변수가 없다.
 - Accent(Background·Foreground)는 색상 프레임에 이름만 있고 값이 없다.
 

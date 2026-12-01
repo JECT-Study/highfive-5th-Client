@@ -42,8 +42,16 @@ abstract final class AppButtonTokens {
 /// Input (Figma `Input`).
 abstract final class AppInputTokens {
   static const height = 47.0;
+
+  /// `Fill/서브텍스트`(1959:20282): 전체 높이 56, 값·보조행 줄상자 17.
+  /// 두 행 사이 4는 M3 InputDecorator 기본(subtextGap)과 같아 따로 두지 않는다.
+  static const subtextHeight = 56.0;
+  static const subtextLineHeight = 17.0;
   static const paddingX = 14.0;
   static const gap = 10.0;
+
+  /// `2Fill`(1701:13048): 검색 아이콘·지우기와 값 사이 간격.
+  static const searchGap = 8.0;
   static const radius = AppRadius.md;
 }
 
