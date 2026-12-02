@@ -27,6 +27,7 @@ import '../features/lineup/presentation/providers/lineup_providers.dart';
 import '../features/lineup/presentation/views/lineup_view.dart';
 import '../features/lineup/presentation/views/setlist_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
+import '../features/performances/data/repositories/dev_mock_concert_repository.dart';
 import '../features/performances/models/host_band.dart';
 import '../features/performances/presentation/providers/concert_creation_providers.dart';
 import '../features/performances/presentation/providers/my_concerts_providers.dart';
@@ -75,6 +76,10 @@ const _bandStartRoutes = {
   AppRoutes.onboardingBandNewPhoto,
 };
 
+// Riverpod가 로딩·오류에 보관한 이전 계정은 경로와 캐시의 소유자가 아니다.
+Session? _activeSession(AsyncValue<Session?>? state) =>
+    state == null || state.isLoading || state.hasError ? null : state.value;
+
 /// 세션 상태에 맞는 경로. 그대로 두면 null.
 ///
 /// - 세션을 읽는 중 → 스플래시
@@ -95,24 +100,25 @@ String? sessionRedirect(
   if (location == AppRoutes.devWidgets) return null;
   if (allowDevEntry && location == AppRoutes.devEntry) return null;
   if (allowDevEntry && location == AppRoutes.devHome) return null;
-  if (session.isLoading && !session.hasValue && !session.hasError) {
+  if (allowDevEntry && location == AppRoutes.devTicketPage) return null;
+  if (session.isLoading && !session.hasError) {
     return location == AppRoutes.splash ? null : AppRoutes.splash;
   }
-  final signedIn = session.hasValue && session.value != null;
-  if (!signedIn) {
+  final active = _activeSession(session);
+  if (active == null) {
     return _signedOutRoutes.contains(location) ? null : AppRoutes.login;
   }
-  if (session.value!.nextStep == NextStep.terms) {
+  if (active.nextStep == NextStep.terms) {
     return location == AppRoutes.login || _isTermsDetail(location)
         ? null
         : AppRoutes.login;
   }
-  if (session.value!.nextStep == NextStep.profile) {
+  if (active.nextStep == NextStep.profile) {
     return _profileRoutes.contains(location)
         ? null
         : AppRoutes.onboardingProfile;
   }
-  if (session.value!.nextStep == NextStep.bandStart) {
+  if (active.nextStep == NextStep.bandStart) {
     return _bandStartRoutes.contains(location)
         ? null
         : AppRoutes.onboardingBand;
@@ -268,11 +274,19 @@ GoRoute concertBandRoute() => GoRoute(
 );
 
 /// 공연 페이지의 공고 관리에서 push하는 모집 공고 수정. 닫거나 저장하면 공연 페이지로 돌아간다.
-GoRoute recruitPostEditRoute() => GoRoute(
+GoRoute recruitPostEditRoute({bool usesConcertMock = false}) => GoRoute(
   path: AppRoutes.showRecruitEdit,
   builder: (context, state) {
     final showId = state.pathParameters['showId']!;
     final concertId = _positiveIdFrom(showId);
+    // 목업 공연의 공고 주소는 음수만 받는다. 오래된 목업 주소를 원격 편집으로 보내지 않는다.
+    final text = state.pathParameters['postId']!;
+    final postId = switch (concertId) {
+      null => null,
+      DevMockConcertRepository.mockConcertId when usesConcertMock =>
+        RegExp(r'^-[1-9][0-9]*$').hasMatch(text) ? int.tryParse(text) : null,
+      _ => _positiveIdFrom(text),
+    };
     void close() {
       if (context.canPop()) {
         context.pop();
@@ -289,7 +303,7 @@ GoRoute recruitPostEditRoute() => GoRoute(
         if (!didPop) close();
       },
       child: RecruitPostEditView(
-        recruitPostId: _positiveIdFrom(state.pathParameters['postId']!),
+        recruitPostId: postId,
         onClose: close,
         onSaved: close,
       ),
@@ -323,52 +337,53 @@ void _leave(BuildContext context, [Object? result]) =>
 final routerProvider = Provider<GoRouter>(
   (ref) {
     // flavor는 앱 실행 중 바뀌지 않으므로 read로 한 번만 읽는다.
-    final isDev = ref.read(appEnvProvider).isDev;
+    final env = ref.read(appEnvProvider);
+    final isDev = env.isDev;
     final homeReselections = isDev ? ValueNotifier<int>(0) : null;
     final session = ValueNotifier(ref.read(sessionProvider));
     final rootNavigator = GlobalKey<NavigatorState>();
+    late final GoRouter router;
     String? pendingLineup;
-    var discardProtectedLocation = false;
     // 원격 및 dev fake 모두 첫 채팅 진입 전 만료를 기록한다.
     ref.listen(chatSessionGateProvider, (_, _) {}, fireImmediately: true);
     ref.listen(sessionProvider, (previous, next) {
-      if (previous?.isLoading == false && next.hasValue && next.value == null) {
+      final previousToken = _activeSession(previous)?.accessToken;
+      final nextToken = _activeSession(next)?.accessToken;
+      if (previousToken != null && previousToken != nextToken) {
         pendingLineup = null;
-        discardProtectedLocation = previous?.value != null;
+        if (ref.exists(lineupRepositoryProvider)) {
+          ref.invalidate(lineupRepositoryProvider);
+        }
+        if (ref.exists(concertCreationRepositoryProvider)) {
+          ref.read(concertCreationRepositoryProvider).clearLocalPreviews();
+        }
       }
-      if (previous?.value != null &&
-          previous?.value?.accessToken != next.value?.accessToken &&
-          ref.exists(lineupRepositoryProvider)) {
-        ref.invalidate(lineupRepositoryProvider);
-      }
-      if (isDev && previous?.value?.accessToken != next.value?.accessToken) {
+      if (isDev && previousToken != nextToken) {
         ref.invalidate(ticketSettingsStoreProvider);
         if (ref.exists(ticketPageRepositoryProvider)) {
           ref.invalidate(ticketPageRepositoryProvider);
         }
       }
-      if (next.hasValue &&
-          previous?.value?.accessToken != next.value?.accessToken) {
+      if (previousToken != nextToken) {
         ref.invalidate(myConcertsViewModelProvider);
         ref.invalidate(myConcertsRepositoryProvider);
       }
-      if (next is AsyncData<Session?> &&
-          next.value == null &&
-          ref.exists(concertCreationRepositoryProvider)) {
-        ref.read(concertCreationRepositoryProvider).clearLocalPreviews();
-      }
       session.value = next;
+      if (previousToken != null && nextToken == null) {
+        // 저장이 한 프레임 안에 끝나도 이전 계정의 보호 경로를 다시 매칭하지 않는다.
+        pendingLineup = null;
+        final location = router.routeInformationProvider.value.uri.path;
+        final redirect = sessionRedirect(next, location, allowDevEntry: isDev);
+        if (redirect != null) router.go(redirect);
+      }
     });
 
-    final router = GoRouter(
+    router = GoRouter(
       navigatorKey: rootNavigator,
       initialLocation: AppRoutes.splash,
       refreshListenable: session,
       observers: [concertEditRouteObserver],
       redirect: (context, state) {
-        if (isDev && state.matchedLocation == AppRoutes.devTicketPage) {
-          return null;
-        }
         final location = state.matchedLocation;
         final redirect = sessionRedirect(
           session.value,
@@ -377,12 +392,10 @@ final routerProvider = Provider<GoRouter>(
         );
         final destination = AppRoutes.lineupDestination(state.uri);
         if (redirect != null && destination != null) {
-          if (!discardProtectedLocation) pendingLineup = destination;
-        } else if (location == AppRoutes.login ||
-            location == AppRoutes.splash ||
-            _isTermsDetail(location)) {
-          discardProtectedLocation = false;
-        } else {
+          pendingLineup = destination;
+        } else if (location != AppRoutes.login &&
+            location != AppRoutes.splash &&
+            !_isTermsDetail(location)) {
           pendingLineup = null;
         }
         if (redirect == AppRoutes.home && pendingLineup != null) {
@@ -771,7 +784,7 @@ final routerProvider = Provider<GoRouter>(
         concertShowRoute(),
         concertBandRoute(),
         recruitPostCreateRoute(),
-        recruitPostEditRoute(),
+        recruitPostEditRoute(usesConcertMock: env.usesConcertMock),
         recruitPostDetailRoute(),
       ],
     );

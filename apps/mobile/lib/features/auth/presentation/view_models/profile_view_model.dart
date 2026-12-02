@@ -14,6 +14,7 @@ import '../../models/profile_draft.dart';
 import '../../models/profile_failure.dart';
 import '../../models/profile_rules.dart';
 import '../providers/profile_providers.dart';
+import '../providers/session_providers.dart';
 import 'session_view_model.dart';
 
 part 'profile_view_model.freezed.dart';
@@ -97,9 +98,19 @@ class ProfileViewModel extends Notifier<ProfileState> {
   static const nicknameValidationDelay = Duration(milliseconds: 500);
 
   Timer? _nicknameValidationTimer;
+  late bool Function() _isCurrentDraft;
 
   @override
   ProfileState build() {
+    // 두 프로필 화면이 함께 구독하는 동안에도 계정이 바뀌면 초안과 사진 주소를 지운다.
+    final sessions = ref.watch(sessionRepositoryProvider);
+    final generation = ref.watch(
+      sessionProvider.select((_) => sessions.sessionGeneration),
+    );
+    final owner = ref;
+    _isCurrentDraft = () =>
+        owner.mounted && sessions.sessionGeneration == generation;
+    _uploaded = null;
     ref.onDispose(() => _nicknameValidationTimer?.cancel());
     return const ProfileState();
   }
@@ -134,6 +145,7 @@ class ProfileViewModel extends Notifier<ProfileState> {
   Future<void> checkNickname() async {
     if (!state.canCheckNickname || state.saving) return;
     _nicknameValidationTimer?.cancel();
+    final isCurrent = _isCurrentDraft;
     final nickname = state.nickname;
     state = state.copyWith(checkingNickname: true, nicknameCheckFailure: null);
     NicknameCheckResult? result;
@@ -146,7 +158,7 @@ class ProfileViewModel extends Notifier<ProfileState> {
       failure = error.reason;
     }
     // 그 사이 닉네임을 고쳤다: 이 결과는 옛 닉네임 것이다.
-    if (!ref.mounted || state.nickname != nickname) return;
+    if (!isCurrent() || state.nickname != nickname) return;
     state = state.copyWith(
       checkingNickname: false,
       nicknameCheck: result,
@@ -179,6 +191,7 @@ class ProfileViewModel extends Notifier<ProfileState> {
   /// 10MB를 넘거나 받지 않는 형식이면 고르지 않은 것으로 하고 이유를 알린다.
   Future<void> pickPhoto(PhotoSource source) async {
     if (state.saving || state.pickingPhoto) return;
+    final isCurrent = _isCurrentDraft;
     state = state.copyWith(pickingPhoto: true, photoProblem: null);
     PickedPhoto? photo;
     PhotoPickProblem? problem;
@@ -201,7 +214,7 @@ class ProfileViewModel extends Notifier<ProfileState> {
         photo = null;
       }
     }
-    if (!ref.mounted) return;
+    if (!isCurrent()) return;
     state = state.copyWith(
       pickingPhoto: false,
       photo: photo ?? state.photo,
@@ -219,25 +232,31 @@ class ProfileViewModel extends Notifier<ProfileState> {
   Future<void> save() async {
     final current = state;
     if (current.saving || !current.canProceed) return;
-    state = current.copyWith(saving: true, failure: null);
+    final isCurrent = _isCurrentDraft;
+    if (!isCurrent() || ref.read(sessionProvider).value == null) return;
     final session = ref.read(sessionProvider.notifier);
+    state = current.copyWith(saving: true, failure: null);
     ProfileFailureReason? failure;
     try {
+      final photo = current.photo;
+      String? imageUrl;
+      if (photo != null) {
+        imageUrl = await _uploadPhoto(photo);
+        if (!isCurrent()) return;
+        _uploaded = (path: photo.path, url: imageUrl);
+      }
       final draft = ProfileDraft(
         nickname: current.nickname,
         genreCodes: current.genreCodes,
         genreCustomName: current.genreCustomName,
         positionCodes: current.positionCodes,
         positionCustomName: current.positionCustomName,
-        // 사진이 없으면 기다리지 않고 바로 저장한다 (건너뛰기 → 기본 이미지).
-        profileImageUrl: switch (current.photo) {
-          final photo? => await _uploadPhoto(photo),
-          null => null,
-        },
+        profileImageUrl: imageUrl,
       );
       final nextStep = await ref
           .read(profileRepositoryProvider)
           .saveProfile(draft);
+      if (!isCurrent()) return;
       await session.updateNextStep(nextStep);
     } on ProfileFailure catch (error) {
       failure = error.reason;
@@ -253,6 +272,7 @@ class ProfileViewModel extends Notifier<ProfileState> {
       if (kDebugMode) debugPrint('[Profile] 저장 실패: $error');
       failure = ProfileFailureReason.unknown;
     }
+    if (!isCurrent()) return;
     switch (failure) {
       // 서버가 세션을 끝냈다: 토큰을 지우고 로그인 화면으로.
       case ProfileFailureReason.userNotFound:
@@ -263,7 +283,7 @@ class ProfileViewModel extends Notifier<ProfileState> {
       case _:
     }
     // 성공하면 화면이 바뀌며 이 ViewModel도 정리된다. 남아 있으면 버튼을 풀어 둔다.
-    if (!ref.mounted) return;
+    if (!isCurrent()) return;
     state = state.copyWith(
       saving: false,
       failure: failure,
@@ -284,7 +304,7 @@ class ProfileViewModel extends Notifier<ProfileState> {
     if (contentType == null) {
       throw const UploadFailure(UploadFailureReason.rejected);
     }
-    final url = await ref
+    return ref
         .read(uploadRepositoryProvider)
         .uploadImage(
           purpose: UploadPurpose.userProfile,
@@ -292,8 +312,6 @@ class ProfileViewModel extends Notifier<ProfileState> {
           sizeBytes: photo.sizeBytes,
           contentType: contentType,
         );
-    _uploaded = (path: photo.path, url: url);
-    return url;
   }
 
   static List<String> _toggle(List<String> codes, String code) =>

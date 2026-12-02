@@ -33,7 +33,6 @@ import '../features/performances/data/repositories/concert_participants_reposito
 import '../features/performances/data/repositories/concert_repository.dart';
 import '../features/performances/data/repositories/dev_mock_concert_repository.dart';
 import '../features/performances/data/repositories/fake_concert_management_repository.dart';
-import '../features/performances/data/repositories/fake_my_concerts_repository.dart';
 import '../features/performances/data/repositories/concert_management_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
 import '../features/performances/data/repositories/local_concert_creation_repository.dart';
@@ -46,6 +45,7 @@ import '../features/recruitments/data/repositories/recruit_post_repository.dart'
 import '../features/recruitments/data/services/recruit_post_service.dart';
 import '../features/uploads/data/repositories/upload_repository.dart';
 import '../features/uploads/data/services/upload_service.dart';
+import 'dev_mock_concert_session.dart';
 import 'env.dart';
 
 /// 앱 공통 객체를 생성·연결한다. 앱 시작 시 한 번만 호출한다.
@@ -60,18 +60,23 @@ void setupDi(AppEnv env) {
     ..registerSingleton<SharedPreferencesAsync>(SharedPreferencesAsync());
   getIt
     ..registerLazySingleton(() => SecureStore(getIt<FlutterSecureStorage>()))
-    ..registerLazySingleton(SessionExpiry.new)
+    ..registerLazySingleton(
+      () => SessionExpiry(
+        currentGeneration: () => getIt<SecureStore>().sessionGeneration,
+      ),
+    )
     // API 호출용 Dio. 토큰을 붙이고 만료되면 재발급한다.
     // 재발급·재시도는 인터셉터가 없는 Dio로 보낸다.
     ..registerLazySingleton<Dio>(
-      () => createDio(baseUrl: env.apiBaseUrl)
-        ..interceptors.add(
-          AuthInterceptor(
-            store: getIt<SecureStore>(),
-            plainDio: createDio(baseUrl: env.apiBaseUrl),
-            expiry: getIt<SessionExpiry>(),
-          ),
-        ),
+      () =>
+          createDio(baseUrl: env.apiBaseUrl, sessionStore: getIt<SecureStore>())
+            ..interceptors.add(
+              AuthInterceptor(
+                store: getIt<SecureStore>(),
+                plainDio: createDio(baseUrl: env.apiBaseUrl),
+                expiry: getIt<SessionExpiry>(),
+              ),
+            ),
     )
     ..registerLazySingleton(() => SessionRepository(getIt<SecureStore>()))
     ..registerLazySingleton(() => AuthService(getIt<Dio>()))
@@ -117,47 +122,38 @@ void setupDi(AppEnv env) {
     ..registerLazySingleton<ConcertParticipantsRepository>(
       UnavailableConcertParticipantsRepository.new,
     )
-    // 조회와 쓰기를 같은 세션 저장소로 묶는다. 세션 Provider가 factory를 한 번씩 만든다.
-    ..registerFactory<ConcertManagementRepository>(
-      () => FakeConcertManagementRepository(
-        getIt<ConcertRepository>(),
-        getIt<ConcertParticipantsRepository>(),
-      ),
-    )
     ..registerLazySingleton(() => ConcertDetailService(getIt<Dio>()))
-    // MOCK_CONCERT: 목록 API가 없어 목업 공연 하나만 보인다 (모집 공고 흐름 확인용). 기본은 목록을 열지 않는다.
+    ..registerLazySingleton<ConcertRepository>(
+      () => RemoteConcertRepository(getIt<ConcertDetailService>()),
+    )
     ..registerLazySingleton<MyConcertsRepository>(
-      () => env.usesConcertMock
-          ? FakeMyConcertsRepository(
-              getIt<ConcertRepository>(),
-              concertIds: const [DevMockConcertRepository.mockConcertId],
-            )
-          : UnavailableMyConcertsRepository(),
+      UnavailableMyConcertsRepository.new,
     )
     ..registerLazySingleton(() => ConcertEditService(getIt<Dio>()))
-    ..registerLazySingleton(
-      () => DevMockConcertRepository(
-        RemoteConcertRepository(getIt<ConcertDetailService>()),
-      ),
-    )
-    // MOCK_CONCERT: 목업 공연(990100)만 메모리로, 나머지는 서버로 읽는다.
-    ..registerLazySingleton<ConcertRepository>(
-      () => env.usesConcertMock
-          ? getIt<DevMockConcertRepository>()
-          : RemoteConcertRepository(getIt<ConcertDetailService>()),
-    )
     ..registerLazySingleton<ConcertEditRepository>(
       () => RemoteConcertEditRepository(getIt<ConcertEditService>()),
     )
     ..registerLazySingleton(() => RecruitPostService(getIt<Dio>()))
-    // MOCK_CONCERT: 목업 공연의 공고만 메모리로, 나머지는 서버로 보낸다.
     ..registerLazySingleton<RecruitPostRepository>(
+      () => RemoteRecruitPostRepository(getIt<RecruitPostService>()),
+    )
+    ..registerLazySingleton(DevMockRecruitPostIds.new)
+    // 삭제 기록과 명시적 dev 목업의 공연·공고는 로그인 세션 단위로 만든다.
+    ..registerFactory<ConcertManagementRepository>(
       () => env.usesConcertMock
-          ? DevMockRecruitPostRepository(
-              RemoteRecruitPostRepository(getIt<RecruitPostService>()),
-              getIt<DevMockConcertRepository>(),
+          ? DevMockConcertSession(
+              DevMockConcertRepository(
+                getIt<ConcertRepository>(),
+                getIt<ConcertEditRepository>(),
+              ),
+              getIt<ConcertParticipantsRepository>(),
+              getIt<RecruitPostRepository>(),
+              getIt<DevMockRecruitPostIds>(),
             )
-          : RemoteRecruitPostRepository(getIt<RecruitPostService>()),
+          : FakeConcertManagementRepository(
+              getIt<ConcertRepository>(),
+              getIt<ConcertParticipantsRepository>(),
+            ),
     )
     ..registerLazySingleton<RecruitPostListRepository>(
       () => RemoteRecruitPostListRepository(getIt<RecruitPostService>()),

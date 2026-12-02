@@ -73,6 +73,7 @@ DioException _authError(CancelToken token, {String code = 'AUTH_002'}) {
     path: '/me',
     cancelToken: token,
     headers: {'Authorization': 'Bearer old-access'},
+    extra: {AuthInterceptor.sessionGenerationKey: 0},
   );
   return DioException.badResponse(
     statusCode: 401,
@@ -249,7 +250,7 @@ void main() {
     expect(expired, isEmpty);
   });
 
-  test('이미 시작한 토큰 저장 중 취소되면 다음 저장과 원래 요청 재시도를 막는다', () async {
+  test('같은 계정에서 요청이 취소돼도 이미 시작한 토큰 회전을 마치고 재시도만 막는다', () async {
     final store = _PausedStore(SecureStore.refreshTokenKey, pauseWrite: true);
     final server = _FakeServer();
     final interceptor = AuthInterceptor(
@@ -270,8 +271,12 @@ void main() {
     expect(result.error?.type, DioExceptionType.cancel);
     expect(server.refreshCalls, 1);
     expect(server.meTokens, isEmpty);
-    expect(store.writes, [SecureStore.refreshTokenKey]);
-    expect(store.values[SecureStore.accessTokenKey], 'old-access');
+    expect(store.writes, [
+      SecureStore.refreshTokenKey,
+      SecureStore.accessTokenKey,
+    ]);
+    expect(store.values[SecureStore.accessTokenKey], 'new-access');
+    expect(store.values[SecureStore.refreshTokenKey], 'new-refresh');
   });
 
   for (final code in ['AUTH_001', 'AUTH_003']) {
