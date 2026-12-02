@@ -92,16 +92,29 @@ class ChatService {
     ChatMessageDto.fromJson,
   );
 
+  /// 방의 [lastReadMessageId]까지 읽었다고 알린다. 200 응답의 `data`는 쓰지 않는다:
+  /// 새 안 읽은 수는 응답이 아니라 이후 메시지함·방 조회로 받는다.
+  Future<void> markRead(int roomId, int lastReadMessageId) => _send(
+    () => _dio.patch<Map<String, dynamic>>(
+      '$_rooms/$roomId/read',
+      data: {'lastReadMessageId': lastReadMessageId},
+      cancelToken: _cancelToken,
+    ),
+    (_) {},
+  );
+
   Future<T> _call<T>(
     Future<Response<Map<String, dynamic>>> Function() request,
     T Function(Map<String, dynamic> data) fromData,
+  ) => _send(request, (data) => fromData(data! as Map<String, dynamic>));
+
+  Future<T> _send<T>(
+    Future<Response<Map<String, dynamic>>> Function() request,
+    T Function(Object? data) fromData,
   ) async {
     try {
       final response = await request();
-      return ApiResponse.fromJson(
-        response.data!,
-        (data) => fromData(data! as Map<String, dynamic>),
-      ).data;
+      return ApiResponse.fromJson(response.data!, fromData).data;
     } on DioException catch (error) {
       throw mapDioException(error);
     }

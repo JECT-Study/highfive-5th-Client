@@ -19,7 +19,6 @@ import '../features/chat/presentation/providers/chat_providers.dart';
 import '../features/chat/presentation/views/chat_list_view.dart';
 import '../features/chat/presentation/views/concert_chat_room_view.dart';
 import '../features/chat/presentation/views/inquiry_chat_view.dart';
-import '../features/chat/presentation/widgets/chat_read_boundary.dart';
 import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import '../features/entry/presentation/views/entry_demo_view.dart';
 import '../features/home/presentation/views/home_view.dart';
@@ -623,21 +622,18 @@ final routerProvider = Provider<GoRouter>(
                                   ),
                                 );
                               }
-                              return ChatReadBoundary(
+                              return InquiryChatView(
                                 roomId: roomId,
-                                child: InquiryChatView(
-                                  roomId: roomId,
-                                  demoControls: controls,
-                                  onBack: () => context.go(AppRoutes.chat),
-                                  onBrowseRecruitments: () =>
-                                      context.go(AppRoutes.recruit),
-                                  onViewPost: onPost == null
-                                      ? null
-                                      : (target) => onPost(context, target),
-                                  onOpenConcert: onConcert == null
-                                      ? null
-                                      : (grant) => onConcert(context, grant),
-                                ),
+                                demoControls: controls,
+                                onBack: () => context.go(AppRoutes.chat),
+                                onBrowseRecruitments: () =>
+                                    context.go(AppRoutes.recruit),
+                                onViewPost: onPost == null
+                                    ? null
+                                    : (target) => onPost(context, target),
+                                onOpenConcert: onConcert == null
+                                    ? null
+                                    : (grant) => onConcert(context, grant),
                               );
                             },
                           );

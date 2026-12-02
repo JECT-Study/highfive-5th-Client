@@ -21,8 +21,7 @@ import 'chat_repository.dart';
 /// - 연결될 때마다 REST로 최신 메시지를 다시 받아 끊긴 동안의 빈 곳을 채운다.
 /// - 폐기된 뒤 도착한 이전 세션의 응답은 버린다.
 ///
-/// 서버에 없는 것: 안 읽은 수(항상 0), 공연 채팅방, 대표자 변경 안내, 메시지함 실시간 갱신.
-/// 메시지함은 구독을 시작할 때, 방에서 나올 때, 문의를 만든 뒤에 다시 조회한다.
+/// 안 읽은 수는 서버 목록에서 읽는다. 읽음 PATCH가 확인되면 목록을 다시 조회한다.
 class RemoteChatRepository implements ChatRepository {
   RemoteChatRepository({
     required this._service,
@@ -178,9 +177,66 @@ class RemoteChatRepository implements ChatRepository {
     }
   }
 
-  /// 서버에 안 읽은 수·읽음 API가 없다. 읽음 위치를 보낼 곳도, 셀 근거도 없어 아무것도 하지 않는다.
   @override
-  void markRead(String roomId, String throughMessageId) => _ensureActive();
+  void markRead(String roomId, String throughMessageId) {
+    _ensureActive();
+    final room = _rooms[roomId];
+    final id = int.tryParse(throughMessageId);
+    if (room == null ||
+        room.accessLost ||
+        room.read.blocked ||
+        id == null ||
+        !room.messages.containsKey(id) ||
+        !room.read.observe(id)) {
+      return;
+    }
+    // 소켓·전송 응답의 단일 ID는 그 앞에 빠진 메시지가 없다는 증거가 아니다.
+    if (id > (room.filledThrough ?? 0)) _refill(room);
+    _scheduleRead(room);
+  }
+
+  void _scheduleRead(_OpenRoom room) {
+    if (room.read.busy ||
+        room.read.blocked ||
+        room.detail == null ||
+        room.read.seen.isEmpty) {
+      return;
+    }
+    room.read.busy = true;
+    // 한 프레임에서 여러 행이 노출돼도 한 방에 요청은 하나만 보낸다.
+    scheduleMicrotask(() => unawaited(_flushRead(room)));
+  }
+
+  Future<void> _flushRead(_OpenRoom room) async {
+    try {
+      while (_isOpen(room) && !room.accessLost && !room.read.blocked) {
+        final target = room.read.nextTarget(room.messages);
+        if (target == null) return;
+        await _service.markRead(room.serverId, target);
+        if (_disposed) return;
+        _refreshInbox();
+        if (!_isOpen(room) || room.accessLost) return;
+        room.read.confirm(target);
+      }
+    } on AppException catch (error, stack) {
+      if (!_isOpen(room) || room.accessLost) return;
+      final failure = chatFailureOf(error);
+      if (failure == ChatFailure.forbidden ||
+          failure == ChatFailure.roomMissing) {
+        _fail(room, ChatException(failure!), stack);
+      } else if (error is ApiException && error.code == 'CHAT_007') {
+        // 현재 방에 속하지 않는 ID: 같은 관찰을 반복 전송하지 않는다.
+        room.read.blocked = true;
+      }
+      // 통신 실패는 확인 위치를 그대로 둔다. 다음 새 노출/재진입 때 재검사한다.
+    } on FormatException {
+      // 확인할 수 없는 응답은 성공이 아니다.
+    } on TypeError {
+      // 필수 응답 필드가 없었던 경우도 읽음 위치를 올리지 않는다.
+    } finally {
+      room.read.busy = false;
+    }
+  }
 
   /// 열려 있는([watchRoom]으로 구독 중이고 불러온) 방에서만 결정한다.
   @override
@@ -380,7 +436,10 @@ class RemoteChatRepository implements ChatRepository {
         room.refillAgain = false;
         try {
           await _fetchLatest(room);
-          if (!room.refillAgain) _emit(room);
+          if (!room.refillAgain) {
+            _emit(room);
+            _scheduleRead(room);
+          }
         } on Object catch (error, stack) {
           if (!room.refillAgain) _fail(room, error, stack);
         }
@@ -396,6 +455,7 @@ class RemoteChatRepository implements ChatRepository {
     );
     if (!_isOpen(room) || room.accessLost) return;
     final incoming = [...page.messages];
+    room.read.recordPage(page);
     if (!room.loaded) {
       // 처음 받은 쪽이다: 여기서부터 위로 올라가며 더 불러온다.
       room
@@ -428,6 +488,7 @@ class RemoteChatRepository implements ChatRepository {
       );
       if (!_isOpen(room) || room.accessLost) return;
       incoming.addAll(page.messages);
+      room.read.recordPage(page, before: before);
     }
     // 모든 쪽을 성공적으로 읽은 뒤에만 다음 재연결의 기준을 앞으로 옮긴다.
     room.merge(incoming);
@@ -448,8 +509,10 @@ class RemoteChatRepository implements ChatRepository {
         ),
       );
       if (!_isOpen(room) || room.accessLost) return;
+      room.read.recordPage(page, before: before);
       room.merge(page.messages);
       room.olderFrom(page, before: before);
+      _scheduleRead(room);
       _emit(room);
     } on ChatException catch (error, stack) {
       if (_accessLost(error)) _fail(room, error, stack);
@@ -520,6 +583,53 @@ class RemoteChatRepository implements ChatRepository {
   }
 }
 
+/// 메시지 하나가 아니라 '그 ID까지 전부' 읽음이 되는 PATCH의 방별 진행 상태.
+/// REST 페이지로 이웃임이 확인된 메시지만 연결한다. ID 차이가 1일 필요는 없다.
+class _RoomReadProgress {
+  int _confirmed = 0;
+  final seen = <int>{};
+  final _predecessor = <int, int>{};
+  bool busy = false;
+  bool blocked = false;
+
+  bool observe(int id) => id > _confirmed && seen.add(id);
+
+  void confirm(int id) {
+    if (id <= _confirmed) return;
+    _confirmed = id;
+    seen.removeWhere((key) => key <= id);
+    _predecessor.removeWhere((key, _) => key <= id);
+  }
+
+  void recordPage(ChatMessagePageDto page, {int? before}) {
+    var newer = before;
+    for (final message in page.messages) {
+      final id = message.messageId;
+      if (id <= 0 || (newer != null && id >= newer)) return;
+      if (newer != null && newer > _confirmed) _predecessor[newer] = id;
+      newer = id;
+    }
+    // before의 직전 쪽 끝 또는 방의 실제 시작을 확인한 경우에만 0과 연결한다.
+    if (!page.hasNext && newer != null && newer > _confirmed) {
+      _predecessor[newer] = 0;
+    }
+  }
+
+  int? nextTarget(SplayTreeMap<int, ChatMessageDto> messages) {
+    var through = _confirmed;
+    for (
+      var id = messages.firstKeyAfter(through);
+      id != null && seen.contains(id);
+      id = messages.firstKeyAfter(through)
+    ) {
+      final previous = _predecessor[id];
+      if (previous == null || previous > through) break;
+      through = id;
+    }
+    return through == _confirmed ? null : through;
+  }
+}
+
 /// 열려 있는 방 하나의 캐시. 메시지는 `messageId` 순서로 한 번씩만 담는다.
 class _OpenRoom {
   _OpenRoom(this.id, this.serverId);
@@ -528,6 +638,7 @@ class _OpenRoom {
   final int serverId;
   final listeners = <MultiStreamController<void>>{};
   final messages = SplayTreeMap<int, ChatMessageDto>();
+  final read = _RoomReadProgress();
   ChatRoomDetailDto? detail;
   InquiryDecision decision = InquiryDecision.pending;
   ConcertMembershipGrant? grant;
@@ -559,6 +670,7 @@ class _OpenRoom {
 
   void setDetail(ChatRoomDetailDto value) {
     detail = value;
+    read.confirm(value.myLastReadMessageId ?? 0);
     _decide(inquiryDecisionOf(value.inquiryStatus));
   }
 

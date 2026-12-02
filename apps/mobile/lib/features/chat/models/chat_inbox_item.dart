@@ -20,6 +20,8 @@ class ChatInboxItem {
   final String message;
   final DateTime? updatedAt;
   final ChatInboxTab tab;
-  final int unreadCount;
+
+  /// null(모름)과 0은 배지를 그리지 않고, 양수만 그 수를 보인다.
+  final int? unreadCount;
   final String? statusLabel;
 }
