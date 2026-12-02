@@ -312,17 +312,28 @@ GoRoute recruitPostEditRoute({bool usesConcertMock = false}) => GoRoute(
 );
 
 /// 모집 공고 상세. 하단 탭 없는 전체 화면이라 탭 branch가 아닌 최상위에 둔다
-/// (`/recruit/search`처럼 탭 아래 붙은 경로가 먼저 맞는다). 바로 들어온 주소에서 뒤로 가면 팀 모집 탭으로 간다.
-GoRoute recruitPostDetailRoute() => GoRoute(
+/// (`/recruit/search`처럼 탭 아래 붙은 경로가 먼저 맞는다). 바로 들어온 주소에서 뒤로 가면(앱바·시스템 모두) 팀 모집 탭으로 간다.
+GoRoute recruitPostDetailRoute({bool usesConcertMock = false}) => GoRoute(
   path: AppRoutes.recruitDetail,
   builder: (context, state) {
+    final text = state.pathParameters['postId']!;
+    // 목업 공고는 음수 ID다(MOCK_CONCERT에서만). 서버로는 보내지 않고 목업 저장소가 이번 세션 공고인지 확인한다.
+    final postId = usesConcertMock && RegExp(r'^-[1-9][0-9]*$').hasMatch(text)
+        ? int.tryParse(text)
+        : _positiveIdFrom(text);
     void back() =>
         context.canPop() ? context.pop() : context.go(AppRoutes.recruit);
-    return RecruitPostDetailView(
-      recruitPostId: _positiveIdFrom(state.pathParameters['postId']!),
-      onBack: back,
-      onEdit: (concertId, postId) => context.push<void>(
-        AppRoutes.showRecruitEditOf('$concertId', '$postId'),
+    return PopScope(
+      canPop: context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) back();
+      },
+      child: RecruitPostDetailView(
+        recruitPostId: postId,
+        onBack: back,
+        onEdit: (concertId, postId) => context.push<void>(
+          AppRoutes.showRecruitEditOf('$concertId', '$postId'),
+        ),
       ),
     );
   },
@@ -785,7 +796,7 @@ final routerProvider = Provider<GoRouter>(
         concertBandRoute(),
         recruitPostCreateRoute(),
         recruitPostEditRoute(usesConcertMock: env.usesConcertMock),
-        recruitPostDetailRoute(),
+        recruitPostDetailRoute(usesConcertMock: env.usesConcertMock),
       ],
     );
     ref.onDispose(() {

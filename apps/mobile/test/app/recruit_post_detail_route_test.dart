@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -64,8 +66,9 @@ GoRoute _stub(String path, Key key, {List<RouteBase> routes = const []}) =>
 
 Future<({GoRouter router, _Posts posts})> _pump(
   WidgetTester tester,
-  String initialLocation,
-) async {
+  String initialLocation, {
+  bool usesConcertMock = false,
+}) async {
   final posts = _Posts();
   _edited.clear();
   final router = GoRouter(
@@ -84,7 +87,7 @@ Future<({GoRouter router, _Posts posts})> _pump(
           return const Scaffold(key: _editKey);
         },
       ),
-      recruitPostDetailRoute(),
+      recruitPostDetailRoute(usesConcertMock: usesConcertMock),
     ],
   );
   addTearDown(router.dispose);
@@ -142,5 +145,47 @@ void main() {
 
     expect(find.byKey(_editKey), findsOneWidget);
     expect(_edited.last, {'showId': '12', 'postId': '5'});
+  });
+
+  testWidgets('주소로 바로 연 공고 상세에서 시스템 뒤로가기도 팀 모집 탭으로 간다', (tester) async {
+    await _pump(tester, AppRoutes.recruitDetailOf('5'));
+    expect(find.byType(RecruitPostDetailView), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(_recruitKey), findsOneWidget);
+  });
+
+  testWidgets('목록에서 연 공고 상세는 시스템 뒤로가기로 목록에 돌아온다', (tester) async {
+    final (:router, posts: _) = await _pump(tester, AppRoutes.recruit);
+    unawaited(router.push(AppRoutes.recruitDetailOf('5')));
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(_recruitKey), findsOneWidget);
+    expect(find.byType(RecruitPostDetailView), findsNothing);
+  });
+
+  testWidgets('MOCK_CONCERT에서는 음수(목업) 공고 ID를 상세로 연다', (tester) async {
+    final (router: _, :posts) = await _pump(
+      tester,
+      AppRoutes.recruitDetailOf('-7'),
+      usesConcertMock: true,
+    );
+
+    expect(posts.fetched, [-7]);
+  });
+
+  testWidgets('목업이 아니면 음수 공고 ID는 요청 없이 없는 공고 안내를 보인다', (tester) async {
+    final (router: _, :posts) = await _pump(
+      tester,
+      AppRoutes.recruitDetailOf('-7'),
+    );
+
+    expect(posts.fetched, isEmpty);
+    expect(find.text('공고를 찾을 수 없어요. 이미 삭제된 공고일 수 있어요.'), findsOneWidget);
   });
 }
