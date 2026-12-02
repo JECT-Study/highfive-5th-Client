@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -164,6 +166,52 @@ void main() {
 
     expect(posts.calls, ['fetch', 'favorite true']);
     expect(find.bySemanticsLabel('찜 해제'), findsOneWidget);
+  });
+
+  testWidgets('화면 읽기 도구로도 찜을 누를 수 있고, 요청 중에는 막힌다', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final response = Completer<void>();
+    final posts = _Posts(recruitPostDetailSample())
+      ..write = () => response.future;
+    await _pump(tester, posts);
+
+    final button = find.bySemanticsLabel('찜하기');
+    expect(
+      tester.getSemantics(button),
+      isSemantics(
+        label: '찜하기',
+        isButton: true,
+        hasEnabledState: true,
+        isEnabled: true,
+        hasTapAction: true,
+      ),
+    );
+
+    // 접근성 탭: 화면 읽기 도구가 보내는 동작과 같다.
+    tester.semantics.tap(find.semantics.byLabel('찜하기'));
+    await tester.pump();
+    expect(posts.calls, ['fetch', 'favorite true']);
+
+    final pending = find.bySemanticsLabel('찜 해제');
+    expect(
+      tester.getSemantics(pending),
+      isSemantics(
+        label: '찜 해제',
+        isButton: true,
+        hasEnabledState: true,
+        isEnabled: false,
+        isSelected: true,
+        hasSelectedState: true,
+      ),
+    );
+
+    response.complete();
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('찜 해제')),
+      isSemantics(label: '찜 해제', isEnabled: true, hasTapAction: true),
+    );
+    semantics.dispose();
   });
 
   testWidgets('찜이 실패하면 되돌리고 안내한다', (tester) async {

@@ -675,10 +675,14 @@ class _FavoriteButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // 자식 InkWell의 읽기를 숨기는 대신 이름·상태·탭 동작을 여기서 알린다 (화면 읽기 도구로도 누를 수 있게).
+    // 요청 중([onPressed] null)에는 비활성이라 접근성 탭도 막힌다.
     return Semantics(
       button: true,
+      enabled: onPressed != null,
       selected: favorite,
       label: favorite ? '찜 해제' : '찜하기',
+      onTap: onPressed,
       excludeSemantics: true,
       child: SizedBox(
         width: _BottomBar._favoriteWidth,
