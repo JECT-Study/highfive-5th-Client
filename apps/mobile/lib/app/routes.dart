@@ -33,6 +33,11 @@ abstract final class AppRoutes {
   static const chat = '/chat';
   static const my = '/my';
 
+  /// 마이페이지를 `저장한 공고` 탭으로 연다 (팀 모집 탭의 저장 아이콘).
+  static const myTabQuery = 'tab';
+  static const mySavedPostsTab = 'saved';
+  static const mySavedPosts = '$my?$myTabQuery=$mySavedPostsTab';
+
   // 팀 모집
   static const recruitSearch = '/recruit/search';
 

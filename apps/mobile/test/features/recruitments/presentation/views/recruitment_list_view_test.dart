@@ -79,6 +79,7 @@ Future<void> _pump(
   WidgetTester tester,
   RecruitPostListRepository repository, {
   VoidCallback? onSearch,
+  VoidCallback? onOpenFavorites,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -88,7 +89,10 @@ Future<void> _pump(
       ],
       child: MaterialApp(
         theme: AppTheme.light,
-        home: RecruitmentListView(onSearch: onSearch),
+        home: RecruitmentListView(
+          onSearch: onSearch,
+          onOpenFavorites: onOpenFavorites,
+        ),
       ),
     ),
   );
@@ -212,6 +216,21 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('저장 아이콘은 onOpenFavorites를 부르고, 없으면 아이콘도 없다', (tester) async {
+    var opened = 0;
+    await _pump(
+      tester,
+      FakeRecruitPostListRepository(),
+      onOpenFavorites: () => opened++,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('recruitList_favorites')));
+    expect(opened, 1);
+
+    await _pump(tester, FakeRecruitPostListRepository());
+    expect(find.byKey(const ValueKey('recruitList_favorites')), findsNothing);
   });
 
   testWidgets('검색 아이콘은 onSearch를 부른다', (tester) async {

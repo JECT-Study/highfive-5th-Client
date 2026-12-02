@@ -10,26 +10,43 @@ import '../widgets/recruit_results_pane.dart';
 /// 하단 탭 팀 모집 첫 화면 (Figma `팀 모집 탭-공고목록` 1946:17693).
 /// 상단 바(검색) → 필터 줄 → 공고·팀 탭 → 목록.
 class RecruitmentListView extends ConsumerWidget {
-  const RecruitmentListView({super.key, this.onSearch});
+  const RecruitmentListView({super.key, this.onSearch, this.onOpenFavorites});
 
   /// 검색 아이콘. null이면 아이콘이 없다.
   final VoidCallback? onSearch;
+
+  /// 저장(찜) 아이콘 → 저장한 공고 (Figma 1946:17693 오른쪽 위). null이면 아이콘이 없다.
+  final VoidCallback? onOpenFavorites;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // 최근 검색어를 이 탭이 살아 있는 동안 붙잡아 둔다(검색 화면을 닫아도 남게).
     ref.listen(recruitRecentSearchesProvider, (_, _) {});
     final onSearch = this.onSearch;
+    final onOpenFavorites = this.onOpenFavorites;
     return Scaffold(
       appBar: AppTopBar(
         title: '팀 모집',
-        trailing: onSearch == null
+        trailing: onSearch == null && onOpenFavorites == null
             ? null
-            : AppIconButton(
-                key: const ValueKey('recruitList_search'),
-                icon: const AppIcon(AppIcons.search),
-                tooltip: '검색',
-                onPressed: onSearch,
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (onSearch != null)
+                    AppIconButton(
+                      key: const ValueKey('recruitList_search'),
+                      icon: const AppIcon(AppIcons.search),
+                      tooltip: '검색',
+                      onPressed: onSearch,
+                    ),
+                  if (onOpenFavorites != null)
+                    AppIconButton(
+                      key: const ValueKey('recruitList_favorites'),
+                      icon: const AppIcon(AppIcons.bookmarkLine),
+                      tooltip: '저장한 공고',
+                      onPressed: onOpenFavorites,
+                    ),
+                ],
               ),
       ),
       body: const RecruitResultsPane(mode: RecruitPostListMode.browse),
