@@ -366,4 +366,95 @@ void main() {
     await pumpEventQueue();
     expect(_listFavorite(container), isFalse);
   });
+
+  group('마감·삭제를 열린 목록에 옮긴다', () {
+    RecruitPostListState listOf(
+      ProviderContainer container, [
+      RecruitPostListMode mode = RecruitPostListMode.browse,
+    ]) => container.read(recruitPostListProvider(mode));
+
+    test('삭제하면 목록에서 빠지고 공고 수가 준다', () async {
+      final posts = _Posts(detail: () async => recruitPostDetailSample());
+      final (:container, detail: _, browse: _) = await _openWithList(posts);
+      expect(listOf(container).items.map((item) => item.recruitPostId), [5]);
+      expect(listOf(container).totalCount, 1);
+
+      await container.read(recruitPostDetailProvider(5).notifier).delete();
+
+      expect(listOf(container).items, isEmpty);
+      expect(listOf(container).totalCount, 0);
+    });
+
+    test('응답 전에 상세가 닫혀도 삭제를 목록에 옮긴다', () async {
+      final response = Completer<void>();
+      final posts = _Posts(
+        detail: () async => recruitPostDetailSample(),
+        write: () => response.future,
+      );
+      final (:container, :detail, browse: _) = await _openWithList(posts);
+
+      final deleting = container
+          .read(recruitPostDetailProvider(5).notifier)
+          .delete();
+      detail.close();
+      await pumpEventQueue();
+      response.complete();
+      await deleting;
+
+      expect(listOf(container).items, isEmpty);
+    });
+
+    test('마감하면 카드가 마감으로 바뀌고, 모집 중만 보는 조건이면 빠진다', () async {
+      final posts = _Posts(detail: () async => recruitPostDetailSample());
+      final (:container, detail: _, browse: _) = await _openWithList(posts);
+      final browse = recruitPostListProvider(RecruitPostListMode.browse);
+
+      await container.read(recruitPostDetailProvider(5).notifier).close();
+      expect(listOf(container).items.single.closed, isTrue);
+      expect(listOf(container).totalCount, 1);
+
+      // 모집 중만 보기로 바꾸고 다시 읽은 목록에서 마감하면 빠진다.
+      final list = container.read(browse.notifier);
+      list.applyFilter(listOf(container).filter.copyWith(hideClosed: true));
+      await pumpEventQueue();
+      expect(listOf(container).items.single.closed, isFalse);
+      list.applyClosed(5);
+      expect(listOf(container).items, isEmpty);
+      expect(listOf(container).filter.hideClosed, isTrue);
+    });
+
+    test('검색 결과에도 검색어를 둔 채 옮긴다', () async {
+      final posts = _Posts(detail: () async => recruitPostDetailSample());
+      final (:container, detail: _, browse: _) = await _openWithList(posts);
+      container.listen(
+        recruitPostListProvider(RecruitPostListMode.search),
+        (_, _) {},
+      );
+      container
+          .read(recruitPostListProvider(RecruitPostListMode.search).notifier)
+          .search('소음공장');
+      await pumpEventQueue();
+      expect(listOf(container, RecruitPostListMode.search).items, hasLength(1));
+
+      await container.read(recruitPostDetailProvider(5).notifier).delete();
+
+      final search = listOf(container, RecruitPostListMode.search);
+      expect(search.items, isEmpty);
+      expect(search.filter.keyword, '소음공장');
+    });
+
+    test('이미 지워진 공고라 실패해도 목록에서 뺀다', () async {
+      final posts = _Posts(
+        detail: () async => recruitPostDetailSample(),
+        write: () async => throw const RecruitPostFailure(
+          RecruitPostFailureReason.postMissing,
+        ),
+      );
+      final (:container, detail: _, browse: _) = await _openWithList(posts);
+
+      await container.read(recruitPostDetailProvider(5).notifier).close();
+
+      expect(listOf(container).items, isEmpty);
+    });
+  });
 }

@@ -167,6 +167,16 @@ class RecruitPostDetailViewModel extends Notifier<RecruitPostDetailState> {
     if (state.post == null || state.running != null) return;
     state = state.copyWith(running: () => command);
     final repository = ref.read(recruitPostRepositoryProvider);
+    // 결과는 뒤에 열린 목록(조건·검색어 유지)에도 옮긴다. 상세가 먼저 닫혀도 옮기도록 지금 잡아 둔다.
+    final lists = _openLists();
+    void applyToLists({required bool deleted}) {
+      for (final list in lists) {
+        deleted
+            ? list.applyDeleted(recruitPostId)
+            : list.applyClosed(recruitPostId);
+      }
+    }
+
     try {
       switch (command) {
         case RecruitPostDetailCommand.close:
@@ -176,6 +186,7 @@ class RecruitPostDetailViewModel extends Notifier<RecruitPostDetailState> {
         case RecruitPostDetailCommand.favorite:
           return;
       }
+      applyToLists(deleted: command == RecruitPostDetailCommand.delete);
       if (!ref.mounted) return;
       state = state.copyWith(
         running: () => null,
@@ -184,9 +195,15 @@ class RecruitPostDetailViewModel extends Notifier<RecruitPostDetailState> {
       // 마감하면 태그·버튼이 바뀌므로 다시 읽는다.
       if (command == RecruitPostDetailCommand.close) await _load();
     } catch (error) {
+      final reason = _reasonOf(error);
+      // 이미 지워졌거나 마감된 공고면 목록도 그 상태로 맞춘다.
+      if (reason == RecruitPostFailureReason.postMissing) {
+        applyToLists(deleted: true);
+      } else if (reason == RecruitPostFailureReason.postClosed) {
+        applyToLists(deleted: false);
+      }
       if (!ref.mounted) return;
       _log(command, error);
-      final reason = _reasonOf(error);
       state = state.copyWith(
         running: () => null,
         failure: () => (command: command, reason: reason),

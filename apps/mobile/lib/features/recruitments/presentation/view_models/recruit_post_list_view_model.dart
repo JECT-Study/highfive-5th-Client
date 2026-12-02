@@ -257,6 +257,36 @@ class RecruitPostListViewModel extends Notifier<RecruitPostListState> {
     );
   }
 
+  /// 다른 화면(공고 상세)에서 지운 공고를 목록에서 뺀다. 조건·검색어·스크롤은 그대로 둔다.
+  void applyDeleted(int recruitPostId) => _removeLocally(recruitPostId);
+
+  /// 다른 화면(공고 상세)에서 마감한 공고를 옮긴다. 마감 숨기기 조건이면 빼고, 아니면 `마감`으로 바꾼다.
+  void applyClosed(int recruitPostId) {
+    if (!ref.mounted) return;
+    if (state.filter.hideClosed) return _removeLocally(recruitPostId);
+    if (!state.items.any((item) => item.recruitPostId == recruitPostId)) {
+      return;
+    }
+    state = state.copyWith(
+      items: [
+        for (final item in state.items)
+          item.recruitPostId == recruitPostId
+              ? item.copyWith(closed: true)
+              : item,
+      ],
+    );
+  }
+
+  void _removeLocally(int recruitPostId) {
+    if (!ref.mounted) return;
+    final items = [
+      for (final item in state.items)
+        if (item.recruitPostId != recruitPostId) item,
+    ];
+    if (items.length == state.items.length) return;
+    state = state.copyWith(items: items, totalCount: state.totalCount - 1);
+  }
+
   /// 찜 실패 안내를 닫았다.
   void dismissFavoriteFailure() {
     if (state.favoriteFailure == null) return;
