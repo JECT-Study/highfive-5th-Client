@@ -37,7 +37,11 @@ import 'package:highfive/features/bands/presentation/views/band_basics_view.dart
 import 'package:highfive/features/bands/presentation/views/band_details_view.dart';
 import 'package:highfive/features/bands/presentation/views/band_photo_view.dart';
 import 'package:highfive/features/bands/presentation/views/band_start_view.dart';
+import 'package:highfive/features/home/presentation/providers/home_providers.dart';
 import 'package:highfive/features/home/presentation/views/home_view.dart';
+import 'package:highfive/features/home/presentation/widgets/home_recruiting_section.dart';
+import 'package:highfive/features/recruitments/models/recruit_post_summary.dart';
+import 'package:highfive/shared/widgets/home/home_show_card_small.dart';
 import 'package:highfive/features/lineup/data/repositories/fake_lineup_repository.dart';
 import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
 import 'package:highfive/features/my_page/presentation/views/my_page_view.dart';
@@ -175,6 +179,7 @@ Future<void> _start(
   Completer<void>? deletion,
   BandRepository? bands,
   SecureStore? store,
+  List<RecruitPostSummary> recruiting = const [],
 }) async {
   usePhoneSize(tester);
   addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
@@ -253,6 +258,10 @@ Future<void> _start(
         // 팀 모집 탭이 공고 목록을 바로 읽는다. 네트워크 없는 저장소로 바꿔 끼운다.
         recruitPostListRepositoryProvider.overrideWithValue(
           FakeRecruitPostListRepository(),
+        ),
+        // 홈 `지금 팀을 모집 중인 공연`도 같은 목록을 읽는다.
+        homeRecruitPostRepositoryProvider.overrideWithValue(
+          FakeRecruitPostListRepository(posts: recruiting),
         ),
       ],
       child: capturable(const HighfiveApp()),
@@ -905,6 +914,41 @@ void main() {
     await _start(tester, {SecureStore.accessTokenKey: 'a'});
 
     await tester.tap(find.byKey(HomeView.findRecruitmentsKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RecruitmentListView), findsOneWidget);
+  });
+
+  testWidgets('홈 모집 중 공고의 제목 줄은 팀 모집 탭으로 간다', (tester) async {
+    await _start(
+      tester,
+      {SecureStore.accessTokenKey: 'a'},
+      recruiting: const [
+        RecruitPostSummary(
+          recruitPostId: 7,
+          title: '소음공장 합동공연',
+          posterImageUrl: null,
+          genres: [],
+          region: '서울 마포구',
+          closed: false,
+          deadline: null,
+          careerLevel: null,
+          joinedTeamCount: 1,
+          recruitTeamCount: 3,
+          favorite: false,
+          performDate: '2026-12-20',
+        ),
+      ],
+    );
+
+    // 공고 상세는 JECT-192가 등록하기 전까지 카드가 눌리지 않는다.
+    final card = tester.widget<HomeShowCardSmall>(
+      find.byKey(HomeRecruitingSection.cardKey(7)),
+    );
+    expect(card.onTap, isNull);
+
+    await tester.ensureVisible(find.byKey(HomeRecruitingSection.seeAllKey));
+    await tester.tap(find.byKey(HomeRecruitingSection.seeAllKey));
     await tester.pumpAndSettle();
 
     expect(find.byType(RecruitmentListView), findsOneWidget);

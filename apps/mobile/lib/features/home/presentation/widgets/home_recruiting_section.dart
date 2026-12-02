@@ -59,53 +59,58 @@ class _HomeRecruitingSectionState extends ConsumerState<HomeRecruitingSection> {
     final state = ref.watch(homeRecruitingProvider);
     if (!state.visible) return const SizedBox.shrink();
     final onOpenPost = widget.onOpenPost;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppSpacing.x4,
-      children: [
-        // Figma ListRow는 왼쪽 20·오른쪽 10이고 AppListRow는 양쪽 10이라 왼쪽만 더 띄운다.
-        Padding(
-          padding: const EdgeInsets.only(left: AppSpacing.x2_5),
-          child: AppListRow(
-            key: HomeRecruitingSection.seeAllKey,
-            title: '지금 팀을 모집 중인 공연',
-            // Figma arrow16은 오른쪽 화살표다. 왼쪽 화살표 아이콘을 뒤집어 쓴다 (HomeListRow와 같다).
-            trailing: Transform.flip(
-              flipX: true,
-              child: AppIcon(
-                AppIcons.chevronLeft,
-                size: _arrowSize,
-                color: context.colors.labelAlternative,
-              ),
-            ),
-            onTap: widget.onSeeAll,
-          ),
-        ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            // Figma: 9 → 8
-            spacing: AppSpacing.x2,
-            children: [
-              for (final post in state.posts)
-                HomeShowCardSmall(
-                  key: HomeRecruitingSection.cardKey(post.recruitPostId),
-                  title: post.title,
-                  details: _details(post),
-                  image: switch (post.posterImageUrl) {
-                    final url? => NetworkImage(url),
-                    null => null,
-                  },
-                  onTap: onOpenPost == null
-                      ? null
-                      : () => onOpenPost(post.recruitPostId),
+    // 위 간격도 섹션이 가진다. 섹션을 숨기면 간격도 같이 사라진다.
+    return Padding(
+      // Figma: 위 카드와 28 → 24
+      padding: const EdgeInsets.only(top: AppSpacing.x6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.x4,
+        children: [
+          // Figma ListRow는 왼쪽 20·오른쪽 10이고 AppListRow는 양쪽 10이라 왼쪽만 더 띄운다.
+          Padding(
+            padding: const EdgeInsets.only(left: AppSpacing.x2_5),
+            child: AppListRow(
+              key: HomeRecruitingSection.seeAllKey,
+              title: '지금 팀을 모집 중인 공연',
+              // Figma arrow16은 오른쪽 화살표다. 왼쪽 화살표 아이콘을 뒤집어 쓴다 (HomeListRow와 같다).
+              trailing: Transform.flip(
+                flipX: true,
+                child: AppIcon(
+                  AppIcons.chevronLeft,
+                  size: _arrowSize,
+                  color: context.colors.labelAlternative,
                 ),
-            ],
+              ),
+              onTap: widget.onSeeAll,
+            ),
           ),
-        ),
-      ],
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              // Figma: 9 → 8
+              spacing: AppSpacing.x2,
+              children: [
+                for (final post in state.posts)
+                  HomeShowCardSmall(
+                    key: HomeRecruitingSection.cardKey(post.recruitPostId),
+                    title: post.title,
+                    details: _details(post),
+                    image: switch (post.posterImageUrl) {
+                      final url? => NetworkImage(url),
+                      null => null,
+                    },
+                    onTap: onOpenPost == null
+                        ? null
+                        : () => onOpenPost(post.recruitPostId),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 

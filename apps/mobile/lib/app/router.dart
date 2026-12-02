@@ -23,6 +23,7 @@ import '../features/chat/presentation/widgets/chat_read_boundary.dart';
 import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import '../features/entry/presentation/views/entry_demo_view.dart';
 import '../features/home/presentation/views/home_view.dart';
+import '../features/home/presentation/widgets/home_recruiting_section.dart';
 import '../features/lineup/presentation/providers/lineup_providers.dart';
 import '../features/lineup/presentation/views/lineup_view.dart';
 import '../features/lineup/presentation/views/setlist_view.dart';
@@ -549,6 +550,11 @@ final routerProvider = Provider<GoRouter>(
                       onCreateConcert: () => context.push(AppRoutes.showNew),
                       onFindRecruitments: () => context.go(AppRoutes.recruit),
                       operations: operations,
+                      recruiting: HomeRecruitingSection(
+                        onSeeAll: () => context.go(AppRoutes.recruit),
+                        // 공고 상세(/recruit/:postId)는 JECT-192가 등록한다. 둘 중 나중에 머지되는 PR이 연결한다.
+                        onOpenPost: null,
+                      ),
                     );
                     return isDev
                         ? DevHomeDemo(
