@@ -33,8 +33,10 @@ Future<FakeRecruitPostListRepository> _pump(
   required List<RecruitPostSummary> posts,
   VoidCallback? onSeeAll,
   void Function(int)? onOpenPost,
+  bool isActive = true,
+  FakeRecruitPostListRepository? repository,
 }) async {
-  final repository = FakeRecruitPostListRepository(posts: posts);
+  repository ??= FakeRecruitPostListRepository(posts: posts);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -48,6 +50,7 @@ Future<FakeRecruitPostListRepository> _pump(
               HomeRecruitingSection(
                 onSeeAll: onSeeAll ?? () {},
                 onOpenPost: onOpenPost,
+                isActive: isActive,
               ),
             ],
           ),
@@ -125,5 +128,21 @@ void main() {
 
     expect(repository.requests, hasLength(2));
     expect(repository.requests.last.filter.hideClosed, isTrue);
+  });
+
+  testWidgets('다른 화면에서 홈으로 돌아오면 다시 읽고, 계속 보이는 동안은 다시 읽지 않는다', (tester) async {
+    final repository = await _pump(tester, posts: [_post(1)]);
+    expect(repository.requests, hasLength(1));
+
+    await _pump(tester, posts: [], isActive: false, repository: repository);
+    await _pump(tester, posts: [], isActive: true, repository: repository);
+    await tester.pump();
+
+    expect(repository.requests, hasLength(2));
+
+    await _pump(tester, posts: [], isActive: true, repository: repository);
+    await tester.pump();
+
+    expect(repository.requests, hasLength(2));
   });
 }

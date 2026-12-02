@@ -550,10 +550,16 @@ final routerProvider = Provider<GoRouter>(
                       onCreateConcert: () => context.push(AppRoutes.showNew),
                       onFindRecruitments: () => context.go(AppRoutes.recruit),
                       operations: operations,
-                      recruiting: HomeRecruitingSection(
-                        onSeeAll: () => context.go(AppRoutes.recruit),
-                        // 공고 상세(/recruit/:postId)는 JECT-192가 등록한다. 둘 중 나중에 머지되는 PR이 연결한다.
-                        onOpenPost: null,
+                      // 홈 탭은 다른 탭에 가도 남아 있어, 돌아올 때 섹션이 공고를 다시 읽도록 지금 경로를 넘긴다.
+                      recruiting: ValueListenableBuilder(
+                        valueListenable: GoRouter.of(context)
+                            .routeInformationProvider,
+                        builder: (context, route, _) => HomeRecruitingSection(
+                          isActive: route.uri.path == AppRoutes.home,
+                          onSeeAll: () => context.go(AppRoutes.recruit),
+                          // 공고 상세(/recruit/:postId)는 JECT-192가 등록한다. 둘 중 나중에 머지되는 PR이 연결한다.
+                          onOpenPost: null,
+                        ),
                       ),
                     );
                     return isDev

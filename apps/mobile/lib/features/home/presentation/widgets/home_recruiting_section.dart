@@ -19,6 +19,7 @@ class HomeRecruitingSection extends ConsumerStatefulWidget {
     super.key,
     required this.onSeeAll,
     this.onOpenPost,
+    this.isActive = true,
   });
 
   /// 제목 줄(오른쪽 화살표). 팀 모집 탭으로 간다.
@@ -26,6 +27,10 @@ class HomeRecruitingSection extends ConsumerStatefulWidget {
 
   /// 카드를 누르면 공고 상세를 연다. null이면 카드가 눌리지 않는다(상세 화면이 앱에 아직 없을 때).
   final void Function(int recruitPostId)? onOpenPost;
+
+  /// 홈이 지금 보이는 화면이다. 다른 탭·화면에서 홈으로 돌아오면(false → true) 다시 읽어
+  /// 그사이 올리거나 마감·삭제한 공고를 반영한다.
+  final bool isActive;
 
   static const seeAllKey = ValueKey('homeRecruiting_seeAll');
   static ValueKey<String> cardKey(int recruitPostId) =>
@@ -46,6 +51,19 @@ class _HomeRecruitingSectionState extends ConsumerState<HomeRecruitingSection> {
     _lifecycle = AppLifecycleListener(
       onResume: () => ref.read(homeRecruitingProvider.notifier).refresh(),
     );
+  }
+
+  @override
+  void didUpdateWidget(HomeRecruitingSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isActive && widget.isActive) {
+      // 빌드 중에는 상태를 바꿀 수 없어 이번 프레임이 끝난 뒤 읽는다.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.isActive) {
+          ref.read(homeRecruitingProvider.notifier).refresh();
+        }
+      });
+    }
   }
 
   @override

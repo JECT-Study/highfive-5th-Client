@@ -180,6 +180,7 @@ Future<void> _start(
   BandRepository? bands,
   SecureStore? store,
   List<RecruitPostSummary> recruiting = const [],
+  FakeRecruitPostListRepository? homePosts,
 }) async {
   usePhoneSize(tester);
   addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
@@ -261,7 +262,7 @@ Future<void> _start(
         ),
         // 홈 `지금 팀을 모집 중인 공연`도 같은 목록을 읽는다.
         homeRecruitPostRepositoryProvider.overrideWithValue(
-          FakeRecruitPostListRepository(posts: recruiting),
+          homePosts ?? FakeRecruitPostListRepository(posts: recruiting),
         ),
       ],
       child: capturable(const HighfiveApp()),
@@ -952,6 +953,24 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(RecruitmentListView), findsOneWidget);
+  });
+
+  testWidgets('다른 탭에서 홈으로 돌아오면 모집 중 공고를 다시 읽는다', (tester) async {
+    final homePosts = FakeRecruitPostListRepository();
+    await _start(tester, {
+      SecureStore.accessTokenKey: 'a',
+    }, homePosts: homePosts);
+    expect(homePosts.requests, hasLength(1));
+
+    final router = ProviderScope.containerOf(
+      tester.element(find.byType(HighfiveApp)),
+    ).read(routerProvider);
+    router.go(AppRoutes.recruit);
+    await tester.pumpAndSettle();
+    router.go(AppRoutes.home);
+    await tester.pumpAndSettle();
+
+    expect(homePosts.requests, hasLength(2));
   });
 
   testWidgets('팀 모집 검색은 하단 탭 없이 열리고 뒤로 가면 탭으로 돌아온다', (tester) async {
