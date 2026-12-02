@@ -243,8 +243,11 @@ class RecruitPostListViewModel extends Notifier<RecruitPostListState> {
   }
 
   /// 다른 화면(공고 상세)에서 바꾼 찜을 카드에 옮긴다. 서버에는 보내지 않는다.
+  /// 상세가 누른 순간과 실패해 되돌릴 때 부른다.
   /// 목록에 없거나 이 화면에서 찜을 보내는 중인 공고는 그대로 둔다.
   void applyFavorite(int recruitPostId, {required bool favorite}) {
+    // 계정이 바뀌는 등으로 이 목록이 이미 사라졌으면 아무것도 하지 않는다.
+    if (!ref.mounted) return;
     if (state.favoritePending.contains(recruitPostId)) return;
     if (!state.items.any((item) => item.recruitPostId == recruitPostId)) {
       return;

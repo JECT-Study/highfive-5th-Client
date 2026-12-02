@@ -88,6 +88,12 @@ class RecruitPostDetailViewModel extends Notifier<RecruitPostDetailState> {
     final post = state.post;
     if (post == null || state.running != null) return;
     final favorite = !post.favorite;
+    // 뒤에 열려 있는 목록(팀 모집 탭·검색 결과)도 누른 순간 같이 바꾼다. 상세가 응답 전에 닫혀도
+    // 목록은 이 값을 지닌다. 실패하면 이때 잡아 둔 목록만 되돌린다 (계정이 바뀌어 사라진 목록은 건너뛴다).
+    final lists = _openLists();
+    for (final list in lists) {
+      list.applyFavorite(recruitPostId, favorite: favorite);
+    }
     state = state.copyWith(
       post: post.copyWith(favorite: favorite),
       running: () => RecruitPostDetailCommand.favorite,
@@ -98,16 +104,11 @@ class RecruitPostDetailViewModel extends Notifier<RecruitPostDetailState> {
           .setFavorite(recruitPostId, favorite: favorite);
       if (!ref.mounted) return;
       state = state.copyWith(running: () => null);
-      // 뒤에 열려 있는 목록(팀 모집 탭·검색 결과) 카드도 같은 값으로 바꾼다.
-      for (final mode in RecruitPostListMode.values) {
-        final list = recruitPostListProvider(mode);
-        if (ref.exists(list)) {
-          ref
-              .read(list.notifier)
-              .applyFavorite(recruitPostId, favorite: favorite);
-        }
-      }
     } catch (error) {
+      // 이전 계정의 응답은 네트워크 단에서 취소 오류로 온다. 화면이 닫혔어도 목록은 되돌린다.
+      for (final list in lists) {
+        list.applyFavorite(recruitPostId, favorite: !favorite);
+      }
       if (!ref.mounted) return;
       _log(RecruitPostDetailCommand.favorite, error);
       state = state.copyWith(
@@ -120,6 +121,13 @@ class RecruitPostDetailViewModel extends Notifier<RecruitPostDetailState> {
       );
     }
   }
+
+  /// 지금 열려 있는 공고 목록 ViewModel들. 없는 목록은 만들지 않는다.
+  List<RecruitPostListViewModel> _openLists() => [
+    for (final mode in RecruitPostListMode.values)
+      if (ref.exists(recruitPostListProvider(mode)))
+        ref.read(recruitPostListProvider(mode).notifier),
+  ];
 
   /// 모집을 마감한다. 다시 열 수 없다.
   Future<void> close() => _manage(RecruitPostDetailCommand.close);

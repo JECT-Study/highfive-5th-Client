@@ -62,6 +62,54 @@ class _Posts implements RecruitPostRepository {
       throw UnimplementedError();
 }
 
+/// 목록 카드 하나 (공고 [id], 찜 안 함).
+RecruitPostSummary _summary(int id) => RecruitPostSummary(
+  recruitPostId: id,
+  title: '소음공장 합동공연',
+  posterImageUrl: null,
+  genres: const [RecruitGenre.rock],
+  region: '서울 마포구',
+  closed: false,
+  deadline: null,
+  careerLevel: RecruitCareerLevel.any,
+  joinedTeamCount: 2,
+  recruitTeamCount: 3,
+  favorite: false,
+);
+
+/// 목록(팀 모집 탭)과 상세를 같이 연다. 상세 구독만 따로 닫을 수 있다.
+Future<
+  ({
+    ProviderContainer container,
+    ProviderSubscription<RecruitPostDetailState> detail,
+    ProviderSubscription<RecruitPostListState> browse,
+  })
+>
+_openWithList(_Posts posts) async {
+  final container = ProviderContainer(
+    overrides: [
+      recruitPostRepositoryProvider.overrideWithValue(posts),
+      recruitPostListRepositoryProvider.overrideWithValue(
+        FakeRecruitPostListRepository(posts: [_summary(5)]),
+      ),
+    ],
+  );
+  addTearDown(container.dispose);
+  final browse = container.listen(
+    recruitPostListProvider(RecruitPostListMode.browse),
+    (_, _) {},
+  );
+  final detail = container.listen(recruitPostDetailProvider(5), (_, _) {});
+  await pumpEventQueue();
+  return (container: container, detail: detail, browse: browse);
+}
+
+bool _listFavorite(ProviderContainer container) => container
+    .read(recruitPostListProvider(RecruitPostListMode.browse))
+    .items
+    .single
+    .favorite;
+
 ProviderContainer _open(_Posts posts) {
   final container = ProviderContainer(
     overrides: [recruitPostRepositoryProvider.overrideWithValue(posts)],
@@ -216,23 +264,7 @@ void main() {
 
   test('찜을 바꾸면 뒤에 열린 목록 카드도 같은 값이 된다', () async {
     final posts = _Posts(detail: () async => recruitPostDetailSample());
-    final list = FakeRecruitPostListRepository(
-      posts: [
-        RecruitPostSummary(
-          recruitPostId: 5,
-          title: '소음공장 합동공연',
-          posterImageUrl: null,
-          genres: const [RecruitGenre.rock],
-          region: '서울 마포구',
-          closed: false,
-          deadline: null,
-          careerLevel: RecruitCareerLevel.any,
-          joinedTeamCount: 2,
-          recruitTeamCount: 3,
-          favorite: false,
-        ),
-      ],
-    );
+    final list = FakeRecruitPostListRepository(posts: [_summary(5)]);
     final container = ProviderContainer(
       overrides: [
         recruitPostRepositoryProvider.overrideWithValue(posts),
@@ -258,5 +290,80 @@ void main() {
       container.exists(recruitPostListProvider(RecruitPostListMode.search)),
       isFalse,
     );
+  });
+
+  test('찜을 누르고 응답 전에 상세를 닫아도, 성공하면 목록은 찜한 채 남는다', () async {
+    final response = Completer<void>();
+    final posts = _Posts(
+      detail: () async => recruitPostDetailSample(),
+      write: () => response.future,
+    );
+    final (:container, :detail, browse: _) = await _openWithList(posts);
+
+    final sending = container
+        .read(recruitPostDetailProvider(5).notifier)
+        .toggleFavorite();
+    // 상세 화면을 닫는다(목록은 그대로 열려 있다).
+    detail.close();
+    await pumpEventQueue();
+    expect(container.exists(recruitPostDetailProvider(5)), isFalse);
+
+    response.complete();
+    await sending;
+
+    expect(_listFavorite(container), isTrue);
+  });
+
+  test('상세를 닫은 뒤 실패하면 목록도 원래대로 되돌린다', () async {
+    final response = Completer<void>();
+    final posts = _Posts(
+      detail: () async => recruitPostDetailSample(),
+      write: () => response.future,
+    );
+    final (:container, :detail, browse: _) = await _openWithList(posts);
+
+    final sending = container
+        .read(recruitPostDetailProvider(5).notifier)
+        .toggleFavorite();
+    expect(_listFavorite(container), isTrue);
+    detail.close();
+    await pumpEventQueue();
+
+    response.completeError(Exception('연결 끊김'));
+    await sending;
+
+    expect(_listFavorite(container), isFalse);
+  });
+
+  test('응답 전에 목록이 사라지면(계정 전환) 늦은 응답은 버린다', () async {
+    final response = Completer<void>();
+    final posts = _Posts(
+      detail: () async => recruitPostDetailSample(),
+      write: () => response.future,
+    );
+    final (:container, :detail, :browse) = await _openWithList(posts);
+
+    final sending = container
+        .read(recruitPostDetailProvider(5).notifier)
+        .toggleFavorite();
+    detail.close();
+    browse.close();
+    await pumpEventQueue();
+    expect(
+      container.exists(recruitPostListProvider(RecruitPostListMode.browse)),
+      isFalse,
+    );
+
+    // 이전 계정 응답은 네트워크 단에서 취소 오류로 온다. 사라진 목록·상세를 건드리지 않는다.
+    response.completeError(Exception('요청 취소'));
+    await sending;
+
+    // 새로 연 목록은 서버 값(찜 안 함)으로 시작한다.
+    container.listen(
+      recruitPostListProvider(RecruitPostListMode.browse),
+      (_, _) {},
+    );
+    await pumpEventQueue();
+    expect(_listFavorite(container), isFalse);
   });
 }
