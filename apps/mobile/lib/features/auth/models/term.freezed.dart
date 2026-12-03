@@ -16,7 +16,8 @@ T _$identity<T>(T value) => value;
 mixin _$Term {
 
 /// 동의 저장 때 `termId`로 보낸다.
- int get id;/// 화면에 보이는 제목 (예: `서비스 이용약관`).
+ int get id;/// 약관 종류 (예: `SERVICE` 이용약관, `PRIVACY` 개인정보). 설정 화면이 이것으로 약관을 찾는다.
+ String get code;/// 화면에 보이는 제목 (예: `서비스 이용약관`).
  String get title;/// 필수 약관이면 동의해야 다음으로 갈 수 있다.
  bool get required;/// 본문 페이지 주소. 없으면 "보기"를 보이지 않는다 (예: 만 14세 이상 확인).
  String? get contentUrl;
@@ -31,20 +32,20 @@ $TermCopyWith<Term> get copyWith => _$TermCopyWithImpl<Term>(this as Term, _$ide
 @override
 bool operator ==(Object other) {
   final _this = this as Term;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Term&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.required, _this.required) || other.required == _this.required)&&(identical(other.contentUrl, _this.contentUrl) || other.contentUrl == _this.contentUrl));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Term&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.code, _this.code) || other.code == _this.code)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.required, _this.required) || other.required == _this.required)&&(identical(other.contentUrl, _this.contentUrl) || other.contentUrl == _this.contentUrl));
 }
 
 
 @override
 int get hashCode {
   final _this = this as Term;
-  return Object.hash(runtimeType,_this.id,_this.title,_this.required,_this.contentUrl);
+  return Object.hash(runtimeType,_this.id,_this.code,_this.title,_this.required,_this.contentUrl);
 }
 
 @override
 String toString() {
   final _this = this as Term;
-  return 'Term(id: ${_this.id}, title: ${_this.title}, required: ${_this.required}, contentUrl: ${_this.contentUrl})';
+  return 'Term(id: ${_this.id}, code: ${_this.code}, title: ${_this.title}, required: ${_this.required}, contentUrl: ${_this.contentUrl})';
 }
 
 
@@ -55,7 +56,7 @@ abstract mixin class $TermCopyWith<$Res>  {
   factory $TermCopyWith(Term value, $Res Function(Term) _then) = _$TermCopyWithImpl;
 @useResult
 $Res call({
- int id, String title, bool required, String? contentUrl
+ int id, String code, String title, bool required, String? contentUrl
 });
 
 
@@ -72,10 +73,11 @@ class _$TermCopyWithImpl<$Res>
 
 /// Create a copy of Term
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? title = null,Object? required = null,Object? contentUrl = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? code = null,Object? title = null,Object? required = null,Object? contentUrl = freezed,}) {
   return _then(Term(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
-as int,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
+as int,code: null == code ? _self.code : code // ignore: cast_nullable_to_non_nullable
+as String,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String,required: null == required ? _self.required : required // ignore: cast_nullable_to_non_nullable
 as bool,contentUrl: freezed == contentUrl ? _self.contentUrl : contentUrl // ignore: cast_nullable_to_non_nullable
 as String?,
@@ -163,10 +165,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String title,  bool required,  String? contentUrl)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String code,  String title,  bool required,  String? contentUrl)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Term() when $default != null:
-return $default(_that.id,_that.title,_that.required,_that.contentUrl);case _:
+return $default(_that.id,_that.code,_that.title,_that.required,_that.contentUrl);case _:
   return orElse();
 
 }
@@ -184,10 +186,10 @@ return $default(_that.id,_that.title,_that.required,_that.contentUrl);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String title,  bool required,  String? contentUrl)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String code,  String title,  bool required,  String? contentUrl)  $default,) {final _that = this;
 switch (_that) {
 case _Term():
-return $default(_that.id,_that.title,_that.required,_that.contentUrl);case _:
+return $default(_that.id,_that.code,_that.title,_that.required,_that.contentUrl);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -204,10 +206,10 @@ return $default(_that.id,_that.title,_that.required,_that.contentUrl);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String title,  bool required,  String? contentUrl)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String code,  String title,  bool required,  String? contentUrl)?  $default,) {final _that = this;
 switch (_that) {
 case _Term() when $default != null:
-return $default(_that.id,_that.title,_that.required,_that.contentUrl);case _:
+return $default(_that.id,_that.code,_that.title,_that.required,_that.contentUrl);case _:
   return null;
 
 }
@@ -219,11 +221,13 @@ return $default(_that.id,_that.title,_that.required,_that.contentUrl);case _:
 
 
 class _Term implements Term {
-  const _Term({required this.id, required this.title, required this.required, this.contentUrl});
+  const _Term({required this.id, this.code = '', required this.title, required this.required, this.contentUrl});
   
 
 /// 동의 저장 때 `termId`로 보낸다.
 @override final  int id;
+/// 약관 종류 (예: `SERVICE` 이용약관, `PRIVACY` 개인정보). 설정 화면이 이것으로 약관을 찾는다.
+@override@JsonKey() final  String code;
 /// 화면에 보이는 제목 (예: `서비스 이용약관`).
 @override final  String title;
 /// 필수 약관이면 동의해야 다음으로 갈 수 있다.
@@ -241,18 +245,18 @@ _$TermCopyWith<_Term> get copyWith => __$TermCopyWithImpl<_Term>(this, _$identit
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Term&&(identical(other.id, id) || other.id == id)&&(identical(other.title, title) || other.title == title)&&(identical(other.required, required) || other.required == required)&&(identical(other.contentUrl, contentUrl) || other.contentUrl == contentUrl));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Term&&(identical(other.id, id) || other.id == id)&&(identical(other.code, code) || other.code == code)&&(identical(other.title, title) || other.title == title)&&(identical(other.required, required) || other.required == required)&&(identical(other.contentUrl, contentUrl) || other.contentUrl == contentUrl));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,title,required,contentUrl);
+    return Object.hash(runtimeType,id,code,title,required,contentUrl);
 }
 
 @override
 String toString() {
-    return 'Term(id: $id, title: $title, required: $required, contentUrl: $contentUrl)';
+    return 'Term(id: $id, code: $code, title: $title, required: $required, contentUrl: $contentUrl)';
 }
 
 
@@ -263,7 +267,7 @@ abstract mixin class _$TermCopyWith<$Res> implements $TermCopyWith<$Res> {
   factory _$TermCopyWith(_Term value, $Res Function(_Term) _then) = __$TermCopyWithImpl;
 @override @useResult
 $Res call({
- int id, String title, bool required, String? contentUrl
+ int id, String code, String title, bool required, String? contentUrl
 });
 
 
@@ -280,10 +284,11 @@ class __$TermCopyWithImpl<$Res>
 
 /// Create a copy of Term
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? title = null,Object? required = null,Object? contentUrl = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? code = null,Object? title = null,Object? required = null,Object? contentUrl = freezed,}) {
   return _then(_Term(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
-as int,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
+as int,code: null == code ? _self.code : code // ignore: cast_nullable_to_non_nullable
+as String,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String,required: null == required ? _self.required : required // ignore: cast_nullable_to_non_nullable
 as bool,contentUrl: freezed == contentUrl ? _self.contentUrl : contentUrl // ignore: cast_nullable_to_non_nullable
 as String?,

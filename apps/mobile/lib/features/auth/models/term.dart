@@ -9,6 +9,9 @@ abstract class Term with _$Term {
     /// 동의 저장 때 `termId`로 보낸다.
     required int id,
 
+    /// 약관 종류 (예: `SERVICE` 이용약관, `PRIVACY` 개인정보). 설정 화면이 이것으로 약관을 찾는다.
+    @Default('') String code,
+
     /// 화면에 보이는 제목 (예: `서비스 이용약관`).
     required String title,
 
