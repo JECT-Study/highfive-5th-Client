@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../core/di/locator.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
@@ -12,6 +13,11 @@ import 'env.dart';
 /// View·ViewModel은 getIt 대신 연결 Provider를 watch/read 한다.
 /// 테스트는 `ProviderScope(overrides: [...])`로 바꿔 끼우고 전역 getIt 등록에 기대지 않는다.
 final appEnvProvider = Provider<AppEnv>((ref) => getIt<AppEnv>());
+
+/// 설정 > 앱 버전. 스토어에 올린 빌드 이름(pubspec `version`의 앞부분)이다.
+final appVersionProvider = FutureProvider<String>(
+  (ref) async => (await PackageInfo.fromPlatform()).version,
+);
 
 /// 인증 기능을 수정하지 않고 기존 세션 수명을 구독한다. 토큰은 저장·로그하지 않는다.
 final sessionConcertRepositoryProvider = Provider<ConcertManagementRepository>((

@@ -26,7 +26,9 @@ import '../features/lineup/presentation/providers/lineup_providers.dart';
 import '../features/lineup/presentation/views/lineup_view.dart';
 import '../features/lineup/presentation/views/setlist_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
+import '../features/my_page/presentation/views/settings_view.dart';
 import '../features/notifications/presentation/views/notification_list_view.dart';
+import '../features/notifications/presentation/views/notification_settings_section.dart';
 import '../features/performances/data/repositories/dev_mock_concert_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
 import '../features/performances/models/host_band.dart';
@@ -640,6 +642,22 @@ final routerProvider = Provider<GoRouter>(
             onSaved: () => context.canPop()
                 ? context.pop(true)
                 : context.go(AppRoutes.home),
+          ),
+        ),
+        // 홈 상단 톱니가 여는 설정. 하단 탭 없이 전체 화면이다.
+        GoRoute(
+          path: AppRoutes.settings,
+          builder: (context, state) => Consumer(
+            builder: (context, ref, _) => SettingsView(
+              onBack: () =>
+                  context.canPop() ? context.pop() : context.go(AppRoutes.home),
+              onSignOut: () async {
+                ref.read(chatSessionGateProvider.notifier).close();
+                await ref.read(sessionProvider.notifier).logout();
+              },
+              notifications: const NotificationSettingsSection(),
+              appVersion: ref.watch(appVersionProvider).value,
+            ),
           ),
         ),
         // 홈 상단 종과 푸시 알림이 여는 알림 화면. 하단 탭 없이 전체 화면이다.

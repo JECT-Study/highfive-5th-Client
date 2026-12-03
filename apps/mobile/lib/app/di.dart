@@ -47,6 +47,7 @@ import '../features/recruitments/data/repositories/recruit_post_list_repository.
 import '../features/recruitments/data/repositories/recruit_post_repository.dart';
 import '../features/recruitments/data/services/recruit_post_service.dart';
 import '../features/notifications/data/repositories/dev_notification_samples.dart';
+import '../features/notifications/data/repositories/notification_preferences_repository.dart';
 import '../features/notifications/data/repositories/notification_repository.dart';
 import '../features/uploads/data/repositories/upload_repository.dart';
 import '../features/uploads/data/services/upload_service.dart';
@@ -142,6 +143,11 @@ void setupDi(AppEnv env) {
               devNotificationSamples(DateTime.now()),
             )
           : SessionNotificationRepository(),
+    )
+    ..registerLazySingleton<NotificationPreferencesRepository>(
+      () => LocalNotificationPreferencesRepository(
+        getIt<SharedPreferencesAsync>(),
+      ),
     )
     ..registerLazySingleton<MyConcertsRepository>(
       UnavailableMyConcertsRepository.new,
