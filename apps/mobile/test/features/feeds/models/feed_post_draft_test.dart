@@ -9,18 +9,15 @@ void main() {
     expect(_valid.validate(), isEmpty);
   });
 
-  test('빈 폼은 제목·본문이 비었다고 알린다', () {
+  test('제목은 없어도 되고, 본문이 비면 알린다', () {
+    expect(const FeedPostDraft(body: '본문만').validate(), isEmpty);
     expect(const FeedPostDraft().validate(), {
-      FeedPostField.title: FeedPostIssue.missing,
       FeedPostField.body: FeedPostIssue.missing,
     });
   });
 
-  test('공백만 있으면 빈 값으로 본다', () {
-    expect(
-      _valid.copyWith(title: '  ', body: '\n').validate().keys,
-      containsAll([FeedPostField.title, FeedPostField.body]),
-    );
+  test('공백만 있는 본문은 빈 값으로 본다', () {
+    expect(_valid.copyWith(body: ' \n ').validate().keys, [FeedPostField.body]);
   });
 
   test('우리 팀만인데 고른 팀이 없으면 알린다', () {
@@ -46,6 +43,23 @@ void main() {
       FeedPostField.photos: FeedPostIssue.tooLong,
       FeedPostField.links: FeedPostIssue.tooLong,
     });
+  });
+
+  test('공지사항 줄은 제목이, 없으면 본문 첫 줄이 보인다', () {
+    FeedPost post(String title) => FeedPost(
+      feedId: 1,
+      concertId: 5,
+      author: const FeedAuthor(nickname: '코코'),
+      isMine: false,
+      isNotice: true,
+      visibility: FeedVisibility.all,
+      bands: const [],
+      title: title,
+      body: ' 리허설 3시\n합주실 ',
+      createdAt: DateTime(2026, 12, 3),
+    );
+    expect(post('리허설 공지').headline, '리허설 공지');
+    expect(post('  ').headline, '리허설 3시');
   });
 
   test('글을 수정 폼 값으로 옮기면 공개 대상 밴드 ID가 남는다', () {

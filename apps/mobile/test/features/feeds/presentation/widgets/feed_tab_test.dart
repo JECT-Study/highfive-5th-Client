@@ -146,4 +146,13 @@ void main() {
     expect(repository.calls, ['delete 2']);
     expect(find.byType(FeedPostCard), findsNothing);
   });
+
+  testWidgets('제목이 없는 글은 카드에 본문만 보인다', (tester) async {
+    await _pump(
+      tester,
+      FakeFeedRepository([feedPostSample(2).copyWith(title: '')]),
+    );
+    expect(find.text('제목 2'), findsNothing);
+    expect(find.text('본문'), findsOneWidget);
+  });
 }

@@ -42,9 +42,8 @@ class FeedPostFormState {
   /// 다시 보낼 수 없다: 보내는 중이거나 이미 저장했다.
   bool get locked => submitting || saved;
 
-  /// 올리기 버튼을 켠다: 제목·본문이 있고 보내는 중이 아니다.
-  bool get canSubmit =>
-      !locked && draft.title.trim().isNotEmpty && draft.body.trim().isNotEmpty;
+  /// 올리기 버튼을 켠다: 본문이 있고 보내는 중이 아니다. 제목은 없어도 된다.
+  bool get canSubmit => !locked && draft.body.trim().isNotEmpty;
 
   FeedPostFormState _editing(FeedPostDraft draft, [FeedPostField? field]) =>
       FeedPostFormState(

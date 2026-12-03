@@ -313,7 +313,7 @@ class _Notices extends StatelessWidget {
                   child: ShowPinnedPost(
                     key: ValueKey('feedTab_notice_${notice.feedId}'),
                     icon: AppIcons.megaphone,
-                    title: notice.title,
+                    title: notice.headline,
                     details: [
                       notice.author.nickname,
                       formatRelativeTime(notice.createdAt, now),

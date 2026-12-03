@@ -14,8 +14,8 @@ import '../../models/feed_post_draft.dart';
 
 /// 피드 글 카드 (Figma `피드 탭-수정` 1372:9547).
 ///
-/// 글쓴이 · `밴드 | 10분 전 | 전체`, 제목·본문, 대표 사진 1장, 하트·댓글 수.
-/// Figma 카드에는 제목이 없지만 글쓰기에서 제목이 필수라 본문 위에 보인다.
+/// 글쓴이 · `밴드 | 10분 전 | 전체`, (있으면) 제목, 본문, 대표 사진 1장, 하트·댓글 수.
+/// 제목은 선택 입력이라 쓴 글에만 본문 위에 보인다.
 /// 사진이 여러 장이어도 명세대로 대표(첫 번째) 1장만 보인다.
 class FeedPostCard extends StatelessWidget {
   const FeedPostCard({
@@ -149,14 +149,15 @@ class FeedPostCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: AppSpacing.x1,
                       children: [
-                        Text(
-                          post.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textStyles.caption1SemiBold.copyWith(
-                            color: colors.labelStrong,
+                        if (post.title.trim().isNotEmpty)
+                          Text(
+                            post.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textStyles.caption1SemiBold.copyWith(
+                              color: colors.labelStrong,
+                            ),
                           ),
-                        ),
                         Text(
                           post.body,
                           maxLines: 3,

@@ -155,7 +155,7 @@ void main() {
   });
 
   group('글쓰기 폼', () {
-    test('제목·본문이 없으면 보내지 않고 알린다', () async {
+    test('본문이 없으면 보내지 않고 알린다 (제목은 선택)', () async {
       final repository = FakeFeedRepository([]);
       final container = _container(repository);
       final provider = feedPostCreateProvider(_concertId);
@@ -165,10 +165,7 @@ void main() {
       await container.read(provider.notifier).submit(_myBands);
 
       expect(repository.calls, isEmpty);
-      expect(container.read(provider).issues.keys, [
-        FeedPostField.title,
-        FeedPostField.body,
-      ]);
+      expect(container.read(provider).issues.keys, [FeedPostField.body]);
     });
 
     test('우리 팀만을 고르면 내 밴드를 모두 고르고, 그 밴드 이름으로 저장한다', () async {

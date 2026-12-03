@@ -75,7 +75,7 @@ class FeedNoticeListView extends ConsumerWidget {
         return ShowPinnedPost(
           key: ValueKey('feedNoticeList_${notice.feedId}'),
           icon: AppIcons.megaphone,
-          title: notice.title,
+          title: notice.headline,
           details: [
             notice.author.nickname,
             formatRelativeTime(notice.createdAt, now),

@@ -16,7 +16,7 @@ enum FeedPostField { bands, title, body, photos, links }
 
 /// 항목을 고쳐야 하는 이유. 안내 문구는 화면이 정한다.
 enum FeedPostIssue {
-  /// 비었다 (제목·본문, 우리 팀만인데 고른 팀 없음).
+  /// 비었다 (본문, 우리 팀만인데 고른 팀 없음). 제목은 없어도 된다.
   missing,
 
   /// 글자 수나 개수가 서버 최대를 넘는다.
@@ -87,10 +87,8 @@ class FeedPostDraft {
     if (visibility == FeedVisibility.team && bandIds.isEmpty) {
       issues[FeedPostField.bands] = FeedPostIssue.missing;
     }
-    final titleText = title.trim();
-    if (titleText.isEmpty) {
-      issues[FeedPostField.title] = FeedPostIssue.missing;
-    } else if (titleText.length > titleMaxLength) {
+    // 제목은 없어도 된다 (Swagger `minLength: 0`).
+    if (title.trim().length > titleMaxLength) {
       issues[FeedPostField.title] = FeedPostIssue.tooLong;
     }
     final bodyText = body.trim();

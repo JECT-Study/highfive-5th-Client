@@ -70,7 +70,7 @@ void main() {
     expect(find.text('글쓰기'), findsOneWidget);
   });
 
-  testWidgets('제목·본문을 채워야 올리기가 켜지고, 올리면 닫힌다', (tester) async {
+  testWidgets('본문을 채워야 올리기가 켜지고, 올리면 닫힌다', (tester) async {
     final repository = FakeFeedRepository([]);
     final events = await _pump(tester, repository, isHostLeader: true);
 
@@ -164,5 +164,22 @@ void main() {
       feedId: 2,
     );
     expect(find.text('고칠 수 있는 글을 찾지 못했어요.'), findsOneWidget);
+  });
+
+  testWidgets('제목 없이 본문만 써도 올린다', (tester) async {
+    final repository = FakeFeedRepository([]);
+    await _pump(tester, repository);
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(FeedPostForm.bodyKey),
+        matching: find.byType(TextField),
+      ),
+      '토요일 3시',
+    );
+    await _tap(tester, find.byKey(FeedPostWriteView.submitKey));
+
+    expect(repository.calls, ['create']);
+    expect(repository.lastDraft!.title, isEmpty);
   });
 }

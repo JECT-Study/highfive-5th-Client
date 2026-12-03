@@ -69,6 +69,13 @@ class FeedPost {
   final bool reacted;
   final int commentCount;
 
+  /// 공지사항 줄에 보일 한 줄. 제목이 없으면 본문 첫 줄이다.
+  String get headline {
+    final text = title.trim();
+    if (text.isNotEmpty) return text;
+    return body.trim().split('\n').first;
+  }
+
   /// 우리 팀 칩에서 보이는 글.
   bool matches(FeedScope scope) =>
       scope == FeedScope.all || visibility == FeedVisibility.team;

@@ -197,7 +197,7 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
         AppTextField(
           key: FeedPostForm.titleKey,
           controller: _title,
-          hintText: '제목',
+          hintText: '제목 (선택)',
           enabled: enabled,
           invalid: state.issues.containsKey(FeedPostField.title),
           textInputAction: TextInputAction.next,
@@ -205,9 +205,7 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
         ),
         if (error(
               FeedPostField.title,
-              (issue) => issue == FeedPostIssue.tooLong
-                  ? '제목은 ${FeedPostDraft.titleMaxLength}자까지 쓸 수 있어요.'
-                  : '제목을 적어 주세요.',
+              (_) => '제목은 ${FeedPostDraft.titleMaxLength}자까지 쓸 수 있어요.',
             )
             case final message?) ...[
           const SizedBox(height: AppSpacing.x1_5),
