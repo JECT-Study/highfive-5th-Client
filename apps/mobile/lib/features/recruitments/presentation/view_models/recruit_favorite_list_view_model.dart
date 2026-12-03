@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/recruit_post_failure.dart';
 import '../../models/recruit_post_summary.dart';
 import '../providers/recruit_post_providers.dart';
+import 'recruit_post_list_view_model.dart';
 
 /// 저장한 공고 목록 읽기 상태.
 enum RecruitFavoriteListStatus { loading, ready, failed }
@@ -56,7 +57,8 @@ final recruitFavoriteListProvider =
       dependencies: [recruitFavoriteRepositoryProvider],
     );
 
-class RecruitFavoriteListViewModel extends Notifier<RecruitFavoriteListState> {
+class RecruitFavoriteListViewModel extends Notifier<RecruitFavoriteListState>
+    implements RecruitPostChangeTarget {
   /// 읽기 요청 번호. 늦게 온 이전 응답이 새 목록을 덮지 않게 한다.
   int _loadId = 0;
 
@@ -93,6 +95,48 @@ class RecruitFavoriteListViewModel extends Notifier<RecruitFavoriteListState> {
     final post = _find(recruitPostId);
     // 응답 전에 안내가 닫혀도(다른 공고를 연달아 풀었을 때) 뺀다. 실패하면 실패 안내가 뜬다.
     if (post == null || post.favorite) return;
+    state = state.copyWith(
+      items: [
+        for (final item in state.items)
+          if (item.recruitPostId != recruitPostId) item,
+      ],
+    );
+  }
+
+  /// 공고 상세에서 바꾼 찜. 풀면 바로 뺀다(상세에는 되돌리기 안내가 없다).
+  /// 다시 찜했거나 상세가 실패로 되돌렸는데 목록에 없으면, 최근 찜 순서는 저장소만 알아 다시 읽는다.
+  /// 이 화면에서 찜을 보내는 중인 공고는 그대로 둔다.
+  @override
+  void applyFavorite(int recruitPostId, {required bool favorite}) {
+    if (!ref.mounted || state.pending.contains(recruitPostId)) return;
+    if (!favorite) return _removeLocally(recruitPostId);
+    if (_find(recruitPostId) == null) {
+      _load();
+      return;
+    }
+    state = state.copyWith(items: _replace(state.items, recruitPostId, true));
+  }
+
+  /// 공고 상세에서 마감했다. 저장한 공고에는 남고 `마감`으로 보인다 (명세 18).
+  @override
+  void applyClosed(int recruitPostId) {
+    if (!ref.mounted || _find(recruitPostId) == null) return;
+    state = state.copyWith(
+      items: [
+        for (final item in state.items)
+          item.recruitPostId == recruitPostId
+              ? item.copyWith(closed: true)
+              : item,
+      ],
+    );
+  }
+
+  /// 공고 상세에서 지웠다. 목록에서 뺀다 (명세 18: 삭제된 공고는 자동으로 빠진다).
+  @override
+  void applyDeleted(int recruitPostId) => _removeLocally(recruitPostId);
+
+  void _removeLocally(int recruitPostId) {
+    if (!ref.mounted || _find(recruitPostId) == null) return;
     state = state.copyWith(
       items: [
         for (final item in state.items)

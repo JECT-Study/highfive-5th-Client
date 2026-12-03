@@ -9,7 +9,7 @@
 `GET /api/v1/recruit-posts`에도 찜만 거르는 조건이 없다. 그래서 화면은 `RecruitFavoriteRepository` 뒤에 두고:
 
 - 기본(dev·prod): `UnavailableRecruitFavoriteRepository` → "공고를 불러오지 못했어요" 실패 화면.
-- dev + `--dart-define=MOCK_CONCERT=true`: `FakeRecruitFavoriteRepository` → Figma 예시 공고 3개를 메모리로. 합성 ID가 서버로 나가지 않게 기본 앱에는 등록하지 않는다.
+- dev + `--dart-define=MOCK_CONCERT=true`: `FakeRecruitFavoriteRepository` → Figma 예시 공고 3개를 메모리로. 합성 ID가 서버로 나가지 않게 기본 앱에는 등록하지 않고, ID는 음수다(#56 목업 규칙). 목업 세션에는 이 공고가 없어 상세를 열면 `공고를 찾을 수 없어요`가 보인다.
 
 API가 생기면 Remote 구현 하나를 더하고 `app/di.dart`만 바꾼다. 찜 걸기·풀기는 이미 있는 `RecruitPostService.addFavorite/removeFavorite`를 쓴다.
 
@@ -20,7 +20,7 @@ API가 생기면 Remote 구현 하나를 더하고 `app/di.dart`만 바꾼다. �
 
 1. 들어오는 곳: 팀 모집 탭 오른쪽 위 저장 아이콘 (1946:17693) → 마이페이지 `저장한 공고` 탭 (`/my?tab=saved`). 마이페이지에서 탭을 바꿔도 된다.
 2. 목록 (1439:10778): 공고 카드(팀 모집 탭과 같은 `RecruitPostCard`) + 맨 아래 "마감된 공고도 목록에 남아요." 당겨서 새로고침.
-3. 카드를 누르면 공고 상세 (`/recruit/:postId`, JECT-192). 상세 라우트가 등록되기 전(192 머지 전)에는 눌리지 않는다.
+3. 카드를 누르면 공고 상세 (`/recruit/:postId`, JECT-192). 상세에서 찜을 풀면 바로 빠지고(되돌리기 안내 없음), 마감하면 `마감`으로 남고, 삭제하면 빠진다. 다시 찜하거나 실패로 되돌리면 목록을 다시 읽는다.
 4. 찜 해제 (1439:10922): 누르면 바로 선 아이콘으로 바뀌고 서버에 보내며, "저장을 해제했어요. 되돌리기" 안내(`Notice` 1439:11322)가 아래 탭 위에 뜬다.
    - 되돌리기 → 다시 찜.
    - 되돌리지 않고 안내가 닫히면(4초) 목록에서 빠진다.
@@ -39,5 +39,6 @@ API가 생기면 Remote 구현 하나를 더하고 `app/di.dart`만 바꾼다. �
   - `ShowListItem` 상태 태그를 둥근 태그 → 네모 태그(`ShowListItemTag`, Figma TagSquare)로, 찜 안 함 아이콘을 회색 채움 → 선 아이콘(`bookmarkLine`)으로. 팀 모집 탭 Figma(1946:17693)도 같아 목록도 함께 바뀐다.
   - `AppNotice`에 밑줄 글자 버튼(`actionLabel`·`onAction`) 추가.
   - `AppIcons.bookmarkLine`(192와 같은 파일·같은 줄), `AppIcons.emptyBookmark` 추가.
-  - 191의 `_PostCard`를 `RecruitPostCard`로 분리. 192가 먼저 머지되면 `recruit_post_list_body.dart`·`recruitment_list_view.dart`에 작은 충돌이 난다(카드 `onTap` 연결만 옮기면 된다).
+  - 191의 `_PostCard`를 `RecruitPostCard`로 분리. develop(192) 머지 때 카드 `onTap`을 `RecruitPostCard`로 옮겼다.
+  - 공고 상세가 열린 목록에 찜·마감·삭제를 옮기는 대상에 저장한 공고를 더했다 (`RecruitPostChangeTarget`, 192의 팀 모집 탭·검색 목록과 같은 방식).
 - 로그아웃 정리: 목록 상태는 화면 ViewModel(autoDispose)에만 있다. 메모리 예시 저장소는 MOCK_CONCERT 전용이라 계정이 바뀌어도 같은 예시를 보인다.
