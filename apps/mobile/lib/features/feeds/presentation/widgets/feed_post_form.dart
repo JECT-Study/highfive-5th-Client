@@ -61,7 +61,7 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
   late final _title = TextEditingController(text: _initial.title);
   late final _body = TextEditingController(text: _initial.body);
 
-  static const _bodyHeight = 180.0; // Figma: 내용 칸
+  static const _bodyMinHeight = 180.0; // Figma: 내용 칸
 
   /// 시트를 여는 중. 연타로 두 개 뜨지 않게 한다.
   bool _opening = false;
@@ -223,8 +223,8 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
               '참여 팀이 알아야 할 내용을 적으면 좋아요.',
           enabled: enabled,
           maxLength: FeedPostDraft.bodyMaxLength,
-          // Figma 1372:9660 내용 칸 높이. 기본(100)은 네 줄 안내와 글자 수가 들어가지 않는다.
-          height: _bodyHeight,
+          // Figma 1372:9660 내용 칸 높이에서 시작해 안내·글에 맞춰 늘어난다.
+          minHeight: _bodyMinHeight,
           onChanged: viewModel.setBody,
         ),
         if (error(
