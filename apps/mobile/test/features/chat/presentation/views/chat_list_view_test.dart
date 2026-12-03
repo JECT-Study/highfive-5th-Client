@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart';
 import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
+import 'package:highfive/features/chat/models/chat_inbox_item.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/models/chat_room_summary.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
@@ -124,7 +125,8 @@ void main() {
           chatRepositoryProvider.overrideWithValue(
             store.bind(ChatDemoFixture.applicant.id),
           ),
-          chatRoomsProvider.overrideWith((_) => stream.stream),
+          chatRoomsProvider(ChatInboxTab.all)
+              .overrideWith((_) => stream.stream),
         ],
         child: MaterialApp(
           theme: AppTheme.light,

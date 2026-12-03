@@ -28,16 +28,19 @@ class LineupWriteNotifier extends Notifier<LineupWriteState> {
 final lineupWriteProvider = NotifierProvider.autoDispose
     .family<LineupWriteNotifier, LineupWriteState, int>(
       (_) => LineupWriteNotifier(),
+      dependencies: [lineupRepositoryProvider],
     );
 
 final setlistWriteProvider = NotifierProvider.autoDispose
     .family<LineupWriteNotifier, LineupWriteState, SetlistKey>(
       (_) => LineupWriteNotifier(),
+      dependencies: [lineupRepositoryProvider],
     );
 
 final lineupProvider = AsyncNotifierProvider.autoDispose
     .family<LineupViewModel, Lineup, int>(
       LineupViewModel.new,
+      dependencies: [lineupRepositoryProvider, lineupWriteProvider],
       retry: (_, _) => null,
     );
 
@@ -77,6 +80,8 @@ class LineupViewModel extends AsyncNotifier<Lineup> {
 
   /// newIndex는 항목을 제거한 뒤의 최종 위치다. 빈 슬롯은 저장하지 않는다.
   Future<void> reorder(int oldIndex, int newIndex) async {
+    final repository = ref.read(lineupRepositoryProvider);
+    if (!repository.supportsEditing(concertId)) return;
     final current = state.value;
     final write = ref.read(lineupWriteProvider(concertId).notifier);
     if (current == null ||
@@ -94,7 +99,6 @@ class LineupViewModel extends AsyncNotifier<Lineup> {
       return;
     }
     teams.insert(newIndex, teams.removeAt(oldIndex));
-    final repository = ref.read(lineupRepositoryProvider);
     final operationRef = ref;
     write.update(const LineupWriteState(isSaving: true));
     Object? saveError;
@@ -135,6 +139,11 @@ class LineupViewModel extends AsyncNotifier<Lineup> {
 final setlistProvider = AsyncNotifierProvider.autoDispose
     .family<SetlistViewModel, BandSetlist, SetlistKey>(
       SetlistViewModel.new,
+      dependencies: [
+        lineupRepositoryProvider,
+        setlistWriteProvider,
+        lineupProvider,
+      ],
       retry: (_, _) => null,
     );
 
@@ -146,9 +155,11 @@ class SetlistViewModel extends AsyncNotifier<BandSetlist> {
   @override
   Future<BandSetlist> build() {
     ref.watch(setlistWriteProvider(key).notifier);
-    return ref
-        .watch(lineupRepositoryProvider)
-        .getSetlist(key.concertId, key.bandId);
+    final repository = ref.watch(lineupRepositoryProvider);
+    if (!repository.supportsEditing(key.concertId, bandId: key.bandId)) {
+      throw const ApiException(statusCode: 404, code: 'CONCERT_007');
+    }
+    return repository.getSetlist(key.concertId, key.bandId);
   }
 
   void retry() {
@@ -162,16 +173,17 @@ class SetlistViewModel extends AsyncNotifier<BandSetlist> {
   }
 
   Future<bool> save(List<LineupSong> songs) async {
+    final repository = ref.read(lineupRepositoryProvider);
     final current = state.value;
     if (current == null ||
         state.hasError ||
         state.isLoading ||
+        !repository.supportsEditing(key.concertId, bandId: key.bandId) ||
         !current.canEdit ||
         ref.read(setlistWriteProvider(key)).isSaving) {
       return false;
     }
     final submitted = List<LineupSong>.unmodifiable(songs);
-    final repository = ref.read(lineupRepositoryProvider);
     final write = ref.read(setlistWriteProvider(key).notifier);
     final operationRef = ref;
     write.update(const LineupWriteState(isSaving: true));
@@ -207,8 +219,12 @@ class SetlistViewModel extends AsyncNotifier<BandSetlist> {
 }
 
 final songSearchProvider = FutureProvider.autoDispose
-    .family<List<LineupSong>, String>((ref, keyword) {
-      final query = keyword.trim();
-      if (query.isEmpty) return const <LineupSong>[];
-      return ref.watch(lineupRepositoryProvider).searchSongs(query);
-    }, retry: (_, _) => null);
+    .family<List<LineupSong>, String>(
+      (ref, keyword) {
+        final query = keyword.trim();
+        if (query.isEmpty) return const <LineupSong>[];
+        return ref.watch(lineupRepositoryProvider).searchSongs(query);
+      },
+      dependencies: [lineupRepositoryProvider],
+      retry: (_, _) => null,
+    );

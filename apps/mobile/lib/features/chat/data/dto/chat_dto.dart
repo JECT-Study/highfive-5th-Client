@@ -5,6 +5,21 @@ part 'chat_dto.g.dart';
 /// 채팅 API 응답의 `data` (docs/api/chat.md, Swagger 태그 채팅).
 /// Swagger가 필수로 표시하지 않은 값 중 비어 올 수 있는 것은 null을 받는다.
 
+/// 개수·커서처럼 0 이상 정수여야 하는 값. 없거나 null이면 null(모름)이다.
+/// 값이 있는데 음수·소수·유한하지 않은 수·숫자 아님이면 모르는 것으로 넘기지 않고
+/// [FormatException]을 던져 다른 필드의 파싱 오류와 같은 경로로 실패시킨다.
+/// JSON이 정수로 보낸 `3.0`처럼 값이 정수인 실수는 정수로 받는다.
+int? _nonNegativeInt(Object? value) => switch (value) {
+  null => null,
+  final int number when number >= 0 => number,
+  final double number
+      when number.isFinite &&
+          number >= 0 &&
+          number == number.truncateToDouble() =>
+    number.toInt(),
+  _ => throw FormatException('0 이상의 정수여야 합니다: ${value.runtimeType}', value),
+};
+
 /// 밴드 (`BandResponse`).
 @JsonSerializable(createToJson: false)
 class ChatBandDto {
@@ -102,6 +117,7 @@ class ChatRoomDetailDto {
     this.recruitPostId,
     this.concertId,
     this.concertTitle = '',
+    this.myLastReadMessageId,
   });
 
   factory ChatRoomDetailDto.fromJson(Map<String, dynamic> json) =>
@@ -109,8 +125,8 @@ class ChatRoomDetailDto {
 
   final int chatRoomId;
 
-  /// `PENDING` | `ACCEPTED` | `REJECTED`.
-  final String inquiryStatus;
+  /// 공고 문의는 `PENDING` | `ACCEPTED` | `REJECTED`, 밴드 프로필 문의는 null.
+  final String? inquiryStatus;
   final int? recruitPostId;
   final int? concertId;
   final String concertTitle;
@@ -129,6 +145,10 @@ class ChatRoomDetailDto {
 
   /// 수락·거절 버튼을 보여 줄지.
   final bool canAnswer;
+
+  /// 내가 마지막으로 읽은 메시지 ID. 값이 없으면 null이다.
+  @JsonKey(fromJson: _nonNegativeInt)
+  final int? myLastReadMessageId;
 }
 
 /// 메시지함 항목의 마지막 메시지 (`LastMessage`).
@@ -155,6 +175,7 @@ class ChatRoomSummaryDto {
     required this.lastActivityAt,
     this.concertTitle = '',
     this.lastMessage,
+    this.unreadCount,
   });
 
   factory ChatRoomSummaryDto.fromJson(Map<String, dynamic> json) =>
@@ -164,7 +185,9 @@ class ChatRoomSummaryDto {
 
   /// `RECEIVED` 받은 문의 | `SENT` 보낸 문의.
   final String direction;
-  final String inquiryStatus;
+
+  /// 공고와 연결되지 않은 밴드 프로필 문의는 null.
+  final String? inquiryStatus;
   final String concertTitle;
 
   /// 상대 밴드.
@@ -175,6 +198,10 @@ class ChatRoomSummaryDto {
 
   /// 정렬 기준 시각 (마지막 메시지, 없으면 방을 만든 시각).
   final DateTime lastActivityAt;
+
+  /// 안 읽은 메시지 수. 값이 없으면 null(모름)이고 잘못된 형식은 파싱 오류다.
+  @JsonKey(fromJson: _nonNegativeInt)
+  final int? unreadCount;
 }
 
 /// 메시지함 한 쪽 (`PageResponseChatRoomSummaryResponse`).
@@ -197,5 +224,11 @@ class InquiryCreatedDto {
   factory InquiryCreatedDto.fromJson(Map<String, dynamic> json) =>
       _$InquiryCreatedDtoFromJson(json);
 
+  @JsonKey(fromJson: _roomId)
   final int chatRoomId;
+
+  static int _roomId(Object? value) => switch (value) {
+    final int id when id > 0 => id,
+    _ => throw const FormatException('문의 응답의 방 ID가 유효하지 않습니다.'),
+  };
 }

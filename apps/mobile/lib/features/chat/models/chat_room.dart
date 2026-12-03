@@ -29,6 +29,12 @@ enum ChatFailure {
   /// `CHAT_002`: 우리 밴드의 공고에 문의했다.
   ownPost,
 
+  /// 내 소속 밴드에는 프로필 문의를 보낼 수 없다.
+  ownBand,
+
+  /// BAND_004: 상대 밴드가 없거나 삭제됐다.
+  bandMissing,
+
   /// `CHAT_004`: 마감되었거나 문의할 수 없는 공고다.
   postClosed,
 
@@ -130,8 +136,12 @@ class ChatRoomAccess {
     required this.canSend,
     required this.canDecide,
     this.roleRevision = 0,
+    this.senderBandRequired = false,
   });
   final bool canSend;
+
+  /// 서버가 이 방의 전송을 CHAT_005로 거절하면 발신 밴드를 고른다.
+  final bool senderBandRequired;
   final int roleRevision;
 
   /// JECT-156: 참가 수락·거절은 주최팀 대표자만 가능하다.
@@ -178,7 +188,9 @@ class ChatRoom {
   final ChatRoomKind kind;
   final List<ChatMessage> messages;
   final ChatRoomAccess access;
-  final InquiryDecision decision;
+
+  /// 공고가 없는 밴드 프로필 문의에는 참가 결정이 없다.
+  final InquiryDecision? decision;
   final ConcertMembershipGrant? membershipGrant;
 
   /// 결과 카드를 결정 당시 대화 위치에 고정한다. 서버는 그 위치에 SYSTEM 메시지를 남긴다.

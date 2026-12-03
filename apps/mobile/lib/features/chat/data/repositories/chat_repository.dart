@@ -1,3 +1,4 @@
+import '../../models/chat_inbox_item.dart';
 import '../../models/chat_room.dart';
 import '../../models/chat_room_summary.dart';
 import '../../models/inquiry_decision.dart';
@@ -18,7 +19,10 @@ abstract interface class ChatRepository {
   });
 
   /// 메시지함. 구독을 새로 시작할 때마다 다시 조회한다.
-  Stream<List<ChatRoomSummary>> inbox();
+  Stream<List<ChatRoomSummary>> inbox({ChatInboxTab tab = ChatInboxTab.all});
+
+  /// 내 메시지함에서만 숨긴다. 새 메시지가 오거나 다시 문의하면 다시 보인다.
+  Future<void> leaveRoom(String roomId);
 
   /// 방에 들어간다. 구독하는 동안만 새 메시지를 실시간으로 받는다.
   Stream<ChatRoom> watchRoom(String roomId);
@@ -26,7 +30,7 @@ abstract interface class ChatRepository {
   /// [ChatRoom.hasOlder]인 방의 더 오래된 메시지를 불러 [watchRoom]에 반영한다.
   Future<void> loadOlder(String roomId);
 
-  Future<void> send(String roomId, String text);
+  Future<void> send(String roomId, String text, {String? bandId});
 
   /// 명세 없음: 현재 로그인 세션에서 실제 표시한 메시지까지 읽는다.
   /// 더 오래된 스냅샷은 이미 기록한 읽음 위치를 되돌리지 않는다.

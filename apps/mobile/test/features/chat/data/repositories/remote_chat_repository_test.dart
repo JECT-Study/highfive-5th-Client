@@ -6,6 +6,7 @@ import 'package:highfive/core/error/app_exception.dart';
 import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/features/chat/data/repositories/remote_chat_repository.dart';
 import 'package:highfive/features/chat/data/services/chat_service.dart';
+import 'package:highfive/features/chat/models/chat_inbox_item.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/models/chat_room_summary.dart';
 import 'package:highfive/features/chat/models/inquiry_decision.dart';
@@ -16,8 +17,10 @@ const _detail = 'GET /api/v1/chat-rooms/3';
 const _messages = 'GET /api/v1/chat-rooms/3/messages';
 const _send = 'POST /api/v1/chat-rooms/3/messages';
 const _inbox = 'GET /api/v1/chat-rooms';
+const _hideRoom = 'POST /api/v1/chat-rooms/3/leave';
 const _inquiry = 'POST /api/v1/chat-rooms/inquiries';
 const _topic = '/topic/chat-rooms/3';
+const _read = 'PATCH /api/v1/chat-rooms/3/read';
 
 Matcher _fails(ChatFailure reason) => throwsA(
   isA<ChatException>().having((error) => error.reason, 'reason', reason),
@@ -61,6 +64,7 @@ void main() {
     token = 'token-1';
     repository = RemoteChatRepository(
       service: ChatService(chatTestDio(api)),
+      myBands: chatTestMemberships(api),
       socket: socket,
       readAccessToken: () async => token,
       expiry: expiry,
@@ -89,6 +93,20 @@ void main() {
     return next(events);
   }
 
+  test('양수가 아니거나 방에 없는 발신 밴드는 전송하지 않는다', () async {
+    api
+      ..reply(_detail, chatDetailJson(myBandIds: [2, 3]))
+      ..reply(_messages, chatPageJson([]));
+    await enter();
+    for (final id in ['0', '-1', 'band', '4']) {
+      await expectLater(
+        repository.send('3', '문의', bandId: id),
+        _fails(ChatFailure.invalidInput),
+      );
+    }
+    expect(api.requestsTo(_send), isEmpty);
+  });
+
   group('메시지함', () {
     test('모든 쪽을 받아 방향·상대 밴드·결정 상태를 담는다', () async {
       api
@@ -108,8 +126,8 @@ void main() {
       expect(
         [for (final request in api.requests) request.queryParameters],
         [
-          {'page': 1, 'size': 100},
-          {'page': 2, 'size': 100},
+          {'page': 1, 'size': 100, 'tab': 'ALL'},
+          {'page': 2, 'size': 100, 'tab': 'ALL'},
         ],
       );
       expect(rooms.map((room) => room.id), ['3', '4']);
@@ -120,10 +138,78 @@ void main() {
       expect(rooms.first.lastMessage, '안녕하세요');
       expect(rooms.first.lastActivityAt, DateTime(2026, 11, 29, 14));
       expect(rooms.first.decision, InquiryDecision.pending);
-      expect(rooms.first.unreadCount, 0);
+      expect(rooms.first.unreadCount, isNull);
       expect(rooms.last.direction, ChatInquiryDirection.sent);
       expect(rooms.last.decision, InquiryDecision.rejected);
       expect(rooms.last.lastMessage, isNull);
+    });
+
+    test('받은 문의의 지연된 다음 쪽이 보낸 문의 결과와 섞이지 않는다', () async {
+      final requested = Completer<void>();
+      api.reply(_inbox, _inboxJson([_summaryJson(3)], hasNext: true));
+      final held = api.hold(_inbox, requested: requested);
+      final received = repository.inbox(tab: ChatInboxTab.received).first;
+      await requested.future.timeout(chatTestTimeout);
+      api.reply(_inbox, _inboxJson([_summaryJson(9, direction: 'SENT')]));
+
+      final sent = await repository.inbox(tab: ChatInboxTab.sent).first;
+      held.complete(_inboxJson([_summaryJson(4)]));
+
+      expect(sent.map((room) => room.id), ['9']);
+      expect((await received).map((room) => room.id), ['3', '4']);
+      expect(
+        [
+          for (final request in api.requestsTo(_inbox))
+            (request.queryParameters['tab'], request.queryParameters['page']),
+        ],
+        [('RECEIVED', 1), ('RECEIVED', 2), ('SENT', 1)],
+      );
+    });
+
+    test('공연 채팅 탭은 지원되지 않는 필터를 서버에 보내지 않는다', () async {
+      expect(await repository.inbox(tab: ChatInboxTab.concert).first, isEmpty);
+      expect(api.requests, isEmpty);
+    });
+
+    test('나가기에 성공하면 현재 탭을 다시 조회하고 같은 방을 링크로 열 수 있다', () async {
+      api
+        ..reply(_inbox, _inboxJson([_summaryJson(3)]))
+        ..reply(_hideRoom, null)
+        ..reply(_inbox, _inboxJson([]))
+        ..reply(_detail, chatDetailJson())
+        ..reply(_messages, chatPageJson([]));
+      final events = StreamIterator(
+        repository.inbox(tab: ChatInboxTab.received),
+      );
+      addTearDown(events.cancel);
+      expect((await next(events)).single.id, '3');
+
+      await repository.leaveRoom('3');
+
+      expect(await next(events), isEmpty);
+      expect(api.requestsTo(_hideRoom).single.data, isNull);
+      expect(api.requestsTo(_inbox).last.queryParameters['tab'], 'RECEIVED');
+      final (_, room) = await enter();
+      expect(room.id, '3');
+    });
+
+    test('나가기 실패는 목록과 방 권한을 보존하고 다시 시도할 수 있다', () async {
+      api
+        ..reply(_inbox, _inboxJson([_summaryJson(3)]))
+        ..fail(_hideRoom, 403, 'AUTH_005')
+        ..reply(_hideRoom, null)
+        ..reply(_inbox, _inboxJson([]));
+      final events = StreamIterator(repository.inbox());
+      addTearDown(events.cancel);
+      expect((await next(events)).single.id, '3');
+
+      await expectLater(
+        repository.leaveRoom('3'),
+        _fails(ChatFailure.forbidden),
+      );
+      expect(api.requestsTo(_inbox), hasLength(1));
+      await repository.leaveRoom('3');
+      expect(await next(events), isEmpty);
     });
 
     for (final systemType in ['ACCEPTED', 'REJECTED']) {
@@ -147,6 +233,21 @@ void main() {
         expect(rooms.single.lastMessage, isNotEmpty);
       });
     }
+
+    test('안 읽은 수는 서버가 준 양수·0과 안 준 경우(null)를 구분한다', () async {
+      api.reply(
+        _inbox,
+        _inboxJson([
+          {..._summaryJson(3), 'unreadCount': 3},
+          {..._summaryJson(4), 'unreadCount': 0},
+          _summaryJson(5),
+        ]),
+      );
+
+      final rooms = await repository.inbox().first.timeout(chatTestTimeout);
+
+      expect(rooms.map((room) => room.unreadCount), [3, 0, null]);
+    });
 
     test('조회 실패는 빈 목록이 아니라 오류로 알린다', () async {
       api.fail(_inbox, 403, 'AUTH_005');
@@ -975,6 +1076,224 @@ void main() {
         _fails(ChatFailure.roomMissing),
       );
       expect(api.requests, isEmpty);
+    });
+  });
+
+  group('읽음 처리', () {
+    /// 서버가 방 3의 읽음 위치(cursor)와 최근 쪽을 준 상태로 들어간다.
+    Future<StreamIterator<ChatRoom>> enterWithCursor(
+      int? cursor,
+      Map<String, Object?> page,
+    ) async {
+      api
+        ..reply(_detail, {...chatDetailJson(), 'myLastReadMessageId': cursor})
+        ..reply(_messages, page);
+      final (events, _) = await enter();
+      return events;
+    }
+
+    Future<void> settle() => pumpEventQueue(times: 200);
+
+    List<Object?> sentReads() => [
+      for (final request in api.requestsTo(_read))
+        (request.data as Map<String, Object?>)['lastReadMessageId'],
+    ];
+
+    void see(Iterable<String> ids) {
+      for (final id in ids) {
+        repository.markRead('3', id);
+      }
+    }
+
+    test('안 본 메시지가 사이에 있으면 올리지 않고 이어서 본 만큼만 누적해 올린다', () async {
+      api.reply(_read, null);
+      await enterWithCursor(9, chatPageJson([12, 11, 10]));
+
+      see(['12']);
+      await settle();
+      expect(api.requestsTo(_read), isEmpty);
+
+      see(['10']);
+      await settle();
+      expect(sentReads(), [10]);
+
+      see(['11']);
+      await settle();
+      expect(sentReads(), [10, 12]);
+
+      see(['12', '12', '10', '11']);
+      await settle();
+      expect(sentReads(), [10, 12]);
+    });
+
+    test('메시지 id가 비어 있어도 가진 메시지를 모두 봐야 올린다', () async {
+      api.reply(_read, null);
+      await enterWithCursor(9, chatPageJson([14, 12, 10]));
+
+      see(['10', '14']);
+      await settle();
+      expect(sentReads(), [10]);
+
+      see(['12']);
+      await settle();
+      expect(sentReads(), [10, 14]);
+    });
+
+    test('최근 쪽만 받아 읽음 위치와 이어지지 않으면 이전 쪽을 받기 전까지 올리지 않는다', () async {
+      api.reply(_read, null);
+      final events = await enterWithCursor(
+        9,
+        chatPageJson([12, 11, 10], hasNext: true, nextCursor: 10),
+      );
+
+      see(['12', '11', '10']);
+      await settle();
+      expect(api.requestsTo(_read), isEmpty);
+
+      api.reply(_messages, chatPageJson([9]));
+      await repository.loadOlder('3');
+      await next(events);
+      see(['12']);
+      await settle();
+      expect(sentReads(), [12]);
+    });
+
+    test('읽음 위치가 없으면 처음부터 모두 받아 모두 봤을 때만 올린다', () async {
+      api.reply(_read, null);
+      final events = await enterWithCursor(
+        null,
+        chatPageJson([12, 11], hasNext: true, nextCursor: 11),
+      );
+
+      see(['12', '11']);
+      await settle();
+      expect(api.requestsTo(_read), isEmpty);
+
+      api.reply(_messages, chatPageJson([10]));
+      await repository.loadOlder('3');
+      await next(events);
+      see(['12']);
+      await settle();
+      expect(api.requestsTo(_read), isEmpty);
+
+      see(['10']);
+      await settle();
+      expect(sentReads(), [12]);
+    });
+
+    test('보내는 중에 본 메시지는 한 요청으로 합쳐 끝난 뒤 한 번만 올린다', () async {
+      await enterWithCursor(9, chatPageJson([12, 11, 10]));
+      final requested = Completer<void>();
+      final held = api.hold(_read, requested: requested);
+      api.reply(_read, null);
+
+      see(['10']);
+      await requested.future.timeout(chatTestTimeout);
+      see(['11', '12', '11']);
+      await settle();
+      expect(sentReads(), [10]);
+
+      held.complete(null);
+      await settle();
+
+      expect(sentReads(), [10, 12]);
+    });
+
+    test('성공 뒤 다시 받은 메시지함은 가짜 0이 아니라 서버 안 읽은 수를 보여 준다', () async {
+      api
+        ..reply(_read, null)
+        ..reply(
+          _inbox,
+          _inboxJson([
+            {..._summaryJson(3), 'unreadCount': 5},
+          ]),
+        )
+        ..reply(
+          _inbox,
+          _inboxJson([
+            {..._summaryJson(3), 'unreadCount': 2},
+          ]),
+        );
+      final inbox = StreamIterator(repository.inbox());
+      addTearDown(inbox.cancel);
+      expect((await next(inbox)).single.unreadCount, 5);
+      await enterWithCursor(9, chatPageJson([12, 11, 10]));
+
+      see(['10', '11', '12']);
+      var count = (await next(inbox)).single.unreadCount;
+      while (count != 2) {
+        count = (await next(inbox)).single.unreadCount;
+      }
+
+      expect(count, 2);
+    });
+
+    test('방을 나갔거나 폐기된 뒤 끝난 응답은 새 읽음 요청을 만들지 않는다', () async {
+      final events = await enterWithCursor(9, chatPageJson([12, 11, 10]));
+      final requested = Completer<void>();
+      final held = api.hold(_read, requested: requested);
+      api.reply(_read, null);
+      see(['10']);
+      await requested.future.timeout(chatTestTimeout);
+      see(['12', '11']);
+
+      await events.cancel();
+      held.complete(null);
+      await settle();
+      see(['10', '11', '12']);
+      await settle();
+      expect(sentReads(), [10]);
+    });
+
+    test('폐기 뒤에 끝난 읽음 응답은 쌓인 관찰을 보내지 않는다', () async {
+      await enterWithCursor(9, chatPageJson([12, 11, 10]));
+      final requested = Completer<void>();
+      final held = api.hold(_read, requested: requested);
+      api.reply(_read, null);
+      see(['10']);
+      await requested.future.timeout(chatTestTimeout);
+      see(['11', '12']);
+
+      repository.dispose();
+      held.complete(null);
+      await settle();
+
+      expect(sentReads(), [10]);
+    });
+
+    for (final (code, status) in [
+      ('AUTH_005', 403),
+      ('CHAT_001', 404),
+      ('CHAT_007', 409),
+    ]) {
+      test('읽음 오류 $code는 같은 관찰이 반복돼도 다시 보내지 않는다', () async {
+        api.fail(_read, status, code);
+        await enterWithCursor(9, chatPageJson([12, 11, 10]));
+
+        see(['10']);
+        await settle();
+        see(['10', '10', '10']);
+        await settle();
+
+        expect(sentReads(), [10]);
+      });
+    }
+
+    test('일시 오류는 같은 관찰로 반복 재시도하지 않고 다음 새 관찰에서 다시 보낸다', () async {
+      api.offline(_read);
+      await enterWithCursor(9, chatPageJson([12, 11, 10]));
+
+      see(['10']);
+      await settle();
+      see(['10', '10']);
+      await settle();
+      expect(sentReads(), [10]);
+
+      api.reply(_read, null);
+      see(['11']);
+      await settle();
+
+      expect(sentReads(), [10, 11]);
     });
   });
 

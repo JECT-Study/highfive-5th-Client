@@ -1,6 +1,6 @@
 /// 공연 생성이 실패한 이유. 화면은 이유마다 안내 문구와 다음 행동을 정한다.
 enum ConcertCreationFailureReason {
-  /// 기본 앱의 실서버 생성이 비활성이다.
+  /// 로컬 미리보기에서는 실서버 공연을 만들 수 없다.
   unavailable,
 
   /// 서버가 입력값을 거절했다 (COMMON_004·COMMON_001·CONCERT_010). 고쳐서 다시 보낼 수 있다.

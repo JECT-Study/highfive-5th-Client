@@ -18,12 +18,16 @@ import '../providers/concert_creation_providers.dart';
 Future<HostBand?> showHostBandPickerSheet(BuildContext context) =>
     showAppBottomSheet<HostBand>(
       context,
+      scrollable: true,
       builder: (_) => const HostBandPickerSheet(),
     );
 
 /// 내가 대표자인 밴드 목록에서 하나를 고르는 시트 내용. 밴드가 하나뿐이면 미리 골라 둔다.
 class HostBandPickerSheet extends ConsumerStatefulWidget {
-  const HostBandPickerSheet({super.key});
+  const HostBandPickerSheet({super.key, this.onInquire});
+
+  /// 문의에는 실제 계정에서 조회된 대표 밴드만 고를 수 있다.
+  final ValueChanged<HostBand>? onInquire;
 
   static const nextKey = ValueKey('hostBandPicker_next');
   static const retryKey = ValueKey('hostBandPicker_retry');
@@ -47,17 +51,28 @@ class _HostBandPickerSheetState extends ConsumerState<HostBandPickerSheet> {
     final message = textStyles.body1Regular.copyWith(
       color: colors.labelNeutral,
     );
-    final bands = ref.watch(hostBandsProvider);
-    final list = bands.value ?? const <HostBand>[];
-    final selected = _picked ?? (list.length == 1 ? list.single : null);
+    final inquiry = widget.onInquire;
+    final allBands = ref.watch(hostBandsProvider);
+    final bands = inquiry == null
+        ? allBands
+        : allBands.whenData(
+            (items) =>
+                items.where((band) => !band.isFixture && band.id > 0).toList(),
+          );
+    final list = bands is AsyncData<List<HostBand>>
+        ? bands.value
+        : const <HostBand>[];
+    final selected = list.contains(_picked)
+        ? _picked
+        : (list.length == 1 ? list.single : null);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.x4,
       children: [
-        const AppModalHeader(
-          title: '어느 밴드로 공연을 만들까요?',
+        AppModalHeader(
+          title: inquiry == null ? '어느 밴드로 공연을 만들까요?' : '어느 밴드로 문의할까요?',
           subtitle: '내가 대표자인 밴드만 보여요.',
         ),
         bands.when(
@@ -99,10 +114,16 @@ class _HostBandPickerSheetState extends ConsumerState<HostBandPickerSheet> {
           width: double.infinity,
           child: AppButton(
             key: HostBandPickerSheet.nextKey,
-            label: '다음',
+            label: inquiry == null ? '다음' : '문의하기',
             onPressed: selected == null
                 ? null
-                : () => Navigator.of(context).pop(selected),
+                : () {
+                    if (inquiry != null) {
+                      inquiry(selected);
+                    } else {
+                      Navigator.of(context).pop(selected);
+                    }
+                  },
           ),
         ),
       ],
@@ -169,10 +190,12 @@ class _HostBandOption extends StatelessWidget {
                         color: colors.labelNormal,
                       ),
                     ),
-                    ShowMetaText([
-                      band.genres.map((genre) => genre.label).join(', '),
-                      '팀원 ${band.memberCount}명',
-                    ]),
+                    if (band.genres.isNotEmpty || band.memberCount != null)
+                      ShowMetaText([
+                        if (band.genres.isNotEmpty)
+                          band.genres.map((genre) => genre.label).join(', '),
+                        if (band.memberCount case final count?) '팀원 $count명',
+                      ]),
                   ],
                 ),
               ),

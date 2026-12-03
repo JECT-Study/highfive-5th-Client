@@ -288,7 +288,7 @@ as int,
 /// @nodoc
 mixin _$LineupTeam {
 
- int get concertTeamId; int get lineupOrder; bool get isHost; LineupBand get band; List<String> get setlistPreview; int get setlistTotalCount;
+ int get concertTeamId; int? get lineupOrder; bool get isHost; LineupBand get band; List<String> get setlistPreview; int get setlistTotalCount;
 /// Create a copy of LineupTeam
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -324,7 +324,7 @@ abstract mixin class $LineupTeamCopyWith<$Res>  {
   factory $LineupTeamCopyWith(LineupTeam value, $Res Function(LineupTeam) _then) = _$LineupTeamCopyWithImpl;
 @useResult
 $Res call({
- int concertTeamId, int lineupOrder, bool isHost, LineupBand band, List<String> setlistPreview, int setlistTotalCount
+ int concertTeamId, int? lineupOrder, bool isHost, LineupBand band, List<String> setlistPreview, int setlistTotalCount
 });
 
 
@@ -341,11 +341,11 @@ class _$LineupTeamCopyWithImpl<$Res>
 
 /// Create a copy of LineupTeam
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? concertTeamId = null,Object? lineupOrder = null,Object? isHost = null,Object? band = null,Object? setlistPreview = null,Object? setlistTotalCount = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? concertTeamId = null,Object? lineupOrder = freezed,Object? isHost = null,Object? band = null,Object? setlistPreview = null,Object? setlistTotalCount = null,}) {
   return _then(LineupTeam(
 concertTeamId: null == concertTeamId ? _self.concertTeamId : concertTeamId // ignore: cast_nullable_to_non_nullable
-as int,lineupOrder: null == lineupOrder ? _self.lineupOrder : lineupOrder // ignore: cast_nullable_to_non_nullable
-as int,isHost: null == isHost ? _self.isHost : isHost // ignore: cast_nullable_to_non_nullable
+as int,lineupOrder: freezed == lineupOrder ? _self.lineupOrder : lineupOrder // ignore: cast_nullable_to_non_nullable
+as int?,isHost: null == isHost ? _self.isHost : isHost // ignore: cast_nullable_to_non_nullable
 as bool,band: null == band ? _self.band : band // ignore: cast_nullable_to_non_nullable
 as LineupBand,setlistPreview: null == setlistPreview ? _self.setlistPreview : setlistPreview // ignore: cast_nullable_to_non_nullable
 as List<String>,setlistTotalCount: null == setlistTotalCount ? _self.setlistTotalCount : setlistTotalCount // ignore: cast_nullable_to_non_nullable
@@ -443,7 +443,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int concertTeamId,  int lineupOrder,  bool isHost,  LineupBand band,  List<String> setlistPreview,  int setlistTotalCount)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int concertTeamId,  int? lineupOrder,  bool isHost,  LineupBand band,  List<String> setlistPreview,  int setlistTotalCount)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _LineupTeam() when $default != null:
 return $default(_that.concertTeamId,_that.lineupOrder,_that.isHost,_that.band,_that.setlistPreview,_that.setlistTotalCount);case _:
@@ -464,7 +464,7 @@ return $default(_that.concertTeamId,_that.lineupOrder,_that.isHost,_that.band,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int concertTeamId,  int lineupOrder,  bool isHost,  LineupBand band,  List<String> setlistPreview,  int setlistTotalCount)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int concertTeamId,  int? lineupOrder,  bool isHost,  LineupBand band,  List<String> setlistPreview,  int setlistTotalCount)  $default,) {final _that = this;
 switch (_that) {
 case _LineupTeam():
 return $default(_that.concertTeamId,_that.lineupOrder,_that.isHost,_that.band,_that.setlistPreview,_that.setlistTotalCount);case _:
@@ -484,7 +484,7 @@ return $default(_that.concertTeamId,_that.lineupOrder,_that.isHost,_that.band,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int concertTeamId,  int lineupOrder,  bool isHost,  LineupBand band,  List<String> setlistPreview,  int setlistTotalCount)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int concertTeamId,  int? lineupOrder,  bool isHost,  LineupBand band,  List<String> setlistPreview,  int setlistTotalCount)?  $default,) {final _that = this;
 switch (_that) {
 case _LineupTeam() when $default != null:
 return $default(_that.concertTeamId,_that.lineupOrder,_that.isHost,_that.band,_that.setlistPreview,_that.setlistTotalCount);case _:
@@ -503,7 +503,7 @@ class _LineupTeam implements LineupTeam {
   
 
 @override final  int concertTeamId;
-@override final  int lineupOrder;
+@override final  int? lineupOrder;
 @override final  bool isHost;
 @override final  LineupBand band;
  final  List<String> _setlistPreview;
@@ -547,7 +547,7 @@ abstract mixin class _$LineupTeamCopyWith<$Res> implements $LineupTeamCopyWith<$
   factory _$LineupTeamCopyWith(_LineupTeam value, $Res Function(_LineupTeam) _then) = __$LineupTeamCopyWithImpl;
 @override @useResult
 $Res call({
- int concertTeamId, int lineupOrder, bool isHost, LineupBand band, List<String> setlistPreview, int setlistTotalCount
+ int concertTeamId, int? lineupOrder, bool isHost, LineupBand band, List<String> setlistPreview, int setlistTotalCount
 });
 
 
@@ -564,11 +564,11 @@ class __$LineupTeamCopyWithImpl<$Res>
 
 /// Create a copy of LineupTeam
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? concertTeamId = null,Object? lineupOrder = null,Object? isHost = null,Object? band = null,Object? setlistPreview = null,Object? setlistTotalCount = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? concertTeamId = null,Object? lineupOrder = freezed,Object? isHost = null,Object? band = null,Object? setlistPreview = null,Object? setlistTotalCount = null,}) {
   return _then(_LineupTeam(
 concertTeamId: null == concertTeamId ? _self.concertTeamId : concertTeamId // ignore: cast_nullable_to_non_nullable
-as int,lineupOrder: null == lineupOrder ? _self.lineupOrder : lineupOrder // ignore: cast_nullable_to_non_nullable
-as int,isHost: null == isHost ? _self.isHost : isHost // ignore: cast_nullable_to_non_nullable
+as int,lineupOrder: freezed == lineupOrder ? _self.lineupOrder : lineupOrder // ignore: cast_nullable_to_non_nullable
+as int?,isHost: null == isHost ? _self.isHost : isHost // ignore: cast_nullable_to_non_nullable
 as bool,band: null == band ? _self.band : band // ignore: cast_nullable_to_non_nullable
 as LineupBand,setlistPreview: null == setlistPreview ? _self._setlistPreview : setlistPreview // ignore: cast_nullable_to_non_nullable
 as List<String>,setlistTotalCount: null == setlistTotalCount ? _self.setlistTotalCount : setlistTotalCount // ignore: cast_nullable_to_non_nullable

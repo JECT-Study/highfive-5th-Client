@@ -58,7 +58,9 @@ final feedWriterProvider = FutureProvider.autoDispose.family<FeedWriter, int>(
     final detail = await concerts.fetchDetail(concertId);
     final names = <int, String>{};
     try {
-      for (final band in await participants.fetchParticipants(concertId)) {
+      for (final band in (await participants.fetchParticipants(
+        concertId,
+      )).teams) {
         names[band.bandId] = band.name;
       }
     } catch (_) {

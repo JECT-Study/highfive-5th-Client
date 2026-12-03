@@ -18,6 +18,7 @@ class RecruitPostDetail {
     required this.favorite,
     required this.mine,
     required this.canInquire,
+    this.isFixture = false,
   });
 
   final int recruitPostId;
@@ -54,6 +55,17 @@ class RecruitPostDetail {
   /// 문의하기를 누를 수 있다. 지금 서버는 마감이 아니면 true.
   final bool canInquire;
 
+  /// 기기 안에서 만든 목업 공고. 실제 문의 생성 요청에는 보낼 수 없다.
+  final bool isFixture;
+
+  bool get acceptsInquiry =>
+      canInquire &&
+      !closed &&
+      !mine &&
+      !isFixture &&
+      recruitPostId > 0 &&
+      concert.concertId > 0;
+
   /// 확정된 팀 수. 주최 팀을 더한다 (공연 페이지 모집 현황과 같은 셈).
   int get confirmedTeamCount => joinedTeamCount + 1;
 
@@ -84,6 +96,7 @@ class RecruitPostDetail {
     favorite: favorite ?? this.favorite,
     mine: mine,
     canInquire: canInquire,
+    isFixture: isFixture,
   );
 }
 

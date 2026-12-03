@@ -48,6 +48,7 @@ class ConcertDetailView extends ConsumerStatefulWidget {
     required this.onEdit,
     this.onDeleted,
     this.onBandTap,
+    this.onViewLineup,
     this.onCreateRecruitPost,
     this.onEditRecruitPost,
     this.onViewRecruitPost,
@@ -64,6 +65,7 @@ class ConcertDetailView extends ConsumerStatefulWidget {
   /// 공연 정보 수정 화면으로 간다. 라우트 표에 수정 화면이 없으면 null이고, 정보 수정 버튼은 비활성이다.
   final VoidCallback? onEdit;
   final ValueChanged<int>? onBandTap;
+  final VoidCallback? onViewLineup;
 
   /// 모집 공고 작성 화면을 열고, 닫힐 때 끝나는 Future를 돌려준다. 라우트 표에 작성 화면이 없으면 null이고,
   /// 정보 탭에 "모집 공고 올리기" 카드를 보이지 않는다.
@@ -326,6 +328,7 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
               child: ConcertInfoTab(
                 detail: concert,
                 onBandTap: widget.onBandTap,
+                onViewLineup: widget.onViewLineup,
                 onStartRecruitPost: widget.onCreateRecruitPost == null
                     ? null
                     : () => _startRecruitPost(concert),

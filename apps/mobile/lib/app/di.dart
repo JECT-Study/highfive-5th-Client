@@ -27,19 +27,22 @@ import '../features/chat/data/services/chat_service.dart';
 import '../features/chat/data/services/stomp_chat_socket.dart';
 import '../features/feeds/data/repositories/feed_repository.dart';
 import '../features/feeds/data/services/feed_service.dart';
-import '../features/lineup/data/repositories/fake_lineup_repository.dart';
+import '../features/lineup/data/repositories/network_lineup_repository.dart';
+import '../features/lineup/data/services/lineup_service.dart';
 import '../features/lineup/data/repositories/lineup_repository.dart';
 import '../features/performances/data/repositories/concert_creation_repository.dart';
 import '../features/performances/data/repositories/concert_edit_repository.dart';
 import '../features/performances/data/repositories/concert_participants_repository.dart';
 import '../features/performances/data/repositories/concert_repository.dart';
 import '../features/performances/data/repositories/dev_mock_concert_repository.dart';
-import '../features/performances/data/repositories/fake_concert_management_repository.dart';
 import '../features/performances/data/repositories/concert_management_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
+import '../features/performances/data/repositories/my_band_membership_repository.dart';
 import '../features/performances/data/repositories/local_concert_creation_repository.dart';
 import '../features/performances/data/repositories/my_concerts_repository.dart';
 import '../features/performances/data/services/concert_detail_service.dart';
+import '../features/performances/data/services/concert_creation_service.dart';
+import '../features/performances/data/services/host_band_service.dart';
 import '../features/performances/data/services/concert_edit_service.dart';
 import '../features/recruitments/data/repositories/dev_mock_recruit_post_repository.dart';
 import '../features/recruitments/data/repositories/recruit_post_list_repository.dart';
@@ -47,6 +50,7 @@ import '../features/recruitments/data/repositories/recruit_post_repository.dart'
 import '../features/recruitments/data/services/recruit_post_service.dart';
 import '../features/uploads/data/repositories/upload_repository.dart';
 import '../features/uploads/data/services/upload_service.dart';
+import 'concert_lineup_session.dart';
 import 'dev_mock_concert_session.dart';
 import 'env.dart';
 
@@ -108,21 +112,24 @@ void setupDi(AppEnv env) {
       () => UploadService(getIt<Dio>(), createStorageDio()),
     )
     ..registerLazySingleton(() => UploadRepository(getIt<UploadService>()))
-    ..registerFactory<LineupRepository>(() => FakeLineupRepository())
+    ..registerLazySingleton(() => LineupService(getIt<Dio>()))
+    ..registerFactory<LineupRepository>(
+      () => NetworkLineupRepository(getIt<LineupService>()),
+    )
     ..registerFactory(() => ChatService(getIt<Dio>()))
     // 요청 취소 토큰·캐시·소켓은 로그인 세션마다 새로 만들고 함께 폐기한다.
     ..registerFactory<ChatRepository>(
       () => RemoteChatRepository(
         service: getIt<ChatService>(),
+        myBands: MyBandMembershipRepository(getIt<HostBandService>()),
         socket: StompChatSocket(url: env.chatSocketUrl),
         readAccessToken: () =>
             getIt<SecureStore>().read(SecureStore.accessTokenKey),
         expiry: getIt<SessionExpiry>(),
       ),
     )
-    // 라인업 조회 초안도 아직 미배포. 실 API 연결 시 이 등록만 교체한다.
     ..registerLazySingleton<ConcertParticipantsRepository>(
-      UnavailableConcertParticipantsRepository.new,
+      () => RemoteConcertParticipantsRepository(getIt<ConcertDetailService>()),
     )
     ..registerLazySingleton(() => ConcertDetailService(getIt<Dio>()))
     ..registerLazySingleton<ConcertRepository>(
@@ -151,10 +158,12 @@ void setupDi(AppEnv env) {
               getIt<ConcertParticipantsRepository>(),
               getIt<RecruitPostRepository>(),
               getIt<DevMockRecruitPostIds>(),
+              lineupService: getIt<LineupService>(),
             )
-          : FakeConcertManagementRepository(
+          : ConcertLineupSession(
               getIt<ConcertRepository>(),
               getIt<ConcertParticipantsRepository>(),
+              getIt<LineupService>(),
             ),
     )
     ..registerLazySingleton(() => FeedService(getIt<Dio>()))
@@ -172,19 +181,26 @@ void setupDi(AppEnv env) {
     ..registerLazySingleton<RecruitPostListRepository>(
       () => RemoteRecruitPostListRepository(getIt<RecruitPostService>()),
     )
+    ..registerLazySingleton(() => HostBandService(getIt<Dio>()))
+    ..registerLazySingleton(
+      () => RemoteHostBandRepository(getIt<HostBandService>()),
+    )
+    ..registerLazySingleton<HostBandRepository>(
+      () => env.usesConcertMock
+          ? const FakeHostBandRepository()
+          : getIt<RemoteHostBandRepository>(),
+    )
+    ..registerLazySingleton(() => ConcertCreationService(getIt<Dio>()))
     ..registerLazySingleton(LocalConcertCreationRepository.new)
     ..registerLazySingleton(
-      () => ConcertCreationRepository(
-        local: getIt<LocalConcertCreationRepository>(),
-      ),
-    )
-    // 명세 없음: 밴드 조회 API가 생기면 실제 구현으로 이 등록만 바꾼다.
-    // 기본 앱 실서버 POST 비활성, 인증된 dev 환경 미검증.
-    // 임시 밴드는 로컬 생성으로만 보낸다. prod에서는 임시 목록도 노출하지 않는다.
-    ..registerLazySingleton<HostBandRepository>(
-      () => FakeHostBandRepository(
-        bands: env.isDev ? FakeHostBandRepository.devBands : const [],
-      ),
+      () => env.usesConcertMock
+          ? ConcertCreationRepository(
+              local: getIt<LocalConcertCreationRepository>(),
+            )
+          : ConcertCreationRepository.remote(
+              getIt<ConcertCreationService>(),
+              getIt<RemoteHostBandRepository>(),
+            ),
     );
 }
 

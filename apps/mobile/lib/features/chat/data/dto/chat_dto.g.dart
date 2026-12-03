@@ -38,7 +38,7 @@ ChatMessagePageDto _$ChatMessagePageDtoFromJson(Map<String, dynamic> json) =>
 ChatRoomDetailDto _$ChatRoomDetailDtoFromJson(Map<String, dynamic> json) =>
     ChatRoomDetailDto(
       chatRoomId: (json['chatRoomId'] as num).toInt(),
-      inquiryStatus: json['inquiryStatus'] as String,
+      inquiryStatus: json['inquiryStatus'] as String?,
       targetBand: ChatBandDto.fromJson(
         json['targetBand'] as Map<String, dynamic>,
       ),
@@ -53,6 +53,7 @@ ChatRoomDetailDto _$ChatRoomDetailDtoFromJson(Map<String, dynamic> json) =>
       recruitPostId: (json['recruitPostId'] as num?)?.toInt(),
       concertId: (json['concertId'] as num?)?.toInt(),
       concertTitle: json['concertTitle'] as String? ?? '',
+      myLastReadMessageId: _nonNegativeInt(json['myLastReadMessageId']),
     );
 
 ChatLastMessageDto _$ChatLastMessageDtoFromJson(Map<String, dynamic> json) =>
@@ -66,7 +67,7 @@ ChatRoomSummaryDto _$ChatRoomSummaryDtoFromJson(Map<String, dynamic> json) =>
     ChatRoomSummaryDto(
       chatRoomId: (json['chatRoomId'] as num).toInt(),
       direction: json['direction'] as String,
-      inquiryStatus: json['inquiryStatus'] as String,
+      inquiryStatus: json['inquiryStatus'] as String?,
       counterpartBand: ChatBandDto.fromJson(
         json['counterpartBand'] as Map<String, dynamic>,
       ),
@@ -77,6 +78,7 @@ ChatRoomSummaryDto _$ChatRoomSummaryDtoFromJson(Map<String, dynamic> json) =>
           : ChatLastMessageDto.fromJson(
               json['lastMessage'] as Map<String, dynamic>,
             ),
+      unreadCount: _nonNegativeInt(json['unreadCount']),
     );
 
 ChatRoomPageDto _$ChatRoomPageDtoFromJson(Map<String, dynamic> json) =>
@@ -88,4 +90,6 @@ ChatRoomPageDto _$ChatRoomPageDtoFromJson(Map<String, dynamic> json) =>
     );
 
 InquiryCreatedDto _$InquiryCreatedDtoFromJson(Map<String, dynamic> json) =>
-    InquiryCreatedDto(chatRoomId: (json['chatRoomId'] as num).toInt());
+    InquiryCreatedDto(
+      chatRoomId: InquiryCreatedDto._roomId(json['chatRoomId']),
+    );

@@ -30,16 +30,39 @@ class ChatService {
     InquiryCreatedDto.fromJson,
   );
 
+  Future<InquiryCreatedDto> createBandInquiry({
+    required int targetBandId,
+    required int bandId,
+  }) => _call(
+    () => _dio.post<Map<String, dynamic>>(
+      '$_rooms/band-inquiries',
+      data: {'targetBandId': targetBandId, 'bandId': bandId},
+      cancelToken: _cancelToken,
+    ),
+    InquiryCreatedDto.fromJson,
+  );
+
   /// 메시지함 한 쪽. 최근 활동순, [page]는 1부터.
-  Future<ChatRoomPageDto> fetchRooms({required int page, required int size}) =>
-      _call(
-        () => _dio.get<Map<String, dynamic>>(
-          _rooms,
-          queryParameters: {'page': page, 'size': size},
-          cancelToken: _cancelToken,
-        ),
-        ChatRoomPageDto.fromJson,
-      );
+  Future<ChatRoomPageDto> fetchRooms({
+    required int page,
+    required int size,
+    String tab = 'ALL',
+  }) => _call(
+    () => _dio.get<Map<String, dynamic>>(
+      _rooms,
+      queryParameters: {'page': page, 'size': size, 'tab': tab},
+      cancelToken: _cancelToken,
+    ),
+    ChatRoomPageDto.fromJson,
+  );
+
+  Future<void> leaveRoom(int roomId) => _send(
+    () => _dio.post<Map<String, dynamic>>(
+      '$_rooms/$roomId/leave',
+      cancelToken: _cancelToken,
+    ),
+    (_) {},
+  );
 
   Future<ChatRoomDetailDto> fetchRoom(int roomId) => _call(
     () => _dio.get<Map<String, dynamic>>(
@@ -64,15 +87,18 @@ class ChatService {
   );
 
   /// 저장된 메시지를 돌려준다. 같은 메시지가 WebSocket 구독으로도 한 번 더 온다.
-  Future<ChatMessageDto> sendMessage(int roomId, {required String content}) =>
-      _call(
-        () => _dio.post<Map<String, dynamic>>(
-          '$_rooms/$roomId/messages',
-          data: {'content': content},
-          cancelToken: _cancelToken,
-        ),
-        ChatMessageDto.fromJson,
-      );
+  Future<ChatMessageDto> sendMessage(
+    int roomId, {
+    required String content,
+    int? bandId,
+  }) => _call(
+    () => _dio.post<Map<String, dynamic>>(
+      '$_rooms/$roomId/messages',
+      data: {'content': content, 'bandId': ?bandId},
+      cancelToken: _cancelToken,
+    ),
+    ChatMessageDto.fromJson,
+  );
 
   /// 수락하고 ACCEPTED 시스템 메시지를 돌려준다.
   Future<ChatMessageDto> accept(int roomId) => _call(
@@ -92,16 +118,29 @@ class ChatService {
     ChatMessageDto.fromJson,
   );
 
+  /// 방의 [lastReadMessageId]까지 읽었다고 알린다. 200 응답의 `data`는 쓰지 않는다:
+  /// 새 안 읽은 수는 응답이 아니라 이후 메시지함·방 조회로 받는다.
+  Future<void> markRead(int roomId, int lastReadMessageId) => _send(
+    () => _dio.patch<Map<String, dynamic>>(
+      '$_rooms/$roomId/read',
+      data: {'lastReadMessageId': lastReadMessageId},
+      cancelToken: _cancelToken,
+    ),
+    (_) {},
+  );
+
   Future<T> _call<T>(
     Future<Response<Map<String, dynamic>>> Function() request,
     T Function(Map<String, dynamic> data) fromData,
+  ) => _send(request, (data) => fromData(data! as Map<String, dynamic>));
+
+  Future<T> _send<T>(
+    Future<Response<Map<String, dynamic>>> Function() request,
+    T Function(Object? data) fromData,
   ) async {
     try {
       final response = await request();
-      return ApiResponse.fromJson(
-        response.data!,
-        (data) => fromData(data! as Map<String, dynamic>),
-      ).data;
+      return ApiResponse.fromJson(response.data!, fromData).data;
     } on DioException catch (error) {
       throw mapDioException(error);
     }

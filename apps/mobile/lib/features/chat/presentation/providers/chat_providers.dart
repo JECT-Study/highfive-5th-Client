@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/di/locator.dart';
 import '../../data/repositories/chat_repository.dart';
+import '../../models/chat_inbox_item.dart';
 import '../../models/chat_room.dart';
 import '../../models/chat_room_summary.dart';
 
@@ -16,17 +17,18 @@ final chatRepositoryFactoryProvider = Provider<ChatRepository Function()>(
 /// 기본은 fail closed이며 feature가 auth나 앱 설정을 읽지 않는다.
 final chatRepositoryProvider = Provider<ChatRepository?>((ref) => null);
 
-final chatRoomsProvider = StreamProvider.autoDispose<List<ChatRoomSummary>>(
-  (ref) {
-    final repository = ref.watch(chatRepositoryProvider);
-    if (repository == null) {
-      throw const ChatException(ChatFailure.unavailable);
-    }
-    return repository.inbox();
-  },
-  dependencies: [chatRepositoryProvider],
-  retry: (_, _) => null,
-);
+final chatRoomsProvider = StreamProvider.autoDispose
+    .family<List<ChatRoomSummary>, ChatInboxTab>(
+      (ref, tab) {
+        final repository = ref.watch(chatRepositoryProvider);
+        if (repository == null) {
+          throw const ChatException(ChatFailure.unavailable);
+        }
+        return repository.inbox(tab: tab);
+      },
+      dependencies: [chatRepositoryProvider],
+      retry: (_, _) => null,
+    );
 
 final chatRoomProvider = StreamProvider.autoDispose.family<ChatRoom, String>(
   (ref, id) {

@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/app/app.dart';
+import 'package:highfive/app/chat_composition.dart';
 import 'package:highfive/app/env.dart';
 import 'package:highfive/app/providers.dart';
 import 'package:highfive/app/router.dart';
@@ -59,10 +60,11 @@ import 'package:highfive/shared/widgets/show/show_team_avatar.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_page_header.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/features/performances/data/repositories/host_band_repository.dart';
+import 'package:highfive/features/performances/data/services/host_band_service.dart';
+import 'package:highfive/features/performances/data/services/concert_creation_service.dart';
 import 'package:highfive/features/performances/data/repositories/concert_creation_repository.dart';
 import 'package:highfive/features/performances/data/repositories/local_concert_creation_repository.dart';
 import 'package:highfive/features/performances/models/concert_draft.dart';
-import 'package:highfive/features/performances/models/host_band.dart';
 import 'package:highfive/features/performances/models/concert_genre.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_creation_providers.dart';
 import 'package:highfive/features/performances/presentation/views/concert_creation_view.dart';
@@ -74,6 +76,7 @@ import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/app_chip.dart';
 
 import '../support/capture.dart';
+import '../features/chat/data/chat_api_stub.dart';
 import '../features/recruitments/fake_recruit_post_list_repository.dart';
 
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
@@ -171,6 +174,8 @@ Future<void> _start(
   WidgetTester tester,
   Map<String, String> stored, {
   LocalConcertCreationRepository? local,
+  HostBandRepository? hostBands,
+  ConcertCreationRepository? creation,
   ConcertRepository? concerts,
   Completer<void>? deletion,
   BandRepository? bands,
@@ -241,10 +246,10 @@ Future<void> _start(
           () => DateTime(2026, 11, 28, 12),
         ),
         hostBandRepositoryProvider.overrideWithValue(
-          const FakeHostBandRepository(),
+          hostBands ?? const FakeHostBandRepository(),
         ),
         concertCreationRepositoryProvider.overrideWithValue(
-          ConcertCreationRepository(local: local),
+          creation ?? ConcertCreationRepository(local: local),
         ),
         concertTodayProvider.overrideWithValue(() => DateTime(2026, 11, 28)),
         bandRepositoryProvider.overrideWithValue(
@@ -258,6 +263,20 @@ Future<void> _start(
       child: capturable(const HighfiveApp()),
     ),
   );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _submitConcert(WidgetTester tester, String title) async {
+  await tester.enterText(find.byKey(ConcertCreationView.titleKey), title);
+  await tester.tap(find.byType(AppChip).first);
+  await tester.tap(find.byKey(ConcertCreationView.performDateKey));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(PerformDateSheet.dayKey(DateTime(2026, 11, 30))));
+  await tester.pump();
+  await tester.tap(find.byKey(PerformDateSheet.confirmKey));
+  await tester.pumpAndSettle();
+
+  await tester.tap(find.byKey(ConcertCreationView.submitKey));
   await tester.pumpAndSettle();
 }
 
@@ -847,15 +866,17 @@ void main() {
   });
 
   testWidgets('검증된 실제 주최 밴드를 extra로 주면 선택 없이 폼을 연다', (tester) async {
-    await _start(tester, {SecureStore.accessTokenKey: 'a'});
+    final api = ChatApiStub()
+      ..reply('GET /api/v1/users/me/bands', {
+        'bands': [
+          {'bandId': 42, 'name': '대표 밴드', 'role': 'LEADER'},
+        ],
+      });
+    final leaders = RemoteHostBandRepository(HostBandService(chatTestDio(api)));
+    final band = (await tester.runAsync(leaders.fetchHostBands))!.single;
+    await _start(tester, {SecureStore.accessTokenKey: 'a'}, hostBands: leaders);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(HighfiveApp)),
-    );
-    const band = HostBand.authenticated(
-      id: 42,
-      name: '서버에서 확인한 대표 밴드',
-      genres: [ConcertGenre.rock],
-      memberCount: 4,
     );
 
     container.read(routerProvider).push(AppRoutes.showNew, extra: band);
@@ -881,24 +902,161 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(HostBandPickerSheet.nextKey));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(ConcertCreationView.titleKey), '로컬 미리보기');
-    await tester.tap(find.byType(AppChip).first);
-    await tester.tap(find.byKey(ConcertCreationView.performDateKey));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(PerformDateSheet.dayKey(DateTime(2026, 11, 30))),
-    );
-    await tester.pump();
-    await tester.tap(find.byKey(PerformDateSheet.confirmKey));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(ConcertCreationView.submitKey));
-    await tester.pumpAndSettle();
+    await _submitConcert(tester, '로컬 미리보기');
 
     expect(await result.timeout(const Duration(seconds: 5)), -1);
     expect(find.byType(ConcertCreationView), findsNothing);
     expect(find.byType(HomeView), findsOneWidget);
     await capture(tester, 'flow-3-local-created-return-home');
+  });
+
+  testWidgets('세션 종료가 시작되면 열린 시트와 새로 연 시트의 대표 밴드 조회를 차단한다', (tester) async {
+    const path = 'GET /api/v1/users/me/bands';
+    final api = ChatApiStub()
+      ..reply(path, {
+        'bands': [
+          {'bandId': 41, 'name': '첫 대표 밴드', 'role': 'LEADER'},
+        ],
+      });
+    final dio = chatTestDio(api);
+    final leaders = RemoteHostBandRepository(HostBandService(dio));
+    await _start(
+      tester,
+      {SecureStore.accessTokenKey: 'a'},
+      hostBands: leaders,
+      creation: ConcertCreationRepository.remote(
+        ConcertCreationService(dio),
+        leaders,
+      ),
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(HighfiveApp)),
+    );
+    await tester.tap(find.byKey(HomeView.createConcertKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(HostBandPickerSheet.optionKey(41)), findsOneWidget);
+    expect(api.requestsTo(path), hasLength(1));
+
+    // 로그아웃 응답이 지연되어 토큰이 남아 있어도 시트는 새 요청을 할 수 없다.
+    container.read(chatSessionGateProvider.notifier).close();
+    await tester.pumpAndSettle();
+    expect(container.read(sessionProvider).value?.accessToken, 'a');
+    expect(find.byKey(HostBandPickerSheet.emptyKey), findsOneWidget);
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(HomeView.createConcertKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(HostBandPickerSheet.emptyKey), findsOneWidget);
+    expect(api.requestsTo(path), hasLength(1));
+    expect(api.requestsTo('POST /api/v1/concerts'), isEmpty);
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pumpAndSettle();
+
+    api.reply(path, {
+      'bands': [
+        {'bandId': 52, 'name': '새 계정의 밴드', 'role': 'LEADER'},
+      ],
+    });
+    await container
+        .read(sessionProvider.notifier)
+        .signIn(const Session(accessToken: 'b'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(HomeView.createConcertKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(HostBandPickerSheet.optionKey(52)), findsOneWidget);
+    expect(find.byKey(HostBandPickerSheet.optionKey(41)), findsNothing);
+    expect(api.requestsTo(path), hasLength(2));
+  });
+
+  for (final origin in [AppRoutes.home, AppRoutes.my]) {
+    testWidgets('$origin 공연 생성 후 서버가 반환한 상세로 가고 뒤로 가면 출발 탭이다', (tester) async {
+      const leaderId = 42;
+      final concert = FakeMyConcertsRepository.samples.last;
+      final api = ChatApiStub()
+        ..reply('GET /api/v1/users/me/bands', {
+          'bands': [
+            {'bandId': leaderId, 'name': '새 밴드', 'role': 'LEADER'},
+          ],
+        })
+        ..reply('POST /api/v1/concerts', {
+          'concertId': concert.concertId,
+        }, status: 201);
+      final dio = chatTestDio(api);
+      final leaders = RemoteHostBandRepository(HostBandService(dio));
+      await _start(
+        tester,
+        {SecureStore.accessTokenKey: 'a'},
+        hostBands: leaders,
+        creation: ConcertCreationRepository.remote(
+          ConcertCreationService(dio),
+          leaders,
+        ),
+      );
+      final router = ProviderScope.containerOf(
+        tester.element(find.byType(HighfiveApp)),
+      ).read(routerProvider);
+      if (origin == AppRoutes.my) {
+        router.go(AppRoutes.my);
+        await tester.pumpAndSettle();
+      }
+      final create = origin == AppRoutes.home
+          ? find.byKey(HomeView.createConcertKey)
+          : find.descendant(
+              of: find.byType(MyConcertsSection),
+              matching: find.byType(AppButton),
+            );
+      await tester.ensureVisible(create);
+      await tester.tap(create);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(HostBandPickerSheet.optionKey(leaderId)),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(HostBandPickerSheet.nextKey));
+      await tester.pumpAndSettle();
+      await _submitConcert(tester, concert.title);
+
+      expect(
+        api.requestsTo('POST /api/v1/concerts').single.data['bandId'],
+        leaderId,
+      );
+      expect(
+        router.state.matchedLocation,
+        AppRoutes.showOf('${concert.concertId}'),
+      );
+      expect(
+        tester
+            .widget<ConcertDetailView>(find.byType(ConcertDetailView))
+            .concertId,
+        concert.concertId,
+      );
+      expect(find.byType(ConcertCreationView), findsNothing);
+      await tester.tap(find.byTooltip('뒤로'));
+      await tester.pumpAndSettle();
+      expect(router.state.matchedLocation, origin);
+      expect(
+        find.byType(origin == AppRoutes.home ? HomeView : MyPageView),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('홈에서 로컬 미리보기를 생성하면 음수 ID로 상세를 열지 않고 홈에 돌아온다', (tester) async {
+    final local = LocalConcertCreationRepository();
+    await _start(tester, {SecureStore.accessTokenKey: 'a'}, local: local);
+    await tester.tap(find.byKey(HomeView.createConcertKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(HostBandPickerSheet.optionKey(1)));
+    await tester.pump();
+    await tester.tap(find.byKey(HostBandPickerSheet.nextKey));
+    await tester.pumpAndSettle();
+    await _submitConcert(tester, '로컬 공연');
+
+    expect(local.concerts.keys.single, isNegative);
+    expect(find.byType(HomeView), findsOneWidget);
+    expect(find.byType(ConcertDetailView), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('모집 중인 공연 찾기는 팀 모집 탭으로 간다', (tester) async {

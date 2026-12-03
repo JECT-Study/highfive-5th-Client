@@ -60,27 +60,52 @@ class FakeConcertManagementRepository implements ConcertManagementRepository {
     final removed = _removedBandIds[concertId];
     if (removed == null) return detail;
     final recruitment = detail.recruitment;
-    final participants = await _participantReads.fetchParticipants(concertId);
+    final participants = await readRoster(concertId);
     checkAvailable(concertId);
     return detail.copyWith(
       myBandIds: detail.myBandIds.where((id) => !removed.contains(id)).toList(),
       recruitment: recruitment?.copyWith(
-        joinedTeamCount: participants
+        joinedTeamCount: participants.teams
             .where((team) => !team.isHost && !removed.contains(team.bandId))
             .length,
       ),
     );
   }
 
+  @protected
+  Future<ConcertRoster> readRoster(int concertId) =>
+      _participantReads.fetchParticipants(concertId);
+
   @override
-  Future<List<ConcertParticipant>> fetchParticipants(int concertId) async {
+  Future<ConcertRoster> fetchParticipants(int concertId) async {
     checkAvailable(concertId);
-    final participants = await _participantReads.fetchParticipants(concertId);
-    checkAvailable(concertId);
-    final removed = _removedBandIds[concertId] ?? const <int>{};
-    return List.unmodifiable(
-      participants.where((team) => !removed.contains(team.bandId)),
+    final participants = await readRoster(concertId);
+    final visible = visibleTeams(
+      concertId,
+      participants.teams,
+      (team) => team.bandId,
     );
+    if (identical(visible, participants.teams)) return participants;
+    return ConcertRoster(
+      visible,
+      emptySlotCount: switch (participants.emptySlotCount) {
+        final count? => count + participants.teams.length - visible.length,
+        null => null,
+      },
+    );
+  }
+
+  /// 조회 완료 시점의 세션과 숨김 상태를 적용한다. 저장된 ID 집합은 외부에 넘기지 않는다.
+  @protected
+  List<T> visibleTeams<T>(
+    int concertId,
+    List<T> teams,
+    int Function(T) bandId,
+  ) {
+    checkAvailable(concertId);
+    final removed = _removedBandIds[concertId];
+    if (removed == null || removed.isEmpty) return teams;
+    return teams.where((team) => !removed.contains(bandId(team))).toList();
   }
 
   @override
@@ -114,7 +139,7 @@ class FakeConcertManagementRepository implements ConcertManagementRepository {
     if (!ConcertAccess(detail).canManage) {
       throw const ApiException(statusCode: 403, code: 'AUTH_005');
     }
-    final matching = participants.where((team) => team.bandId == bandId);
+    final matching = participants.teams.where((team) => team.bandId == bandId);
     if (matching.isEmpty) {
       throw const ApiException(statusCode: 404, code: 'CONCERT_007');
     }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../../../core/error/app_exception.dart';
 import '../../models/concert_creation_failure.dart';
 import '../../models/concert_draft.dart';
@@ -5,6 +7,7 @@ import '../../models/concert_genre.dart';
 import '../../models/host_band.dart';
 import '../dto/concert_create_dto.dart';
 import '../services/concert_creation_service.dart';
+import 'host_band_repository.dart';
 import 'local_concert_creation_repository.dart';
 
 /// 합동공연을 만든다. 서버 오류는 [ConcertCreationFailure]로 바꿔 던진다.
@@ -13,29 +16,42 @@ import 'local_concert_creation_repository.dart';
 class ConcertCreationRepository {
   ConcertCreationRepository({LocalConcertCreationRepository? local})
     : _service = null,
+      _hostBands = null,
       _local = local ?? LocalConcertCreationRepository();
 
-  /// 로컬 HTTP 계약 테스트에서만 호출 어댑터를 명시적으로 주입한다.
-  ConcertCreationRepository.forContractTest(
-    ConcertCreationService service, {
-    LocalConcertCreationRepository? local,
-  }) : _service = service,
-       _local = local ?? LocalConcertCreationRepository();
+  ConcertCreationRepository.remote(
+    ConcertCreationService service,
+    RemoteHostBandRepository hostBands,
+  ) : _service = service,
+      _hostBands = hostBands,
+      _local = null;
 
   final ConcertCreationService? _service;
-  final LocalConcertCreationRepository _local;
+  final RemoteHostBandRepository? _hostBands;
+  final LocalConcertCreationRepository? _local;
   final _unconfirmedBands = <int>{};
+  final _inFlight = <int, Completer<void>>{};
 
-  /// 세션이 끝나면 로컬 미리보기 입력을 보관하지 않는다.
-  void clearLocalPreviews() => _local.clear();
+  void clearSession() {
+    _hostBands?.clearSession();
+    _local?.clear();
+    for (final request in _inFlight.values) {
+      if (!request.isCompleted) request.complete();
+    }
+    _inFlight.clear();
+    _unconfirmedBands.clear();
+  }
 
-  /// 폼을 열 때부터 전송 차단 이유를 표시한다. 임시 밴드의 로컬 생성은 허용한다.
   ConcertCreationFailureReason? blockReasonFor(HostBand band) {
-    if (band.isFixture) return null;
+    if (band.isFixture && _local != null) return null;
     if (_service == null) return ConcertCreationFailureReason.unavailable;
-    return _unconfirmedBands.contains(band.id)
-        ? ConcertCreationFailureReason.uncertain
-        : null;
+    if (_hostBands?.confirms(band) != true) {
+      return ConcertCreationFailureReason.forbidden;
+    }
+    if (_unconfirmedBands.contains(band.id) || _inFlight.containsKey(band.id)) {
+      return ConcertCreationFailureReason.uncertain;
+    }
+    return null;
   }
 
   /// [band]를 주최 팀으로 [draft] 공연을 만들고 공연 ID를 돌려준다. [draft]는 검증을 통과한 값이다.
@@ -45,20 +61,10 @@ class ConcertCreationRepository {
     ConcertDraft draft, {
     Future<void>? abandoned,
   }) async {
-    // 출처가 임시인 ID는 dev 서버에도 보내지 않는다.
-    if (band.isFixture) return _local.create(band, draft);
-    final service = _service;
-    if (service == null) {
-      throw const ConcertCreationFailure(
-        ConcertCreationFailureReason.unavailable,
-      );
+    if (blockReasonFor(band) case final reason?) {
+      throw ConcertCreationFailure(reason);
     }
-    // 결과 조회 계약이 생기기 전에는 재진입해도 같은 밴드의 원격 생성을 다시 보내지 않는다.
-    if (_unconfirmedBands.contains(band.id)) {
-      throw const ConcertCreationFailure(
-        ConcertCreationFailureReason.uncertain,
-      );
-    }
+    if (band.isFixture) return _local!.create(band, draft);
     final request = ConcertCreateRequestDto(
       bandId: band.id,
       title: draft.title.trim(),
@@ -70,17 +76,56 @@ class ConcertCreationRepository {
       performDate: _isoDate(draft.performDate!),
       rentalFee: draft.rentalFee,
     );
+    final cancellation = Completer<void>();
+    _inFlight[band.id] = cancellation;
+    unawaited(
+      abandoned?.then((_) {
+        if (!cancellation.isCompleted) cancellation.complete();
+      }),
+    );
     try {
-      return (await service.create(request, abandoned: abandoned)).concertId;
+      // 폼 입력 중 대표자가 바뀌었으면 POST를 보내지 않는다.
+      try {
+        await _hostBands!.fetchHostBands();
+      } catch (error) {
+        throw ConcertCreationFailure(
+          error is NetworkException
+              ? ConcertCreationFailureReason.network
+              : ConcertCreationFailureReason.rejected,
+          error,
+        );
+      }
+      if (cancellation.isCompleted || !_hostBands.confirms(band)) {
+        throw const ConcertCreationFailure(
+          ConcertCreationFailureReason.forbidden,
+        );
+      }
+      final result = await _service!.create(
+        request,
+        abandoned: cancellation.future,
+      );
+      if (!identical(_inFlight[band.id], cancellation)) {
+        throw const ConcertCreationFailure(
+          ConcertCreationFailureReason.forbidden,
+        );
+      }
+      return result.concertId;
+    } on ConcertCreationFailure {
+      rethrow;
     } catch (error) {
       // 네트워크 오류와 성공 응답 해석 오류를 이 외부 경계에서 같은 실패 모델로 바꾼다.
       final reason = error is AppException
           ? _reasonOf(error)
           : ConcertCreationFailureReason.uncertain;
-      if (reason == ConcertCreationFailureReason.uncertain) {
+      if (identical(_inFlight[band.id], cancellation) &&
+          reason == ConcertCreationFailureReason.uncertain) {
         _unconfirmedBands.add(band.id);
       }
       throw ConcertCreationFailure(reason, error);
+    } finally {
+      if (identical(_inFlight[band.id], cancellation)) {
+        _inFlight.remove(band.id);
+      }
     }
   }
 

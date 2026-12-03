@@ -5,4 +5,5 @@ import '../../data/repositories/lineup_repository.dart';
 
 final lineupRepositoryProvider = Provider<LineupRepository>(
   (ref) => getIt<LineupRepository>(),
+  dependencies: const [],
 );

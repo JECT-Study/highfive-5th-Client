@@ -36,6 +36,44 @@
   align-items: center;
 }
 
+/* V3 Fill/서브텍스트(1959:20282): 입력값 아래, 테두리 안 보조행 */
+.withSubtext {
+  height: var(--input-subtext-height);
+}
+
+.valueGroup {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--input-subtext-gap);
+}
+
+.valueGroup .input {
+  flex: none;
+  width: 100%;
+  line-height: var(--input-subtext-line-height);
+}
+
+.subtext {
+  overflow: hidden;
+  color: var(--color-label-neutral);
+  font: var(--text-body1-regular);
+  line-height: var(--input-subtext-line-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* V3 2Fill(1701:13048): 검색 간격 8, 값 Body-1(M) label.strong */
+.search {
+  gap: var(--input-search-gap);
+}
+
+.search .input {
+  color: var(--color-label-strong);
+  font: var(--text-body1-medium);
+}
+
 /* 오류 색은 포커스 중에도 유지한다 (.field:focus-within 뒤에 둔다) */
 .field.invalid {
   border-color: var(--color-status-destructive);

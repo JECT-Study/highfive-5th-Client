@@ -54,9 +54,9 @@ class _ControlledParticipantsRepository
       FakeConcertParticipantsRepository.sample;
 
   @override
-  Future<List<ConcertParticipant>> fetchParticipants(int concertId) {
+  Future<ConcertRoster> fetchParticipants(int concertId) {
     calls++;
-    return respond();
+    return respond().then(ConcertRoster.new);
   }
 }
 
@@ -69,6 +69,7 @@ Future<void> _pump(
   VoidCallback? onEdit,
   Widget Function(ConcertDetail concert)? feedTabBuilder,
   VoidCallback? onWriteFeedPost,
+  VoidCallback? onViewLineup,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -95,6 +96,7 @@ Future<void> _pump(
           onEdit: onEdit,
           feedTabBuilder: feedTabBuilder,
           onWriteFeedPost: onWriteFeedPost,
+          onViewLineup: onViewLineup,
           clock: () => DateTime(2026, 11, 28),
         ),
       ),
@@ -138,6 +140,27 @@ void main() {
           .map((avatar) => avatar.name),
       FakeConcertParticipantsRepository.sample.map((team) => team.name),
     );
+  });
+
+  testWidgets('공연 정보 탭에서 참여자가 라인업을 연다', (tester) async {
+    var opened = 0;
+    await _pump(tester, onViewLineup: () => opened++);
+
+    final lineupButton = find.byKey(ConcertInfoTab.viewLineupKey);
+    await tester.dragUntilVisible(
+      lineupButton.hitTestable(),
+      find.byType(CustomScrollView),
+      const Offset(0, -250),
+    );
+    await tester.tap(lineupButton);
+    expect(opened, 1);
+
+    await _pump(
+      tester,
+      concerts: FakeConcertRepository(forbiddenConcertIds: {12}),
+      onViewLineup: () => opened++,
+    );
+    expect(lineupButton, findsNothing);
   });
 
   testWidgets('불러오는 동안은 상단 바와 진행 표시만 보인다', (tester) async {
