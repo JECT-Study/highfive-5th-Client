@@ -34,6 +34,7 @@ import '../features/performances/presentation/providers/my_concerts_providers.da
 import '../features/performances/presentation/view_models/my_concerts_view_model.dart';
 import '../features/performances/presentation/views/concert_band_profile_view.dart';
 import '../features/performances/presentation/views/concert_detail_view.dart';
+import '../features/schedules/presentation/widgets/schedule_tab.dart';
 import '../features/performances/presentation/views/concert_edit_view.dart';
 import '../features/performances/presentation/views/my_concerts_section.dart';
 import '../features/recruitments/presentation/views/recruit_post_create_view.dart';
@@ -211,6 +212,25 @@ GoRoute concertShowRoute() => GoRoute(
             )
             ? (postId) =>
                   context.push<void>(AppRoutes.recruitDetailOf('$postId'))
+            : null,
+        scheduleTabBuilder: (concert) => ScheduleTab(
+          concertId: concert.concertId,
+          onOpenSchedule:
+              hasRoutePath(
+                GoRouter.of(context).configuration,
+                AppRoutes.showSchedule,
+              )
+              ? (scheduleId) => context.push<void>(
+                  AppRoutes.showScheduleOf(showId, '$scheduleId'),
+                )
+              : null,
+        ),
+        onAddSchedule:
+            hasRoutePath(
+              GoRouter.of(context).configuration,
+              AppRoutes.showScheduleNew,
+            )
+            ? () => context.push<void>(AppRoutes.showScheduleNewOf(showId))
             : null,
       ),
     );
