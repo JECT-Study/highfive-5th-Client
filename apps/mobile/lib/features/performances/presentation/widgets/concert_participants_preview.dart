@@ -64,8 +64,8 @@ class _ConcertParticipantsPreviewState
     final command = ref.watch(
       concertManagementViewModelProvider(widget.concertId),
     );
-    final teams = participants.value
-        ?.where((team) => !command.removedBandIds.contains(team.bandId))
+    final teams = participants.value?.teams
+        .where((team) => !command.removedBandIds.contains(team.bandId))
         .toList();
     String? summary;
     final Widget content;
@@ -84,19 +84,25 @@ class _ConcertParticipantsPreviewState
       );
     } else if (teams == null) {
       content = const LoadingView();
-    } else if (teams.isEmpty) {
+    } else if (teams.isEmpty &&
+        (participants.value?.emptySlotCount ?? 0) == 0) {
       content = const EmptyView(message: '아직 참여한 밴드가 없어요');
     } else {
       final recruitCount = widget.recruitTeamCount;
-      final openSlots = recruitCount == null
-          ? 0
-          : math.max(
-              0,
-              recruitCount - teams.where((team) => !team.isHost).length,
-            );
-      if (recruitCount != null) {
-        // 총 팀 수는 주최 팀을 포함한 목표 수다. 현재 roster로 계산해 빼기 후 남은 자리도 갱신한다.
-        final total = teams.length + openSlots;
+      final serverSlots = participants.value?.emptySlotCount;
+      final openSlots =
+          serverSlots ??
+          (recruitCount == null
+              ? 0
+              : math.max(
+                  0,
+                  recruitCount - teams.where((team) => !team.isHost).length,
+                ));
+      if (serverSlots != null || recruitCount != null) {
+        // 모집 목표에는 주최 팀이 포함되지 않는다. 삭제된 밴드도 서버의 차지한 자리 수에는 포함된다.
+        final total = recruitCount == null
+            ? teams.length + openSlots
+            : recruitCount + 1;
         summary = openSlots == 0
             ? '총 $total팀'
             : widget.recruiting

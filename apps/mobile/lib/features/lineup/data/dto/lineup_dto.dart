@@ -35,7 +35,7 @@ class LineupTeamDto {
       _$LineupTeamDtoFromJson(json);
 
   final int concertTeamId;
-  final int lineupOrder;
+  final int? lineupOrder;
   final bool isHost;
   final LineupBandDto band;
   final List<String> setlistPreview;

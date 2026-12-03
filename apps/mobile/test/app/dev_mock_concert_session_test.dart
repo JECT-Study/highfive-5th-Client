@@ -10,6 +10,7 @@ import 'package:highfive/core/di/locator.dart';
 import 'package:highfive/core/error/app_exception.dart';
 import 'package:highfive/core/storage/secure_store.dart';
 import 'package:highfive/features/auth/models/session.dart';
+import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/performances/data/repositories/dev_mock_concert_repository.dart';
 import 'package:highfive/features/performances/models/concert_edit_failure.dart';
@@ -17,6 +18,7 @@ import 'package:highfive/features/performances/models/concert_edit_form.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_detail_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_edit_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_management_providers.dart';
+import 'package:highfive/features/performances/presentation/providers/concert_participants_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_recruit_post_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/my_concerts_providers.dart';
 import 'package:highfive/features/recruitments/data/repositories/recruit_post_list_repository.dart';
@@ -101,6 +103,15 @@ void main() {
 
     await tester.runAsync(() async {
       final before = await details.fetchDetail(_id);
+      final roster = await scope
+          .read(concertParticipantsRepositoryProvider)
+          .fetchParticipants(_id);
+      expect(
+        roster.teams.where((team) => team.isHost).single.bandId,
+        before.hostBandId,
+      );
+      expect(roster.teams, hasLength(3));
+      expect(roster.emptySlotCount, 1);
       final postId = await scope
           .read(recruitPostRepositoryProvider)
           .create(_id, _draft);
@@ -149,6 +160,54 @@ void main() {
       ('PUT', '/api/v1/concerts/84'),
       ('POST', '/api/v1/recruit-posts/990101/close'),
     ]);
+  });
+
+  testWidgets('참여 팀·공연을 숨기면 같은 로그인 세션의 라인업·셋리스트에도 반영한다', (tester) async {
+    await _open(tester, http);
+    final scope = _scope(tester);
+    final lineup = scope.read(lineupRepositoryProvider);
+    final management = scope.read(concertManagementRepositoryProvider);
+    final before = await lineup.getLineup(_id);
+    final removed = before.teams.firstWhere((team) => !team.isHost).band.bandId;
+    await management.removeBand(_id, removed);
+    final remaining = await lineup.getLineup(_id);
+    final roster = await management.fetchParticipants(_id);
+    expect(
+      remaining.teams.map((team) => team.band.bandId),
+      roster.teams.map((team) => team.bandId),
+    );
+    expect(
+      remaining.teams.map((team) => team.band.bandId),
+      isNot(contains(removed)),
+    );
+    expect(remaining.emptySlotCount, before.emptySlotCount + 1);
+    expect(roster.emptySlotCount, remaining.emptySlotCount);
+    expect(lineup.supportsEditing(_id, bandId: removed), isFalse);
+    await expectLater(
+      lineup.getSetlist(_id, removed),
+      throwsA(isA<ApiException>()),
+    );
+    await management.deleteConcert(_id);
+    expect(lineup.supportsEditing(_id), isFalse);
+    await expectLater(
+      lineup.getLineup(_id),
+      throwsA(isA<ApiException>().having((e) => e.code, 'code', 'CONCERT_001')),
+    );
+    await expectLater(
+      lineup.saveSetlist(_id, 3, []),
+      throwsA(isA<ApiException>()),
+    );
+    await scope
+        .read(sessionProvider.notifier)
+        .signIn(const Session(accessToken: 'fixture-B'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      lineup.getLineup(84),
+      throwsA(isA<ApiException>().having((e) => e.code, 'code', 'AUTH_005')),
+    );
+    final fresh = _scope(tester).read(lineupRepositoryProvider);
+    expect((await fresh.getLineup(_id)).teams.length, before.teams.length);
+    expect(http.requests, isEmpty);
   });
 
   testWidgets('목업 공연 삭제 후 목록에서 빠지고 공연·공고 양쪽의 상세가 404가 된다', (tester) async {

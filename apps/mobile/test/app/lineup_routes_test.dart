@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/app/app.dart';
+import 'package:highfive/app/di.dart';
 import 'package:highfive/app/env.dart';
 import 'package:highfive/app/providers.dart';
 import 'package:highfive/app/router.dart';
@@ -20,9 +21,14 @@ import 'package:highfive/features/auth/presentation/view_models/session_view_mod
 import 'package:highfive/features/home/presentation/views/home_view.dart';
 import 'package:highfive/features/lineup/data/repositories/fake_lineup_repository.dart';
 import 'package:highfive/features/lineup/data/repositories/lineup_repository.dart';
+import 'package:highfive/features/lineup/models/lineup.dart';
 import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
 import 'package:highfive/features/lineup/presentation/views/lineup_view.dart';
 import 'package:highfive/features/lineup/presentation/views/setlist_view.dart';
+import 'package:highfive/features/performances/data/repositories/dev_mock_concert_repository.dart';
+
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import 'lineup_concert_fixture.dart';
 
@@ -37,21 +43,50 @@ class _Session extends SessionViewModel {
 
 const _boundary = ValueKey('lineup_capture');
 
-Future<ProviderContainer> _open(WidgetTester tester, String path) async {
+class _ReadOnlyLineup extends FakeLineupRepository {
+  final fetchedSetlists = <int>[];
+
+  @override
+  bool supportsEditing(int concertId, {int? bandId}) => false;
+
+  @override
+  Future<BandSetlist> getSetlist(int concertId, int bandId) {
+    fetchedSetlists.add(bandId);
+    return super.getSetlist(concertId, bandId);
+  }
+}
+
+Future<ProviderContainer> _open(
+  WidgetTester tester,
+  String path, {
+  LineupRepository Function()? createRepository,
+  bool concertPreview = false,
+}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(390, 844);
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  const env = AppEnv(
-    flavor: Flavor.prod,
+  final env = AppEnv(
+    flavor: concertPreview ? Flavor.dev : Flavor.prod,
+    concertMockEnabled: concertPreview,
     apiBaseUrl: 'https://example.invalid',
     kakaoNativeAppKey: '',
     googleIosClientId: '',
     googleServerClientId: '',
   );
-  getIt.registerFactory<LineupRepository>(FakeLineupRepository.new);
-  registerLineupConcertFixture();
   addTearDown(() => getIt.reset());
+  if (concertPreview) {
+    final previous = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+    setupDi(env);
+  } else {
+    getIt.registerFactory<LineupRepository>(
+      createRepository ?? FakeLineupRepository.new,
+    );
+    registerLineupConcertFixture();
+  }
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -104,6 +139,47 @@ void main() {
         'MaterialIcons',
       )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
     }
+  });
+
+  testWidgets('실공연 셋리스트 주소는 전체 곡 API를 부르지 않고 읽기 전용 라인업을 연다', (tester) async {
+    final repository = _ReadOnlyLineup();
+    final container = await _open(
+      tester,
+      AppRoutes.showSetlistOf('1', '3'),
+      createRepository: () => repository,
+    );
+    expect(
+      container.read(routerProvider).state.uri.path,
+      AppRoutes.showLineupOf(1),
+    );
+    expect(tester.widget<LineupView>(find.byType(LineupView)).readOnly, isTrue);
+    expect(find.byType(SetlistView), findsNothing);
+    expect(repository.fetchedSetlists, isEmpty);
+  });
+
+  testWidgets('목업 공연에서 숨긴 팀은 셋리스트 주소를 다시 열어도 되살아나지 않는다', (tester) async {
+    const concertId = DevMockConcertRepository.mockConcertId;
+    const bandId = 7;
+    final setlist = AppRoutes.showSetlistOf('$concertId', '$bandId');
+    final lineup = AppRoutes.showLineupOf(concertId);
+    final container = await _open(tester, setlist, concertPreview: true);
+    expect(find.byType(SetlistView), findsOneWidget);
+
+    final router = container.read(routerProvider);
+    router.go(lineup);
+    await tester.pumpAndSettle();
+    await container
+        .read(sessionConcertRepositoryProvider)
+        .removeBand(concertId, bandId);
+    router.go(setlist);
+    await tester.pumpAndSettle();
+
+    expect(router.state.uri.path, lineup);
+    expect(find.byType(SetlistView), findsNothing);
+    expect(find.byType(LineupView), findsOneWidget);
+    router.go(AppRoutes.showSetlistOf('$concertId', '3'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SetlistView), findsOneWidget);
   });
 
   testWidgets('잘못된 공연·밴드 딥링크는 홈으로 돌아간다', (tester) async {

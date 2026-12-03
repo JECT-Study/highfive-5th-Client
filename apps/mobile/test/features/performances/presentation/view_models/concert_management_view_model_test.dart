@@ -53,7 +53,7 @@ Future<ProviderContainer> _container(
     overrides: [
       if (participantsRead != null)
         concertParticipantsProvider(12)
-            .overrideWith((ref) => participantsRead()),
+            .overrideWith((ref) => participantsRead().then(ConcertRoster.new)),
       concertRepositoryProvider.overrideWithValue(
         FakeConcertRepository(concerts: [detail]),
       ),

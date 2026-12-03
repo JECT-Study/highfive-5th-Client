@@ -12,6 +12,7 @@ ConcertParticipantsDto _$ConcertParticipantsDtoFromJson(
   teams: (json['teams'] as List<dynamic>)
       .map((e) => ConcertParticipantDto.fromJson(e as Map<String, dynamic>))
       .toList(),
+  emptySlotCount: _integer(json['emptySlotCount'] as Object),
 );
 
 ConcertParticipantDto _$ConcertParticipantDtoFromJson(

@@ -1,4 +1,4 @@
-/// 라인업 조회 미연동. 서버가 공연의 삭제나 접근 거부를 알린 것이 아니다.
+/// 참여 팀 목록을 제공하지 않는 미리보기에서 사용한다.
 class ConcertLineupUnavailable implements Exception {
   const ConcertLineupUnavailable();
 }
