@@ -77,6 +77,7 @@ void main() {
     expect(service.calls, [('kakao', 'kakao-token')]);
     expect(session.accessToken, 'a');
     expect(session.refreshToken, 'r');
+    expect(session.provider, SocialProvider.kakao);
   });
 
   test('카카오 로그인을 취소하면 LoginCancelled를 던지고 서버에 보내지 않는다', () async {
@@ -98,8 +99,13 @@ void main() {
     final kakao = _FakeKakaoAuthService();
     final google = _FakeGoogleAuthService();
 
-    await AuthRepository(service, kakao, google).login(SocialProvider.google);
+    final session = await AuthRepository(
+      service,
+      kakao,
+      google,
+    ).login(SocialProvider.google);
 
+    expect(session.provider, SocialProvider.google);
     expect(google.calls, 1);
     expect(kakao.calls, 0);
     expect(service.calls, [('google', 'google-token')]);

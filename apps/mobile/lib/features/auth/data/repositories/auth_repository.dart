@@ -31,7 +31,8 @@ class AuthRepository {
         provider.name,
         providerToken: providerToken,
       );
-      return response.toModel();
+      // 서버는 어떤 계정으로 들어왔는지 돌려주지 않아, 누른 버튼을 세션에 담는다.
+      return response.toModel().copyWith(provider: provider);
     } on AppException catch (error) {
       throw LoginFailure(_reasonOf(error), error);
     }
