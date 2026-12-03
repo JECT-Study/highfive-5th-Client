@@ -21,6 +21,10 @@ abstract interface class PushService {
   /// 지금 OS 권한이 허용인지. 창을 띄우지 않는다.
   Future<bool> isPermitted();
 
+  /// OS가 아직 묻지 않았는지 (허용도 거부도 안 함). 이때만 OS 권한 창이 뜬다.
+  /// 이미 거부했으면 다시 물어도 창이 뜨지 않아 iOS 설정에서만 켤 수 있다.
+  Future<bool> canRequestPermission();
+
   /// 이 기기의 푸시 토큰. 권한이 없거나 받을 수 없으면 null.
   Future<String?> token();
 
@@ -53,6 +57,11 @@ class FirebasePushService implements PushService {
   Future<bool> isPermitted() async => _isAllowed(
     (await _messaging.getNotificationSettings()).authorizationStatus,
   );
+
+  @override
+  Future<bool> canRequestPermission() async =>
+      (await _messaging.getNotificationSettings()).authorizationStatus ==
+      AuthorizationStatus.notDetermined;
 
   static bool _isAllowed(AuthorizationStatus status) =>
       status == AuthorizationStatus.authorized ||
@@ -97,6 +106,9 @@ class UnavailablePushService implements PushService {
 
   @override
   Future<bool> isPermitted() async => false;
+
+  @override
+  Future<bool> canRequestPermission() async => false;
 
   @override
   Future<String?> token() async => null;

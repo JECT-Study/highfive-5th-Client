@@ -51,6 +51,9 @@ class _FakePushService implements PushService {
   Future<bool> isPermitted() async => permitted;
 
   @override
+  Future<bool> canRequestPermission() async => false;
+
+  @override
   Future<String?> token() {
     tokenCount++;
     return tokenResponse?.future ?? Future.value('token-$tokenCount');

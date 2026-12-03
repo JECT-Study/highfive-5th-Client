@@ -4,15 +4,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_icon.dart';
-import '../providers/notification_providers.dart';
 import '../view_models/notification_permission_view_model.dart';
 
-/// [child](로그인 화면) 위에 처음 한 번 "알림을 받아볼까요?"를 띄운다 (Figma 1965:11368).
+/// 로그인을 마치면 [child](로그인 화면) 위에 "알림을 받아볼까요?"를 띄운다 (Figma 1965:11368).
 ///
-/// 로그인 화면은 인증 기능이라 이 위젯을 모른다. 라우터가 감싼다.
+/// 로그인 화면은 인증 기능이라 이 위젯을 모른다. 라우터가 감싸고, 로그인에 성공했는지를 [ready]로
+/// 알려 준다. 답하기 전까지는 라우터가 로그인 화면에 머물게 하고, 새 사용자의 약관 동의 시트도 답한 뒤에 뜬다.
 class NotificationPermissionPrompt extends ConsumerStatefulWidget {
-  const NotificationPermissionPrompt({super.key, required this.child});
+  const NotificationPermissionPrompt({
+    super.key,
+    required this.ready,
+    required this.child,
+  });
 
+  /// 로그인에 성공했다 (약관 동의 전이어도).
+  final bool ready;
   final Widget child;
 
   @override
@@ -22,21 +28,17 @@ class NotificationPermissionPrompt extends ConsumerStatefulWidget {
 
 class _NotificationPermissionPromptState
     extends ConsumerState<NotificationPermissionPrompt> {
-  var _asked = false;
+  var _showing = false;
 
-  @override
-  void initState() {
-    super.initState();
+  void _maybeAsk() {
+    if (_showing || !widget.ready) return;
+    if (ref.read(notificationPermissionViewModelProvider) != true) return;
+    _showing = true;
     WidgetsBinding.instance.addPostFrameCallback((_) => _ask());
   }
 
   Future<void> _ask() async {
-    if (_asked || !ref.read(pushAvailableProvider)) return;
-    _asked = true;
-    final viewModel = ref.read(
-      notificationPermissionViewModelProvider.notifier,
-    );
-    if (!await viewModel.shouldAsk() || !mounted) return;
+    if (!mounted) return;
     final allow = await showAppDialog(
       context,
       icon: const _BellCircle(),
@@ -45,15 +47,16 @@ class _NotificationPermissionPromptState
       cancelLabel: '나중에',
       confirmLabel: '허용',
     );
-    await viewModel.answer(allow: allow);
+    await ref
+        .read(notificationPermissionViewModelProvider.notifier)
+        .answer(allow: allow);
   }
 
   @override
   Widget build(BuildContext context) {
-    // 답을 처리하는 동안 ViewModel이 사라지지 않게 구독한다.
-    if (ref.watch(pushAvailableProvider)) {
-      ref.watch(notificationPermissionViewModelProvider);
-    }
+    // 확인이 끝나거나(null → true) 로그인을 마치면(ready) 그때 띄운다.
+    ref.watch(notificationPermissionViewModelProvider);
+    _maybeAsk();
     return widget.child;
   }
 }
