@@ -5,6 +5,7 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/list/notification_row.dart';
 
@@ -38,9 +39,7 @@ class SettingsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    void notReady() => ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('준비 중이에요.')));
+    void notReady() => showAppToast(context, '준비 중이에요.');
 
     Future<void> confirmSignOut() async {
       if (await showAppDialog(

@@ -1,8 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/sdk/app_settings.dart';
+import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/list/notification_row.dart';
 import '../../models/notification_preferences.dart';
 import '../view_models/notification_settings_view_model.dart';
@@ -34,20 +33,7 @@ class NotificationSettingsSection extends ConsumerWidget {
               : (enabled) async {
                   final changed = await viewModel.setPushEnabled(enabled);
                   if (changed || !context.mounted) return;
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      SnackBar(
-                        content: const Text('휴대폰 설정에서 이 앱의 알림을 허용해 주세요.'),
-                        // 거부한 권한은 iOS 설정에서만 다시 켤 수 있다.
-                        action: defaultTargetPlatform == TargetPlatform.iOS
-                            ? SnackBarAction(
-                                label: '설정 열기',
-                                onPressed: openAppSettings,
-                              )
-                            : null,
-                      ),
-                    );
+                  showAppToast(context, '휴대폰 설정 > 알림에서 이 앱을 허용해 주세요.');
                 },
         ),
         for (final topic in NotificationTopic.values)

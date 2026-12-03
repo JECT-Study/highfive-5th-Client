@@ -204,7 +204,7 @@ Pink·Blue는 Figma에서 둘 다 Primary다. Gray-800은 Figma Icon 컴포넌�
 | 체크박스·라디오 | `AppCheckbox`·`AppRadio` / `Checkbox`·`Radio` | `Checkbox`, `Radio Button` |
 | 토글 | `AppToggle` / - | `Toggle` |
 | 필터 | `AppFilterChip` / - | `Filter` |
-| 안내 띠 | `AppNotice` / `Notice` | `Notice` |
+| 안내 띠 (토스트는 `showAppToast`) | `AppNotice` / `Notice` | `Notice` |
 | 다이얼로그 | `AppDialog`·`showAppDialog` / `Dialog` | `Dialog` |
 | 바텀시트 | `AppBottomSheet`·`showAppBottomSheet`·`AppModalHeader` / - | `BottomSheet`, `ModalHeader` |
 | 목록 한 줄 | `AppListRow` / - | `ListRow` |
