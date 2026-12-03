@@ -12,7 +12,9 @@ import '../../models/chat_room.dart';
 import '../providers/chat_providers.dart';
 import '../view_models/chat_command_view_model.dart';
 import '../view_models/chat_inbox_view_model.dart';
+import '../view_models/chat_leave_view_model.dart';
 import '../widgets/chat_inbox_list.dart';
+import '../widgets/chat_leave_confirmation.dart';
 import '../widgets/chat_status.dart';
 
 /// Layout: 상단 제목·탭 고정, 본문 ListView 한 곳만 스크롤한다.
@@ -40,6 +42,23 @@ class ChatListView extends ConsumerStatefulWidget {
 
 class _ChatListViewState extends ConsumerState<ChatListView> {
   ChatInboxTab _tab = ChatInboxTab.all;
+  String? _leaveRoomId;
+
+  Future<void> _confirmLeave(String roomId) {
+    final tab = _tab;
+    setState(() => _leaveRoomId = roomId);
+    return confirmChatRoomLeave(
+      context,
+      ref,
+      roomId: roomId,
+      isCurrentRoom: () => widget.isActive && _tab == tab,
+      canLeave: () {
+        final items = ref.read(chatInboxProvider(tab)).asData?.value;
+        return items?.any((item) => item.roomId == roomId && item.canLeave) ==
+            true;
+      },
+    );
+  }
 
   @override
   void didUpdateWidget(ChatListView oldWidget) {
@@ -56,6 +75,9 @@ class _ChatListViewState extends ConsumerState<ChatListView> {
     final inbox = ref.watch(chatInboxProvider(_tab));
     final command = ref.watch(chatCommandProvider);
     final repository = ref.watch(chatRepositoryProvider);
+    final leave = _leaveRoomId == null
+        ? null
+        : ref.watch(chatLeaveProvider(_leaveRoomId!));
     return Scaffold(
       appBar: AppTopBar(
         title: '메시지',
@@ -96,11 +118,14 @@ class _ChatListViewState extends ConsumerState<ChatListView> {
                 ),
               ),
             if (command.hasError) ChatStatus(error: command.error!),
+            if (leave?.error case final error?) ChatStatus(error: error),
             AppTabList(
               labels: const ['전체', '받은 문의', '보낸 문의', '공연 채팅'],
               selectedIndex: _tab.index,
-              onSelected: (index) =>
-                  setState(() => _tab = ChatInboxTab.values[index]),
+              onSelected: (index) => setState(() {
+                _tab = ChatInboxTab.values[index];
+                _leaveRoomId = null;
+              }),
             ),
             Expanded(
               child: inbox.when(
@@ -116,9 +141,11 @@ class _ChatListViewState extends ConsumerState<ChatListView> {
                   ),
                 ),
                 data: (items) => ChatInboxList(
+                  key: ValueKey((repository, _tab)),
                   tab: _tab,
                   items: items,
                   onOpenRoom: widget.onOpenRoom,
+                  onLeaveRoom: leave?.isLoading == true ? null : _confirmLeave,
                 ),
               ),
             ),

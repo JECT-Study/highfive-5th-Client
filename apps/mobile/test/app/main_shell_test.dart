@@ -14,7 +14,6 @@ import 'package:highfive/features/auth/presentation/providers/session_providers.
 import 'package:highfive/features/chat/presentation/views/chat_list_view.dart';
 import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart';
 import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
-import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/home/presentation/views/home_view.dart';
 import 'package:highfive/features/my_page/presentation/views/my_page_view.dart';
 import 'package:highfive/features/recruitments/presentation/views/recruitment_list_view.dart';

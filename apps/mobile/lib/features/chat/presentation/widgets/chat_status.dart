@@ -36,6 +36,9 @@ class ChatStatus extends StatelessWidget {
       ChatFailure.ownPost => '우리 밴드의 공고에는 문의할 수 없어요.',
       ChatFailure.postClosed => '마감되었거나 문의할 수 없는 공고예요.',
       ChatFailure.inquiryBusy => '문의가 동시에 접수됐어요. 잠시 후 다시 시도해 주세요.',
+      ChatFailure.invalidReadPosition => '현재 대화에서 읽은 위치를 확인할 수 없어요.',
+      ChatFailure.notAnswerable => '참가 수락이나 거절은 공고 문의방에서만 할 수 있어요.',
+      ChatFailure.concertNotEnded => '공연이 끝난 뒤에 채팅방에서 나갈 수 있어요.',
       ChatFailure.concertMissing => '공연이 삭제되어 수락할 수 없어요.',
       null => fallbackMessage,
     };

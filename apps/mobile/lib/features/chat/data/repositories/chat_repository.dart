@@ -3,12 +3,17 @@ import '../../models/chat_room.dart';
 import '../../models/chat_room_summary.dart';
 import '../../models/inquiry_decision.dart';
 
+/// 합동공연 페이지에서 서버가 발급한 공연 채팅방을 찾는다.
+abstract interface class ConcertChatLookup {
+  Future<String> findConcertRoom(int concertId);
+}
+
 /// 한 로그인 수명에 묶인 핸들. 서버 계약은 docs/api/chat.md.
 /// 권한은 서버가 방마다 알려 준 값([ChatRoom.access]·[ChatRoom.viewer])만 쓰고,
 /// 인증 토큰에서 역할을 추론하지 않는다.
 abstract interface class ChatRepository {
   /// 이 핸들의 권한 임기. 폐기된 핸들이면 [ChatFailure.sessionEnded]를 던진다.
-  /// 명세 없음: 대표자 변경 안내 API가 없어 실서버 구현은 항상 0이다.
+  /// 화면에 보인 권한으로 시작한 명령이 대표자 변경 후 실행되는 것을 막는다.
   int get roleRevision;
 
   /// 공고에 문의한다. [bandId]는 내가 대표자인 밴드.

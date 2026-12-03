@@ -16,6 +16,7 @@ import 'package:highfive/shared/widgets/message/chat_top_bar.dart';
 
 class _RoomRepository extends Fake implements ChatRepository {
   final leaves = <String>[];
+  var canLeave = true;
   Completer<void> response = Completer<void>();
 
   @override
@@ -28,7 +29,11 @@ class _RoomRepository extends Fake implements ChatRepository {
       target: ChatDemoFixture.target,
       kind: ChatRoomKind.inquiry,
       messages: const [],
-      access: const ChatRoomAccess(canSend: false, canDecide: false),
+      access: ChatRoomAccess(
+        canSend: false,
+        canDecide: false,
+        canLeave: canLeave,
+      ),
       viewer: const ChatViewer(teamIds: {'2'}),
     ),
   );
@@ -45,13 +50,14 @@ Future<void> _pump(
   ProviderContainer container,
   void Function() onBack, {
   String roomId = '1',
+  VoidCallback? onLeft,
 }) async {
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
         theme: AppTheme.light,
-        home: ChatRoomView(roomId: roomId, onBack: onBack),
+        home: ChatRoomView(roomId: roomId, onBack: onBack, onLeft: onLeft),
       ),
     ),
   );
@@ -110,6 +116,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.leaves, ['1', '1']);
     expect(backs, 1);
+  });
+
+  testWidgets('방 나가기 권한을 잃으면 메뉴가 숨고 열어 둔 확인창으로도 나갈 수 없다', (tester) async {
+    final repository = _RoomRepository();
+    final container = ProviderContainer(
+      overrides: [chatRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+    await _pump(tester, container, () {});
+    await _openConfirmation(tester);
+    repository.canLeave = false;
+    container.invalidate(chatRoomProvider('1'));
+    await tester.pumpAndSettle();
+    await _respond(tester, confirm: true);
+    expect(
+      tester.widget<ChatTopBar>(find.byType(ChatTopBar)).showMore,
+      isFalse,
+    );
+    expect(repository.leaves, isEmpty);
+  });
+
+  testWidgets('나가기 성공은 일반 뒤로 가기와 구별해 메시지함으로 이동한다', (tester) async {
+    final repository = _RoomRepository();
+    final container = ProviderContainer(
+      overrides: [chatRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+    var backs = 0;
+    var leaves = 0;
+    await _pump(tester, container, () => backs++, onLeft: () => leaves++);
+    await _openConfirmation(tester);
+    await _respond(tester, confirm: true);
+    repository.response.complete();
+    await tester.pumpAndSettle();
+    expect(leaves, 1);
+    expect(backs, 0);
   });
 
   testWidgets('확인창이 열린 사이 세션이 바뀌면 어떤 계정의 방도 숨기지 않는다', (tester) async {

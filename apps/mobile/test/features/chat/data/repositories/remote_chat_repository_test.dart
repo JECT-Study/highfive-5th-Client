@@ -21,6 +21,7 @@ const _hideRoom = 'POST /api/v1/chat-rooms/3/leave';
 const _inquiry = 'POST /api/v1/chat-rooms/inquiries';
 const _topic = '/topic/chat-rooms/3';
 const _read = 'PATCH /api/v1/chat-rooms/3/read';
+const _byConcert = 'GET /api/v1/chat-rooms/concerts/7';
 
 Matcher _fails(ChatFailure reason) => throwsA(
   isA<ChatException>().having((error) => error.reason, 'reason', reason),
@@ -47,6 +48,29 @@ Map<String, Object?> _inboxJson(
   List<Map<String, Object?>> rooms, {
   bool hasNext = false,
 }) => {'content': rooms, 'hasNext': hasNext};
+
+Map<String, Object?> _concertDetail({bool canWrite = true}) => {
+  ...chatDetailJson(myBandIds: [5, 2], canWrite: canWrite),
+  'type': 'CONCERT',
+  'targetBand': null,
+  'inquirerBand': null,
+  'recruitPostId': null,
+  'inquiryStatus': null,
+  'canLeave': false,
+  'participantBands': [
+    {'bandId': 3, 'name': '오프비트'},
+    {'bandId': 5, 'name': '북극성'},
+    {'bandId': 2, 'name': '소음공장'},
+  ],
+};
+
+Map<String, Object?> _leaderChanged(int id) => {
+  ...chatMessageJson(id, systemType: 'LEADER_CHANGED'),
+  'senderBandId': null,
+  'subjectBandId': 5,
+  'subjectUserId': 42,
+  'subjectNickname': '새리더',
+};
 
 void main() {
   late ChatApiStub api;
@@ -166,9 +190,26 @@ void main() {
       );
     });
 
-    test('공연 채팅 탭은 지원되지 않는 필터를 서버에 보내지 않는다', () async {
-      expect(await repository.inbox(tab: ChatInboxTab.concert).first, isEmpty);
-      expect(api.requests, isEmpty);
+    test('공연 탭은 서버 필터를 쓰고 공연 제목과 나가기 권한을 읽는다', () async {
+      final summary = {
+        ..._summaryJson(3),
+        'type': 'CONCERT',
+        'direction': null,
+        'counterpartBand': null,
+        'inquiryStatus': null,
+        'canLeave': false,
+      };
+      api.reply(_inbox, _inboxJson([summary]));
+
+      final room =
+          (await repository.inbox(tab: ChatInboxTab.concert).first).single;
+
+      expect(api.requestsTo(_inbox).single.queryParameters['tab'], 'CONCERT');
+      expect(room.kind, ChatRoomKind.performance);
+      expect(room.name, summary['concertTitle']);
+      expect(room.direction, isNull);
+      expect(room.decision, isNull);
+      expect(room.canLeave, isFalse);
     });
 
     test('나가기에 성공하면 현재 탭을 다시 조회하고 같은 방을 링크로 열 수 있다', () async {
@@ -210,6 +251,15 @@ void main() {
       expect(api.requestsTo(_inbox), hasLength(1));
       await repository.leaveRoom('3');
       expect(await next(events), isEmpty);
+    });
+
+    test('공연 종료 전 나가기 거부는 재시도 없이 서버 오류를 전달한다', () async {
+      api.fail(_hideRoom, 400, 'CHAT_009');
+      await expectLater(
+        repository.leaveRoom('3'),
+        _fails(ChatFailure.concertNotEnded),
+      );
+      expect(api.requestsTo(_hideRoom), hasLength(1));
     });
 
     for (final systemType in ['ACCEPTED', 'REJECTED']) {
@@ -281,6 +331,43 @@ void main() {
   });
 
   group('방 들어가기', () {
+    test('공연 바로가기는 공연 ID로 조회하여 새 방을 만들지 않고 서버 방 ID를 반환한다', () async {
+      api.reply(_byConcert, _concertDetail());
+
+      expect(await repository.findConcertRoom(7), '3');
+      expect(api.requestsTo(_byConcert), hasLength(1));
+    });
+
+    test('첫 합류 전 공연방 404는 방 없음으로 표시한다', () async {
+      api.fail(_byConcert, 404, 'CHAT_001');
+      await expectLater(
+        repository.findConcertRoom(7),
+        _fails(ChatFailure.roomMissing),
+      );
+    });
+
+    test('공연방은 문의 대상 없이 참여 팀 순서와 권한을 보존한다', () async {
+      api
+        ..reply(_detail, _concertDetail())
+        ..reply(_messages, chatPageJson([]))
+        ..reply(_send, chatMessageJson(11, bandId: 5), status: 201);
+      final (_, room) = await enter();
+
+      expect(room.kind, ChatRoomKind.performance);
+      expect(room.teams.map((team) => team.id), ['3', '5', '2']);
+      expect(room.viewer.teamIds, {'5', '2'});
+      expect(room.access.canSend, isTrue);
+      expect(room.access.canLeave, isFalse);
+      expect(room.access.canDecide, isFalse);
+      expect(room.decision, isNull);
+
+      await repository.send('3', '안녕하세요', bandId: '5');
+      expect(api.requestsTo(_send).single.data, {
+        'content': '안녕하세요',
+        'bandId': 5,
+      });
+    });
+
     test('최신순으로 받은 메시지를 오래된 순으로 두고 방 권한을 담는다', () async {
       api
         ..reply(
@@ -594,6 +681,184 @@ void main() {
     });
   });
 
+  group('대표자 변경', () {
+    test('상세 재조회 실패 뒤 일반 메시지가 와도 오류를 유지하고 재연결 성공 시 복구한다', () async {
+      api
+        ..reply(_detail, _concertDetail())
+        ..reply(_messages, chatPageJson([11]));
+      final (events, _) = await enter();
+      await connect(events);
+      final failure = Completer<Object>();
+      final observer = repository
+          .watchRoom('3')
+          .listen(
+            (_) {},
+            onError: (Object error) {
+              if (!failure.isCompleted) failure.complete(error);
+            },
+          );
+      addTearDown(observer.cancel);
+      final serverError = isA<ApiException>().having(
+        (e) => e.statusCode,
+        'status',
+        500,
+      );
+
+      api.fail(_detail, 500, 'COMMON_999');
+      socket.push(_topic, _leaderChanged(12));
+      expect(await failure.future.timeout(chatTestTimeout), serverError);
+      socket.push(_topic, chatMessageJson(13));
+      await pumpEventQueue();
+      await expectLater(
+        repository.watchRoom('3').first.timeout(chatTestTimeout),
+        throwsA(serverError),
+      );
+      await expectLater(
+        repository.send('3', '권한 미확인'),
+        _fails(ChatFailure.forbidden),
+      );
+
+      api.reply(_detail, _concertDetail());
+      final waiting = delays.next;
+      socket.drop();
+      await waiting;
+      final connecting = socket.nextConnect;
+      delays.finish();
+      await connecting;
+      socket.open();
+      await pumpEventQueue();
+
+      final recovered = await repository
+          .watchRoom('3')
+          .first
+          .timeout(chatTestTimeout);
+      expect(recovered.messages.map((message) => message.id), [
+        '11',
+        '12',
+        '13',
+      ]);
+      expect(recovered.access.canSend, isTrue);
+      api.reply(_send, chatMessageJson(14), status: 201);
+      await repository.send('3', '권한 복구');
+      expect(api.requestsTo(_send), hasLength(1));
+    });
+
+    test('다른 밴드의 대표자 변경은 표시하고 상세를 갱신하되 내 발신 권한은 유지한다', () async {
+      api
+        ..reply(_detail, _concertDetail())
+        ..reply(_messages, chatPageJson([11]));
+      final (events, initial) = await enter();
+      await connect(events);
+      final revision = initial.access.roleRevision;
+      final before = api.requestsTo(_detail).length;
+      final requested = Completer<void>();
+      final detail = api.hold(_detail, requested: requested);
+
+      socket.push(_topic, {..._leaderChanged(12), 'subjectBandId': 3});
+      await requested.future.timeout(chatTestTimeout);
+      final pending = await next(events);
+      expect(pending.messages.last.kind, ChatMessageKind.handover);
+      expect(pending.messages.last.text, contains('오프비트'));
+      expect(pending.access.canSend, isTrue);
+      expect(pending.access.roleRevision, revision);
+
+      detail.complete(_concertDetail());
+      await pumpEventQueue();
+      final refreshed = await repository
+          .watchRoom('3')
+          .first
+          .timeout(chatTestTimeout);
+      expect(api.requestsTo(_detail), hasLength(before + 1));
+      expect(refreshed.access.canSend, isTrue);
+      expect(refreshed.access.roleRevision, revision);
+      expect(repository.roleRevision, revision);
+    });
+
+    test('중복 대표자 변경 알림은 한 번만 반영하고 최신 쓰기 권한으로 바꾼다', () async {
+      api
+        ..reply(_detail, _concertDetail())
+        ..reply(_messages, chatPageJson([11, 10]));
+      final (events, _) = await enter();
+      await connect(events);
+      final before = api.requestsTo(_detail).length;
+      final requested = Completer<void>();
+      final detail = api.hold(_detail, requested: requested);
+      socket.push(_topic, _leaderChanged(12));
+      await requested.future.timeout(chatTestTimeout);
+      await expectLater(
+        repository.send('3', '권한 확인 중'),
+        _fails(ChatFailure.forbidden),
+      );
+      expect(api.requestsTo(_send), isEmpty);
+      socket.push(_topic, _leaderChanged(12));
+      detail.complete(_concertDetail(canWrite: false));
+
+      var room = await next(events);
+      while (room.access.canSend ||
+          room.messages.last.kind != ChatMessageKind.handover) {
+        room = await next(events);
+      }
+      expect(room.messages.where((m) => m.id == '12'), hasLength(1));
+      expect(room.messages.last.text, contains('새리더'));
+      expect(room.messages.last.text, contains('북극성'));
+      expect(room.decisionAfterMessageId, isNull);
+      expect(api.requestsTo(_detail), hasLength(before + 1));
+    });
+
+    test('대표자 변경이 연달아 오면 늦게 끝난 첫 상세가 전송 권한을 되살리지 않는다', () async {
+      api
+        ..reply(_detail, _concertDetail())
+        ..reply(_messages, chatPageJson([11]));
+      final (events, _) = await enter();
+      await connect(events);
+      final requested = Completer<void>();
+      final stale = api.hold(_detail, requested: requested);
+      socket.push(_topic, _leaderChanged(12));
+      await requested.future.timeout(chatTestTimeout);
+      api.reply(_detail, _concertDetail(canWrite: false));
+      socket.push(_topic, _leaderChanged(13));
+      stale.complete(_concertDetail());
+      await pumpEventQueue();
+
+      final current = await repository
+          .watchRoom('3')
+          .first
+          .timeout(chatTestTimeout);
+      expect(current.access.canSend, isFalse);
+      expect(current.messages.map((message) => message.id), ['11', '12', '13']);
+      await expectLater(
+        repository.send('3', '권한 없음'),
+        _fails(ChatFailure.forbidden),
+      );
+      expect(api.requestsTo(_send), isEmpty);
+    });
+
+    test('이전 방에서 늦게 끝난 대표자 재조회가 다시 연 방의 읽기 권한을 바꾸지 않는다', () async {
+      api
+        ..reply(_detail, chatDetailJson())
+        ..reply(_messages, chatPageJson([11, 10]));
+      final (previous, _) = await enter();
+      await connect(previous);
+      final requested = Completer<void>();
+      final oldDetail = api.hold(_detail, requested: requested);
+      socket.push(_topic, _leaderChanged(12));
+      await requested.future.timeout(chatTestTimeout);
+      await previous.cancel();
+
+      api.reply(_detail, chatDetailJson(canWrite: false));
+      final (current, room) = await enter();
+      expect(room.access.canSend, isFalse);
+      oldDetail.complete(chatDetailJson(canWrite: true));
+      await connect(current);
+      socket.push(_topic, chatMessageJson(13));
+      var latest = await next(current);
+      while (latest.messages.last.id != '13') {
+        latest = await next(current);
+      }
+      expect(latest.access.canSend, isFalse);
+    });
+  });
+
   group('실시간', () {
     setUp(() {
       api
@@ -689,6 +954,36 @@ void main() {
         '12',
         '13',
       ]);
+      expect(socket.subscriptions.keys, [_topic]);
+    });
+
+    test('끊긴 동안 대표가 바뀌면 소켓 알림을 놓쳐도 다시 연결할 때 권한을 갱신한다', () async {
+      final (events, initial) = await enter();
+      expect(initial.access.canSend, isTrue);
+      await connect(events);
+      final before = api.requestsTo(_detail).length;
+      final waiting = delays.next;
+      socket.drop();
+      await waiting;
+      api
+        ..reply(_detail, chatDetailJson(canWrite: false))
+        ..reply(_messages, chatPageJson([12, 11, 10]));
+
+      final connecting = socket.nextConnect;
+      delays.finish();
+      await connecting;
+      var room = await connect(events);
+      while (room.access.canSend || room.messages.last.id != '12') {
+        room = await next(events);
+      }
+
+      expect(api.requestsTo(_detail), hasLength(before + 1));
+      expect(room.messages.map((message) => message.id), ['10', '11', '12']);
+      await expectLater(
+        repository.send('3', '전송'),
+        _fails(ChatFailure.forbidden),
+      );
+      expect(api.requestsTo(_send), isEmpty);
       expect(socket.subscriptions.keys, [_topic]);
     });
 
@@ -895,6 +1190,24 @@ void main() {
         repository.send('3', '안녕하세요'),
         _fails(ChatFailure.offline),
       );
+    });
+
+    test('전송이 거절돼도 팀원으로 읽을 수 있으면 상세를 갱신하고 구독을 유지한다', () async {
+      final (events, _) = await enter();
+      await connect(events);
+      api
+        ..fail(_send, 403, 'AUTH_005')
+        ..reply(_detail, chatDetailJson(canWrite: false));
+
+      await expectLater(
+        repository.send('3', '메시지'),
+        _fails(ChatFailure.forbidden),
+      );
+      var room = await next(events);
+      while (room.access.canSend) {
+        room = await next(events);
+      }
+      expect(socket.subscriptions.keys, contains(_topic));
     });
 
     test('표에 없는 서버 오류는 원래 오류를 그대로 던진다', () async {
@@ -1105,6 +1418,32 @@ void main() {
       }
     }
 
+    test('공연방은 최신 쪽을 받아도 읽지 않고 화면에 실제 보인 마지막 메시지까지 읽는다', () async {
+      api
+        ..reply(_detail, {..._concertDetail(), 'myLastReadMessageId': null})
+        ..reply(
+          _messages,
+          chatPageJson(
+            List.generate(30, (i) => 60 - i),
+            hasNext: true,
+            nextCursor: 31,
+          ),
+        )
+        ..reply(_read, null);
+      final (_, room) = await enter();
+      await settle();
+      expect(room.hasOlder, isTrue);
+      expect(sentReads(), isEmpty);
+
+      see(['55', '60']);
+      await settle();
+      expect(sentReads(), [60]);
+      expect(api.requestsTo(_messages), hasLength(1));
+      see(['55']);
+      await settle();
+      expect(sentReads(), [60]);
+    });
+
     test('안 본 메시지가 사이에 있으면 올리지 않고 이어서 본 만큼만 누적해 올린다', () async {
       api.reply(_read, null);
       await enterWithCursor(9, chatPageJson([12, 11, 10]));
@@ -1226,6 +1565,23 @@ void main() {
       }
 
       expect(count, 2);
+    });
+
+    test('공연방을 닫을 때 앞선 읽음 응답이 늦어도 닫기 전 본 최신 위치를 보낸다', () async {
+      final requested = Completer<void>();
+      api
+        ..reply(_detail, {..._concertDetail(), 'myLastReadMessageId': 9})
+        ..reply(_messages, chatPageJson([12, 11, 10]));
+      final held = api.hold(_read, requested: requested);
+      api.reply(_read, null);
+      final (room, _) = await enter();
+      see(['10']);
+      await requested.future.timeout(chatTestTimeout);
+      see(['11', '12']);
+      await room.cancel();
+      held.complete(null);
+      await settle();
+      expect(sentReads(), [10, 12]);
     });
 
     test('방을 나갔거나 폐기된 뒤 끝난 응답은 새 읽음 요청을 만들지 않는다', () async {

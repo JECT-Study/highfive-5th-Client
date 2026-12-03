@@ -4,30 +4,40 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/widgets/message/inquiry_list_item.dart';
+import '../../../../shared/widgets/message/message_swipe_row.dart';
 import '../../../../shared/widgets/message/message_tag.dart';
 import '../../models/chat_inbox_item.dart';
 
-class ChatInboxList extends StatelessWidget {
+class ChatInboxList extends StatefulWidget {
   const ChatInboxList({
     super.key,
     required this.items,
     required this.onOpenRoom,
+    this.onLeaveRoom,
     this.tab = ChatInboxTab.all,
   });
 
   final List<ChatInboxItem> items;
   final ValueChanged<String> onOpenRoom;
+  final ValueChanged<String>? onLeaveRoom;
   final ChatInboxTab tab;
 
   @override
+  State<ChatInboxList> createState() => _ChatInboxListState();
+}
+
+class _ChatInboxListState extends State<ChatInboxList> {
+  String? _revealedRoomId;
+
+  @override
   Widget build(BuildContext context) {
-    if (items.isEmpty) {
+    if (widget.items.isEmpty) {
       return Center(
         key: const ValueKey('chat_inbox_empty'),
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.x5),
           child: Text(
-            switch (tab) {
+            switch (widget.tab) {
               ChatInboxTab.all => '아직 대화가 없어요.\n팀의 문의와 공연 채팅이 여기에 표시돼요.',
               ChatInboxTab.sent => '아직 보낸 문의가 없어요.\n팀에서 보낸 문의가 여기에 표시돼요.',
               ChatInboxTab.received => '아직 받은 문의가 없어요.\n공고에 문의가 오면 여기에 표시돼요.',
@@ -44,9 +54,9 @@ class ChatInboxList extends StatelessWidget {
     return ListView.builder(
       key: const PageStorageKey('chat_inbox_list'),
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
-      itemCount: items.length,
+      itemCount: widget.items.length,
       itemBuilder: (context, index) {
-        final item = items[index];
+        final item = widget.items[index];
         final local = item.updatedAt?.toLocal();
         final hour = local == null
             ? null
@@ -54,10 +64,10 @@ class ChatInboxList extends StatelessWidget {
             ? 12
             : local.hour % 12;
         final minute = local?.minute.toString().padLeft(2, '0');
-        return InquiryListItem(
+        final row = InquiryListItem(
           key: ValueKey('chat_inbox_room_${item.roomId}'),
           name: item.name,
-          subtitle: item.subtitle,
+          subtitle: item.subtitle.isEmpty ? null : item.subtitle,
           message: item.message,
           time: local == null
               ? ''
@@ -74,7 +84,21 @@ class ChatInboxList extends StatelessWidget {
             ),
             ChatInboxTab.concert || ChatInboxTab.all => null,
           },
-          onTap: () => onOpenRoom(item.roomId),
+          onTap: () => widget.onOpenRoom(item.roomId),
+        );
+        final onLeave = widget.onLeaveRoom;
+        if (!item.canLeave || onLeave == null) return row;
+        return MessageSwipeRow(
+          key: ValueKey('chat_inbox_swipe_${item.roomId}'),
+          actionLabel: '나가기',
+          revealed: _revealedRoomId == item.roomId,
+          onRevealedChanged: (open) =>
+              setState(() => _revealedRoomId = open ? item.roomId : null),
+          onAction: () {
+            setState(() => _revealedRoomId = null);
+            onLeave(item.roomId);
+          },
+          child: row,
         );
       },
     );

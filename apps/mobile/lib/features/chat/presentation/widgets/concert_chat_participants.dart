@@ -48,7 +48,9 @@ class ConcertChatParticipants extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      '참여자 ${room.participants.length}명',
+                      room.participants.isEmpty
+                          ? '참여 팀 ${room.teams.length}팀'
+                          : '참여자 ${room.participants.length}명',
                       style: styles.body1Bold,
                     ),
                   ),

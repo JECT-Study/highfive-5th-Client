@@ -17,10 +17,12 @@ class ChatRoomSummary {
     this.lastActivityAt,
     this.decision = InquiryDecision.pending,
     this.unreadCount,
-  });
+    bool? canLeave,
+  }) : canLeave = canLeave ?? kind == ChatRoomKind.inquiry;
 
   final String id;
   final ChatRoomKind kind;
+  final bool canLeave;
 
   /// 문의방은 상대 밴드 이름, 공연방은 공연 제목.
   final String name;
