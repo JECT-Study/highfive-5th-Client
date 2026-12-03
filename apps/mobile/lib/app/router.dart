@@ -594,8 +594,10 @@ final routerProvider = Provider<GoRouter>(
                         builder: (context, route, _) => HomeRecruitingSection(
                           isActive: route.uri.path == AppRoutes.home,
                           onSeeAll: () => context.go(AppRoutes.recruit),
-                          // 공고 상세(/recruit/:postId)는 JECT-192가 등록한다. 둘 중 나중에 머지되는 PR이 연결한다.
-                          onOpenPost: null,
+                          // 상세에서 돌아오면 경로가 홈으로 바뀌어 섹션이 다시 읽는다(마감·삭제 반영).
+                          onOpenPost: (postId) => context.push(
+                            AppRoutes.recruitDetailOf('$postId'),
+                          ),
                         ),
                       ),
                     );

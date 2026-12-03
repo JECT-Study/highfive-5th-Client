@@ -40,8 +40,11 @@ import 'package:highfive/features/bands/presentation/views/band_start_view.dart'
 import 'package:highfive/features/home/presentation/providers/home_providers.dart';
 import 'package:highfive/features/home/presentation/views/home_view.dart';
 import 'package:highfive/features/home/presentation/widgets/home_recruiting_section.dart';
+import 'package:highfive/features/recruitments/data/repositories/recruit_post_repository.dart';
+import 'package:highfive/features/recruitments/models/recruit_post_detail.dart';
+import 'package:highfive/features/recruitments/models/recruit_post_draft.dart';
+import 'package:highfive/features/recruitments/models/recruit_post_editable.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_summary.dart';
-import 'package:highfive/shared/widgets/home/home_show_card_small.dart';
 import 'package:highfive/features/lineup/data/repositories/fake_lineup_repository.dart';
 import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
 import 'package:highfive/features/my_page/presentation/views/my_page_view.dart';
@@ -79,8 +82,10 @@ import 'package:highfive/shared/widgets/app_chip.dart';
 
 import '../support/capture.dart';
 import '../features/recruitments/fake_recruit_post_list_repository.dart';
+import '../helpers/recruit_post_detail_sample.dart';
 
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
+import 'package:highfive/features/recruitments/presentation/views/recruit_post_detail_view.dart';
 import 'package:highfive/features/recruitments/presentation/views/recruit_search_view.dart';
 
 const _session = Session(accessToken: 'a');
@@ -171,6 +176,39 @@ class _FakeBandRepository extends BandRepository {
 }
 
 /// [stored]가 저장된 상태로 앱을 처음부터 띄운다 (앱 재시작과 같다).
+/// 공고 상세만 돌려주는 저장소. 홈 카드 → 상세 이동을 확인한다.
+class _RecruitPostDetails implements RecruitPostRepository {
+  final fetched = <int>[];
+
+  @override
+  Future<RecruitPostDetail> fetchDetail(int recruitPostId) async {
+    fetched.add(recruitPostId);
+    return recruitPostDetailSample(recruitPostId: recruitPostId);
+  }
+
+  @override
+  Future<void> setFavorite(int recruitPostId, {required bool favorite}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<int> create(int concertId, RecruitPostDraft draft) =>
+      throw UnimplementedError();
+
+  @override
+  Future<RecruitPostEditable> fetchEditable(int recruitPostId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> update(int recruitPostId, RecruitPostDraft draft) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> close(int recruitPostId) => throw UnimplementedError();
+
+  @override
+  Future<void> delete(int recruitPostId) => throw UnimplementedError();
+}
+
 Future<void> _start(
   WidgetTester tester,
   Map<String, String> stored, {
@@ -181,6 +219,7 @@ Future<void> _start(
   SecureStore? store,
   List<RecruitPostSummary> recruiting = const [],
   FakeRecruitPostListRepository? homePosts,
+  RecruitPostRepository? recruitPosts,
 }) async {
   usePhoneSize(tester);
   addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
@@ -264,6 +303,9 @@ Future<void> _start(
         homeRecruitPostRepositoryProvider.overrideWithValue(
           homePosts ?? FakeRecruitPostListRepository(posts: recruiting),
         ),
+        // 홈 카드가 여는 공고 상세.
+        if (recruitPosts != null)
+          recruitPostRepositoryProvider.overrideWithValue(recruitPosts),
       ],
       child: capturable(const HighfiveApp()),
     ),
@@ -942,17 +984,55 @@ void main() {
       ],
     );
 
-    // 공고 상세는 JECT-192가 등록하기 전까지 카드가 눌리지 않는다.
-    final card = tester.widget<HomeShowCardSmall>(
-      find.byKey(HomeRecruitingSection.cardKey(7)),
-    );
-    expect(card.onTap, isNull);
-
     await tester.ensureVisible(find.byKey(HomeRecruitingSection.seeAllKey));
     await tester.tap(find.byKey(HomeRecruitingSection.seeAllKey));
     await tester.pumpAndSettle();
 
     expect(find.byType(RecruitmentListView), findsOneWidget);
+  });
+
+  testWidgets('홈 모집 중 공고 카드는 공고 상세를 열고, 돌아오면 다시 읽는다', (tester) async {
+    final homePosts = FakeRecruitPostListRepository(
+      posts: const [
+        RecruitPostSummary(
+          recruitPostId: 7,
+          title: '소음공장 합동공연',
+          posterImageUrl: null,
+          genres: [],
+          region: '서울 마포구',
+          closed: false,
+          deadline: null,
+          careerLevel: null,
+          joinedTeamCount: 1,
+          recruitTeamCount: 3,
+          favorite: false,
+        ),
+      ],
+    );
+    final details = _RecruitPostDetails();
+    await _start(
+      tester,
+      {SecureStore.accessTokenKey: 'a'},
+      homePosts: homePosts,
+      recruitPosts: details,
+    );
+    final router = ProviderScope.containerOf(
+      tester.element(find.byType(HighfiveApp)),
+    ).read(routerProvider);
+
+    await tester.ensureVisible(find.byKey(HomeRecruitingSection.cardKey(7)));
+    await tester.tap(find.byKey(HomeRecruitingSection.cardKey(7)));
+    await tester.pumpAndSettle();
+
+    expect(router.state.uri.path, AppRoutes.recruitDetailOf('7'));
+    expect(find.byType(RecruitPostDetailView), findsOneWidget);
+    expect(details.fetched, [7]);
+
+    router.pop();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomeView), findsOneWidget);
+    expect(homePosts.requests, hasLength(2));
   });
 
   testWidgets('다른 탭에서 홈으로 돌아오면 모집 중 공고를 다시 읽는다', (tester) async {
