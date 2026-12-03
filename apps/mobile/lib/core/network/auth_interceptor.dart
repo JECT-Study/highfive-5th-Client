@@ -5,13 +5,12 @@ import 'session_expiry.dart';
 
 /// 요청에 액세스 토큰을 붙이고, 만료(`AUTH_002`)면 한 번 재발급한 뒤 원래 요청을 다시 보낸다.
 ///
-/// - [QueuedInterceptor]라 여러 요청이 동시에 `AUTH_002`를 받아도 재발급은 한 번만 나간다.
-///   뒤 요청은 저장된 토큰이 이미 바뀐 것을 보고 재발급 없이 새 토큰으로 다시 보낸다.
+/// - 같은 세대의 재발급을 공유한다. 한 화면의 요청 취소로 다른 화면의 토큰 갱신이 중단되지 않는다.
 /// - 재발급이 `AUTH_004`(만료·이미 쓴 토큰·다른 기기 로그인)이거나 요청이 `AUTH_001`·`AUTH_003`이면
 ///   [SessionExpiry]로 알린다. 토큰 삭제와 로그인 화면 이동은 세션 ViewModel이 한다.
 /// - 재발급이 네트워크 등으로 실패하면 로그아웃하지 않고 원래 오류를 돌려준다.
-/// - 재발급·재시도는 이 인터셉터가 없는 [_plainDio]로 보낸다 (같은 Dio로 보내면 큐가 막힌다).
-class AuthInterceptor extends QueuedInterceptor {
+/// - 재발급·재시도는 이 인터셉터가 없는 [_plainDio]로 보낸다 (재발급 오류가 재귀적으로 재발급을 일으키지 않게 한다).
+class AuthInterceptor extends Interceptor {
   AuthInterceptor({
     required this._store,
     required this._plainDio,
@@ -21,25 +20,61 @@ class AuthInterceptor extends QueuedInterceptor {
   final SecureStore _store;
   final Dio _plainDio;
   final SessionExpiry _expiry;
+  final _refreshes = <int, Future<String?>>{};
 
   static const refreshPath = '/api/v1/auth/refresh';
+
+  static const sessionGenerationKey = 'auth.sessionGeneration';
+
+  DioException? _interruption(RequestOptions options) {
+    if (options.cancelToken?.cancelError case final cancelled?) {
+      return cancelled;
+    }
+    if (options.extra[sessionGenerationKey] == _store.sessionGeneration) {
+      return null;
+    }
+    return DioException.requestCancelled(
+      requestOptions: options,
+      reason: '세션이 바뀌었습니다.',
+    );
+  }
 
   @override
   Future<void> onRequest(
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    if (options.cancelToken?.cancelError case final cancellation?) {
-      return handler.reject(cancellation);
+    // 공통 Dio는 이미 호출 시점에 세대를 넣었다. 직접 구성한 Dio도 이후 응답을 추적한다.
+    options.extra.putIfAbsent(
+      sessionGenerationKey,
+      () => _store.sessionGeneration,
+    );
+    if (_interruption(options) case final cancelled?) {
+      return handler.reject(cancelled);
     }
-    final accessToken = await _store.read(SecureStore.accessTokenKey);
-    if (options.cancelToken?.cancelError case final cancellation?) {
-      return handler.reject(cancellation);
+    final accessToken = await _store.withSessionStorage(
+      () => _store.read(SecureStore.accessTokenKey),
+    );
+    if (_interruption(options) case final cancelled?) {
+      return handler.reject(cancelled);
     }
-    if (accessToken != null) {
+    if (accessToken == null) {
+      options.headers.remove('Authorization');
+    } else {
       options.headers['Authorization'] = 'Bearer $accessToken';
     }
     handler.next(options);
+  }
+
+  @override
+  void onResponse(
+    Response<dynamic> response,
+    ResponseInterceptorHandler handler,
+  ) {
+    if (_interruption(response.requestOptions) case final cancelled?) {
+      return handler.reject(cancelled);
+    }
+    handler.next(response);
   }
 
   @override
@@ -47,13 +82,16 @@ class AuthInterceptor extends QueuedInterceptor {
     DioException err,
     ErrorInterceptorHandler handler,
   ) async {
-    final cancelToken = err.requestOptions.cancelToken;
-    if (cancelToken?.cancelError case final cancellation?) {
-      return handler.next(cancellation);
+    final options = err.requestOptions;
+    if (_interruption(options) case final cancelled?) {
+      return handler.next(cancelled);
     }
-    switch (_codeOf(err.response)) {
+    final sentToken = _bearerOf(options);
+    if (sentToken == null) return handler.next(err);
+    final code = _codeOf(err.response);
+    switch (code) {
       case 'AUTH_001' || 'AUTH_003':
-        _expiry.notify(_codeOf(err.response)!);
+        _expiry.notify(code!);
         return handler.next(err);
       case 'AUTH_002':
         break;
@@ -61,65 +99,84 @@ class AuthInterceptor extends QueuedInterceptor {
         return handler.next(err);
     }
 
-    final sentToken = _bearerOf(err.requestOptions);
-    var accessToken = await _store.read(SecureStore.accessTokenKey);
-    if (cancelToken?.cancelError case final cancellation?) {
-      return handler.next(cancellation);
+    final accessToken = await _tokenForRetry(options, sentToken);
+    if (_interruption(options) case final cancelled?) {
+      return handler.next(cancelled);
     }
-    // 앞 요청이 이미 재발급했으면 저장된 토큰이 보낸 토큰과 다르다. 그 토큰으로 다시 보낸다.
-    if (accessToken == null || accessToken == sentToken) {
-      accessToken = await _refresh(cancelToken);
-      if (cancelToken?.cancelError case final cancellation?) {
-        return handler.next(cancellation);
-      }
-      if (accessToken == null) return handler.next(err);
-    }
+    if (accessToken == null) return handler.next(err);
 
-    final options = err.requestOptions;
     options.headers['Authorization'] = 'Bearer $accessToken';
     try {
       final response = await _plainDio.fetch<Object?>(options);
-      if (cancelToken?.cancelError case final cancellation?) {
-        return handler.next(cancellation);
+      if (_interruption(options) case final cancelled?) {
+        return handler.next(cancelled);
       }
       handler.resolve(response);
     } on DioException catch (retryError) {
-      handler.next(cancelToken?.cancelError ?? retryError);
+      handler.next(_interruption(options) ?? retryError);
     }
   }
 
-  /// 새 액세스 토큰. 재발급하지 못하면 null.
-  Future<String?> _refresh(CancelToken? cancelToken) async {
-    if (cancelToken?.isCancelled ?? false) return null;
-    final refreshToken = await _store.read(SecureStore.refreshTokenKey);
-    if (cancelToken?.isCancelled ?? false) return null;
+  Future<String?> _tokenForRetry(
+    RequestOptions options,
+    String sentToken,
+  ) async {
+    final tokens = await _store.withSessionStorage(() async {
+      final access = await _store.read(SecureStore.accessTokenKey);
+      // 같은 세대에서 토큰이 바뀌었다면 먼저 완료된 재발급 결과를 사용한다.
+      final refresh = access == sentToken && _interruption(options) == null
+          ? await _store.read(SecureStore.refreshTokenKey)
+          : null;
+      return (access: access, refresh: refresh);
+    });
+    if (_interruption(options) != null) return null;
+    if (tokens.access != sentToken) return tokens.access;
+    final refreshToken = tokens.refresh;
     if (refreshToken == null) {
       _expiry.notify('AUTH_004');
       return null;
     }
+    final generation = _store.sessionGeneration;
+    return _refreshes.putIfAbsent(
+      generation,
+      () => _refresh(generation, refreshToken).whenComplete(() {
+        _refreshes.remove(generation);
+      }),
+    );
+  }
+
+  /// 서버가 refresh token을 한 번만 받으므로, 송신한 뒤에는 화면 요청이 취소돼도 회전을 마친다.
+  Future<String?> _refresh(int generation, String refreshToken) async {
     try {
-      final response = await _plainDio.post<Map<String, dynamic>>(
+      final response = await _plainDio.post<Object?>(
         refreshPath,
         data: {'refreshToken': refreshToken},
-        cancelToken: cancelToken,
       );
-      if (cancelToken?.isCancelled ?? false) return null;
-      final data = response.data!['data'] as Map<String, dynamic>;
-      final accessToken = data['accessToken'] as String;
-      // 재발급하면 리프레시 토큰도 바뀐다. 쓴 값은 다시 못 쓰므로 새 값으로 바꿔 둔다.
-      await _store.write(
-        SecureStore.refreshTokenKey,
-        data['refreshToken'] as String,
-      );
-      if (cancelToken?.isCancelled ?? false) return null;
-      await _store.write(SecureStore.accessTokenKey, accessToken);
-      if (cancelToken?.isCancelled ?? false) return null;
-      return accessToken;
+      if (generation != _store.sessionGeneration) return null;
+      if (response.data
+          case {
+            'data': {
+              'accessToken': final String accessToken,
+              'refreshToken': final String rotatedRefreshToken,
+            },
+          }
+          when accessToken.trim().isNotEmpty &&
+              rotatedRefreshToken.trim().isNotEmpty) {
+        return await _store.withSessionStorage(() async {
+          if (generation != _store.sessionGeneration) return null;
+          // 새 세션의 저장·삭제도 이 큐를 사용하므로 두 쓰기 사이에 끼어들 수 없다.
+          await _store.write(SecureStore.refreshTokenKey, rotatedRefreshToken);
+          await _store.write(SecureStore.accessTokenKey, accessToken);
+          return accessToken;
+        });
+      }
     } on DioException catch (error) {
-      if (cancelToken?.isCancelled ?? false) return null;
-      if (_codeOf(error.response) == 'AUTH_004') _expiry.notify('AUTH_004');
-      return null;
+      if (generation == _store.sessionGeneration &&
+          _codeOf(error.response) == 'AUTH_004') {
+        _expiry.notify('AUTH_004');
+      }
     }
+    return null;
   }
 
   static String? _codeOf(Response<Object?>? response) =>

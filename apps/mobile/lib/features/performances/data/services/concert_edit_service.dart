@@ -2,7 +2,6 @@ import 'package:dio/dio.dart';
 
 import '../../../../core/error/app_exception.dart';
 import '../../../../core/network/api_error_mapper.dart';
-import '../../../../core/network/api_log_interceptor.dart';
 import '../dto/concert_update_error_dto.dart';
 import '../dto/concert_update_request_dto.dart';
 
@@ -19,10 +18,7 @@ class ConcertEditService {
       final response = await _dio.put<Object?>(
         '/api/v1/concerts/$concertId',
         data: request.toJson(),
-        options: Options(
-          followRedirects: false,
-          extra: {ApiLogInterceptor.omitBody: true},
-        ),
+        options: Options(followRedirects: false),
       );
       if ((response.statusCode, response.data) case (
         200,

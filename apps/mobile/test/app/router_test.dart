@@ -25,6 +25,7 @@ import 'package:highfive/features/auth/presentation/providers/auth_providers.dar
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/auth/presentation/views/login_view.dart';
+import 'package:highfive/features/auth/presentation/views/terms_agreement_sheet.dart';
 import 'package:highfive/features/bands/data/repositories/band_repository.dart';
 import 'package:highfive/features/bands/data/services/band_service.dart';
 import 'package:highfive/features/bands/models/band_draft.dart';
@@ -37,6 +38,8 @@ import 'package:highfive/features/bands/presentation/views/band_details_view.dar
 import 'package:highfive/features/bands/presentation/views/band_photo_view.dart';
 import 'package:highfive/features/bands/presentation/views/band_start_view.dart';
 import 'package:highfive/features/home/presentation/views/home_view.dart';
+import 'package:highfive/features/lineup/data/repositories/fake_lineup_repository.dart';
+import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
 import 'package:highfive/features/my_page/presentation/views/my_page_view.dart';
 import 'package:highfive/features/performances/data/repositories/concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
@@ -79,6 +82,16 @@ import 'package:highfive/features/recruitments/presentation/providers/recruit_po
 import 'package:highfive/features/recruitments/presentation/views/recruit_search_view.dart';
 
 const _session = Session(accessToken: 'a');
+
+class _FailingTokenWrite extends SecureStore {
+  _FailingTokenWrite() : super(const FlutterSecureStorage());
+
+  @override
+  Future<void> write(String key, String value) async {
+    if (key == SecureStore.accessTokenKey) throw StateError('fixture');
+    await super.write(key, value);
+  }
+}
 
 final _concerts = FakeConcertRepository(
   concerts: FakeMyConcertsRepository.samples,
@@ -163,6 +176,7 @@ Future<void> _start(
   ConcertRepository? concerts,
   Completer<void>? deletion,
   BandRepository? bands,
+  SecureStore? store,
 }) async {
   usePhoneSize(tester);
   addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
@@ -198,9 +212,13 @@ Future<void> _start(
           ),
         ),
         sessionExpiryProvider.overrideWithValue(SessionExpiry()),
-        sessionRepositoryProvider.overrideWithValue(
-          SessionRepository(SecureStore(const FlutterSecureStorage())),
+        bandSessionExpiryProvider.overrideWith(
+          (ref) => ref.read(sessionExpiryProvider),
         ),
+        sessionRepositoryProvider.overrideWithValue(
+          SessionRepository(store ?? SecureStore(const FlutterSecureStorage())),
+        ),
+        lineupRepositoryProvider.overrideWith((_) => FakeLineupRepository()),
         authRepositoryProvider.overrideWithValue(
           AuthRepository(
             _FakeAuthService(),
@@ -451,38 +469,103 @@ void main() {
     expect(find.byType(LoginView), findsOneWidget);
   });
 
-  testWidgets('로그인 상태에서 로그아웃하면 로그인 화면으로 간다', (tester) async {
-    final local = LocalConcertCreationRepository();
-    await _start(tester, {SecureStore.accessTokenKey: 'a'}, local: local);
+  testWidgets('라인업에서 로그아웃을 시작하면 저장소 삭제 중에도 떠나고 다음 계정은 홈으로 간다', (tester) async {
+    final store = SecureStore(const FlutterSecureStorage());
+    await _start(tester, {SecureStore.accessTokenKey: 'a'}, store: store);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(HighfiveApp)),
     );
+    final router = container.read(routerProvider);
+    final session = container.read(sessionProvider.notifier);
+    router.go(AppRoutes.showLineupOf(1));
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, AppRoutes.showLineupOf(1));
 
-    await container
-        .read(concertCreationRepositoryProvider)
-        .create(
-          FakeHostBandRepository.devBands.first,
-          ConcertDraft(
-            title: '미리보기',
-            genres: const {ConcertGenre.rock},
-            recruitTeamCount: 1,
-            performDate: DateTime(2026, 12, 20),
-            rentalFeeUndecided: true,
-            rentalFeeText: '',
-          ),
-        );
-    expect(local.concerts, hasLength(1));
+    final resume = Completer<void>();
+    unawaited(store.withSessionStorage(() => resume.future));
+    final signingOut = session.signOut();
+    await tester.pumpAndSettle();
+    final pendingLocation = router.state.uri.path;
+    resume.complete();
+    await signingOut;
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginView), findsOneWidget);
+    await session.signIn(const Session(accessToken: 'b'));
+    await tester.pumpAndSettle();
+    expect(pendingLocation, AppRoutes.splash);
+    expect(find.byType(HomeView), findsOneWidget);
+  });
 
-    await container.read(sessionProvider.notifier).signOut();
+  testWidgets('계정 교체 저장이 실패하면 이전 계정의 약관 시트 없이 로그인할 수 있다', (tester) async {
+    await _start(tester, {
+      SecureStore.accessTokenKey: 'a',
+      SecureStore.nextStepKey: NextStep.terms.name,
+    }, store: _FailingTokenWrite());
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(HighfiveApp)),
+    );
+    expect(find.byType(TermsAgreementSheet), findsOneWidget);
+
+    await expectLater(
+      container
+          .read(sessionProvider.notifier)
+          .signIn(const Session(accessToken: 'b')),
+      throwsStateError,
+    );
     await tester.pumpAndSettle();
 
-    expect(find.byType(LoginView), findsOneWidget);
-    expect(local.concerts, isEmpty);
+    expect(container.read(routerProvider).state.uri.path, AppRoutes.login);
+    expect(find.byType(TermsAgreementSheet), findsNothing);
     expect(
-      container.read(routerProvider).state.matchedLocation,
-      AppRoutes.login,
+      find.byKey(LoginView.buttonKey(SocialProvider.kakao)).hitTestable(),
+      findsOneWidget,
     );
   });
+
+  for (final signingOut in [true, false]) {
+    testWidgets('${signingOut ? '로그아웃' : '계정 교체'}하면 이전 계정의 로컬 공연 미리보기가 지워진다', (
+      tester,
+    ) async {
+      final local = LocalConcertCreationRepository();
+      await _start(tester, {SecureStore.accessTokenKey: 'a'}, local: local);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HighfiveApp)),
+      );
+
+      await container
+          .read(concertCreationRepositoryProvider)
+          .create(
+            FakeHostBandRepository.devBands.first,
+            ConcertDraft(
+              title: '미리보기',
+              genres: const {ConcertGenre.rock},
+              recruitTeamCount: 1,
+              performDate: DateTime(2026, 12, 20),
+              rentalFeeUndecided: true,
+              rentalFeeText: '',
+            ),
+          );
+      expect(local.concerts, hasLength(1));
+
+      final router = container.read(routerProvider);
+      router.go(AppRoutes.showLineupOf(1));
+      await tester.pumpAndSettle();
+      final session = container.read(sessionProvider.notifier);
+      if (signingOut) {
+        await session.signOut();
+      } else {
+        await session.signIn(const Session(accessToken: 'b'));
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.byType(signingOut ? LoginView : HomeView), findsOneWidget);
+      expect(local.concerts, isEmpty);
+      expect(
+        container.read(routerProvider).state.matchedLocation,
+        signingOut ? AppRoutes.login : AppRoutes.home,
+      );
+    });
+  }
 
   testWidgets('로그인 버튼을 누르면 홈으로 가고, 다시 켜도 홈이다', (tester) async {
     await _start(tester, {});

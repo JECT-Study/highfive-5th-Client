@@ -294,4 +294,165 @@ void main() {
       );
     });
   });
+
+  group('상세·찜', () {
+    Map<String, Object?> detail({
+      String status = 'RECRUITING',
+      bool canInquire = true,
+      Map<String, Object?> concert = const {
+        'concertId': 12,
+        'title': '소음공장 합동공연',
+        'genres': ['ROCK', 'NEW_GENRE', 'INDIE'],
+        'performDate': '2026-10-12',
+        'startTime': '19:00:00',
+        'endTime': '21:00:00',
+        'place': '홍대 놀이터',
+        'address': '서울 마포구 와우산로 00 지하 1층',
+        'region': '서울 마포구',
+        'rentalFee': 600000,
+        'posterImageUrl': 'https://example.com/poster.png',
+      },
+    }) => {
+      'status': 200,
+      'code': 'COMMON_000',
+      'data': {
+        'recruitPostId': 5,
+        'status': status,
+        'deadline': '2026-12-01',
+        'wantedCareerLevel': 'Y1_TO_3',
+        'teamTypes': ['ACTIVE', 'NEW_CODE', 'FIRST_PERFORMANCE'],
+        'description': '소개',
+        'joinedTeamCount': 2,
+        'recruitTeamCount': 3,
+        'concert': concert,
+        'teams': [
+          {
+            'isHost': true,
+            'band': {
+              'bandId': 1,
+              'name': '소음공장',
+              'profileImageUrl': 'https://example.com/band.png',
+              'genres': ['ROCK'],
+              'memberCount': 4,
+            },
+            'setlist': <Object?>[],
+          },
+          {
+            'isHost': false,
+            'band': {'bandId': 2, 'name': '오프비트', 'profileImageUrl': ''},
+            'setlist': <Object?>[],
+          },
+        ],
+        'isFavorite': true,
+        'isMine': true,
+        'canInquire': canInquire,
+      },
+    };
+
+    test('공고 GET을 상세 화면 값으로 옮기고 모르는 코드는 뺀다', () async {
+      server
+        ..status = 200
+        ..body = detail();
+
+      final post = await _repository(server).fetchDetail(5);
+
+      expect(server.requests.single.method, 'GET');
+      expect(server.requests.single.path, '/api/v1/recruit-posts/5');
+      expect(post.closed, isFalse);
+      expect(post.deadline, '2026-12-01');
+      expect(post.careerLevel, RecruitCareerLevel.oneToThreeYears);
+      // 서버 순서를 따른다.
+      expect(post.teamTypes, [
+        RecruitTeamType.active,
+        RecruitTeamType.firstPerformance,
+      ]);
+      expect(post.concert.title, '소음공장 합동공연');
+      expect(post.concert.genres, ['록', '인디']);
+      expect(post.concert.startTime, '19:00:00');
+      expect(post.concert.address, '서울 마포구 와우산로 00 지하 1층');
+      expect(post.concert.region, '서울 마포구');
+      expect(post.teams.map((team) => (team.name, team.host)), [
+        ('소음공장', true),
+        ('오프비트', false),
+      ]);
+      // 빈 사진 주소는 사진이 없는 것으로 본다.
+      expect(post.teams.last.profileImageUrl, isNull);
+      expect(post.favorite, isTrue);
+      expect(post.mine, isTrue);
+      expect(post.canInquire, isTrue);
+    });
+
+    test('확정 팀은 주최 팀을 더하고 팀당 대관비는 전체 팀 수로 나눈다', () async {
+      server
+        ..status = 200
+        ..body = detail();
+
+      final post = await _repository(server).fetchDetail(5);
+
+      expect(post.confirmedTeamCount, 3);
+      expect(post.remainingTeamCount, 1);
+      expect(post.rentalFeePerTeam, 150000);
+    });
+
+    test('마감 공고는 서버 값과 상관없이 문의하기를 막는다', () async {
+      server
+        ..status = 200
+        ..body = detail(status: 'CLOSED');
+
+      final post = await _repository(server).fetchDetail(5);
+
+      expect(post.closed, isTrue);
+      expect(post.canInquire, isFalse);
+    });
+
+    test('정해지지 않은 공연 값은 null로 둔다', () async {
+      server
+        ..status = 200
+        ..body = detail(
+          concert: {'concertId': 12, 'title': '제목', 'place': ' '},
+        );
+
+      final post = await _repository(server).fetchDetail(5);
+
+      expect(post.concert.performDate, isNull);
+      expect(post.concert.place, isNull);
+      expect(post.concert.genres, isEmpty);
+      expect(post.rentalFeePerTeam, isNull);
+    });
+
+    test('없는 공고는 postMissing으로 알린다', () async {
+      server
+        ..status = 404
+        ..body = {'code': 'RECRUIT_001'};
+
+      await expectLater(
+        _repository(server).fetchDetail(5),
+        throwsA(
+          isA<RecruitPostFailure>().having(
+            (failure) => failure.reason,
+            'reason',
+            RecruitPostFailureReason.postMissing,
+          ),
+        ),
+      );
+    });
+
+    test('찜은 PUT, 찜 해제는 DELETE로 보낸다', () async {
+      server
+        ..status = 200
+        ..body = {
+          'status': 200,
+          'code': 'COMMON_000',
+          'data': <String, Object?>{},
+        };
+
+      await _repository(server).setFavorite(5, favorite: true);
+      await _repository(server).setFavorite(5, favorite: false);
+
+      expect(server.requests.map((request) => (request.method, request.path)), [
+        ('PUT', '/api/v1/recruit-posts/5/favorite'),
+        ('DELETE', '/api/v1/recruit-posts/5/favorite'),
+      ]);
+    });
+  });
 }

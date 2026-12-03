@@ -36,7 +36,14 @@ class FakeConcertEditRepository extends FakeConcertRepository
       );
     }
     // 조회를 기다리는 사이 다른 저장이 끝날 수 있다. 비교와 기록 사이에는 await가 없다.
-    final current = _saved[concertId] ?? loaded;
+    _saved[concertId] = applyUpdate(_saved[concertId] ?? loaded, update);
+  }
+
+  /// 현재 상세의 version과 합류 팀 수를 확인하고 저장할 상세를 만든다.
+  static ConcertDetail applyUpdate(
+    ConcertDetail current,
+    ConcertUpdate update,
+  ) {
     if (update.version != current.version) {
       throw const ConcertEditFailure(ConcertEditFailureReason.conflict);
     }
@@ -48,7 +55,7 @@ class FakeConcertEditRepository extends FakeConcertRepository
         },
       );
     }
-    _saved[concertId] = current.copyWith(
+    return current.copyWith(
       title: update.title,
       // 서버처럼 중복 장르를 하나로 합친다.
       genres: List.unmodifiable(update.genres.toSet()),

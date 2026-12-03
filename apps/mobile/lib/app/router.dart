@@ -27,6 +27,7 @@ import '../features/lineup/presentation/providers/lineup_providers.dart';
 import '../features/lineup/presentation/views/lineup_view.dart';
 import '../features/lineup/presentation/views/setlist_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
+import '../features/performances/data/repositories/dev_mock_concert_repository.dart';
 import '../features/performances/models/host_band.dart';
 import '../features/performances/presentation/providers/concert_creation_providers.dart';
 import '../features/performances/presentation/providers/my_concerts_providers.dart';
@@ -36,6 +37,7 @@ import '../features/performances/presentation/views/concert_detail_view.dart';
 import '../features/performances/presentation/views/concert_edit_view.dart';
 import '../features/performances/presentation/views/my_concerts_section.dart';
 import '../features/recruitments/presentation/views/recruit_post_create_view.dart';
+import '../features/recruitments/presentation/views/recruit_post_detail_view.dart';
 import '../features/recruitments/presentation/views/recruit_post_edit_view.dart';
 import '../features/recruitments/presentation/views/recruit_search_view.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
@@ -75,6 +77,10 @@ const _bandStartRoutes = {
   AppRoutes.onboardingBandNewPhoto,
 };
 
+// Riverpod가 로딩·오류에 보관한 이전 계정은 경로와 캐시의 소유자가 아니다.
+Session? _activeSession(AsyncValue<Session?>? state) =>
+    state == null || state.isLoading || state.hasError ? null : state.value;
+
 /// 세션 상태에 맞는 경로. 그대로 두면 null.
 ///
 /// - 세션을 읽는 중 → 스플래시
@@ -95,24 +101,25 @@ String? sessionRedirect(
   if (location == AppRoutes.devWidgets) return null;
   if (allowDevEntry && location == AppRoutes.devEntry) return null;
   if (allowDevEntry && location == AppRoutes.devHome) return null;
-  if (session.isLoading && !session.hasValue && !session.hasError) {
+  if (allowDevEntry && location == AppRoutes.devTicketPage) return null;
+  if (session.isLoading && !session.hasError) {
     return location == AppRoutes.splash ? null : AppRoutes.splash;
   }
-  final signedIn = session.hasValue && session.value != null;
-  if (!signedIn) {
+  final active = _activeSession(session);
+  if (active == null) {
     return _signedOutRoutes.contains(location) ? null : AppRoutes.login;
   }
-  if (session.value!.nextStep == NextStep.terms) {
+  if (active.nextStep == NextStep.terms) {
     return location == AppRoutes.login || _isTermsDetail(location)
         ? null
         : AppRoutes.login;
   }
-  if (session.value!.nextStep == NextStep.profile) {
+  if (active.nextStep == NextStep.profile) {
     return _profileRoutes.contains(location)
         ? null
         : AppRoutes.onboardingProfile;
   }
-  if (session.value!.nextStep == NextStep.bandStart) {
+  if (active.nextStep == NextStep.bandStart) {
     return _bandStartRoutes.contains(location)
         ? null
         : AppRoutes.onboardingBand;
@@ -187,6 +194,14 @@ GoRoute concertShowRoute() => GoRoute(
                 AppRoutes.showRecruitEditOf(showId, '$postId'),
               )
             : null,
+        onViewRecruitPost:
+            hasRoutePath(
+              GoRouter.of(context).configuration,
+              AppRoutes.recruitDetail,
+            )
+            ? (postId) =>
+                  context.push<void>(AppRoutes.recruitDetailOf('$postId'))
+            : null,
       ),
     );
   },
@@ -260,11 +275,19 @@ GoRoute concertBandRoute() => GoRoute(
 );
 
 /// 공연 페이지의 공고 관리에서 push하는 모집 공고 수정. 닫거나 저장하면 공연 페이지로 돌아간다.
-GoRoute recruitPostEditRoute() => GoRoute(
+GoRoute recruitPostEditRoute({bool usesConcertMock = false}) => GoRoute(
   path: AppRoutes.showRecruitEdit,
   builder: (context, state) {
     final showId = state.pathParameters['showId']!;
     final concertId = _positiveIdFrom(showId);
+    // 목업 공연의 공고 주소는 음수만 받는다. 오래된 목업 주소를 원격 편집으로 보내지 않는다.
+    final text = state.pathParameters['postId']!;
+    final postId = switch (concertId) {
+      null => null,
+      DevMockConcertRepository.mockConcertId when usesConcertMock =>
+        RegExp(r'^-[1-9][0-9]*$').hasMatch(text) ? int.tryParse(text) : null,
+      _ => _positiveIdFrom(text),
+    };
     void close() {
       if (context.canPop()) {
         context.pop();
@@ -281,9 +304,37 @@ GoRoute recruitPostEditRoute() => GoRoute(
         if (!didPop) close();
       },
       child: RecruitPostEditView(
-        recruitPostId: _positiveIdFrom(state.pathParameters['postId']!),
+        recruitPostId: postId,
         onClose: close,
         onSaved: close,
+      ),
+    );
+  },
+);
+
+/// 모집 공고 상세. 하단 탭 없는 전체 화면이라 탭 branch가 아닌 최상위에 둔다
+/// (`/recruit/search`처럼 탭 아래 붙은 경로가 먼저 맞는다). 바로 들어온 주소에서 뒤로 가면(앱바·시스템 모두) 팀 모집 탭으로 간다.
+GoRoute recruitPostDetailRoute({bool usesConcertMock = false}) => GoRoute(
+  path: AppRoutes.recruitDetail,
+  builder: (context, state) {
+    final text = state.pathParameters['postId']!;
+    // 목업 공고는 음수 ID다(MOCK_CONCERT에서만). 서버로는 보내지 않고 목업 저장소가 이번 세션 공고인지 확인한다.
+    final postId = usesConcertMock && RegExp(r'^-[1-9][0-9]*$').hasMatch(text)
+        ? int.tryParse(text)
+        : _positiveIdFrom(text);
+    void back() =>
+        context.canPop() ? context.pop() : context.go(AppRoutes.recruit);
+    return PopScope(
+      canPop: context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) back();
+      },
+      child: RecruitPostDetailView(
+        recruitPostId: postId,
+        onBack: back,
+        onEdit: (concertId, postId) => context.push<void>(
+          AppRoutes.showRecruitEditOf('$concertId', '$postId'),
+        ),
       ),
     );
   },
@@ -298,52 +349,53 @@ void _leave(BuildContext context, [Object? result]) =>
 final routerProvider = Provider<GoRouter>(
   (ref) {
     // flavor는 앱 실행 중 바뀌지 않으므로 read로 한 번만 읽는다.
-    final isDev = ref.read(appEnvProvider).isDev;
+    final env = ref.read(appEnvProvider);
+    final isDev = env.isDev;
     final homeReselections = isDev ? ValueNotifier<int>(0) : null;
     final session = ValueNotifier(ref.read(sessionProvider));
     final rootNavigator = GlobalKey<NavigatorState>();
+    late final GoRouter router;
     String? pendingLineup;
-    var discardProtectedLocation = false;
     // 원격 및 dev fake 모두 첫 채팅 진입 전 만료를 기록한다.
     ref.listen(chatSessionGateProvider, (_, _) {}, fireImmediately: true);
     ref.listen(sessionProvider, (previous, next) {
-      if (previous?.isLoading == false && next.hasValue && next.value == null) {
+      final previousToken = _activeSession(previous)?.accessToken;
+      final nextToken = _activeSession(next)?.accessToken;
+      if (previousToken != null && previousToken != nextToken) {
         pendingLineup = null;
-        discardProtectedLocation = previous?.value != null;
+        if (ref.exists(lineupRepositoryProvider)) {
+          ref.invalidate(lineupRepositoryProvider);
+        }
+        if (ref.exists(concertCreationRepositoryProvider)) {
+          ref.read(concertCreationRepositoryProvider).clearLocalPreviews();
+        }
       }
-      if (previous?.value != null &&
-          previous?.value?.accessToken != next.value?.accessToken &&
-          ref.exists(lineupRepositoryProvider)) {
-        ref.invalidate(lineupRepositoryProvider);
-      }
-      if (isDev && previous?.value?.accessToken != next.value?.accessToken) {
+      if (isDev && previousToken != nextToken) {
         ref.invalidate(ticketSettingsStoreProvider);
         if (ref.exists(ticketPageRepositoryProvider)) {
           ref.invalidate(ticketPageRepositoryProvider);
         }
       }
-      if (next.hasValue &&
-          previous?.value?.accessToken != next.value?.accessToken) {
+      if (previousToken != nextToken) {
         ref.invalidate(myConcertsViewModelProvider);
         ref.invalidate(myConcertsRepositoryProvider);
       }
-      if (next is AsyncData<Session?> &&
-          next.value == null &&
-          ref.exists(concertCreationRepositoryProvider)) {
-        ref.read(concertCreationRepositoryProvider).clearLocalPreviews();
-      }
       session.value = next;
+      if (previousToken != null && nextToken == null) {
+        // 저장이 한 프레임 안에 끝나도 이전 계정의 보호 경로를 다시 매칭하지 않는다.
+        pendingLineup = null;
+        final location = router.routeInformationProvider.value.uri.path;
+        final redirect = sessionRedirect(next, location, allowDevEntry: isDev);
+        if (redirect != null) router.go(redirect);
+      }
     });
 
-    final router = GoRouter(
+    router = GoRouter(
       navigatorKey: rootNavigator,
       initialLocation: AppRoutes.splash,
       refreshListenable: session,
       observers: [concertEditRouteObserver],
       redirect: (context, state) {
-        if (isDev && state.matchedLocation == AppRoutes.devTicketPage) {
-          return null;
-        }
         final location = state.matchedLocation;
         final redirect = sessionRedirect(
           session.value,
@@ -352,12 +404,10 @@ final routerProvider = Provider<GoRouter>(
         );
         final destination = AppRoutes.lineupDestination(state.uri);
         if (redirect != null && destination != null) {
-          if (!discardProtectedLocation) pendingLineup = destination;
-        } else if (location == AppRoutes.login ||
-            location == AppRoutes.splash ||
-            _isTermsDetail(location)) {
-          discardProtectedLocation = false;
-        } else {
+          pendingLineup = destination;
+        } else if (location != AppRoutes.login &&
+            location != AppRoutes.splash &&
+            !_isTermsDetail(location)) {
           pendingLineup = null;
         }
         if (redirect == AppRoutes.home && pendingLineup != null) {
@@ -519,7 +569,7 @@ final routerProvider = Provider<GoRouter>(
           ),
         ),
         // 하단 탭. 탭마다 스택을 따로 유지한다. 순서 = MainShell의 탭 순서.
-        // 탭 안에서 이어지는 화면(예: /recruit/:postId)은 해당 branch의 routes 아래에 붙인다.
+        // 탭 안에서 이어지는 화면은 해당 branch의 routes 아래에 붙인다.
         StatefulShellRoute.indexedStack(
           builder: (context, state, navigationShell) => MainShell(
             navigationShell: navigationShell,
@@ -555,6 +605,8 @@ final routerProvider = Provider<GoRouter>(
                   builder: (context, state) => RecruitmentListView(
                     onSearch: () => context.push(AppRoutes.recruitSearch),
                     onOpenFavorites: () => context.go(AppRoutes.mySavedPosts),
+                    onOpenPost: (postId) =>
+                        context.push(AppRoutes.recruitDetailOf('$postId')),
                   ),
                   routes: [
                     // 검색은 하단 탭 없이 전체 화면이다(Figma 1946:17714). 탭 화면은 아래에 남아
@@ -562,8 +614,11 @@ final routerProvider = Provider<GoRouter>(
                     GoRoute(
                       path: AppRoutes.recruitSearchSegment,
                       parentNavigatorKey: rootNavigator,
-                      builder: (context, state) =>
-                          RecruitSearchView(onBack: () => context.pop()),
+                      builder: (context, state) => RecruitSearchView(
+                        onBack: () => context.pop(),
+                        onOpenPost: (postId) =>
+                            context.push(AppRoutes.recruitDetailOf('$postId')),
+                      ),
                     ),
                   ],
                 ),
@@ -760,7 +815,8 @@ final routerProvider = Provider<GoRouter>(
         concertShowRoute(),
         concertBandRoute(),
         recruitPostCreateRoute(),
-        recruitPostEditRoute(),
+        recruitPostEditRoute(usesConcertMock: env.usesConcertMock),
+        recruitPostDetailRoute(usesConcertMock: env.usesConcertMock),
       ],
     );
     ref.onDispose(() {

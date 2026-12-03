@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/error/app_exception.dart';
 import 'package:highfive/core/network/session_expiry.dart';
@@ -327,6 +328,106 @@ void main() {
   });
 
   group('이전 메시지', () {
+    Future<StreamIterator<ChatRoom>> enterAcceptedRoomWithHistory() async {
+      api
+        ..reply(_detail, chatDetailJson(status: 'ACCEPTED'))
+        ..reply(_messages, chatPageJson([12], hasNext: true, nextCursor: 12));
+      final (events, _) = await enter();
+      final room = await connect(events);
+      expect(room.membershipGrant, isNotNull);
+      expect(socket.subscriptions.keys, contains(_topic));
+      return events;
+    }
+
+    for (final (code, status, reason) in [
+      ('AUTH_005', 403, ChatFailure.forbidden),
+      ('CHAT_001', 404, ChatFailure.roomMissing),
+    ]) {
+      test('이전 쪽에서 $code를 받으면 방의 캐시와 실시간 구독을 지운다', () async {
+        final events = await enterAcceptedRoomWithHistory();
+        api.fail(_messages, status, code);
+
+        await expectLater(repository.loadOlder('3'), _fails(reason));
+
+        expect(await repository.membershipGrant('3'), isNull);
+        expect(socket.subscriptions.keys, isNot(contains(_topic)));
+        await expectLater(
+          repository.watchRoom('3').first.timeout(chatTestTimeout),
+          _fails(reason),
+        );
+        await expectLater(
+          events.moveNext().timeout(chatTestTimeout),
+          _fails(reason),
+        );
+      });
+    }
+
+    test('오프라인이면 방과 구독을 유지하고 같은 이전 쪽을 다시 받는다', () async {
+      final events = await enterAcceptedRoomWithHistory();
+      api.offline(_messages);
+
+      await expectLater(repository.loadOlder('3'), _fails(ChatFailure.offline));
+
+      expect(await repository.membershipGrant('3'), isNotNull);
+      expect(socket.subscriptions.keys, contains(_topic));
+      api.reply(_messages, chatPageJson([11]));
+      await repository.loadOlder('3');
+      expect((await next(events)).messages.map((message) => message.id), [
+        '11',
+        '12',
+      ]);
+      expect(api.requestsTo(_messages).last.queryParameters['before'], 12);
+    });
+
+    test('방을 다시 열면 이전 구독에서 늦게 온 권한 오류가 새 방을 지우지 않는다', () async {
+      final oldEvents = await enterAcceptedRoomWithHistory();
+      final requested = Completer<void>();
+      final held = api.hold(_messages, requested: requested);
+      final loading = repository.loadOlder('3');
+      await requested.future.timeout(chatTestTimeout);
+      final request = api.requestsTo(_messages).last;
+      await oldEvents.cancel();
+      final newEvents = await enterAcceptedRoomWithHistory();
+
+      held.completeError(
+        DioException.badResponse(
+          statusCode: 403,
+          requestOptions: request,
+          response: Response(
+            requestOptions: request,
+            statusCode: 403,
+            data: {'code': 'AUTH_005'},
+          ),
+        ),
+      );
+      await expectLater(loading, _fails(ChatFailure.forbidden));
+
+      expect(await repository.membershipGrant('3'), isNotNull);
+      socket.push(_topic, chatMessageJson(13));
+      expect((await next(newEvents)).messages.last.id, '13');
+    });
+
+    test('세션 폐기 뒤 이전 쪽 응답은 세션 종료로 처리한다', () async {
+      final events = await enterAcceptedRoomWithHistory();
+      final requested = Completer<void>();
+      final held = api.hold(_messages, requested: requested);
+      final rejected = expectLater(
+        repository.loadOlder('3'),
+        _fails(ChatFailure.sessionEnded),
+      );
+      await requested.future.timeout(chatTestTimeout);
+
+      repository.dispose();
+      held.complete(chatPageJson([11]));
+
+      await rejected;
+      await expectLater(
+        events.moveNext().timeout(chatTestTimeout),
+        _fails(ChatFailure.sessionEnded),
+      );
+      expect(socket.disposed, isTrue);
+    });
+
     test('nextCursor를 before로 보내 위쪽에 붙이고 끝나면 더 불러오지 않는다', () async {
       api
         ..reply(_detail, chatDetailJson())

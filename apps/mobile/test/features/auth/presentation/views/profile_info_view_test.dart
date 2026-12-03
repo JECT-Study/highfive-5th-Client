@@ -2,13 +2,19 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:highfive/core/storage/secure_store.dart';
 import 'package:highfive/features/auth/data/repositories/profile_repository.dart';
+import 'package:highfive/features/auth/data/repositories/session_repository.dart';
 import 'package:highfive/features/auth/data/services/profile_service.dart';
 import 'package:highfive/features/auth/models/nickname_check_result.dart';
 import 'package:highfive/features/auth/models/profile_failure.dart';
 import 'package:highfive/features/auth/models/profile_options.dart';
+import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/presentation/providers/profile_providers.dart';
+import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/profile_view_model.dart';
+import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/auth/presentation/views/profile_info_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
@@ -57,6 +63,12 @@ Future<List<String>> _pump(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        sessionRepositoryProvider.overrideWithValue(
+          SessionRepository(SecureStore(const FlutterSecureStorage())),
+        ),
+        sessionProvider.overrideWithBuild(
+          (_, _) => const Session(accessToken: 'a'),
+        ),
         profileRepositoryProvider.overrideWithValue(
           repository ?? _FakeProfileRepository(),
         ),

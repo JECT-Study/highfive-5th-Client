@@ -10,6 +10,7 @@ import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
+import '../../../../shared/widgets/show/recruit_post_manage_sheet.dart';
 import '../../../recruitments/models/recruit_post_failure.dart';
 import '../../models/concert_detail.dart';
 import '../../models/recruitment_status.dart';
@@ -20,7 +21,6 @@ import '../widgets/concert_info_tab.dart';
 import '../widgets/concert_page_header.dart';
 import '../widgets/concert_management_feedback.dart';
 import '../widgets/recruit_post_load_sheet.dart';
-import '../widgets/recruit_post_manage_sheet.dart';
 
 /// 합동공연 페이지 안의 탭. 경로를 나누지 않고 화면 상태로 둔다 (docs/mobile-architecture.md 11절).
 /// Figma의 `티켓 관리` 탭은 티켓 기능에서 값을 더한다.
@@ -49,6 +49,7 @@ class ConcertDetailView extends ConsumerStatefulWidget {
     this.onBandTap,
     this.onCreateRecruitPost,
     this.onEditRecruitPost,
+    this.onViewRecruitPost,
     this.clock,
   });
 
@@ -67,6 +68,9 @@ class ConcertDetailView extends ConsumerStatefulWidget {
 
   /// 공고 수정 화면을 열고, 닫힐 때 끝나는 Future를 돌려준다. null이면 공고 관리 시트의 수정을 누를 수 없다.
   final Future<void> Function(int recruitPostId)? onEditRecruitPost;
+
+  /// 공고 상세 화면을 열고, 닫힐 때 끝나는 Future를 돌려준다. null이면 공고 보기 버튼을 보이지 않는다.
+  final Future<void> Function(int recruitPostId)? onViewRecruitPost;
 
   /// 지금 시각(D-day 기준). 없으면 기기 시각이다. 테스트·골든에서 날짜를 정할 때만 넘긴다.
   final DateTime Function()? clock;
@@ -309,6 +313,19 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
                     recruitment,
                   ),
                   null => null,
+                },
+                onViewRecruitPost: switch ((
+                  concert.recruitment,
+                  widget.onViewRecruitPost,
+                )) {
+                  (final recruitment?, final view?) => () async {
+                    await view(recruitment.recruitPostId);
+                    // 상세에서 마감·삭제했을 수 있어 모집 현황을 다시 읽는다.
+                    if (mounted) {
+                      ref.invalidate(concertDetailProvider(concert.concertId));
+                    }
+                  },
+                  _ => null,
                 },
               ),
             ),
