@@ -686,6 +686,9 @@ final routerProvider = Provider<GoRouter>(
                     HomeView home([Widget? operations]) => HomeView(
                       onCreateConcert: () => context.push(AppRoutes.showNew),
                       onFindRecruitments: () => context.go(AppRoutes.recruit),
+                      onOpenNotifications: () =>
+                          context.push(AppRoutes.notifications),
+                      onOpenSettings: () => context.push(AppRoutes.settings),
                       operations: operations,
                     );
                     return isDev

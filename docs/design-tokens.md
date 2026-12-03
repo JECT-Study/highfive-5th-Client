@@ -270,7 +270,6 @@ dev 빌드의 컴포넌트 모음 화면(`/dev/widgets`, DEV 띠 길게 누르�
 | | `DetailList` | `QrDetailRow` |
 | `home/` | `CardLarge` (default · ticket · d-day / add) | `HomeShowCard` / `HomeShowAddCard` |
 | | `CardSmall` | `HomeShowCardSmall` |
-| | `Notice` | `HomeNotice` |
 | | `HomeList` | `HomeListRow` |
 | | `TeamProfile` | `HomeTeamProfile` |
 | | `Btn` (addBtn · searchBtn) | `HomeActionButton` |
