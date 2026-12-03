@@ -102,8 +102,12 @@
   --button-loader-dot-size: 6px;
   --button-loader-dot-gap: 8px;
   --input-height: 47px;
+  --input-subtext-height: 56px;
+  --input-subtext-line-height: 17px;
+  --input-subtext-gap: 4px;
   --input-padding-x: 14px;
   --input-gap: 10px;
+  --input-search-gap: 8px;
   --input-radius: var(--radius-md);
   --chip-padding: 8px 12px;
   --chip-radius: var(--radius-full);
