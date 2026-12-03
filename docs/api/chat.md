@@ -17,8 +17,9 @@
 | 기능 | 요청 | 설명 |
 |---|---|---|
 | 문의하기 | `POST /api/v1/chat-rooms/inquiries` | 본문 `{recruitPostId, bandId}`. `bandId`는 내가 대표자인 밴드. 새 방이면 201, 이미 문의한 공고면 200으로 기존 방을 돌려줍니다. 둘 다 `data.chatRoomId`로 이동하면 됩니다. |
-| 메시지함 | `GET /api/v1/chat-rooms?page=1&size=20` | 최근 활동순. `direction`(RECEIVED 받은 문의 / SENT 보낸 문의), `counterpartBand`(상대 밴드), `lastMessage`, `inquiryStatus`. |
-| 방 상세 | `GET /api/v1/chat-rooms/{roomId}` | 양쪽 밴드, 공연 제목, `inquiryStatus`, `canWrite`(입력창 노출), `canAnswer`(수락·거절 버튼 노출). |
+| 메시지함 | `GET /api/v1/chat-rooms?page=1&size=20` | 최근 활동순. `direction`, `counterpartBand`, `lastMessage`, `inquiryStatus`, `unreadCount`(방별 안 읽은 메시지 수). `tab`은 ALL·RECEIVED·SENT이고, 특정 공고의 문의 수가 아닙니다. |
+| 방 상세 | `GET /api/v1/chat-rooms/{roomId}` | 양쪽 밴드, 공연 제목, `inquiryStatus`, `canWrite`, `canAnswer`, `myLastReadMessageId`(처음 읽으면 null). |
+| 읽음 처리 | `PATCH /api/v1/chat-rooms/{roomId}/read` | 본문 `{ "lastReadMessageId": 12 }`. 해당 방의 12번 **메시지까지** 누적으로 읽습니다. 성공 뒤 남은 수는 응답에서 추측하지 않고 메시지함에서 다시 받습니다. |
 | 메시지 보내기 | `POST /api/v1/chat-rooms/{roomId}/messages` | 본문 `{content}` (1~1000자). 양쪽 밴드의 대표자인 사용자만 `bandId`를 함께 보냅니다(CHAT_005). 201과 저장된 메시지. |
 | 메시지 조회 | `GET /api/v1/chat-rooms/{roomId}/messages?before=&size=30` | **최신순**으로 옵니다. 화면에는 뒤집어 그리세요. 위로 스크롤하면 `nextCursor`를 `before`로 보냅니다. |
 | 수락 | `POST /api/v1/chat-rooms/{roomId}/accept` | 문의 밴드를 공연 참여 팀으로 추가하고 ACCEPTED 시스템 메시지를 돌려줍니다. 이 메시지에 합동공연 페이지 바로가기(`concertId`는 방 상세에 있음)를 붙여 주세요. |
@@ -113,7 +114,7 @@ client.activate();
 
 ## 아직 없는 것
 
-- 메시지함 탭 필터(받은·보낸·공연 채팅), 안 읽은 수, 알림 끄기, 나가기
+- 공연 채팅 탭의 서버 데이터, 알림 끄기, 나가기
 - 밴드 프로필에서 하는 문의(공고 없는 문의), 공연 채팅방
 - 대표자 변경 안내 메시지, 푸시 알림
 
@@ -173,11 +174,11 @@ client.activate();
 | 연결 실패·시간 초과 | `offline` | 인터넷 연결 안내와 다시 시도 |
 | 그 밖 | (원래 오류) | 일반 안내와 다시 시도 |
 
-### 서버에 없어 앱이 로컬로 두는 것
+### 메시지함과 읽음 처리
 
-- 안 읽은 수: 실서버 방·메시지함 항목은 항상 0이다. fake 세션만 로컬 읽음 위치로 센다.
-- 메시지함 탭: 서버 필터가 없어 항목의 `direction`으로 앱에서 나눈다. 공연 채팅 탭은 실서버에서 비어 있다.
-- 메시지함 실시간 갱신: 방 topic만 있어 목록은 메시지 탭에 들어오거나 돌아올 때, 방에서 나올 때, 문의를 만든 뒤에 다시 조회한다.
+- 서버 메시지함은 `unreadCount`가 양수인 방에만 기존 숫자 배지를 표시한다. 0은 읽을 메시지가 없다는 뜻이고, 누락·null은 모른다는 뜻이다. 둘 다 배지를 표시하지 않는다. fake 세션은 로컬 읽음 위치를 사용한다.
+- 문의방은 앱이 활성 상태이고 그 방이 실제로 보일 때만 읽음을 기록한다. 거절 메시지는 말풍선 대신 결과 카드의 노출을 본다. 서버에 마지막으로 확인된 위치부터 메시지가 **하나도 빠짐없이 보인 구간**만 전송한다. 메시지 ID가 연속 숫자일 필요는 없지만, 중간 페이지나 화면에서 안 본 행을 건너뛸 수는 없다.
+- 수신·발신 탭은 목록의 `direction`으로 나눈다. 메시지함은 탭 진입·복귀, 방 이탈, 문의 생성, 읽음 성공 후 다시 조회한다. `unreadCount`는 공고별 문의 건수가 아니다.
 - 공연 채팅방, 대표자 변경 안내, 푸시: fake 세션에만 있다.
 - 합동 공연 페이지 바로가기: 수락 결과 카드에 붙어 있고 `concertId`는 방 상세에서 받는다. 공연 페이지 경로가 연결될 때까지 `chatConcertNavigationProvider`가 null이라 비활성이다.
 

@@ -15,6 +15,7 @@ import '../../../../shared/widgets/loading_view.dart';
 import '../../models/chat_room.dart';
 import '../providers/chat_providers.dart';
 import '../view_models/chat_command_view_model.dart';
+import '../widgets/chat_read_boundary.dart';
 import '../widgets/chat_status.dart';
 
 /// Layout: 상단 바/공고 띠, 메시지 ListView 하나, SafeArea 안의 입력창.
@@ -48,6 +49,7 @@ class ChatRoomView extends ConsumerStatefulWidget {
 class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
+  final _messageRows = <String, GlobalKey>{};
 
   /// 가장 오래된 메시지까지 이만큼 남으면 더 불러온다.
   static const _olderThreshold = 200.0;
@@ -73,7 +75,10 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
   @override
   void didUpdateWidget(ChatRoomView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.roomId != widget.roomId) _input.clear();
+    if (oldWidget.roomId != widget.roomId) {
+      _input.clear();
+      _messageRows.clear();
+    }
   }
 
   @override
@@ -125,6 +130,8 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
         ),
       ),
       data: (room) {
+        final messageIds = room.messages.map((message) => message.id).toSet();
+        _messageRows.removeWhere((id, _) => !messageIds.contains(id));
         final host = room.isHostSide;
         if (room.hasOlder) {
           // 받은 쪽이 화면을 다 채우지 못하면 스크롤 없이도 이어서 불러온다.
@@ -166,59 +173,75 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                     widget.decisionBuilder != null)
                   widget.decisionBuilder!(context, room),
                 Expanded(
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: ListView(
-                      key: const ValueKey('chat_messages'),
-                      controller: _scroll,
-                      reverse: true,
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.all(AppSpacing.x5),
-                      children: [
-                        for (final message in room.messages.reversed) ...[
-                          if (widget.resultBuilder != null &&
-                              message.id == room.decisionAfterMessageId)
-                            widget.resultBuilder!(context, room),
-                          // 거절 SYSTEM 메시지는 위의 결과 카드가 대신한다.
-                          if (message.kind == ChatMessageKind.rejection)
-                            const SizedBox.shrink()
-                          else if (message.kind != ChatMessageKind.text)
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                top: AppSpacing.x5,
+                  child: ChatReadBoundary(
+                    roomId: room.id,
+                    observedRows: _messageRows,
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ListView(
+                        key: const ValueKey('chat_messages'),
+                        controller: _scroll,
+                        reverse: true,
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.all(AppSpacing.x5),
+                        children: [
+                          for (final message in room.messages.reversed) ...[
+                            if (widget.resultBuilder != null &&
+                                message.id == room.decisionAfterMessageId)
+                              if (message.kind == ChatMessageKind.rejection)
+                                _observedRow(
+                                  message,
+                                  widget.resultBuilder!(context, room),
+                                )
+                              else
+                                widget.resultBuilder!(context, room),
+                            // 거절 SYSTEM 메시지는 위의 결과 카드가 대신한다.
+                            if (message.kind == ChatMessageKind.rejection)
+                              const SizedBox.shrink()
+                            else if (message.kind != ChatMessageKind.text)
+                              _observedRow(
+                                message,
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: AppSpacing.x5,
+                                  ),
+                                  child: SystemMessage(
+                                    key: ValueKey(message.id),
+                                    message: message.text,
+                                  ),
+                                ),
+                              )
+                            else
+                              _observedRow(
+                                message,
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: AppSpacing.x5,
+                                  ),
+                                  child: _textMessage(room, message),
+                                ),
                               ),
-                              child: SystemMessage(
-                                key: ValueKey(message.id),
-                                message: message.text,
-                              ),
-                            )
-                          else
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                top: AppSpacing.x5,
-                              ),
-                              child: _textMessage(room, message),
+                          ],
+                          // 더 오래된 메시지가 남아 있으면 여기는 대화의 시작이 아니다.
+                          if (!room.hasOlder) ...[
+                            if (widget.resultBuilder != null &&
+                                room.decisionAfterMessageId == null)
+                              widget.resultBuilder!(context, room),
+                            SystemMessage(
+                              message: '${room.target.title}에 문의를 시작했어요.',
+                            ),
+                          ] else if (history.hasError)
+                            ChatStatus(
+                              key: const ValueKey('chat_older_error'),
+                              error: history.error!,
+                              onRetry: () => ref
+                                  .read(
+                                    chatHistoryProvider(widget.roomId).notifier,
+                                  )
+                                  .loadOlder(),
                             ),
                         ],
-                        // 더 오래된 메시지가 남아 있으면 여기는 대화의 시작이 아니다.
-                        if (!room.hasOlder) ...[
-                          if (widget.resultBuilder != null &&
-                              room.decisionAfterMessageId == null)
-                            widget.resultBuilder!(context, room),
-                          SystemMessage(
-                            message: '${room.target.title}에 문의를 시작했어요.',
-                          ),
-                        ] else if (history.hasError)
-                          ChatStatus(
-                            key: const ValueKey('chat_older_error'),
-                            error: history.error!,
-                            onRetry: () => ref
-                                .read(
-                                  chatHistoryProvider(widget.roomId).notifier,
-                                )
-                                .loadOlder(),
-                          ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -288,6 +311,11 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
       },
     );
   }
+
+  Widget _observedRow(ChatMessage message, Widget child) => KeyedSubtree(
+    key: _messageRows.putIfAbsent(message.id, GlobalKey.new),
+    child: child,
+  );
 
   Widget _textMessage(ChatRoom room, ChatMessage message) {
     final right = room.isMine(message);

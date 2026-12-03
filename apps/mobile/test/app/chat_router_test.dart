@@ -45,6 +45,98 @@ void main() {
       FakeConcertParticipantsRepository(),
     ),
   );
+  Future<ProviderContainer> startChat(
+    WidgetTester tester,
+    ChatApiStub api,
+  ) async {
+    final expiry = SessionExpiry();
+    final repository = RemoteChatRepository(
+      service: ChatService(chatTestDio(api)),
+      socket: FakeChatSocket(),
+      readAccessToken: () async => 'test-token',
+      expiry: expiry,
+    );
+    addTearDown(repository.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          concertScope,
+          appEnvProvider.overrideWithValue(
+            const AppEnv(
+              flavor: Flavor.prod,
+              apiBaseUrl: '',
+              kakaoNativeAppKey: '',
+              googleIosClientId: '',
+              googleServerClientId: '',
+            ),
+          ),
+          sessionProvider.overrideWith(_Session.new),
+          sessionExpiryProvider.overrideWithValue(expiry),
+          chatRepositoryFactoryProvider.overrideWithValue(() => repository),
+        ],
+        child: const HighfiveApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return ProviderScope.containerOf(tester.element(find.byType(HighfiveApp)));
+  }
+
+  testWidgets('문의방에서 본 메시지만 읽음 처리하고 돌아오면 서버가 준 방별 배지를 표시한다', (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final api = ChatApiStub();
+    const inbox = 'GET /api/v1/chat-rooms';
+    const read = 'PATCH /api/v1/chat-rooms/3/read';
+    Map<String, Object?> page(int firstCount) => {
+      'content': [
+        for (final (id, count) in [(3, firstCount), (4, 7)])
+          {
+            'chatRoomId': id,
+            'type': 'INQUIRY',
+            'direction': 'RECEIVED',
+            'inquiryStatus': 'PENDING',
+            'concertTitle': '공연',
+            'counterpartBand': {'bandId': id, 'name': '문의 밴드 $id'},
+            'lastActivityAt': '2026-11-29T14:00:00',
+            'unreadCount': count,
+          },
+      ],
+      'hasNext': false,
+    };
+    api
+      ..reply(inbox, page(2))
+      ..reply('GET /api/v1/chat-rooms/3', {
+        ...chatDetailJson(),
+        'myLastReadMessageId': 9,
+      })
+      ..reply('GET /api/v1/chat-rooms/3/messages', chatPageJson([11, 10]))
+      ..reply(read, null);
+    final container = await startChat(tester, api);
+    final router = container.read(routerProvider)..go(AppRoutes.chat);
+    await tester.pumpAndSettle();
+    Finder room(int id) => find.byKey(ValueKey('chat_inbox_room_$id'));
+    Finder badge(int id, int n) =>
+        find.descendant(of: room(id), matching: find.text('$n'));
+    expect(badge(3, 2), findsOneWidget);
+    expect(badge(4, 7), findsOneWidget);
+    expect(api.requestsTo(read), isEmpty);
+
+    // 새 메시지 하나가 들어온 서버의 다음 조회 결과. 로컬에서 0으로 지우면 안 된다.
+    api.reply(inbox, page(1));
+    await tester.tap(room(3));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatRoomView), findsOneWidget);
+    expect(api.requestsTo(read).map((r) => r.data), [
+      {'lastReadMessageId': 11},
+    ]);
+    await tester.tap(find.byTooltip('뒤로'));
+    await tester.pumpAndSettle();
+    expect(router.state.matchedLocation, AppRoutes.chat);
+    expect(badge(3, 1), findsOneWidget);
+    expect(badge(4, 7), findsOneWidget);
+    expect(api.requestsTo('PATCH /api/v1/chat-rooms/4/read'), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final useTab in [true, false]) {
     testWidgets('메시지함은 ${useTab ? '탭' : '경로'} 복귀 시 필터를 유지하고 새 목록을 받는다', (
       tester,
@@ -66,38 +158,7 @@ void main() {
         'content': [summary],
         'hasNext': false,
       });
-      final expiry = SessionExpiry();
-      final repository = RemoteChatRepository(
-        service: ChatService(chatTestDio(api)),
-        socket: FakeChatSocket(),
-        readAccessToken: () async => 'test-token',
-        expiry: expiry,
-      );
-      addTearDown(repository.dispose);
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            concertScope,
-            appEnvProvider.overrideWithValue(
-              const AppEnv(
-                flavor: Flavor.prod,
-                apiBaseUrl: '',
-                kakaoNativeAppKey: '',
-                googleIosClientId: '',
-                googleServerClientId: '',
-              ),
-            ),
-            sessionProvider.overrideWith(_Session.new),
-            sessionExpiryProvider.overrideWithValue(expiry),
-            chatRepositoryFactoryProvider.overrideWithValue(() => repository),
-          ],
-          child: const HighfiveApp(),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final router = ProviderScope.containerOf(
-        tester.element(find.byType(HighfiveApp)),
-      ).read(routerProvider);
+      final router = (await startChat(tester, api)).read(routerProvider);
       router.go(AppRoutes.chat);
       await tester.pumpAndSettle();
       expect(find.text('처음 목록'), findsOneWidget);

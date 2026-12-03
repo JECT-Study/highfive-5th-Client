@@ -256,6 +256,92 @@ void main() {
     });
   }
 
+  test('읽음 처리는 PATCH read에 lastReadMessageId만 보내고 data 없는 200도 성공이다', () async {
+    api.reply('PATCH /api/v1/chat-rooms/3/read', null);
+
+    await service.markRead(3, 12);
+
+    final request = api.requests.single;
+    expect(request.method, 'PATCH');
+    expect(request.path, '/api/v1/chat-rooms/3/read');
+    expect(request.data, {'lastReadMessageId': 12});
+  });
+
+  test('읽음 처리는 응답 data에 무엇이 와도 새 안 읽은 수를 만들지 않는다', () async {
+    api.reply('PATCH /api/v1/chat-rooms/3/read', {'unreadCount': 9});
+
+    await expectLater(service.markRead(3, 12), completes);
+  });
+
+  test('메시지함 안 읽은 수는 없으면 null, 0과 양수는 그대로 읽는다', () async {
+    Map<String, Object?> room(int id, Map<String, Object?> extra) => {
+      'chatRoomId': id,
+      'direction': 'RECEIVED',
+      'inquiryStatus': 'PENDING',
+      'counterpartBand': {'bandId': 2, 'name': '소음공장'},
+      'lastActivityAt': '2026-11-29T14:00:00',
+      ...extra,
+    };
+    api.reply('GET /api/v1/chat-rooms', {
+      'content': [
+        room(1, {}),
+        room(2, {'unreadCount': null}),
+        room(3, {'unreadCount': 0}),
+        room(4, {'unreadCount': 3}),
+        room(5, {'unreadCount': 3.0}),
+      ],
+      'hasNext': false,
+    });
+
+    final page = await service.fetchRooms(page: 1, size: 20);
+
+    expect(page.content.map((room) => room.unreadCount), [null, null, 0, 3, 3]);
+  });
+
+  for (final bad in <Object>[-1, 1.5, '3', true]) {
+    test('메시지함 안 읽은 수 $bad는 모름으로 넘기지 않고 FormatException이다', () async {
+      api.reply('GET /api/v1/chat-rooms', {
+        'content': [
+          {
+            'chatRoomId': 1,
+            'direction': 'RECEIVED',
+            'inquiryStatus': 'PENDING',
+            'counterpartBand': {'bandId': 2, 'name': '소음공장'},
+            'lastActivityAt': '2026-11-29T14:00:00',
+            'unreadCount': bad,
+          },
+        ],
+        'hasNext': false,
+      });
+
+      await expectLater(
+        service.fetchRooms(page: 1, size: 20),
+        throwsFormatException,
+      );
+    });
+
+    test('방 상세 myLastReadMessageId $bad는 FormatException이다', () async {
+      api.reply('GET /api/v1/chat-rooms/3', {
+        ...chatDetailJson(),
+        'myLastReadMessageId': bad,
+      });
+
+      await expectLater(service.fetchRoom(3), throwsFormatException);
+    });
+  }
+
+  test('방 상세의 myLastReadMessageId는 없거나 null이면 null, 정수는 그대로 읽는다', () async {
+    for (final (extra, expected) in <(Map<String, Object?>, int?)>[
+      ({'myLastReadMessageId': 12}, 12),
+      ({'myLastReadMessageId': 12.0}, 12),
+      ({'myLastReadMessageId': null}, null),
+      (<String, Object?>{}, null),
+    ]) {
+      api.reply('GET /api/v1/chat-rooms/3', {...chatDetailJson(), ...extra});
+      expect((await service.fetchRoom(3)).myLastReadMessageId, expected);
+    }
+  });
+
   // 호출별로 명세가 적은 오류 코드 (Swagger 태그 채팅, docs/api/chat.md).
   final calls =
       <String, (String, Future<Object?> Function(ChatService), List<String>)>{
@@ -288,6 +374,11 @@ void main() {
           'POST /api/v1/chat-rooms/3/accept',
           (service) => service.accept(3),
           ['CHAT_001', 'AUTH_005', 'CHAT_003', 'CONCERT_001'],
+        ),
+        '읽음 처리': (
+          'PATCH /api/v1/chat-rooms/3/read',
+          (service) => service.markRead(3, 12),
+          ['CHAT_001', 'AUTH_005', 'COMMON_004'],
         ),
         '거절': (
           'POST /api/v1/chat-rooms/3/reject',

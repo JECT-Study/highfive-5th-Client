@@ -21,10 +21,7 @@ Future<void> _show(
   if (resumed) {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   }
-  final room = ChatReadBoundary(
-    roomId: roomId,
-    child: ChatRoomView(roomId: roomId, onBack: () {}),
-  );
+  final room = ChatRoomView(roomId: roomId, onBack: () {});
   await tester.pumpWidget(
     ProviderScope(
       overrides: [chatRepositoryProvider.overrideWithValue(repository)],
@@ -71,6 +68,31 @@ void main() {
     room = await applicant.openInquiry(ChatDemoFixture.target);
   });
   tearDown(() => store.dispose());
+
+  testWidgets('행 관찰을 쓰지 않는 기존 경계는 명시한 메시지까지만 fake 읽음을 유지한다', (tester) async {
+    await host.send(room.id, 'first');
+    await host.send(room.id, 'second');
+    final snapshots = <ChatRoom>[];
+    final subscription = applicant.watchRoom(room.id).listen(snapshots.add);
+    addTearDown(subscription.cancel);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    final firstId = snapshots.last.messages.first.id;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [chatRepositoryProvider.overrideWithValue(applicant)],
+        child: MaterialApp(
+          home: ChatReadBoundary(
+            roomId: room.id,
+            throughMessageId: firstId,
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(await _unread(tester, applicant, room.id), 1);
+  });
 
   testWidgets('초기 lifecycle 미확인 때는 남기고 첫 resumed 이후에만 읽는다', (tester) async {
     tester.binding.resetInternalState();

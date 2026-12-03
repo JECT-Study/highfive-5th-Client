@@ -62,7 +62,7 @@ class ChatInboxList extends StatelessWidget {
           time: local == null
               ? ''
               : '${local.hour < 12 ? '오전' : '오후'} $hour:$minute',
-          unreadCount: item.unreadCount,
+          unreadCount: item.unreadCount ?? 0,
           tag: switch (item.tab) {
             ChatInboxTab.received => MessageTag(
               label: '받은 문의',

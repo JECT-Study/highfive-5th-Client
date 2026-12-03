@@ -91,4 +91,5 @@ ChatRoomSummary chatRoomSummaryOf(ChatRoomSummaryDto dto) => ChatRoomSummary(
   },
   lastActivityAt: dto.lastActivityAt,
   decision: inquiryDecisionOf(dto.inquiryStatus),
+  unreadCount: dto.unreadCount,
 );
