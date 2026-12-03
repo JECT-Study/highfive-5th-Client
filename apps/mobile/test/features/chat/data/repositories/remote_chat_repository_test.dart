@@ -90,6 +90,20 @@ void main() {
     return next(events);
   }
 
+  test('양수가 아니거나 방에 없는 발신 밴드는 전송하지 않는다', () async {
+    api
+      ..reply(_detail, chatDetailJson(myBandIds: [2, 3]))
+      ..reply(_messages, chatPageJson([]));
+    await enter();
+    for (final id in ['0', '-1', 'band', '4']) {
+      await expectLater(
+        repository.send('3', '문의', bandId: id),
+        _fails(ChatFailure.invalidInput),
+      );
+    }
+    expect(api.requestsTo(_send), isEmpty);
+  });
+
   group('메시지함', () {
     test('모든 쪽을 받아 방향·상대 밴드·결정 상태를 담는다', () async {
       api

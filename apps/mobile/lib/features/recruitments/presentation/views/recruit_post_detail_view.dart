@@ -35,6 +35,7 @@ class RecruitPostDetailView extends ConsumerStatefulWidget {
     required this.recruitPostId,
     required this.onBack,
     required this.onEdit,
+    this.onInquire,
   });
 
   /// 주소의 공고 ID. null이면 주소가 잘못된 것으로 보고 요청 없이 없는 공고 안내를 보인다.
@@ -43,6 +44,8 @@ class RecruitPostDetailView extends ConsumerStatefulWidget {
 
   /// 공고 수정 화면을 열고, 닫힐 때 끝나는 Future를 돌려준다.
   final Future<void> Function(int concertId, int recruitPostId) onEdit;
+
+  final Future<void> Function(RecruitPostDetail)? onInquire;
 
   static const manageKey = ValueKey('recruitPostDetail_manage');
   static const inquiriesKey = ValueKey('recruitPostDetail_inquiries');
@@ -59,6 +62,7 @@ class _RecruitPostDetailViewState extends ConsumerState<RecruitPostDetailView> {
 
   /// 공고 관리 시트·팝업이 열려 있다. 두 번 눌러 겹쳐 열지 않는다.
   var _managing = false;
+  var _inquiring = false;
 
   @override
   Widget build(BuildContext context) {
@@ -103,6 +107,10 @@ class _RecruitPostDetailViewState extends ConsumerState<RecruitPostDetailView> {
           ? null
           : _BottomBar(
               post: post,
+              onInquire:
+                  post.acceptsInquiry && widget.onInquire != null && !_inquiring
+                  ? () => _inquire(post)
+                  : null,
               favoritePending:
                   state?.running == RecruitPostDetailCommand.favorite,
               onManage: () => _manage(post),
@@ -111,6 +119,16 @@ class _RecruitPostDetailViewState extends ConsumerState<RecruitPostDetailView> {
                   .toggleFavorite(),
             ),
     );
+  }
+
+  Future<void> _inquire(RecruitPostDetail post) async {
+    if (_inquiring) return;
+    setState(() => _inquiring = true);
+    try {
+      await widget.onInquire?.call(post);
+    } finally {
+      if (mounted) setState(() => _inquiring = false);
+    }
   }
 
   Widget _missing() => ErrorView(
@@ -593,12 +611,14 @@ class _BottomBar extends StatelessWidget {
   const _BottomBar({
     required this.post,
     required this.favoritePending,
+    required this.onInquire,
     required this.onManage,
     required this.onToggleFavorite,
   });
 
   final RecruitPostDetail post;
   final bool favoritePending;
+  final VoidCallback? onInquire;
   final VoidCallback onManage;
   final VoidCallback onToggleFavorite;
 
@@ -634,8 +654,7 @@ class _BottomBar extends StatelessWidget {
               child: AppButton(
                 key: RecruitPostDetailView.inquireKey,
                 label: post.closed ? '모집 마감된 공고예요' : '문의하기',
-                // 문의 흐름(밴드 고르기 → 채팅방)은 별도 티켓에서 붙인다.
-                onPressed: post.canInquire ? () {} : null,
+                onPressed: onInquire,
               ),
             ),
           ];

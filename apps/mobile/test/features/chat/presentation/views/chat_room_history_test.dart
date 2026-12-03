@@ -97,7 +97,8 @@ class _PagedRepository implements ChatRepository {
   @override
   Stream<List<ChatRoomSummary>> inbox() => const Stream.empty();
   @override
-  Future<void> send(String roomId, String text) => throw UnimplementedError();
+  Future<void> send(String roomId, String text, {String? bandId}) =>
+      throw UnimplementedError();
   @override
   void markRead(String roomId, String throughMessageId) {}
   @override

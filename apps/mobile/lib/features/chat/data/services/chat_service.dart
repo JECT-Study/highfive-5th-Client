@@ -64,15 +64,18 @@ class ChatService {
   );
 
   /// 저장된 메시지를 돌려준다. 같은 메시지가 WebSocket 구독으로도 한 번 더 온다.
-  Future<ChatMessageDto> sendMessage(int roomId, {required String content}) =>
-      _call(
-        () => _dio.post<Map<String, dynamic>>(
-          '$_rooms/$roomId/messages',
-          data: {'content': content},
-          cancelToken: _cancelToken,
-        ),
-        ChatMessageDto.fromJson,
-      );
+  Future<ChatMessageDto> sendMessage(
+    int roomId, {
+    required String content,
+    int? bandId,
+  }) => _call(
+    () => _dio.post<Map<String, dynamic>>(
+      '$_rooms/$roomId/messages',
+      data: {'content': content, 'bandId': ?bandId},
+      cancelToken: _cancelToken,
+    ),
+    ChatMessageDto.fromJson,
+  );
 
   /// 수락하고 ACCEPTED 시스템 메시지를 돌려준다.
   Future<ChatMessageDto> accept(int roomId) => _call(

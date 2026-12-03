@@ -10,6 +10,7 @@ import '../../../../shared/widgets/message/message_input_bar.dart';
 import '../../../../shared/widgets/message/post_link_bar.dart';
 import '../../../../shared/widgets/message/system_message.dart';
 import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/app_chip_group.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/chat_room.dart';
@@ -47,6 +48,7 @@ class ChatRoomView extends ConsumerStatefulWidget {
 }
 
 class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
+  String? _senderBandId;
   final _input = TextEditingController();
   final _scroll = ScrollController();
   final _messageRows = <String, GlobalKey>{};
@@ -76,9 +78,14 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
   void didUpdateWidget(ChatRoomView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.roomId != widget.roomId) {
-      _input.clear();
       _messageRows.clear();
+      _clearDraft();
     }
+  }
+
+  void _clearDraft() {
+    _senderBandId = null;
+    _input.clear();
   }
 
   @override
@@ -99,7 +106,7 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(chatRepositoryProvider, (_, _) => _input.clear());
+    ref.listen(chatRepositoryProvider, (_, _) => _clearDraft());
     ref.listen(chatRoomProvider(widget.roomId), (previous, next) {
       final before = previous?.value?.access;
       final after = next.value?.access;
@@ -107,12 +114,13 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
           after != null &&
           (before.roleRevision != after.roleRevision ||
               (before.canSend && !after.canSend))) {
-        _input.clear();
+        _clearDraft();
       }
     });
     final repository = ref.watch(chatRepositoryProvider);
     final roomState = ref.watch(chatRoomProvider(widget.roomId));
     final command = ref.watch(chatCommandProvider);
+    final commandError = command.error;
     final history = ref.watch(chatHistoryProvider(widget.roomId));
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     return roomState.when(
@@ -133,6 +141,14 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
         final messageIds = room.messages.map((message) => message.id).toSet();
         _messageRows.removeWhere((id, _) => !messageIds.contains(id));
         final host = room.isHostSide;
+        final chooseBand =
+            room.access.canSend && room.access.senderBandRequired;
+        final teams = [room.target.host, room.target.applicant];
+        final senderBandId =
+            chooseBand && teams.any((team) => team.id == _senderBandId)
+            ? _senderBandId
+            : null;
+        final needsBand = chooseBand && senderBandId == null;
         if (room.hasOlder) {
           // 받은 쪽이 화면을 다 채우지 못하면 스크롤 없이도 이어서 불러온다.
           WidgetsBinding.instance.addPostFrameCallback(
@@ -245,7 +261,30 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                     ),
                   ),
                 ),
-                if (command.hasError) ChatStatus(error: command.error!),
+                if (commandError != null &&
+                    !(commandError is ChatException &&
+                        commandError.reason == ChatFailure.senderBandRequired))
+                  ChatStatus(error: commandError),
+                if (chooseBand)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.x5,
+                    ),
+                    child: AppChipGroup(
+                      title: '보낼 밴드',
+                      labels: [for (final team in teams) team.name],
+                      selectedIndexes: {
+                        for (final (i, team) in teams.indexed)
+                          if (team.id == senderBandId) i,
+                      },
+                      onTap: command.isLoading
+                          ? null
+                          : (index) => setState(() {
+                              final id = teams[index].id;
+                              _senderBandId = _senderBandId == id ? null : id;
+                            }),
+                    ),
+                  ),
                 if (widget.commandStatus != null) widget.commandStatus!,
                 Padding(
                   padding: const EdgeInsets.all(AppSpacing.x5),
@@ -262,11 +301,14 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                       disabledIndicator: room.access.canSend
                           ? null
                           : const AppIcon(AppIcons.lock),
-                      onSend: command.isLoading || !room.access.canSend
+                      onSend:
+                          command.isLoading || !room.access.canSend || needsBand
                           ? null
                           : () async {
                               if (!mounted ||
                                   widget.roomId != room.id ||
+                                  (chooseBand &&
+                                      _senderBandId != senderBandId) ||
                                   !identical(
                                     repository,
                                     ref.read(chatRepositoryProvider),
@@ -280,6 +322,7 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                                     room.id,
                                     text,
                                     expectedRevision: room.access.roleRevision,
+                                    bandId: senderBandId,
                                   );
                               if (sent &&
                                   mounted &&

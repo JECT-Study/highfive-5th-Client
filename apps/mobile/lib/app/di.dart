@@ -38,6 +38,8 @@ import '../features/performances/data/repositories/host_band_repository.dart';
 import '../features/performances/data/repositories/local_concert_creation_repository.dart';
 import '../features/performances/data/repositories/my_concerts_repository.dart';
 import '../features/performances/data/services/concert_detail_service.dart';
+import '../features/performances/data/services/concert_creation_service.dart';
+import '../features/performances/data/services/host_band_service.dart';
 import '../features/performances/data/services/concert_edit_service.dart';
 import '../features/recruitments/data/repositories/dev_mock_recruit_post_repository.dart';
 import '../features/recruitments/data/repositories/recruit_post_list_repository.dart';
@@ -158,19 +160,26 @@ void setupDi(AppEnv env) {
     ..registerLazySingleton<RecruitPostListRepository>(
       () => RemoteRecruitPostListRepository(getIt<RecruitPostService>()),
     )
+    ..registerLazySingleton(() => HostBandService(getIt<Dio>()))
+    ..registerLazySingleton(
+      () => RemoteHostBandRepository(getIt<HostBandService>()),
+    )
+    ..registerLazySingleton<HostBandRepository>(
+      () => env.usesConcertMock
+          ? const FakeHostBandRepository()
+          : getIt<RemoteHostBandRepository>(),
+    )
+    ..registerLazySingleton(() => ConcertCreationService(getIt<Dio>()))
     ..registerLazySingleton(LocalConcertCreationRepository.new)
     ..registerLazySingleton(
-      () => ConcertCreationRepository(
-        local: getIt<LocalConcertCreationRepository>(),
-      ),
-    )
-    // 명세 없음: 밴드 조회 API가 생기면 실제 구현으로 이 등록만 바꾼다.
-    // 기본 앱 실서버 POST 비활성, 인증된 dev 환경 미검증.
-    // 임시 밴드는 로컬 생성으로만 보낸다. prod에서는 임시 목록도 노출하지 않는다.
-    ..registerLazySingleton<HostBandRepository>(
-      () => FakeHostBandRepository(
-        bands: env.isDev ? FakeHostBandRepository.devBands : const [],
-      ),
+      () => env.usesConcertMock
+          ? ConcertCreationRepository(
+              local: getIt<LocalConcertCreationRepository>(),
+            )
+          : ConcertCreationRepository.remote(
+              getIt<ConcertCreationService>(),
+              getIt<RemoteHostBandRepository>(),
+            ),
     );
 }
 
