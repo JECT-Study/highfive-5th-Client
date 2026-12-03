@@ -66,6 +66,7 @@ lib/
     └── <feature>/                   auth · bands · performances · recruitments · venues
         │                            · ticketing · payments · settlements · chat
         │                            · uploads (사진을 저장소에 올리기. 개인·밴드 프로필이 repositories를 같이 쓴다)
+        │                            · schedules (공연 일정. API가 없어 로그인 세션 동안 앱이 기억한다, docs/api/concert-schedule.md)
         ├── models/                  도메인 모델. 화면이 쓰는 모양
         │   ├── performance.dart           freezed 클래스
         │   └── performance_status.dart    enum
@@ -383,8 +384,9 @@ Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까�
 | `/shows/:showId/edit` | 공연 정보 수정 | 공연정보수정 |
 | `/shows/:showId/feed/new` | 피드 글쓰기 | 피드-글쓰기_대표자용·팀원용, 글쓰기v2 |
 | `/shows/:showId/feed/:postId` | 게시글 상세·댓글 | 피드-게시글상세_댓글 |
-| `/shows/:showId/schedule/new` | 일정 등록 | 일정-등록v2, 일정-날짜선택 v2 |
-| `/shows/:showId/schedule/:scheduleId` | 일정 상세·수정 | 일정 상세-* |
+| `/shows/:showId/schedule/new` | 일정 등록. 공연 페이지 일정 탭의 "일정 등록"에서 push | 일정등록 (1372:5913·1959:19602·1742:17703) |
+| `/shows/:showId/schedule/:scheduleId` | 일정 상세. 등록한 본인만 삭제·수정 | 일정 (1742:17390·1946:17003), 삭제 시트 (1702:15553) |
+| `/shows/:showId/schedule/:scheduleId/edit` | 일정 수정. 상세의 "수정하기"에서 push | 일정등록 수정 완료 (1959:19926) |
 | `/shows/:showId/setlist/:bandId` | 목업 공연의 팀별 셋리스트 편집. 실제 공연은 읽을 수 있는 라인업으로 이동 | 라인업-각 밴드 셋리스트 페이지, 셋리스트-편집, 라인업-곡추가 |
 | `/shows/:showId/lineup` | 실제 공연의 참여 순서·팀별 셋리스트 미리보기. 명시적 개발 목업의 공연은 순서 편집도 가능 | 라인업-설정, 라인업-밴드불러오기 |
 | `/shows/:showId/bands/:bandId` | 정보 탭 참여 밴드의 읽기 전용 프로필. 알려진 참여자 값만 표시하며 밴드 소유자 화면과 분리 | 내밴드프로필 (2217:124048) |
