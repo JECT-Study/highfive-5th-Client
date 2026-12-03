@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../../../core/network/api_error_mapper.dart';
 import '../../../../core/network/api_response.dart';
+import '../dto/band_codes_dto.dart';
 import '../dto/band_profile_dto.dart';
 
 /// 밴드 프로필 조회 API 호출 (docs/api/band-profile.md). 액세스 토큰은 `AuthInterceptor`가 붙인다.
@@ -20,6 +21,26 @@ class BandProfileService {
       return ApiResponse.fromJson(
         response.data!,
         (data) => BandProfileDto.fromJson(data! as Map<String, dynamic>),
+      ).data;
+    } on DioException catch (error) {
+      throw mapDioException(error);
+    }
+  }
+
+  /// [regionCode] 시·도의 시·군·구 이름. 맨 앞은 `OO 전체`(`ALL`)다.
+  Future<List<BandCodeDto>> fetchDistricts(String regionCode) async {
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/api/v1/codes',
+        queryParameters: {'types': 'DISTRICT', 'region': regionCode},
+      );
+      return ApiResponse.fromJson(
+        response.data!,
+        (data) => [
+          for (final code
+              in (data! as Map<String, dynamic>)['DISTRICT'] as List<dynamic>)
+            BandCodeDto.fromJson(code as Map<String, dynamic>),
+        ],
       ).data;
     } on DioException catch (error) {
       throw mapDioException(error);
