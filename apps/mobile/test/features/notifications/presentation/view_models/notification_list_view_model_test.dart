@@ -27,6 +27,13 @@ class _CountingRepository extends SessionNotificationRepository {
   _CountingRepository(super.initial);
 
   int markAllCount = 0;
+  int markReadCount = 0;
+
+  @override
+  Future<void> markRead(String id) async {
+    markReadCount++;
+    await super.markRead(id);
+  }
 
   @override
   Future<void> markAllRead() async {
@@ -107,6 +114,75 @@ void main() {
     expect(label(_now.subtract(const Duration(hours: 3))), '3시간 전');
     expect(label(DateTime(2026, 12, 1, 23)), '1일 전');
     expect(label(DateTime(2026, 11, 20, 9)), '11월 20일');
+  });
+
+  group('경계', () {
+    test('1분·1시간·7일 경계와 조금 뒤 시각(기기 시계 차이)', () {
+      final state = NotificationListState(now: _now, notifications: const []);
+      String label(DateTime at) => state.timeLabel(_item('x', at));
+
+      expect(label(_now.subtract(const Duration(seconds: 59))), '방금');
+      expect(label(_now.subtract(const Duration(minutes: 1))), '1분 전');
+      expect(label(_now.subtract(const Duration(minutes: 59))), '59분 전');
+      expect(label(_now.subtract(const Duration(hours: 1))), '1시간 전');
+      expect(label(DateTime(2026, 11, 26, 9)), '6일 전');
+      expect(label(DateTime(2026, 11, 25, 23)), '11월 25일');
+      expect(label(_now.add(const Duration(minutes: 3))), '방금');
+    });
+
+    test('일요일 밤과 월요일 0시는 다른 주, 조금 뒤 시각은 오늘이다', () {
+      final state = NotificationListState(
+        now: _now,
+        notifications: [
+          _item('future', _now.add(const Duration(minutes: 3))),
+          _item('monday', DateTime(2026, 11, 30)),
+          _item('sunday', DateTime(2026, 11, 29, 23, 59)),
+        ],
+      );
+
+      final periods = {
+        for (final group in state.groups)
+          for (final item in group.items) item.id: group.period,
+      };
+      expect(periods, {
+        'future': NotificationPeriod.today,
+        'monday': NotificationPeriod.thisWeek,
+        'sunday': NotificationPeriod.earlier,
+      });
+    });
+
+    test('월요일이면 오늘 말고는 이번 주가 없고, 해가 바뀌어도 나눈다', () {
+      final monday = DateTime(2027, 1, 4, 9); // 월요일
+      final state = NotificationListState(
+        now: monday,
+        notifications: [
+          _item('today', DateTime(2027, 1, 4, 1)),
+          _item('lastYear', DateTime(2026, 12, 31, 23)),
+        ],
+      );
+
+      expect(
+        [for (final g in state.groups) g.period],
+        [NotificationPeriod.today, NotificationPeriod.earlier],
+      );
+      expect(state.timeLabel(_item('x', DateTime(2026, 12, 31, 23))), '4일 전');
+    });
+
+    test('없는 알림이나 이미 읽은 알림은 저장소에 보내지 않는다', () async {
+      final repository = _CountingRepository([_item('read', _now, read: true)]);
+      final container = _container(repository);
+      await container.read(notificationListViewModelProvider.future);
+      final viewModel = container.read(
+        notificationListViewModelProvider.notifier,
+      );
+
+      await viewModel.markRead('missing');
+      await viewModel.markRead('read');
+      await viewModel.markAllRead();
+
+      expect(repository.markReadCount, 0);
+      expect(repository.markAllCount, 0);
+    });
   });
 
   test('목록은 최신순으로 읽고 칩을 바꿀 수 있다', () async {

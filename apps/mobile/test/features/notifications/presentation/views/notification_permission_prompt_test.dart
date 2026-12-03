@@ -31,9 +31,10 @@ class _Preferences implements NotificationPreferencesRepository {
 }
 
 class _Push extends UnavailablePushService {
-  _Push({required this.grant});
+  _Push({required this.grant, this.alreadyPermitted = false});
 
   final bool grant;
+  final bool alreadyPermitted;
   int requests = 0;
 
   @override
@@ -41,9 +42,12 @@ class _Push extends UnavailablePushService {
     requests++;
     return grant;
   }
+
+  @override
+  Future<bool> isPermitted() async => alreadyPermitted;
 }
 
-Future<void> _pump(
+Future<ProviderContainer> _pump(
   WidgetTester tester, {
   required _Preferences preferences,
   required _Push push,
@@ -65,6 +69,9 @@ Future<void> _pump(
     ),
   );
   await tester.pumpAndSettle();
+  return ProviderScope.containerOf(
+    tester.element(find.byType(NotificationPermissionPrompt)),
+  );
 }
 
 void main() {
@@ -110,5 +117,41 @@ void main() {
       available: false,
     );
     expect(find.byType(AppDialog), findsNothing);
+  });
+
+  testWidgets('허용을 눌러도 OS가 거부하면 푸시를 끈다', (tester) async {
+    final preferences = _Preferences();
+    final push = _Push(grant: false);
+    await _pump(tester, preferences: preferences, push: push);
+
+    await tester.tap(find.byType(AppButton).last); // 허용
+    await tester.pumpAndSettle();
+
+    expect(push.requests, 1);
+    expect(preferences.stored.pushEnabled, isFalse);
+  });
+
+  testWidgets('OS에서 이미 허용했으면 묻지 않는다', (tester) async {
+    await _pump(
+      tester,
+      preferences: _Preferences(),
+      push: _Push(grant: true, alreadyPermitted: true),
+    );
+
+    expect(find.byType(AppDialog), findsNothing);
+  });
+
+  testWidgets('답하면 푸시 설정이 바뀌었다고 알린다 (토큰 다시 맞추기)', (tester) async {
+    final container = await _pump(
+      tester,
+      preferences: _Preferences(),
+      push: _Push(grant: true),
+    );
+    expect(container.read(pushPreferenceRevisionProvider), 0);
+
+    await tester.tap(find.byType(AppButton).last);
+    await tester.pumpAndSettle();
+
+    expect(container.read(pushPreferenceRevisionProvider), 1);
   });
 }

@@ -6,6 +6,8 @@ import 'package:highfive/features/notifications/models/app_notification.dart';
 import 'package:highfive/features/notifications/presentation/providers/notification_providers.dart';
 import 'package:highfive/features/notifications/presentation/views/notification_list_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/empty_view.dart';
 import 'package:highfive/shared/widgets/list/notification_row.dart';
 
 final _now = DateTime(2026, 12, 2, 12);
@@ -18,6 +20,22 @@ AppNotification _item(String id, NotificationKind kind, {bool read = false}) =>
       receivedAt: _now,
       read: read,
     );
+
+/// 처음 한 번은 불러오기에 실패한다.
+class _FlakyRepository extends SessionNotificationRepository {
+  _FlakyRepository(super.initial);
+
+  var _failed = false;
+
+  @override
+  Future<List<AppNotification>> fetchNotifications() async {
+    if (!_failed) {
+      _failed = true;
+      throw StateError('불러오기 실패');
+    }
+    return super.fetchNotifications();
+  }
+}
 
 Future<void> _pump(
   WidgetTester tester,
@@ -106,5 +124,38 @@ void main() {
     await tester.tap(find.byTooltip('뒤로'));
 
     expect(backs, 1);
+  });
+
+  testWidgets('불러오지 못하면 다시 시도로 다시 읽는다', (tester) async {
+    await _pump(
+      tester,
+      _FlakyRepository([_item('a', NotificationKind.inquiry)]),
+    );
+    expect(find.byKey(NotificationListView.failureKey), findsOneWidget);
+    expect(find.byKey(NotificationListView.markAllReadKey), findsNothing);
+
+    await tester.tap(find.byType(AppButton));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(NotificationListView.failureKey), findsNothing);
+    expect(find.byKey(const ValueKey('notifications_row_a')), findsOneWidget);
+  });
+
+  testWidgets('고른 칩에 알림이 없으면 칩은 남고 안내를 보인다', (tester) async {
+    await _pump(
+      tester,
+      SessionNotificationRepository([_item('a', NotificationKind.inquiry)]),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('notifications_chip_ticket')));
+    await tester.pump();
+
+    expect(find.byType(NotificationRow), findsNothing);
+    expect(find.byType(EmptyView), findsOneWidget);
+    expect(find.byKey(NotificationListView.emptyKey), findsNothing);
+    expect(
+      find.byKey(const ValueKey('notifications_chip_all')),
+      findsOneWidget,
+    );
   });
 }

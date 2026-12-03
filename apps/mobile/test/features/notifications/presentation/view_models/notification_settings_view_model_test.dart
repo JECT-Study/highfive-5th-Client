@@ -150,6 +150,37 @@ void main() {
     expect(repository.saveCount, 0);
   });
 
+  test('빠르게 여러 번 바꿔도 마지막 값이 마지막에 저장된다', () async {
+    final repository = _FakePreferencesRepository();
+    final container = _container(repository);
+    await container.read(notificationSettingsViewModelProvider.future);
+    final viewModel = container.read(
+      notificationSettingsViewModelProvider.notifier,
+    );
+
+    await Future.wait([
+      viewModel.setTopic(NotificationTopic.chat, false),
+      viewModel.setTopic(NotificationTopic.chat, true),
+      viewModel.setTopic(NotificationTopic.chat, false),
+    ]);
+
+    expect(repository.saveCount, 3);
+    expect(repository.stored.isOn(NotificationTopic.chat), isFalse);
+  });
+
+  test('푸시를 켜고 끄면 푸시 설정이 바뀌었다고 알린다', () async {
+    final container = _container(_FakePreferencesRepository());
+    await container.read(notificationSettingsViewModelProvider.future);
+    final viewModel = container.read(
+      notificationSettingsViewModelProvider.notifier,
+    );
+
+    await viewModel.setPushEnabled(false);
+    await viewModel.setPushEnabled(true);
+
+    expect(container.read(pushPreferenceRevisionProvider), 2);
+  });
+
   test('기기 저장 구현은 저장한 값을 다시 읽는다', () async {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
