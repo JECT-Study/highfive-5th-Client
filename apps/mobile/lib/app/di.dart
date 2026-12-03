@@ -22,7 +22,8 @@ import '../features/auth/data/services/profile_service.dart';
 import '../features/auth/data/services/terms_service.dart';
 import '../features/bands/data/repositories/band_profile_repository.dart';
 import '../features/bands/data/repositories/band_repository.dart';
-import '../features/bands/data/repositories/fake_band_profile_repository.dart';
+import '../features/bands/data/repositories/remote_band_profile_repository.dart';
+import '../features/bands/data/services/band_profile_service.dart';
 import '../features/bands/data/services/band_service.dart';
 import '../features/chat/data/repositories/chat_repository.dart';
 import '../features/chat/data/repositories/remote_chat_repository.dart';
@@ -175,11 +176,12 @@ void setupDi(AppEnv env) {
         bands: env.isDev ? FakeHostBandRepository.devBands : const [],
       ),
     )
-    // 명세 없음: 밴드 프로필 API가 생기면 실제 구현으로 이 등록만 바꾼다 (docs/api/band-profile.md).
-    // prod에서는 가짜 밴드를 노출하지 않아 모든 밴드가 "찾을 수 없음"이다.
+    // 밴드 프로필·내 밴드 목록 (docs/api/band-profile.md). 코드 표시 이름은 BandRepository의 선택지를 같이 쓴다.
+    ..registerLazySingleton(() => BandProfileService(getIt<Dio>()))
     ..registerLazySingleton<BandProfileRepository>(
-      () => FakeBandProfileRepository(
-        profiles: env.isDev ? FakeBandProfileRepository.devProfiles : const {},
+      () => RemoteBandProfileRepository(
+        getIt<BandProfileService>(),
+        getIt<BandRepository>(),
       ),
     )
     ..registerLazySingleton(LinkOpener.new);

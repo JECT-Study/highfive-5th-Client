@@ -4,9 +4,9 @@ part 'band_profile.freezed.dart';
 
 /// 밴드 프로필 화면(기능명세서 6)에 보일 값.
 ///
-/// 명세 없음: 밴드 프로필 조회 API가 아직 없다. 필드는 Figma `내 밴드`(2216:137727)와
-/// `밴드 프로필`(2217:124048)이 보여 주는 항목에 맞춘 제안이다(`docs/api/band-profile.md`).
-/// 장르·연주 기간·지역·포지션은 "직접입력" 값도 있어 서버가 표시 이름으로 준다고 가정한다.
+/// `GET /api/v1/bands/{bandId}`(docs/api/band-profile.md)를 화면에 보일 글자로 바꾼 값이다.
+/// 장르·연주 기간·지역·포지션은 저장소가 코드를 표시 이름으로 바꿔 담는다.
+/// [BandProfile.concerts]는 서버가 아직 주지 않아 비어 있다(섹션이 숨는다).
 @freezed
 abstract class BandProfile with _$BandProfile {
   const factory BandProfile({

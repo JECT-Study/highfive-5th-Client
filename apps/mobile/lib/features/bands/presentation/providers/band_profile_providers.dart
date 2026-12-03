@@ -5,7 +5,7 @@ import '../../../../core/sdk/link_opener.dart';
 import '../../data/repositories/band_profile_repository.dart';
 import '../../models/band_profile.dart';
 
-/// 밴드 프로필 저장소 연결 Provider. 지금은 가짜 구현이다 (docs/api/band-profile.md).
+/// 밴드 프로필 저장소 연결 Provider (docs/api/band-profile.md).
 /// 테스트는 overrides로 바꿔 끼운다.
 final bandProfileRepositoryProvider = Provider<BandProfileRepository>(
   (ref) => getIt<BandProfileRepository>(),

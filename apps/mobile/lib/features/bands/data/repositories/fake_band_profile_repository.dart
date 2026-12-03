@@ -1,7 +1,7 @@
 import '../../models/band_profile.dart';
 import 'band_profile_repository.dart';
 
-/// 명세 없음: 밴드 프로필 API가 아직 없어(docs/api/band-profile.md) 메모리 목록으로 흉내 낸다.
+/// 테스트·화면 확인용 메모리 저장소. 앱은 `RemoteBandProfileRepository`를 쓴다.
 /// 네트워크·세션·저장소를 쓰지 않는다. 목록에 없는 밴드는 null(찾을 수 없음)이다.
 class FakeBandProfileRepository implements BandProfileRepository {
   FakeBandProfileRepository({Map<int, BandProfile> profiles = devProfiles})
