@@ -60,6 +60,7 @@ class FakeRecruitFavoriteRepository implements RecruitFavoriteRepository {
   }
 
   /// Figma 예시: 마감 공고 하나, D-10 공고 둘.
+  /// 목업 공고라 ID는 음수다(서버 공고는 양수). 공고 상세가 서버로 보내지 않는다 (#56, `DevMockRecruitPostIds`).
   static List<RecruitPostSummary> samples({DateTime? today}) {
     final now = today ?? DateTime.now();
     final inTenDays = DateTime(now.year, now.month, now.day + 10);
@@ -82,9 +83,9 @@ class FakeRecruitFavoriteRepository implements RecruitFavoriteRepository {
       favorite: true,
     );
     return [
-      post(990201, '오합지졸2', closed: true),
-      post(990202, 'Band 104'),
-      post(990203, '젝트', genres: const [RecruitGenre.etc, RecruitGenre.jazz]),
+      post(-990201, '오합지졸2', closed: true),
+      post(-990202, 'Band 104'),
+      post(-990203, '젝트', genres: const [RecruitGenre.etc, RecruitGenre.jazz]),
     ];
   }
 }

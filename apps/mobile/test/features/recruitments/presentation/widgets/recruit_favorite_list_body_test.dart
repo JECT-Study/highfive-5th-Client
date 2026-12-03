@@ -83,10 +83,10 @@ void main() {
 
     expect(find.byType(ShowListItem), findsNWidgets(3));
     expect(find.text('오합지졸2'), findsOneWidget);
-    expect(_item(tester, 990201).statusTags, [
+    expect(_item(tester, -990201).statusTags, [
       (label: '마감', style: AppTagStyle.neutral),
     ]);
-    expect(_item(tester, 990202).statusTags, [
+    expect(_item(tester, -990202).statusTags, [
       (label: 'D-10', style: AppTagStyle.outlined),
     ]);
     expect(find.text('마감된 공고도 목록에 남아요.'), findsOneWidget);
@@ -97,47 +97,47 @@ void main() {
 
     await tester.tap(find.text('Band 104'));
 
-    expect(events, ['open 990202']);
+    expect(events, ['open -990202']);
   });
 
   testWidgets('찜을 풀면 선 아이콘으로 남고 되돌리기 안내가 뜬다 (1439:10922)', (tester) async {
     final favorites = _Favorites();
     await _pump(tester, favorites);
 
-    await tester.tap(_bookmarkOf(990201));
+    await tester.tap(_bookmarkOf(-990201));
     await tester.pumpAndSettle();
     await capture(tester, 'recruit_favorites_released');
 
-    expect(_bookmarked(tester, 990201), isFalse);
+    expect(_bookmarked(tester, -990201), isFalse);
     expect(find.text('저장을 해제했어요.'), findsOneWidget);
     expect(find.byType(AppNotice), findsOneWidget);
-    expect(favorites.calls.last, 'favorite 990201 false');
+    expect(favorites.calls.last, 'favorite -990201 false');
   });
 
   testWidgets('되돌리기를 누르면 다시 찜하고 목록에 남는다', (tester) async {
     final favorites = _Favorites();
     await _pump(tester, favorites);
 
-    await tester.tap(_bookmarkOf(990201));
+    await tester.tap(_bookmarkOf(-990201));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(RecruitFavoriteListBody.undoKey));
     await tester.pumpAndSettle();
 
-    expect(favorites.calls.last, 'favorite 990201 true');
-    expect(_bookmarked(tester, 990201), isTrue);
+    expect(favorites.calls.last, 'favorite -990201 true');
+    expect(_bookmarked(tester, -990201), isTrue);
     expect(find.text('저장을 해제했어요.'), findsNothing);
   });
 
   testWidgets('되돌리지 않고 안내가 닫히면 목록에서 빠진다', (tester) async {
     await _pump(tester, _Favorites());
 
-    await tester.tap(_bookmarkOf(990202));
+    await tester.tap(_bookmarkOf(-990202));
     await tester.pumpAndSettle();
     // 안내가 저절로 닫힐 때까지 테스트 시계를 넘긴다.
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
 
-    expect(_card(990202), findsNothing);
+    expect(_card(-990202), findsNothing);
     expect(find.byType(ShowListItem), findsNWidgets(2));
   });
 

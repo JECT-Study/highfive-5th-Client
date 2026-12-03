@@ -17,25 +17,38 @@ void main() {
     test('예시 공고를 돌려주고, 찜을 풀면 빠지고 다시 찜하면 맨 앞으로 온다', () async {
       final repository = FakeRecruitFavoriteRepository();
       final first = await repository.fetchFavorites();
-      expect(_ids(first), [990201, 990202, 990203]);
+      expect(_ids(first), [-990201, -990202, -990203]);
       expect(first.every((post) => post.favorite), isTrue);
       expect(first.first.closed, isTrue);
 
-      await repository.setFavorite(990202, favorite: false);
-      expect(_ids(await repository.fetchFavorites()), [990201, 990203]);
+      await repository.setFavorite(-990202, favorite: false);
+      expect(_ids(await repository.fetchFavorites()), [-990201, -990203]);
 
-      await repository.setFavorite(990202, favorite: true);
-      expect(_ids(await repository.fetchFavorites()), [990202, 990201, 990203]);
+      await repository.setFavorite(-990202, favorite: true);
+      expect(_ids(await repository.fetchFavorites()), [
+        -990202,
+        -990201,
+        -990203,
+      ]);
+    });
+
+    test('예시 공고 ID는 모두 음수라 서버로 나가지 않는다', () {
+      expect(
+        FakeRecruitFavoriteRepository.samples().map(
+          (post) => post.recruitPostId,
+        ),
+        everyElement(isNegative),
+      );
     });
 
     test('같은 요청을 다시 보내도 결과가 같다', () async {
       final repository = FakeRecruitFavoriteRepository();
 
-      await repository.setFavorite(990201, favorite: false);
-      await repository.setFavorite(990201, favorite: false);
-      await repository.setFavorite(990203, favorite: true);
+      await repository.setFavorite(-990201, favorite: false);
+      await repository.setFavorite(-990201, favorite: false);
+      await repository.setFavorite(-990203, favorite: true);
 
-      expect(_ids(await repository.fetchFavorites()), [990202, 990203]);
+      expect(_ids(await repository.fetchFavorites()), [-990202, -990203]);
     });
   });
 

@@ -57,7 +57,11 @@ void main() {
     final container = await _open(favorites);
 
     expect(_state(container).status, RecruitFavoriteListStatus.ready);
-    expect(_cards(container), [(990201, true), (990202, true), (990203, true)]);
+    expect(_cards(container), [
+      (-990201, true),
+      (-990202, true),
+      (-990203, true),
+    ]);
   });
 
   test('읽지 못하면 실패를 알리고, 다시 시도하면 다시 읽는다', () async {
@@ -79,13 +83,13 @@ void main() {
     final favorites = _Favorites(write: () => response.future);
     final container = await _open(favorites);
 
-    final sending = _viewModel(container).toggleFavorite(990202);
+    final sending = _viewModel(container).toggleFavorite(-990202);
 
-    expect(_cards(container)[1], (990202, false));
-    expect(_state(container).released, 990202);
+    expect(_cards(container)[1], (-990202, false));
+    expect(_state(container).released, -990202);
     response.complete();
     await sending;
-    expect(favorites.calls.last, 'favorite 990202 false');
+    expect(favorites.calls.last, 'favorite -990202 false');
   });
 
   test('되돌리기 하면 다시 찜하고, 안내가 닫혀도 목록에 남는다', () async {
@@ -93,17 +97,17 @@ void main() {
     final container = await _open(favorites);
     final viewModel = _viewModel(container);
 
-    await viewModel.toggleFavorite(990202);
+    await viewModel.toggleFavorite(-990202);
     viewModel.releaseShown();
-    await viewModel.undo(990202);
-    viewModel.removeReleased(990202);
+    await viewModel.undo(-990202);
+    viewModel.removeReleased(-990202);
 
     expect(favorites.calls, [
       'fetch',
-      'favorite 990202 false',
-      'favorite 990202 true',
+      'favorite -990202 false',
+      'favorite -990202 true',
     ]);
-    expect(_cards(container)[1], (990202, true));
+    expect(_cards(container)[1], (-990202, true));
   });
 
   test('되돌리지 않고 안내가 닫히면 목록에서 빠진다', () async {
@@ -111,10 +115,10 @@ void main() {
     final container = await _open(favorites);
     final viewModel = _viewModel(container);
 
-    await viewModel.toggleFavorite(990202);
-    viewModel.removeReleased(990202);
+    await viewModel.toggleFavorite(-990202);
+    viewModel.removeReleased(-990202);
 
-    expect(_cards(container), [(990201, true), (990203, true)]);
+    expect(_cards(container), [(-990201, true), (-990203, true)]);
   });
 
   test('보내는 중에는 같은 공고를 다시 보내지 않는다', () async {
@@ -123,13 +127,13 @@ void main() {
     final container = await _open(favorites);
     final viewModel = _viewModel(container);
 
-    final first = viewModel.toggleFavorite(990201);
-    await viewModel.toggleFavorite(990201);
-    await viewModel.undo(990201);
+    final first = viewModel.toggleFavorite(-990201);
+    await viewModel.toggleFavorite(-990201);
+    await viewModel.undo(-990201);
     response.complete();
     await first;
 
-    expect(favorites.calls, ['fetch', 'favorite 990201 false']);
+    expect(favorites.calls, ['fetch', 'favorite -990201 false']);
   });
 
   test('찜 해제가 실패하면 되돌리고 실패를 한 번 알린다', () async {
@@ -137,9 +141,9 @@ void main() {
     final container = await _open(favorites);
     final viewModel = _viewModel(container);
 
-    await viewModel.toggleFavorite(990202);
+    await viewModel.toggleFavorite(-990202);
 
-    expect(_cards(container)[1], (990202, true));
+    expect(_cards(container)[1], (-990202, true));
     expect(_state(container).failure, RecruitPostFailureReason.failed);
     viewModel.dismissFailure();
     expect(_state(container).failure, isNull);
@@ -152,9 +156,9 @@ void main() {
     );
     final container = await _open(favorites);
 
-    await _viewModel(container).toggleFavorite(990203);
+    await _viewModel(container).toggleFavorite(-990203);
 
-    expect(_cards(container), [(990201, true), (990202, true)]);
+    expect(_cards(container), [(-990201, true), (-990202, true)]);
     expect(_state(container).failure, RecruitPostFailureReason.postMissing);
   });
 }
