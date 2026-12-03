@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -22,6 +23,9 @@ class _LocalServer {
   final requests =
       <({String method, String path, Object? body, String query})>[];
 
+  /// 있으면 응답을 보내기 전에 기다린다 (응답이 늦게 오는 경우).
+  Completer<void>? gate;
+
   /// `METHOD /path` → (상태, 본문). 없으면 200 `data: {}`.
   final responses = <String, (int, Object?)>{};
 
@@ -35,6 +39,7 @@ class _LocalServer {
       body: text.isEmpty ? null : jsonDecode(text),
       query: request.uri.query,
     ));
+    await gate?.future;
     final (status, body) =
         responses['${request.method} ${request.uri.path}'] ??
         (200, {'data': <String, Object?>{}});
@@ -293,5 +298,27 @@ void main() {
     final twice = await seeded.setReaction(once, reacted: true);
     expect(twice.reactionCount, first.reactionCount + 1);
     expect(server.requests, isEmpty);
+  });
+
+  test('로그아웃 뒤에 도착한 글쓰기 응답은 다음 계정의 피드에 들어가지 않는다', () async {
+    server.gate = Completer();
+    final changes = <int>[];
+    repository.changes.listen(changes.add);
+
+    final create = repository.create(_concertId, _draft, bands: _bands);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    // 세션이 끝나 이 저장소를 버린다 (ConcertSessionScope가 새 저장소를 만든다).
+    repository.close();
+    final next = SessionFeedRepository(
+      FeedService(Dio(BaseOptions(baseUrl: server.baseUrl))),
+    );
+    addTearDown(next.close);
+
+    server.gate!.complete();
+    // 늦은 응답은 오류 없이 끝나고, 닫힌 저장소는 변경을 알리지 않는다.
+    await create;
+    await Future<void>.delayed(Duration.zero);
+    expect(changes, isEmpty);
+    expect(await next.fetchFeed(_concertId), isEmpty);
   });
 }

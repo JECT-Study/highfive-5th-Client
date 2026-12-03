@@ -178,6 +178,80 @@ void main() {
     });
   });
 
+  group('응답 전에 화면을 떠나면', () {
+    test('삭제·공지 응답이 늦게 와도 오류 없이 저장소에 남고, 다시 열면 반영돼 있다', () async {
+      final repository = FakeFeedRepository([
+        feedPostSample(1),
+        feedPostSample(2),
+      ])..gate = Completer();
+      final container = _container(repository);
+      final provider = feedListProvider(_concertId);
+      final subscription = container.listen(provider, (_, _) {});
+      await _settle();
+      final notifier = container.read(provider.notifier);
+
+      final delete = notifier.delete(container.read(provider).feed.first);
+      // 공연 페이지를 닫는다 (autoDispose).
+      subscription.close();
+      await _settle();
+      expect(container.exists(provider), isFalse);
+
+      repository.gate!.complete();
+      await delete;
+
+      container.listen(provider, (_, _) {});
+      await _settle();
+      expect(container.read(provider).feed.map((post) => post.feedId), [2]);
+    });
+
+    test('하트 실패가 늦게 와도 오류 없이 버리고, 다시 열면 원래 값이다', () async {
+      final repository = FakeFeedRepository([feedPostSample(2, reactions: 3)])
+        ..gate = Completer()
+        ..failure = const FeedFailure(FeedFailureReason.failed);
+      final container = _container(repository);
+      final provider = feedListProvider(_concertId);
+      final subscription = container.listen(provider, (_, _) {});
+      await _settle();
+
+      final react = container
+          .read(provider.notifier)
+          .toggleReaction(container.read(provider).feed.single);
+      subscription.close();
+      await _settle();
+      repository.gate!.complete();
+      await react;
+
+      container.listen(provider, (_, _) {});
+      await _settle();
+      final post = container.read(provider).feed.single;
+      expect(post.reacted, isFalse);
+      expect(post.reactionCount, 3);
+      expect(container.read(provider).failure, isNull);
+    });
+
+    test('글쓰기 폼이 닫힌 뒤 성공해도 열린 피드 목록에는 글이 들어온다', () async {
+      final repository = FakeFeedRepository([])..gate = Completer();
+      final container = _container(repository);
+      final list = feedListProvider(_concertId);
+      container.listen(list, (_, _) {});
+      await _settle();
+      final form = feedPostCreateProvider(_concertId);
+      final formSubscription = container.listen(form, (_, _) {});
+      final viewModel = container.read(form.notifier)..setBody('3시');
+
+      final submit = viewModel.submit(const []);
+      formSubscription.close();
+      await _settle();
+      expect(container.exists(form), isFalse);
+
+      repository.gate!.complete();
+      await submit;
+      await _settle();
+
+      expect(container.read(list).feed.single.feedId, 99);
+    });
+  });
+
   group('글쓰기 폼', () {
     test('본문이 없으면 보내지 않고 알린다 (제목은 선택)', () async {
       final repository = FakeFeedRepository([]);
