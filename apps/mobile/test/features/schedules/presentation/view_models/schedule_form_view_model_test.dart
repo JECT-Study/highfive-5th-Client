@@ -1,13 +1,16 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/schedules/data/repositories/schedule_repository.dart';
+import 'package:highfive/features/schedules/data/services/schedule_service.dart';
 import 'package:highfive/features/schedules/models/concert_schedule.dart';
 import 'package:highfive/features/schedules/models/schedule_draft.dart';
 import 'package:highfive/features/schedules/models/schedule_failure.dart';
 import 'package:highfive/features/schedules/presentation/providers/schedule_providers.dart';
 import 'package:highfive/features/schedules/presentation/view_models/schedule_form_view_model.dart';
+import 'package:highfive/features/schedules/presentation/view_models/schedule_list_view_model.dart';
 
 /// 저장 요청. [respond]가 저장과 응답을 흉내 낸다.
 class _Schedules implements ScheduleRepository {
@@ -232,4 +235,42 @@ void main() {
     container.listen(scheduleCreateProvider(5), (_, _) {});
     expect(container.read(scheduleCreateProvider(5)).scheduleId, isNull);
   });
+
+  test('등록 중 폼을 닫아도 저장된 일정은 열린 목록에 보인다', () async {
+    final nickname = Completer<String?>();
+    final repository = SessionScheduleRepository(_SlowService(nickname));
+    final container = ProviderContainer(
+      overrides: [
+        scheduleRepositoryProvider.overrideWithValue(repository),
+        scheduleMemberProvider.overrideWith(
+          (ref, concertId) async => const ScheduleMember(bands: [_soeum]),
+        ),
+        scheduleClockProvider.overrideWithValue(() => DateTime(2026, 10, 2)),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(scheduleListProvider(5), (_, _) {});
+    await container.read(scheduleMemberProvider(5).future);
+    final form = container.listen(scheduleCreateProvider(5), (_, _) {});
+    final viewModel = container.read(scheduleCreateProvider(5).notifier);
+    _fill(viewModel);
+
+    final submitting = viewModel.submit();
+    form.close();
+    await pumpEventQueue();
+    nickname.complete('조하은');
+    await submitting;
+    await pumpEventQueue();
+
+    expect(container.read(scheduleListProvider(5)).entries, hasLength(1));
+  });
+}
+
+class _SlowService extends ScheduleService {
+  _SlowService(this.nickname) : super(Dio());
+
+  final Completer<String?> nickname;
+
+  @override
+  Future<String?> fetchMyNickname() => nickname.future;
 }
