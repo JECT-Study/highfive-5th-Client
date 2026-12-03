@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/di/locator.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
+import '../features/feeds/data/repositories/feed_repository.dart';
 import '../features/performances/data/repositories/concert_management_repository.dart';
 import 'env.dart';
 
@@ -26,5 +27,18 @@ final sessionConcertRepositoryProvider = Provider<ConcertManagementRepository>((
     if (previous != next) repository.endSession();
   });
   ref.onDispose(repository.endSession);
+  return repository;
+});
+
+/// 로그인 세션마다 새 피드 저장소. 목록 API가 없어 앱이 기억하는 글을 다른 계정에 보이지 않게 한다.
+final sessionFeedRepositoryProvider = Provider<FeedRepository>((ref) {
+  ref.watch(
+    sessionProvider.select(
+      (state) =>
+          state.isLoading || state.hasError ? null : state.value?.accessToken,
+    ),
+  );
+  final repository = getIt<FeedRepository>();
+  if (repository is SessionFeedRepository) ref.onDispose(repository.close);
   return repository;
 });
