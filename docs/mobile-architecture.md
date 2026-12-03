@@ -382,6 +382,8 @@ Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까�
 | `/shows/:showId` | 공연 페이지 (정보·피드·일정·티켓 관리 탭) | 정보탭_*, 공고상세_피드, 공고상세_일정, N팀 모집 상태 |
 | `/shows/:showId/edit` | 공연 정보 수정 | 공연정보수정 |
 | `/shows/:showId/feed/new` | 피드 글쓰기 | 피드-글쓰기_대표자용·팀원용, 글쓰기v2 |
+| `/shows/:showId/feed/notices` | 공지사항 전체 (피드 탭 더보기) | 공지사항 |
+| `/shows/:showId/feed/:postId/edit` | 피드 글 수정 (글쓰기와 같은 화면) | 피드-글쓰기_대표자용·팀원용 |
 | `/shows/:showId/feed/:postId` | 게시글 상세·댓글 | 피드-게시글상세_댓글 |
 | `/shows/:showId/schedule/new` | 일정 등록 | 일정-등록v2, 일정-날짜선택 v2 |
 | `/shows/:showId/schedule/:scheduleId` | 일정 상세·수정 | 일정 상세-* |
