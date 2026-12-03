@@ -13,6 +13,7 @@ class AppTextArea extends StatefulWidget {
     this.enabled = true,
     this.maxLength,
     this.onChanged,
+    this.height = AppTextAreaTokens.height,
   });
 
   final TextEditingController? controller;
@@ -20,6 +21,9 @@ class AppTextArea extends StatefulWidget {
   final bool enabled;
   final int? maxLength;
   final ValueChanged<String>? onChanged;
+
+  /// 입력창 높이. 기본은 Figma `TextArea`(100). 안내 문구가 여러 줄인 화면은 Figma 값으로 키운다.
+  final double height;
 
   @override
   State<AppTextArea> createState() => _AppTextAreaState();
@@ -55,7 +59,7 @@ class _AppTextAreaState extends State<AppTextArea> {
         : AppTextAreaTokens.padding * 2;
 
     return SizedBox(
-      height: AppTextAreaTokens.height,
+      height: widget.height,
       child: Stack(
         children: [
           Positioned.fill(

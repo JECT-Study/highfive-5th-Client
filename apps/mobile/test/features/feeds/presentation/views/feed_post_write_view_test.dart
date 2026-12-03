@@ -68,6 +68,8 @@ void main() {
     await _pump(tester, FakeFeedRepository([]));
     expect(find.byKey(FeedPostForm.noticeKey), findsNothing);
     expect(find.text('글쓰기'), findsOneWidget);
+    // 네 줄 안내와 글자 수가 들어가는 Figma 높이 (기본 100이면 안내가 위로 넘친다).
+    expect(tester.getSize(find.byKey(FeedPostForm.bodyKey)).height, 180);
   });
 
   testWidgets('본문을 채워야 올리기가 켜지고, 올리면 닫힌다', (tester) async {
