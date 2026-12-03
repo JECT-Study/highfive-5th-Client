@@ -16,6 +16,7 @@ import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart'
 import 'package:highfive/features/chat/models/inquiry_decision.dart';
 import 'package:highfive/features/chat/presentation/views/chat_list_view.dart';
 import 'package:highfive/features/chat/presentation/views/chat_room_view.dart';
+import 'package:highfive/features/chat/models/chat_inbox_item.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/data/repositories/remote_chat_repository.dart';
 import 'package:highfive/features/chat/data/services/chat_service.dart';
@@ -73,6 +74,7 @@ void main() {
     final expiry = SessionExpiry();
     final repository = RemoteChatRepository(
       service: ChatService(chatTestDio(api)),
+      myBands: chatTestMemberships(api),
       socket: FakeChatSocket(),
       readAccessToken: () async => 'test-token',
       expiry: expiry,
@@ -263,6 +265,51 @@ void main() {
     });
   }
 
+  testWidgets('늦게 도착한 받은 문의가 현재 보낸 문의 탭을 덮지 않는다', (tester) async {
+    const inbox = 'GET /api/v1/chat-rooms';
+    final api = ChatApiStub();
+    Map<String, Object?> page(int id, String direction) => {
+      'content': [
+        {
+          'chatRoomId': id,
+          'type': 'INQUIRY',
+          'direction': direction,
+          'inquiryStatus': 'PENDING',
+          'counterpartBand': {'bandId': id, 'name': '밴드 $id'},
+          'lastActivityAt': '2026-12-03T10:00:00',
+        },
+      ],
+      'hasNext': false,
+    };
+    api.reply(inbox, {'content': [], 'hasNext': false});
+    final container = await startRemote(tester, api);
+    container.read(routerProvider).go(AppRoutes.chat);
+    await tester.pumpAndSettle();
+    final requested = Completer<void>();
+    final received = api.hold(inbox, requested: requested);
+    Finder tab(int index) => find
+        .descendant(of: find.byType(AppTabList), matching: find.byType(InkWell))
+        .at(index);
+    await tester.tap(tab(1));
+    final timeout = tester.binding.clock.fromNowBy(chatTestTimeout);
+    while (!requested.isCompleted) {
+      expect(tester.binding.clock.now().isBefore(timeout), isTrue);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(api.requestsTo(inbox).last.queryParameters['tab'], 'RECEIVED');
+
+    api.reply(inbox, page(11, 'SENT'));
+    await tester.tap(tab(2));
+    await tester.pumpAndSettle();
+    expect(api.requestsTo(inbox).last.queryParameters['tab'], 'SENT');
+    expect(find.byKey(const ValueKey('chat_inbox_room_11')), findsOneWidget);
+
+    received.complete(page(12, 'RECEIVED'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat_inbox_room_11')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat_inbox_room_12')), findsNothing);
+  });
+
   for (final useTab in [true, false]) {
     testWidgets('메시지함은 ${useTab ? '탭' : '경로'} 복귀 시 필터를 유지하고 새 목록을 받는다', (
       tester,
@@ -322,6 +369,10 @@ void main() {
       }
       await tester.pumpAndSettle();
 
+      expect(
+        api.requestsTo(inboxRoute).last.queryParameters['tab'],
+        'RECEIVED',
+      );
       expect(find.text('복귀 뒤 새 메시지'), findsOneWidget);
       expect(find.text('처음 목록'), findsNothing);
       expect(tester.state(find.byType(ChatListView)), same(inboxState));
@@ -338,6 +389,7 @@ void main() {
     api.reply('GET /api/v1/chat-rooms', {'content': [], 'hasNext': false});
     final remote = RemoteChatRepository(
       service: ChatService(chatTestDio(api)),
+      myBands: chatTestMemberships(api),
       socket: FakeChatSocket(),
       readAccessToken: () async => 'test-token',
       expiry: expiry,
@@ -458,7 +510,11 @@ void main() {
     final chatContainer = ProviderScope.containerOf(
       tester.element(find.byType(ChatListView)),
     );
-    final roomId = chatContainer.read(chatRoomsProvider).requireValue.single.id;
+    final roomId = chatContainer
+        .read(chatRoomsProvider(ChatInboxTab.all))
+        .requireValue
+        .single
+        .id;
     container.read(routerProvider).go(AppRoutes.chatRoomOf(roomId));
     await tester.pumpAndSettle();
     expect(

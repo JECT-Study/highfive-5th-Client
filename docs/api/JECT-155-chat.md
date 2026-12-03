@@ -30,7 +30,8 @@ fake는 테스트와, 서버에 아직 없는 기능(공연 채팅방·대표자
 | --- | --- |
 | `roleRevision` | 핸들의 권한 임기. 폐기된 핸들은 `sessionEnded`를 던진다 |
 | `createInquiry(recruitPostId, bandId)` | `Future<String>` 방 id. fake는 store에 등록한 공고(`posts`)만 받는다 |
-| `inbox()` | `Stream<List<ChatRoomSummary>>`, 메시지함 요약 |
+| `inbox(tab: ...)` | 전체·받은·보낸 문의 및 데모 공연 채팅을 탭별로 조회 |
+| `leaveRoom(roomId)` | 현재 사용자 메시지함에서 방을 숨김. 신규 메시지나 재문의로 다시 표시 |
 | `watchRoom(roomId)` | `Stream<ChatRoom>`, 메시지와 접근 권한(`access`)·보는 쪽(`viewer`) snapshot |
 | `loadOlder(roomId)` | 더 오래된 메시지. fake는 한 번에 다 주므로 할 일이 없다 |
 | `send(roomId, text)` | `Future<void>`, 공백 제거, 빈 메시지/팀원/외부 팀/폐기 핸들 거부 |

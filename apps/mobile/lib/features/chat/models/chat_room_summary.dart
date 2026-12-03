@@ -36,7 +36,9 @@ class ChatRoomSummary {
 
   /// 정렬 기준 시각. 서버는 메시지가 없으면 방을 만든 시각을 준다.
   final DateTime? lastActivityAt;
-  final InquiryDecision decision;
+
+  /// 공고가 없는 밴드 프로필 문의에는 참가 결정이 없다.
+  final InquiryDecision? decision;
 
   /// 안 읽은 메시지 수. null은 서버가 알려 주지 않은 것(모름)이라 배지를 그리지 않는다.
   final int? unreadCount;

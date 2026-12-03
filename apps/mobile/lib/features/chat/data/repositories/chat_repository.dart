@@ -1,3 +1,4 @@
+import '../../models/chat_inbox_item.dart';
 import '../../models/chat_room.dart';
 import '../../models/chat_room_summary.dart';
 import '../../models/inquiry_decision.dart';
@@ -18,7 +19,10 @@ abstract interface class ChatRepository {
   });
 
   /// 메시지함. 구독을 새로 시작할 때마다 다시 조회한다.
-  Stream<List<ChatRoomSummary>> inbox();
+  Stream<List<ChatRoomSummary>> inbox({ChatInboxTab tab = ChatInboxTab.all});
+
+  /// 내 메시지함에서만 숨긴다. 새 메시지가 오거나 다시 문의하면 다시 보인다.
+  Future<void> leaveRoom(String roomId);
 
   /// 방에 들어간다. 구독하는 동안만 새 메시지를 실시간으로 받는다.
   Stream<ChatRoom> watchRoom(String roomId);

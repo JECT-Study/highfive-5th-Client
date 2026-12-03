@@ -41,14 +41,16 @@ class InquiryChatView extends ConsumerWidget {
     final command = ref.watch(inquiryDecisionProvider(roomId));
 
     Widget panel(BuildContext roomContext, ChatRoom room) {
+      final decision = room.decision;
+      if (decision == null) return const SizedBox.shrink();
       final revision = room.access.roleRevision;
       return Padding(
-        padding: room.decision == InquiryDecision.pending
+        padding: decision == InquiryDecision.pending
             ? const EdgeInsets.all(AppSpacing.x5)
             : const EdgeInsets.only(top: AppSpacing.x6),
         child: InquiryDecisionPanel(
           key: ValueKey((repository, room.id)),
-          decision: room.decision,
+          decision: decision,
           applicantName: room.target.applicant.name,
           canDecide: room.access.canDecide,
           busy: command.isLoading,

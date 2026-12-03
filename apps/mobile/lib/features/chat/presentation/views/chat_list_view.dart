@@ -46,14 +46,14 @@ class _ChatListViewState extends ConsumerState<ChatListView> {
     super.didUpdateWidget(oldWidget);
     if (!oldWidget.isActive && widget.isActive) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && widget.isActive) ref.invalidate(chatRoomsProvider);
+        if (mounted && widget.isActive) ref.invalidate(chatRoomsProvider(_tab));
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final inbox = ref.watch(chatInboxProvider);
+    final inbox = ref.watch(chatInboxProvider(_tab));
     final command = ref.watch(chatCommandProvider);
     final repository = ref.watch(chatRepositoryProvider);
     return Scaffold(
@@ -112,15 +112,12 @@ class _ChatListViewState extends ConsumerState<ChatListView> {
                     error: error,
                     onRetry: repository == null
                         ? null
-                        : () => ref.invalidate(chatRoomsProvider),
+                        : () => ref.invalidate(chatRoomsProvider(_tab)),
                   ),
                 ),
                 data: (items) => ChatInboxList(
                   tab: _tab,
-                  items: [
-                    for (final item in items)
-                      if (_tab == ChatInboxTab.all || item.tab == _tab) item,
-                  ],
+                  items: items,
                   onOpenRoom: widget.onOpenRoom,
                 ),
               ),

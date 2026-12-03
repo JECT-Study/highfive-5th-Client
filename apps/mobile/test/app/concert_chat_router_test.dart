@@ -13,6 +13,7 @@ import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart';
+import 'package:highfive/features/chat/models/chat_inbox_item.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/models/inquiry_decision.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
@@ -87,14 +88,14 @@ void main() {
       tester.element(find.byType(ChatListView)),
     );
     final room = chatScope
-        .read(chatRoomsProvider)
+        .read(chatRoomsProvider(ChatInboxTab.all))
         .requireValue
         .singleWhere((room) => room.kind == ChatRoomKind.performance);
     await tester.runAsync(() => host.send(room.id, '읽음 경계 확인'));
     await tester.pumpAndSettle();
     expect(
       chatScope
-          .read(chatRoomsProvider)
+          .read(chatRoomsProvider(ChatInboxTab.all))
           .requireValue
           .singleWhere((item) => item.id == room.id)
           .unreadCount,
@@ -141,7 +142,7 @@ void main() {
         tester.element(find.byType(ChatListView)),
       );
       final selected = scope
-          .read(chatRoomsProvider)
+          .read(chatRoomsProvider(ChatInboxTab.all))
           .requireValue
           .singleWhere(
             (room) =>

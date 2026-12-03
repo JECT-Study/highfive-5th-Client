@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../models/chat_inbox_item.dart';
 import '../../models/chat_room.dart';
 import '../../models/chat_room_summary.dart';
 import '../../models/chat_read_cursor.dart';
@@ -25,6 +26,7 @@ class FakeChatStore {
   final _targets = <String, InquiryTarget>{};
   final _roomIds = <(String, String, String), String>{};
   final _messages = <String, List<ChatMessage>>{};
+  final _hiddenByRoom = <String, Set<String>>{};
   final _readCursors = <String, ChatReadCursor>{};
   final _decisions = <String, InquiryDecision>{};
   final _decisionAnchors = <String, String?>{};
@@ -112,6 +114,7 @@ class FakeChatStore {
           kind: ChatMessageKind.handover,
         ),
       );
+      _hiddenByRoom.remove(entry.key);
     }
     _updates.add(null);
   }
@@ -127,6 +130,7 @@ class FakeChatStore {
     _targets.clear();
     _roomIds.clear();
     _messages.clear();
+    _hiddenByRoom.clear();
     _readCursors.clear();
     _decisions.clear();
     _decisionAnchors.clear();
@@ -268,7 +272,13 @@ class FakeChatRepository implements ChatRepository {
       throw const ChatException(ChatFailure.forbidden);
     }
     final existing = _store._roomIds[target.key];
-    if (existing != null) return _room(existing);
+    if (existing != null) {
+      final room = _room(existing);
+      if (_store._hiddenByRoom[existing]?.remove(current.id) == true) {
+        _store._updates.add(null);
+      }
+      return room;
+    }
     final id = 'fake-room-${_store._targets.length + 1}';
     _store._roomIds[target.key] = id;
     _store._targets[id] = InquiryTarget(
@@ -308,31 +318,47 @@ class FakeChatRepository implements ChatRepository {
   }).where((_) => !_disposed && !_store._disposed).map((_) => snapshot());
 
   @override
-  Stream<List<ChatRoomSummary>> inbox() => _watch(() {
-    return List.unmodifiable([
-      for (final room in _visibleRooms())
-        ChatRoomSummary(
-          id: room.id,
-          kind: room.kind,
-          name: room.kind == ChatRoomKind.performance
-              ? room.target.title
-              : room.isHostSide
-              ? room.target.applicant.name
-              : room.target.host.name,
-          subtitle: room.target.title,
-          direction: room.kind == ChatRoomKind.performance
-              ? null
-              : room.isHostSide
-              ? ChatInquiryDirection.received
-              : ChatInquiryDirection.sent,
-          lastMessage: room.messages.lastOrNull?.text,
-          // 메시지 없는 방은 생성 시각을 추정하지 않는다.
-          lastActivityAt: room.messages.lastOrNull?.sentAt,
-          decision: room.decision,
-          unreadCount: room.unreadCount,
-        ),
-    ]);
-  });
+  Stream<List<ChatRoomSummary>> inbox({ChatInboxTab tab = ChatInboxTab.all}) =>
+      _watch(() {
+        return List.unmodifiable([
+          for (final room in _visibleRooms())
+            if (!(_store._hiddenByRoom[room.id]?.contains(_actorId) ?? false) &&
+                (tab == ChatInboxTab.all || _tabOf(room) == tab))
+              ChatRoomSummary(
+                id: room.id,
+                kind: room.kind,
+                name: room.kind == ChatRoomKind.performance
+                    ? room.target.title
+                    : room.isHostSide
+                    ? room.target.applicant.name
+                    : room.target.host.name,
+                subtitle: room.target.title,
+                direction: room.kind == ChatRoomKind.performance
+                    ? null
+                    : room.isHostSide
+                    ? ChatInquiryDirection.received
+                    : ChatInquiryDirection.sent,
+                lastMessage: room.messages.lastOrNull?.text,
+                // 메시지 없는 방은 생성 시각을 추정하지 않는다.
+                lastActivityAt: room.messages.lastOrNull?.sentAt,
+                decision: room.decision,
+                unreadCount: room.unreadCount,
+              ),
+        ]);
+      });
+
+  ChatInboxTab _tabOf(ChatRoom room) {
+    if (room.kind == ChatRoomKind.performance) return ChatInboxTab.concert;
+    return room.isHostSide ? ChatInboxTab.received : ChatInboxTab.sent;
+  }
+
+  @override
+  Future<void> leaveRoom(String roomId) async {
+    _room(roomId);
+    if ((_store._hiddenByRoom[roomId] ??= {}).add(_actorId)) {
+      _store._updates.add(null);
+    }
+  }
 
   /// actor 소속 팀이 참여한 방 전체 스냅샷.
   Stream<List<ChatRoom>> rooms() => _watch(_visibleRooms);
@@ -401,6 +427,7 @@ class FakeChatRepository implements ChatRepository {
         sentAt: sentAt,
       ),
     );
+    _store._hiddenByRoom.remove(roomId);
     _store._updates.add(null);
   }
 
@@ -494,11 +521,13 @@ class FakeChatRepository implements ChatRepository {
             afterMessageId: history.isEmpty ? null : history.last.id,
           ),
         );
+        _store._hiddenByRoom.remove(performanceId);
       }
       _store._messageSequence++;
       _store._messages[roomId]!.add(invitation);
     }
     _store._decisions[roomId] = decision;
+    _store._hiddenByRoom.remove(roomId);
     final messages = _store._messages[roomId]!;
     _store._decisionAnchors[roomId] = messages.isEmpty
         ? null

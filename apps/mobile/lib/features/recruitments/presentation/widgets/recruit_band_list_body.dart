@@ -19,7 +19,10 @@ class RecruitBandListBody extends ConsumerWidget {
     super.key,
     required this.mode,
     this.onSearchAgain,
+    this.bandInquiryAction,
   });
+
+  final Widget Function(int bandId)? bandInquiryAction;
 
   final RecruitPostListMode mode;
 
@@ -98,9 +101,13 @@ class RecruitBandListBody extends ConsumerWidget {
                 return _Footer(state: state, onRetry: viewModel.loadMore);
               }
               final band = state.items[index];
-              return _BandRow(
+              return Column(
                 key: ValueKey('recruitBand_${band.bandId}'),
-                band: band,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _BandRow(band: band),
+                  if (bandInquiryAction case final action?) action(band.bandId),
+                ],
               );
             },
           ),
@@ -141,7 +148,7 @@ class _Footer extends StatelessWidget {
 
 /// 팀 한 줄: 프로필 사진 · 이름 · 지역·연주 기간·팀원 수 · 장르.
 class _BandRow extends ConsumerWidget {
-  const _BandRow({super.key, required this.band});
+  const _BandRow({required this.band});
 
   final RecruitBandSummary band;
 

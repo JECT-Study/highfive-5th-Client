@@ -30,16 +30,39 @@ class ChatService {
     InquiryCreatedDto.fromJson,
   );
 
+  Future<InquiryCreatedDto> createBandInquiry({
+    required int targetBandId,
+    required int bandId,
+  }) => _call(
+    () => _dio.post<Map<String, dynamic>>(
+      '$_rooms/band-inquiries',
+      data: {'targetBandId': targetBandId, 'bandId': bandId},
+      cancelToken: _cancelToken,
+    ),
+    InquiryCreatedDto.fromJson,
+  );
+
   /// 메시지함 한 쪽. 최근 활동순, [page]는 1부터.
-  Future<ChatRoomPageDto> fetchRooms({required int page, required int size}) =>
-      _call(
-        () => _dio.get<Map<String, dynamic>>(
-          _rooms,
-          queryParameters: {'page': page, 'size': size},
-          cancelToken: _cancelToken,
-        ),
-        ChatRoomPageDto.fromJson,
-      );
+  Future<ChatRoomPageDto> fetchRooms({
+    required int page,
+    required int size,
+    String tab = 'ALL',
+  }) => _call(
+    () => _dio.get<Map<String, dynamic>>(
+      _rooms,
+      queryParameters: {'page': page, 'size': size, 'tab': tab},
+      cancelToken: _cancelToken,
+    ),
+    ChatRoomPageDto.fromJson,
+  );
+
+  Future<void> leaveRoom(int roomId) => _send(
+    () => _dio.post<Map<String, dynamic>>(
+      '$_rooms/$roomId/leave',
+      cancelToken: _cancelToken,
+    ),
+    (_) {},
+  );
 
   Future<ChatRoomDetailDto> fetchRoom(int roomId) => _call(
     () => _dio.get<Map<String, dynamic>>(

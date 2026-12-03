@@ -36,50 +36,46 @@ class ChatReadViewModel {
   void dispose() => _active = false;
 }
 
-final chatInboxProvider = Provider.autoDispose<AsyncValue<List<ChatInboxItem>>>(
-  (ref) {
-    final repository = ref.watch(chatRepositoryProvider);
-    final rooms = ref.watch(chatRoomsProvider);
-    if (repository == null) {
-      return const AsyncError(
-        ChatException(ChatFailure.unavailable),
-        StackTrace.empty,
-      );
-    }
-    return rooms.whenData((rooms) {
-      final items = [
-        for (final room in rooms)
-          ChatInboxItem(
-            roomId: room.id,
-            name: room.name,
-            subtitle: room.subtitle,
-            message: room.lastMessage ?? '아직 메시지가 없어요.',
-            // 활동 시각이 없는 방은 마지막에 둔다.
-            updatedAt: room.lastActivityAt,
-            // 서버에 탭 필터가 없어 항목의 방향으로 앱에서 나눈다.
-            tab: switch (room.direction) {
-              null => ChatInboxTab.concert,
-              ChatInquiryDirection.received => ChatInboxTab.received,
-              ChatInquiryDirection.sent => ChatInboxTab.sent,
-            },
-            unreadCount: room.unreadCount,
-            statusLabel: switch (room.decision) {
-              InquiryDecision.rejected => '거절됨',
-              InquiryDecision.pending || InquiryDecision.accepted => null,
-            },
-          ),
-      ];
-      items.sort((a, b) {
-        final time = switch ((a.updatedAt, b.updatedAt)) {
-          (null, null) => 0,
-          (null, _) => 1,
-          (_, null) => -1,
-          (final DateTime a, final DateTime b) => b.compareTo(a),
-        };
-        return time == 0 ? a.roomId.compareTo(b.roomId) : time;
+final chatInboxProvider = Provider.autoDispose
+    .family<AsyncValue<List<ChatInboxItem>>, ChatInboxTab>((ref, tab) {
+      final repository = ref.watch(chatRepositoryProvider);
+      final rooms = ref.watch(chatRoomsProvider(tab));
+      if (repository == null) {
+        return const AsyncError(
+          ChatException(ChatFailure.unavailable),
+          StackTrace.empty,
+        );
+      }
+      return rooms.whenData((rooms) {
+        final items = [
+          for (final room in rooms)
+            ChatInboxItem(
+              roomId: room.id,
+              name: room.name,
+              subtitle: room.subtitle,
+              message: room.lastMessage ?? '아직 메시지가 없어요.',
+              // 활동 시각이 없는 방은 마지막에 둔다.
+              updatedAt: room.lastActivityAt,
+              tab: switch (room.direction) {
+                null => ChatInboxTab.concert,
+                ChatInquiryDirection.received => ChatInboxTab.received,
+                ChatInquiryDirection.sent => ChatInboxTab.sent,
+              },
+              unreadCount: room.unreadCount,
+              statusLabel: room.decision == InquiryDecision.rejected
+                  ? '거절됨'
+                  : null,
+            ),
+        ];
+        items.sort((a, b) {
+          final time = switch ((a.updatedAt, b.updatedAt)) {
+            (null, null) => 0,
+            (null, _) => 1,
+            (_, null) => -1,
+            (final DateTime a, final DateTime b) => b.compareTo(a),
+          };
+          return time == 0 ? a.roomId.compareTo(b.roomId) : time;
+        });
+        return List.unmodifiable(items);
       });
-      return List.unmodifiable(items);
-    });
-  },
-  dependencies: [chatRepositoryProvider, chatRoomsProvider],
-);
+    }, dependencies: [chatRepositoryProvider, chatRoomsProvider]);

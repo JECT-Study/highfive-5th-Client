@@ -21,18 +21,22 @@ import '../providers/concert_participants_providers.dart';
 /// 정보 탭의 참여 밴드를 누르면 여는 밴드 프로필 (Figma `내밴드프로필` 2217:124048, 읽기 전용).
 ///
 /// 참여 목록(라인업 조회 1.4)이 주는 사진·이름·장르·팀원 수와 함께하는 공연만 보인다.
-/// 밴드 소개·사진·우리 밴드 공연·팀원·SNS는 밴드 프로필 API가 없어 그리지 않는다.
+/// 다른 팀이면 앱이 제공하는 문의 버튼으로 밴드 채팅방을 연다.
 class ConcertBandProfileView extends ConsumerStatefulWidget {
   const ConcertBandProfileView({
     super.key,
     required this.concertId,
     required this.bandId,
     required this.onClose,
+    this.inquiryAction,
   });
 
   final int? concertId;
   final int? bandId;
   final VoidCallback onClose;
+
+  /// 실제 참여 팀의 프로필에 표시할 문의 버튼. 앱이 채팅 세션·이동을 연결한다.
+  final Widget Function(int bandId)? inquiryAction;
 
   @override
   ConsumerState<ConcertBandProfileView> createState() =>
@@ -51,10 +55,12 @@ class _ConcertBandProfileViewState
     final concertId = widget.concertId;
     final bandId = widget.bandId;
     var automaticRetrying = false;
+    var mayInquire = false;
     if (concertId != null && bandId != null) {
       final detail = ref.watch(concertDetailProvider(concertId));
       final participants = ref.watch(concertParticipantsProvider(concertId));
       automaticRetrying = detail.retrying || participants.retrying;
+      mayInquire = detail.asData?.value.myBandIds.contains(bandId) == false;
       ref.listen(concertDetailProvider(concertId), (previous, next) {
         if (_retryingDetail && (!next.isLoading || next.retrying)) {
           setState(() => _retryingDetail = false);
@@ -127,7 +133,12 @@ class _ConcertBandProfileViewState
           },
           data: (profile) => profile == null
               ? const EmptyView(message: '이 공연에 참여 중인 밴드를 찾지 못했어요.')
-              : _Profile(profile: profile),
+              : _Profile(
+                  profile: profile,
+                  inquiryAction: mayInquire
+                      ? widget.inquiryAction?.call(profile.band.bandId)
+                      : null,
+                ),
         ),
       ),
     );
@@ -136,9 +147,10 @@ class _ConcertBandProfileViewState
 
 /// Figma `ProfileArea`: 사진·이름·정보 두 줄과 함께하는 공연.
 class _Profile extends StatelessWidget {
-  const _Profile({required this.profile});
+  const _Profile({required this.profile, this.inquiryAction});
 
   final ConcertBandProfile profile;
+  final Widget? inquiryAction;
 
   static const _avatarSize = 80.0; // Figma: 밴드 프로필 사진 지름
 
@@ -205,6 +217,10 @@ class _Profile extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.x5),
         _ProfileNotice(label: '함께하는 공연', value: profile.concertTitle),
+        if (inquiryAction case final action?) ...[
+          const SizedBox(height: AppSpacing.x5),
+          action,
+        ],
       ],
     );
   }

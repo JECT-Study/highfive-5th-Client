@@ -15,6 +15,7 @@ ChatFailure? chatFailureOf(AppException error) => switch (error) {
     'CHAT_004' => ChatFailure.postClosed,
     'CHAT_005' => ChatFailure.senderBandRequired,
     'CHAT_006' => ChatFailure.inquiryBusy,
+    'BAND_004' => ChatFailure.bandMissing,
     'RECRUIT_001' => ChatFailure.postMissing,
     'CONCERT_001' => ChatFailure.concertMissing,
     'COMMON_004' => ChatFailure.invalidInput,
@@ -26,7 +27,8 @@ ChatFailure? chatFailureOf(AppException error) => switch (error) {
   UnknownApiException() => null,
 };
 
-InquiryDecision inquiryDecisionOf(String? status) => switch (status) {
+InquiryDecision? inquiryDecisionOf(String? status) => switch (status) {
+  null => null,
   'ACCEPTED' => InquiryDecision.accepted,
   'REJECTED' => InquiryDecision.rejected,
   _ => InquiryDecision.pending,
@@ -80,7 +82,7 @@ ChatRoomSummary chatRoomSummaryOf(ChatRoomSummaryDto dto) => ChatRoomSummary(
   id: '${dto.chatRoomId}',
   kind: ChatRoomKind.inquiry,
   name: dto.counterpartBand.name,
-  subtitle: dto.concertTitle,
+  subtitle: dto.inquiryStatus == null ? '밴드 프로필 문의' : dto.concertTitle,
   direction: dto.direction == 'RECEIVED'
       ? ChatInquiryDirection.received
       : ChatInquiryDirection.sent,

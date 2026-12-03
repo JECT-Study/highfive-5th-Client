@@ -10,13 +10,19 @@ import '../widgets/recruit_results_pane.dart';
 /// 하단 탭 팀 모집 첫 화면 (Figma `팀 모집 탭-공고목록` 1946:17693).
 /// 상단 바(검색) → 필터 줄 → 공고·팀 탭 → 목록.
 class RecruitmentListView extends ConsumerWidget {
-  const RecruitmentListView({super.key, this.onSearch, this.onOpenPost});
+  const RecruitmentListView({
+    super.key,
+    this.onSearch,
+    this.onOpenPost,
+    this.bandInquiryAction,
+  });
 
   /// 검색 아이콘. null이면 아이콘이 없다.
   final VoidCallback? onSearch;
 
   /// 공고 카드를 누르면 공고 ID를 넘긴다. null이면 카드를 눌러도 아무것도 하지 않는다.
   final ValueChanged<int>? onOpenPost;
+  final Widget Function(int bandId)? bandInquiryAction;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -38,6 +44,7 @@ class RecruitmentListView extends ConsumerWidget {
       body: RecruitResultsPane(
         mode: RecruitPostListMode.browse,
         onOpenPost: onOpenPost,
+        bandInquiryAction: bandInquiryAction,
       ),
     );
   }

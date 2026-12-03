@@ -38,7 +38,7 @@ ChatMessagePageDto _$ChatMessagePageDtoFromJson(Map<String, dynamic> json) =>
 ChatRoomDetailDto _$ChatRoomDetailDtoFromJson(Map<String, dynamic> json) =>
     ChatRoomDetailDto(
       chatRoomId: (json['chatRoomId'] as num).toInt(),
-      inquiryStatus: json['inquiryStatus'] as String,
+      inquiryStatus: json['inquiryStatus'] as String?,
       targetBand: ChatBandDto.fromJson(
         json['targetBand'] as Map<String, dynamic>,
       ),
@@ -67,7 +67,7 @@ ChatRoomSummaryDto _$ChatRoomSummaryDtoFromJson(Map<String, dynamic> json) =>
     ChatRoomSummaryDto(
       chatRoomId: (json['chatRoomId'] as num).toInt(),
       direction: json['direction'] as String,
-      inquiryStatus: json['inquiryStatus'] as String,
+      inquiryStatus: json['inquiryStatus'] as String?,
       counterpartBand: ChatBandDto.fromJson(
         json['counterpartBand'] as Map<String, dynamic>,
       ),
@@ -90,4 +90,6 @@ ChatRoomPageDto _$ChatRoomPageDtoFromJson(Map<String, dynamic> json) =>
     );
 
 InquiryCreatedDto _$InquiryCreatedDtoFromJson(Map<String, dynamic> json) =>
-    InquiryCreatedDto(chatRoomId: (json['chatRoomId'] as num).toInt());
+    InquiryCreatedDto(
+      chatRoomId: InquiryCreatedDto._roomId(json['chatRoomId']),
+    );

@@ -18,6 +18,7 @@ class RecruitResultsPane extends ConsumerStatefulWidget {
     required this.mode,
     this.onSearchAgain,
     this.onOpenPost,
+    this.bandInquiryAction,
   });
 
   final RecruitPostListMode mode;
@@ -27,6 +28,7 @@ class RecruitResultsPane extends ConsumerStatefulWidget {
 
   /// 공고 카드를 누르면 공고 ID를 넘긴다. null이면 카드를 눌러도 아무것도 하지 않는다.
   final ValueChanged<int>? onOpenPost;
+  final Widget Function(int bandId)? bandInquiryAction;
 
   @override
   ConsumerState<RecruitResultsPane> createState() => _RecruitResultsPaneState();
@@ -76,6 +78,7 @@ class _RecruitResultsPaneState extends ConsumerState<RecruitResultsPane> {
                   onOpenPost: widget.onOpenPost,
                 )
               : RecruitBandListBody(
+                  bandInquiryAction: widget.bandInquiryAction,
                   mode: widget.mode,
                   onSearchAgain: widget.onSearchAgain,
                 ),

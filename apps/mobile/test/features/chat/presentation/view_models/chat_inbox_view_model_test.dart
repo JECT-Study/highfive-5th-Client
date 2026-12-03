@@ -45,7 +45,7 @@ FakeChatStore _store() => FakeChatStore(
 );
 
 Future<void> _settle(ProviderContainer container) async {
-  await container.read(chatRoomsProvider.future);
+  await container.read(chatRoomsProvider(ChatInboxTab.all).future);
   await container.pump();
 }
 
@@ -64,9 +64,12 @@ void main() {
       final container = ProviderContainer.test(
         overrides: [chatRepositoryProvider.overrideWithValue(repository)],
       );
-      container.listen(chatInboxProvider, (_, _) {});
+      container.listen(chatInboxProvider(ChatInboxTab.all), (_, _) {});
       await _settle(container);
-      final item = container.read(chatInboxProvider).requireValue.single;
+      final item = container
+          .read(chatInboxProvider(ChatInboxTab.all))
+          .requireValue
+          .single;
       expect((item.tab, item.name), (tab, name));
     }
 
@@ -75,9 +78,12 @@ void main() {
         chatRepositoryProvider.overrideWithValue(store.bind(_outsider.id)),
       ],
     );
-    container.listen(chatInboxProvider, (_, _) {});
+    container.listen(chatInboxProvider(ChatInboxTab.all), (_, _) {});
     await _settle(container);
-    expect(container.read(chatInboxProvider).requireValue, isEmpty);
+    expect(
+      container.read(chatInboxProvider(ChatInboxTab.all)).requireValue,
+      isEmpty,
+    );
   });
 
   test('내 메시지를 제외하고 다른 방은 읽지 않으며 재진입에도 읽음이 남는다', () async {
@@ -102,11 +108,14 @@ void main() {
     final container = ProviderContainer.test(
       overrides: [chatRepositoryProvider.overrideWithValue(applicant)],
     );
-    final subscription = container.listen(chatInboxProvider, (_, _) {});
+    final subscription = container.listen(
+      chatInboxProvider(ChatInboxTab.all),
+      (_, _) {},
+    );
     await _settle(container);
     expect(
       container
-          .read(chatInboxProvider)
+          .read(chatInboxProvider(ChatInboxTab.all))
           .requireValue
           .map((item) => item.unreadCount),
       [1, 1],
@@ -116,18 +125,19 @@ void main() {
     container.read(chatReadViewModelProvider).markVisible(visible);
     await container.pump();
     final counts = {
-      for (final item in container.read(chatInboxProvider).requireValue)
+      for (final item
+          in container.read(chatInboxProvider(ChatInboxTab.all)).requireValue)
         item.roomId: item.unreadCount,
     };
     expect(counts, {room.id: 0, second.id: 1});
 
     subscription.close();
     await container.pump();
-    container.listen(chatInboxProvider, (_, _) {});
+    container.listen(chatInboxProvider(ChatInboxTab.all), (_, _) {});
     await _settle(container);
     expect(
       container
-          .read(chatInboxProvider)
+          .read(chatInboxProvider(ChatInboxTab.all))
           .requireValue
           .firstWhere((item) => item.roomId == room.id)
           .unreadCount,
@@ -149,7 +159,7 @@ void main() {
     final container = ProviderContainer.test(
       overrides: [chatRepositoryProvider.overrideWithValue(oldRepository)],
     );
-    container.listen(chatInboxProvider, (_, _) {});
+    container.listen(chatInboxProvider(ChatInboxTab.all), (_, _) {});
     container.listen(chatReadViewModelProvider, (_, _) {});
     await _settle(container);
     final oldSnapshot = await oldRepository.watchRoom(oldRoom.id).first;
@@ -165,7 +175,10 @@ void main() {
     oldViewModel.markVisible(await oldRepository.watchRoom(oldRoom.id).first);
     await container.pump();
 
-    final item = container.read(chatInboxProvider).requireValue.single;
+    final item = container
+        .read(chatInboxProvider(ChatInboxTab.all))
+        .requireValue
+        .single;
     expect((item.message, item.unreadCount), ('새 세션', 1));
     expect((await oldRepository.watchRoom(oldRoom.id).first).unreadCount, 1);
   });
@@ -181,7 +194,7 @@ void main() {
     final container = ProviderContainer.test(
       overrides: [chatRepositoryProvider.overrideWithValue(applicant)],
     );
-    container.listen(chatInboxProvider, (_, _) {});
+    container.listen(chatInboxProvider(ChatInboxTab.all), (_, _) {});
     await _settle(container);
     container
         .read(chatReadViewModelProvider)
@@ -191,7 +204,11 @@ void main() {
     container.updateOverrides([chatRepositoryProvider.overrideWithValue(host)]);
     await _settle(container);
     expect(
-      container.read(chatInboxProvider).requireValue.single.unreadCount,
+      container
+          .read(chatInboxProvider(ChatInboxTab.all))
+          .requireValue
+          .single
+          .unreadCount,
       1,
     );
 
@@ -200,14 +217,18 @@ void main() {
     ]);
     await _settle(container);
     expect(
-      container.read(chatInboxProvider).requireValue.single.unreadCount,
+      container
+          .read(chatInboxProvider(ChatInboxTab.all))
+          .requireValue
+          .single
+          .unreadCount,
       0,
     );
   });
 
   test('미연결은 빈 목록으로 표시하지 않고 오류 상태를 유지한다', () {
     final container = ProviderContainer.test();
-    final state = container.read(chatInboxProvider);
+    final state = container.read(chatInboxProvider(ChatInboxTab.all));
     expect(state.hasError, isTrue);
     expect(state.error, isA<ChatException>());
   });

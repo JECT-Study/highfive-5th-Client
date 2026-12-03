@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:highfive/features/chat/data/services/chat_socket.dart';
+import 'package:highfive/features/performances/data/repositories/my_band_membership_repository.dart';
+import 'package:highfive/features/performances/data/services/host_band_service.dart';
 
 /// 기다림이 끝나지 않으면 테스트를 실패시키는 상한.
 const chatTestTimeout = Duration(seconds: 5);
@@ -97,6 +99,9 @@ class ChatApiStub implements HttpClientAdapter {
 
 Dio chatTestDio(ChatApiStub stub) =>
     Dio(BaseOptions(baseUrl: 'https://api.test'))..httpClientAdapter = stub;
+
+MyBandMembershipRepository chatTestMemberships(ChatApiStub stub) =>
+    MyBandMembershipRepository(HostBandService(chatTestDio(stub)));
 
 /// 서버 메시지 형식 (docs/api/chat.md).
 Map<String, Object?> chatMessageJson(

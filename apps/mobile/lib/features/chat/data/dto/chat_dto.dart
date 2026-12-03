@@ -125,8 +125,8 @@ class ChatRoomDetailDto {
 
   final int chatRoomId;
 
-  /// `PENDING` | `ACCEPTED` | `REJECTED`.
-  final String inquiryStatus;
+  /// 공고 문의는 `PENDING` | `ACCEPTED` | `REJECTED`, 밴드 프로필 문의는 null.
+  final String? inquiryStatus;
   final int? recruitPostId;
   final int? concertId;
   final String concertTitle;
@@ -185,7 +185,9 @@ class ChatRoomSummaryDto {
 
   /// `RECEIVED` 받은 문의 | `SENT` 보낸 문의.
   final String direction;
-  final String inquiryStatus;
+
+  /// 공고와 연결되지 않은 밴드 프로필 문의는 null.
+  final String? inquiryStatus;
   final String concertTitle;
 
   /// 상대 밴드.
@@ -222,5 +224,11 @@ class InquiryCreatedDto {
   factory InquiryCreatedDto.fromJson(Map<String, dynamic> json) =>
       _$InquiryCreatedDtoFromJson(json);
 
+  @JsonKey(fromJson: _roomId)
   final int chatRoomId;
+
+  static int _roomId(Object? value) => switch (value) {
+    final int id when id > 0 => id,
+    _ => throw const FormatException('문의 응답의 방 ID가 유효하지 않습니다.'),
+  };
 }
