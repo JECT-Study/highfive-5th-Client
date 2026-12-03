@@ -45,6 +45,7 @@ import '../features/ticketing/presentation/providers/ticket_page_providers.dart'
 import '../features/ticketing/presentation/providers/ticket_settings_providers.dart';
 import '../features/ticketing/presentation/views/ticket_management_preview.dart';
 import '../shared/theme/app_colors.dart';
+import 'band_profile_inquiry_button.dart';
 import 'chat_composition.dart';
 import 'concert_creation_entry.dart';
 import 'dev_home_demo.dart';
@@ -244,7 +245,10 @@ GoRoute recruitPostCreateRoute() => GoRoute(
 );
 
 /// 참여 밴드에서 push하는 읽기 전용 프로필. 직접 연 주소도 닫으면 공연 정보로 돌아간다.
-GoRoute concertBandRoute() => GoRoute(
+GoRoute concertBandRoute({
+  bool usesConcertMock = false,
+  bool usesChatFake = false,
+}) => GoRoute(
   path: AppRoutes.showBand,
   builder: (context, state) {
     final showId = state.pathParameters['showId']!;
@@ -268,6 +272,21 @@ GoRoute concertBandRoute() => GoRoute(
         concertId: concertId,
         bandId: _positiveIdFrom(state.pathParameters['bandId']!),
         onClose: close,
+        inquiryAction:
+            concertId == null ||
+                usesChatFake ||
+                (usesConcertMock &&
+                    concertId == DevMockConcertRepository.mockConcertId) ||
+                !hasRoutePath(
+                  GoRouter.of(context).configuration,
+                  AppRoutes.chatRoom,
+                )
+            ? null
+            : (target) => BandProfileInquiryButton(
+                key: ValueKey(target),
+                targetBandId: target,
+                onOpenRoom: (id) => context.push(AppRoutes.chatRoomOf(id)),
+              ),
       ),
     );
   },
@@ -366,6 +385,14 @@ final routerProvider = Provider<GoRouter>(
   (ref) {
     // flavor는 앱 실행 중 바뀌지 않으므로 read로 한 번만 읽는다.
     final env = ref.read(appEnvProvider);
+    Widget Function(int)? bandInquiryFromList(BuildContext context) =>
+        env.isDev && env.chatFakeEnabled
+        ? null
+        : (target) => BandProfileInquiryButton(
+            targetBandId: target,
+            showRetry: false,
+            onOpenRoom: (id) => context.push<void>(AppRoutes.chatRoomOf(id)),
+          );
     final isDev = env.isDev;
     final homeReselections = isDev ? ValueNotifier<int>(0) : null;
     final session = ValueNotifier(ref.read(sessionProvider));
@@ -628,6 +655,7 @@ final routerProvider = Provider<GoRouter>(
                   path: AppRoutes.recruit,
                   builder: (context, state) => RecruitmentListView(
                     onSearch: () => context.push(AppRoutes.recruitSearch),
+                    bandInquiryAction: bandInquiryFromList(context),
                     onOpenPost: (postId) =>
                         context.push(AppRoutes.recruitDetailOf('$postId')),
                   ),
@@ -638,6 +666,7 @@ final routerProvider = Provider<GoRouter>(
                       path: AppRoutes.recruitSearchSegment,
                       parentNavigatorKey: rootNavigator,
                       builder: (context, state) => RecruitSearchView(
+                        bandInquiryAction: bandInquiryFromList(context),
                         onBack: () => context.pop(),
                         onOpenPost: (postId) =>
                             context.push(AppRoutes.recruitDetailOf('$postId')),
@@ -816,7 +845,10 @@ final routerProvider = Provider<GoRouter>(
           },
         ),
         concertShowRoute(),
-        concertBandRoute(),
+        concertBandRoute(
+          usesConcertMock: env.usesConcertMock,
+          usesChatFake: env.isDev && env.chatFakeEnabled,
+        ),
         recruitPostCreateRoute(),
         recruitPostEditRoute(usesConcertMock: env.usesConcertMock),
         recruitPostDetailRoute(usesConcertMock: env.usesConcertMock),

@@ -15,12 +15,18 @@ import '../widgets/recruit_results_pane.dart';
 /// 팀 모집 검색 (Figma `팀모집-검색` 1946:17714 · `팀모집-검색결과` 1946:17725).
 /// 검색 전에는 최근 검색어, 검색하면 팀 모집 탭과 같은 필터·탭·목록을 보인다.
 class RecruitSearchView extends ConsumerStatefulWidget {
-  const RecruitSearchView({super.key, required this.onBack, this.onOpenPost});
+  const RecruitSearchView({
+    super.key,
+    required this.onBack,
+    this.onOpenPost,
+    this.bandInquiryAction,
+  });
 
   final VoidCallback onBack;
 
   /// 공고 카드를 누르면 공고 ID를 넘긴다. null이면 카드를 눌러도 아무것도 하지 않는다.
   final ValueChanged<int>? onOpenPost;
+  final Widget Function(int bandId)? bandInquiryAction;
 
   @override
   ConsumerState<RecruitSearchView> createState() => _RecruitSearchViewState();
@@ -104,6 +110,7 @@ class _RecruitSearchViewState extends ConsumerState<RecruitSearchView> {
               mode: RecruitPostListMode.search,
               onSearchAgain: _searchAgain,
               onOpenPost: widget.onOpenPost,
+              bandInquiryAction: widget.bandInquiryAction,
             ),
     );
   }

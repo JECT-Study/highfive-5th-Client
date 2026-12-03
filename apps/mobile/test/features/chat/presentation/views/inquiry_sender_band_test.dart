@@ -24,6 +24,7 @@ void main() {
       ..reply('GET /api/v1/chat-rooms/3/messages', chatPageJson([]));
     repository = RemoteChatRepository(
       service: ChatService(chatTestDio(api)),
+      myBands: chatTestMemberships(api),
       socket: FakeChatSocket(),
       readAccessToken: () async => 'test',
       expiry: SessionExpiry(),
@@ -78,6 +79,7 @@ void main() {
         .onSend!;
     final next = RemoteChatRepository(
       service: ChatService(chatTestDio(api)),
+      myBands: chatTestMemberships(api),
       socket: FakeChatSocket(),
       readAccessToken: () async => 'next',
       expiry: SessionExpiry(),

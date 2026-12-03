@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart';
 import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
+import 'package:highfive/features/chat/models/chat_inbox_item.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/models/chat_room_summary.dart';
+import 'package:highfive/features/chat/models/inquiry_decision.dart';
 
 void main() {
   late FakeChatStore store;
@@ -264,6 +266,102 @@ void main() {
       expect(received.direction, ChatInquiryDirection.received);
       expect(received.name, ChatDemoFixture.target.applicant.name);
       expect(received.unreadCount, 1);
+    });
+
+    test('같은 문의방이 상대 팀에는 받은 문의, 보낸 팀에는 보낸 문의로 보인다', () async {
+      final applicant = posted.bind(ChatDemoFixture.applicant.id);
+      final host = posted.bind(ChatDemoFixture.host.id);
+      final room = await applicant.openInquiry(ChatDemoFixture.target);
+      await host.decideInquiry(room.id, InquiryDecision.accepted);
+
+      expect(
+        (await applicant.inbox(tab: ChatInboxTab.sent).first).single.id,
+        room.id,
+      );
+      expect(await applicant.inbox(tab: ChatInboxTab.received).first, isEmpty);
+      expect(
+        (await host.inbox(tab: ChatInboxTab.received).first).single.id,
+        room.id,
+      );
+      expect(await host.inbox(tab: ChatInboxTab.sent).first, isEmpty);
+      expect(
+        (await host.inbox(tab: ChatInboxTab.concert).first).single.kind,
+        ChatRoomKind.performance,
+      );
+      expect(await host.inbox().first, hasLength(2));
+    });
+
+    test('방 나가기는 같은 팀에서도 나에게만 적용되고 대화 권한은 유지된다', () async {
+      final applicant = posted.bind(ChatDemoFixture.applicant.id);
+      final member = posted.bind(ChatDemoFixture.member.id);
+      final host = posted.bind(ChatDemoFixture.host.id);
+      final room = await applicant.openInquiry(ChatDemoFixture.target);
+      await host.send(room.id, '이전 메시지');
+      await applicant.leaveRoom(room.id);
+
+      expect(await applicant.inbox().first, isEmpty);
+      expect(
+        await posted
+            .bind(applicant.actor.id)
+            .inbox(tab: ChatInboxTab.sent)
+            .first,
+        isEmpty,
+      );
+      expect((await member.inbox().first).single.id, room.id);
+      expect(
+        (await applicant.watchRoom(room.id).first).messages.single.text,
+        '이전 메시지',
+      );
+      await host.send(room.id, '새 메시지');
+      expect(
+        (await applicant.inbox(tab: ChatInboxTab.sent).first).single.id,
+        room.id,
+      );
+    });
+
+    test('같은 공고 재문의는 내 방을 다시 표시하고 수락 메시지는 양쪽에 표시한다', () async {
+      final applicant = posted.bind(ChatDemoFixture.applicant.id);
+      final host = posted.bind(ChatDemoFixture.host.id);
+      final room = await applicant.openInquiry(ChatDemoFixture.target);
+      await host.leaveRoom(room.id);
+      await applicant.leaveRoom(room.id);
+      final id = await applicant.createInquiry(
+        recruitPostId: ChatDemoFixture.target.postId,
+        bandId: ChatDemoFixture.applicant.teamId,
+      );
+      expect(id, room.id);
+      expect((await applicant.inbox().first).single.id, room.id);
+      expect(await host.inbox().first, isEmpty);
+
+      await applicant.leaveRoom(id);
+      await host.decideInquiry(id, InquiryDecision.accepted);
+      expect(
+        (await applicant.inbox(tab: ChatInboxTab.sent).first).single.id,
+        id,
+      );
+      expect(
+        (await host.inbox(tab: ChatInboxTab.received).first).single.id,
+        id,
+      );
+    });
+
+    test('없는 방이나 권한 없는 방은 숨길 수 없고 폐기된 핸들도 거부한다', () async {
+      final applicant = store.bind(ChatDemoFixture.applicant.id);
+      final outsider = store.bind('outsider');
+      final room = await applicant.openInquiry(ChatDemoFixture.target);
+      await expectLater(
+        outsider.leaveRoom(room.id),
+        fails(ChatFailure.forbidden),
+      );
+      await expectLater(
+        applicant.leaveRoom('missing'),
+        fails(ChatFailure.roomMissing),
+      );
+      applicant.dispose();
+      await expectLater(
+        applicant.leaveRoom(room.id),
+        fails(ChatFailure.sessionEnded),
+      );
     });
   });
 }

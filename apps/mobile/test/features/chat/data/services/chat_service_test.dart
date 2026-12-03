@@ -167,7 +167,11 @@ void main() {
 
     final page = await service.fetchRooms(page: 2, size: 20);
 
-    expect(api.requests.single.queryParameters, {'page': 2, 'size': 20});
+    expect(api.requests.single.queryParameters, {
+      'page': 2,
+      'size': 20,
+      'tab': 'ALL',
+    });
     expect(page.hasNext, isFalse);
     expect(page.content.first.chatRoomId, 3);
     expect(page.content.first.direction, 'RECEIVED');
@@ -374,6 +378,11 @@ void main() {
           'POST /api/v1/chat-rooms/3/accept',
           (service) => service.accept(3),
           ['CHAT_001', 'AUTH_005', 'CHAT_003', 'CONCERT_001'],
+        ),
+        '방 나가기': (
+          'POST /api/v1/chat-rooms/3/leave',
+          (service) => service.leaveRoom(3),
+          ['CHAT_001', 'AUTH_005'],
         ),
         '읽음 처리': (
           'PATCH /api/v1/chat-rooms/3/read',

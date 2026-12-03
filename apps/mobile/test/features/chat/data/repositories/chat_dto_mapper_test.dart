@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/chat/data/dto/chat_dto.dart';
 import 'package:highfive/features/chat/data/repositories/chat_dto_mapper.dart';
+import 'package:highfive/features/chat/models/chat_room_summary.dart';
+import 'package:highfive/features/chat/models/inquiry_decision.dart';
 
 Map<String, Object?> _room(Map<String, Object?> extra) => {
   'chatRoomId': 3,
@@ -12,6 +14,37 @@ Map<String, Object?> _room(Map<String, Object?> extra) => {
 };
 
 void main() {
+  test('프로필 문의와 공고 문의가 한 응답에 있어도 각 방의 방향과 참가 상태를 유지한다', () {
+    final page = ChatRoomPageDto.fromJson({
+      'hasNext': false,
+      'content': [
+        _room({'inquiryStatus': 'ACCEPTED', 'concertTitle': '합동공연'}),
+        for (final (id, direction) in [(4, 'SENT'), (5, 'RECEIVED')])
+          _room({
+            'chatRoomId': id,
+            'direction': direction,
+            'inquiryStatus': null,
+            'concertTitle': null,
+            'unreadCount': id,
+          }),
+      ],
+    });
+    final rooms = page.content.map(chatRoomSummaryOf).toList();
+    expect(rooms.map((room) => room.id), ['3', '4', '5']);
+    expect(rooms.map((room) => room.decision), [
+      InquiryDecision.accepted,
+      null,
+      null,
+    ]);
+    expect(rooms.map((room) => room.direction), [
+      ChatInquiryDirection.received,
+      ChatInquiryDirection.sent,
+      ChatInquiryDirection.received,
+    ]);
+    expect(rooms.skip(1).map((room) => room.unreadCount), [4, 5]);
+    expect(rooms.first.subtitle, '합동공연');
+  });
+
   test('안 읽은 수는 없으면 null, 0과 양수는 요약에 그대로 싣는다', () {
     int? unreadOf(Map<String, Object?> extra) =>
         chatRoomSummaryOf(ChatRoomSummaryDto.fromJson(_room(extra)))

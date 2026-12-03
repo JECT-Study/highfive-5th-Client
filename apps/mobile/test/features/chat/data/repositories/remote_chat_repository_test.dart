@@ -6,6 +6,7 @@ import 'package:highfive/core/error/app_exception.dart';
 import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/features/chat/data/repositories/remote_chat_repository.dart';
 import 'package:highfive/features/chat/data/services/chat_service.dart';
+import 'package:highfive/features/chat/models/chat_inbox_item.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/models/chat_room_summary.dart';
 import 'package:highfive/features/chat/models/inquiry_decision.dart';
@@ -16,6 +17,7 @@ const _detail = 'GET /api/v1/chat-rooms/3';
 const _messages = 'GET /api/v1/chat-rooms/3/messages';
 const _send = 'POST /api/v1/chat-rooms/3/messages';
 const _inbox = 'GET /api/v1/chat-rooms';
+const _hideRoom = 'POST /api/v1/chat-rooms/3/leave';
 const _inquiry = 'POST /api/v1/chat-rooms/inquiries';
 const _topic = '/topic/chat-rooms/3';
 const _read = 'PATCH /api/v1/chat-rooms/3/read';
@@ -62,6 +64,7 @@ void main() {
     token = 'token-1';
     repository = RemoteChatRepository(
       service: ChatService(chatTestDio(api)),
+      myBands: chatTestMemberships(api),
       socket: socket,
       readAccessToken: () async => token,
       expiry: expiry,
@@ -123,8 +126,8 @@ void main() {
       expect(
         [for (final request in api.requests) request.queryParameters],
         [
-          {'page': 1, 'size': 100},
-          {'page': 2, 'size': 100},
+          {'page': 1, 'size': 100, 'tab': 'ALL'},
+          {'page': 2, 'size': 100, 'tab': 'ALL'},
         ],
       );
       expect(rooms.map((room) => room.id), ['3', '4']);
@@ -139,6 +142,74 @@ void main() {
       expect(rooms.last.direction, ChatInquiryDirection.sent);
       expect(rooms.last.decision, InquiryDecision.rejected);
       expect(rooms.last.lastMessage, isNull);
+    });
+
+    test('받은 문의의 지연된 다음 쪽이 보낸 문의 결과와 섞이지 않는다', () async {
+      final requested = Completer<void>();
+      api.reply(_inbox, _inboxJson([_summaryJson(3)], hasNext: true));
+      final held = api.hold(_inbox, requested: requested);
+      final received = repository.inbox(tab: ChatInboxTab.received).first;
+      await requested.future.timeout(chatTestTimeout);
+      api.reply(_inbox, _inboxJson([_summaryJson(9, direction: 'SENT')]));
+
+      final sent = await repository.inbox(tab: ChatInboxTab.sent).first;
+      held.complete(_inboxJson([_summaryJson(4)]));
+
+      expect(sent.map((room) => room.id), ['9']);
+      expect((await received).map((room) => room.id), ['3', '4']);
+      expect(
+        [
+          for (final request in api.requestsTo(_inbox))
+            (request.queryParameters['tab'], request.queryParameters['page']),
+        ],
+        [('RECEIVED', 1), ('RECEIVED', 2), ('SENT', 1)],
+      );
+    });
+
+    test('공연 채팅 탭은 지원되지 않는 필터를 서버에 보내지 않는다', () async {
+      expect(await repository.inbox(tab: ChatInboxTab.concert).first, isEmpty);
+      expect(api.requests, isEmpty);
+    });
+
+    test('나가기에 성공하면 현재 탭을 다시 조회하고 같은 방을 링크로 열 수 있다', () async {
+      api
+        ..reply(_inbox, _inboxJson([_summaryJson(3)]))
+        ..reply(_hideRoom, null)
+        ..reply(_inbox, _inboxJson([]))
+        ..reply(_detail, chatDetailJson())
+        ..reply(_messages, chatPageJson([]));
+      final events = StreamIterator(
+        repository.inbox(tab: ChatInboxTab.received),
+      );
+      addTearDown(events.cancel);
+      expect((await next(events)).single.id, '3');
+
+      await repository.leaveRoom('3');
+
+      expect(await next(events), isEmpty);
+      expect(api.requestsTo(_hideRoom).single.data, isNull);
+      expect(api.requestsTo(_inbox).last.queryParameters['tab'], 'RECEIVED');
+      final (_, room) = await enter();
+      expect(room.id, '3');
+    });
+
+    test('나가기 실패는 목록과 방 권한을 보존하고 다시 시도할 수 있다', () async {
+      api
+        ..reply(_inbox, _inboxJson([_summaryJson(3)]))
+        ..fail(_hideRoom, 403, 'AUTH_005')
+        ..reply(_hideRoom, null)
+        ..reply(_inbox, _inboxJson([]));
+      final events = StreamIterator(repository.inbox());
+      addTearDown(events.cancel);
+      expect((await next(events)).single.id, '3');
+
+      await expectLater(
+        repository.leaveRoom('3'),
+        _fails(ChatFailure.forbidden),
+      );
+      expect(api.requestsTo(_inbox), hasLength(1));
+      await repository.leaveRoom('3');
+      expect(await next(events), isEmpty);
     });
 
     for (final systemType in ['ACCEPTED', 'REJECTED']) {

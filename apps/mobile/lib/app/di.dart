@@ -35,6 +35,7 @@ import '../features/performances/data/repositories/dev_mock_concert_repository.d
 import '../features/performances/data/repositories/fake_concert_management_repository.dart';
 import '../features/performances/data/repositories/concert_management_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
+import '../features/performances/data/repositories/my_band_membership_repository.dart';
 import '../features/performances/data/repositories/local_concert_creation_repository.dart';
 import '../features/performances/data/repositories/my_concerts_repository.dart';
 import '../features/performances/data/services/concert_detail_service.dart';
@@ -114,6 +115,7 @@ void setupDi(AppEnv env) {
     ..registerFactory<ChatRepository>(
       () => RemoteChatRepository(
         service: getIt<ChatService>(),
+        myBands: MyBandMembershipRepository(getIt<HostBandService>()),
         socket: StompChatSocket(url: env.chatSocketUrl),
         readAccessToken: () =>
             getIt<SecureStore>().read(SecureStore.accessTokenKey),

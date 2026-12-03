@@ -11,11 +11,13 @@ import '../../../../shared/widgets/message/post_link_bar.dart';
 import '../../../../shared/widgets/message/system_message.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_chip_group.dart';
+import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/chat_room.dart';
 import '../providers/chat_providers.dart';
 import '../view_models/chat_command_view_model.dart';
+import '../view_models/chat_leave_view_model.dart';
 import '../widgets/chat_read_boundary.dart';
 import '../widgets/chat_status.dart';
 
@@ -104,6 +106,31 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
     ),
   );
 
+  Future<void> _confirmLeave(
+    String roomId,
+    bool Function() isCurrentSession,
+  ) async {
+    final route = ModalRoute.of(context);
+    bool isCurrentRoom() =>
+        mounted &&
+        route?.isCurrent == true &&
+        widget.roomId == roomId &&
+        isCurrentSession();
+    if (!isCurrentRoom() || ref.read(chatLeaveProvider(roomId)).isLoading) {
+      return;
+    }
+    final confirmed = await showAppDialog(
+      context,
+      title: '채팅방에서 나갈까요?',
+      message: '내 메시지함에서 이 대화를 숨겨요. 새 메시지가 오면 다시 표시돼요.',
+      confirmLabel: '나가기',
+      cancelLabel: '취소',
+    );
+    if (!confirmed || !isCurrentRoom()) return;
+    final left = await ref.read(chatLeaveProvider(roomId).notifier).leave();
+    if (left && isCurrentRoom()) widget.onBack();
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(chatRepositoryProvider, (_, _) => _clearDraft());
@@ -118,9 +145,12 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
       }
     });
     final repository = ref.watch(chatRepositoryProvider);
+    bool isCurrentSession() =>
+        identical(repository, ref.read(chatRepositoryProvider));
     final roomState = ref.watch(chatRoomProvider(widget.roomId));
     final command = ref.watch(chatCommandProvider);
     final commandError = command.error;
+    final leave = ref.watch(chatLeaveProvider(widget.roomId));
     final history = ref.watch(chatHistoryProvider(widget.roomId));
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     return roomState.when(
@@ -163,16 +193,20 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
             tagLabel: host ? '받은 문의' : '보낸 문의',
             backTooltip: '뒤로',
             onBack: widget.onBack,
-            moreTooltip: '더보기',
-            onMore: widget.onMore,
-            showMore: widget.onMore != null,
+            moreTooltip: widget.onMore == null ? '채팅방 나가기' : '더보기',
+            onMore:
+                widget.onMore ??
+                (repository == null || leave.isLoading
+                    ? null
+                    : () => _confirmLeave(room.id, isCurrentSession)),
+            showMore: widget.onMore != null || repository != null,
           ),
           body: SafeArea(
             top: false,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!keyboardOpen)
+                if (!keyboardOpen && room.decision != null)
                   PostLinkBar(
                     title: room.target.title,
                     details: room.target.details,
@@ -244,7 +278,9 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                                 room.decisionAfterMessageId == null)
                               widget.resultBuilder!(context, room),
                             SystemMessage(
-                              message: '${room.target.title}에 문의를 시작했어요.',
+                              message: room.decision == null
+                                  ? '밴드 프로필에서 문의를 시작했어요.'
+                                  : '${room.target.title}에 문의를 시작했어요.',
                             ),
                           ] else if (history.hasError)
                             ChatStatus(
@@ -284,6 +320,12 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                               _senderBandId = _senderBandId == id ? null : id;
                             }),
                     ),
+                  ),
+                if (leave.hasError && repository != null)
+                  ChatStatus(
+                    error: leave.error!,
+                    fallbackMessage: '채팅방에서 나가지 못했어요. 다시 시도해 주세요.',
+                    onRetry: () => _confirmLeave(room.id, isCurrentSession),
                   ),
                 if (widget.commandStatus != null) widget.commandStatus!,
                 Padding(

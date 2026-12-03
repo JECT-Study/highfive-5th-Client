@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/repositories/band_inquiry_repository.dart';
 import '../../models/chat_room.dart';
 import '../providers/chat_providers.dart';
 
@@ -95,6 +96,21 @@ class ChatCommandViewModel extends Notifier<AsyncValue<void>> {
         .read(chatRepositoryProvider)!
         .createInquiry(recruitPostId: recruitPostId, bandId: bandId),
   );
+
+  /// 밴드 프로필 문의도 공고 문의와 같은 중복 실행·세션 종료 처리를 따른다.
+  Future<String?> createBandInquiry({
+    required int targetBandId,
+    required int bandId,
+  }) => _run(() {
+    final repository = ref.read(chatRepositoryProvider);
+    if (repository case BandInquiryRepository bands) {
+      return bands.createBandInquiry(
+        targetBandId: targetBandId,
+        bandId: bandId,
+      );
+    }
+    throw const ChatException(ChatFailure.unavailable);
+  });
 
   Future<bool> send(
     String roomId,

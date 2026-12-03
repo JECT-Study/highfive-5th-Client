@@ -17,8 +17,10 @@
 | 기능 | 요청 | 설명 |
 |---|---|---|
 | 문의하기 | `POST /api/v1/chat-rooms/inquiries` | 본문 `{recruitPostId, bandId}`. `bandId`는 내가 대표자인 밴드. 새 방이면 201, 이미 문의한 공고면 200으로 기존 방을 돌려줍니다. 둘 다 `data.chatRoomId`로 이동하면 됩니다. |
-| 메시지함 | `GET /api/v1/chat-rooms?page=1&size=20` | 최근 활동순. `direction`, `counterpartBand`, `lastMessage`, `inquiryStatus`, `unreadCount`(방별 안 읽은 메시지 수). `tab`은 ALL·RECEIVED·SENT이고, 특정 공고의 문의 수가 아닙니다. |
+| 밴드에 문의하기 | `POST /api/v1/chat-rooms/band-inquiries` | `{targetBandId, bandId}`를 보냅니다. 두 ID는 각각 상대 밴드와 내가 대표인 발신 밴드입니다. 기존 방은 200, 새 방은 201이며 둘 다 응답의 `chatRoomId`로 이동합니다. |
+| 메시지함 | `GET /api/v1/chat-rooms?tab=ALL&page=1&size=20` | 최근 활동순. `direction`, `counterpartBand`, `lastMessage`, `inquiryStatus`, `unreadCount`(방별 안 읽은 메시지 수). `tab`은 ALL·RECEIVED·SENT이고, 특정 공고의 문의 수가 아닙니다. |
 | 방 상세 | `GET /api/v1/chat-rooms/{roomId}` | 양쪽 밴드, 공연 제목, `inquiryStatus`, `canWrite`, `canAnswer`, `myLastReadMessageId`(처음 읽으면 null). |
+| 방 나가기 | `POST /api/v1/chat-rooms/{roomId}/leave` | 본문 없이 호출합니다. 현재 사용자 메시지함에서만 숨기며, 새 메시지가 오거나 같은 공고에 다시 문의하면 다시 표시됩니다. 기존 대화와 권한은 유지됩니다. |
 | 읽음 처리 | `PATCH /api/v1/chat-rooms/{roomId}/read` | 본문 `{ "lastReadMessageId": 12 }`. 해당 방의 12번 **메시지까지** 누적으로 읽습니다. 성공 뒤 남은 수는 응답에서 추측하지 않고 메시지함에서 다시 받습니다. |
 | 메시지 보내기 | `POST /api/v1/chat-rooms/{roomId}/messages` | 본문 `{content}` (1~1000자). 양쪽 밴드의 대표자인 사용자만 `bandId`를 함께 보냅니다(CHAT_005). 201과 저장된 메시지. |
 | 메시지 조회 | `GET /api/v1/chat-rooms/{roomId}/messages?before=&size=30` | **최신순**으로 옵니다. 화면에는 뒤집어 그리세요. 위로 스크롤하면 `nextCursor`를 `before`로 보냅니다. |
@@ -111,13 +113,19 @@ client.activate();
 2. 두 번째 계정에서 그 공고를 열고 자신이 대표인 다른 밴드로 문의한다.
 3. 두 계정이 메시지를 주고받고 첫 계정에서 문의를 수락한다. 수락된 방에서 같은 공연을 열 수 있는지 확인한다.
 
+## 두 계정으로 밴드 문의 확인
+
+1. 서로 다른 두 밴드의 대표 계정을 준비합니다. 각 계정의 소속과 역할은 `GET /api/v1/users/me/bands`로 확인합니다.
+2. 팀 모집의 팀 목록·검색 결과 또는 공연 정보의 참여 밴드 프로필에서 상대에게 문의합니다. 메시지함에서 두 계정이 같은 방의 대화를 볼 수 있어야 합니다.
+3. 밴드 프로필 문의는 공고 없이 시작합니다. 개발 서버 명세에 따라 `inquiryStatus`와 `recruitPostId`가 null인 방에는 메시지 입력 권한만 적용합니다. 참가 수락·거절과 공연 합류는 공고 문의에서 확인합니다.
+
 ## 이 앱 버전의 후속 연동
 
-- 공연 채팅 탭의 서버 데이터, 알림 끄기, 나가기
-- 밴드 프로필에서 하는 문의(공고 없는 문의), 공연 채팅방
+- 공연 채팅 탭의 서버 데이터, 알림 끄기
+- 공연 대표자 단체 채팅방
 - 대표자 변경 안내 메시지, 푸시 알림
 
-탭 구분 표시는 지금도 메시지함 항목의 `direction`으로 할 수 있습니다.
+메시지함은 서버가 선택한 탭의 결과를 주며 각 항목의 `direction`을 화면 태그로 표시합니다.
 
 ## 연동 체크리스트
 
@@ -134,13 +142,13 @@ client.activate();
 
 ## 앱 연결 (apps/mobile)
 
-위는 BE가 준 연동 가이드(JECT-82) 그대로다. 아래는 앱이 이 계약을 어떻게 쓰는지다.
+위 내용은 BE 연동 가이드(JECT-82)와 2026-12-03 개발 서버 Swagger의 채팅 계약을 반영한다. 아래는 앱이 이 계약을 어떻게 쓰는지다.
 실제 배포 스키마는 dev Swagger(`/v3/api-docs`, 태그 채팅)가 기준이다.
 
 | 층 | 파일 | 하는 일 |
 | --- | --- | --- |
 | DTO | `features/chat/data/dto/chat_dto.dart` | 응답 `data` 모양 그대로 |
-| Service | `data/services/chat_service.dart` | REST 7개 호출, 오류는 `AppException` |
+| Service | `data/services/chat_service.dart` | 채팅 REST 호출, 오류는 `AppException` |
 | Service | `data/services/chat_socket.dart` · `stomp_chat_socket.dart` | STOMP 연결 하나 (`stomp_dart_client`). CONNECT `Authorization`·`heart-beat: 10000,10000`, 받기 전용 |
 | Repository | `data/repositories/chat_realtime.dart` | 연결·재연결·재구독·토큰 만료 처리 |
 | Repository | `data/repositories/remote_chat_repository.dart` | `ChatRepository` 실서버 구현. 캐시·중복 제거·빈 곳 채우기·오류 → 화면 상태 |
@@ -183,7 +191,8 @@ client.activate();
 
 - 서버 메시지함은 `unreadCount`가 양수인 방에만 기존 숫자 배지를 표시한다. 0은 읽을 메시지가 없다는 뜻이고, 누락·null은 모른다는 뜻이다. 둘 다 배지를 표시하지 않는다. fake 세션은 로컬 읽음 위치를 사용한다.
 - 문의방은 앱이 활성 상태이고 그 방이 실제로 보일 때만 읽음을 기록한다. 거절 메시지는 말풍선 대신 결과 카드의 노출을 본다. 서버에 마지막으로 확인된 위치부터 메시지가 **하나도 빠짐없이 보인 구간**만 전송한다. 메시지 ID가 연속 숫자일 필요는 없지만, 중간 페이지나 화면에서 안 본 행을 건너뛸 수는 없다.
-- 수신·발신 탭은 목록의 `direction`으로 나눈다. 메시지함은 탭 진입·복귀, 방 이탈, 문의 생성, 읽음 성공 후 다시 조회한다. `unreadCount`는 공고별 문의 건수가 아니다.
+- 전체·받은 문의·보낸 문의는 서버에 `tab=ALL|RECEIVED|SENT`를 보내고, 다음 페이지에도 같은 값을 쓴다. 선택한 탭별로 구독하므로 먼저 연 탭의 느린 응답이 새 탭을 덮지 않는다. 메시지함 복귀, 문의 생성, 방 나가기, 읽음 처리 완료 후 현재 목록을 다시 조회한다.
+- 문의방에서 나가기를 확인하면 성공 후 메시지함으로 돌아간다. 일반 뒤로가기는 화면만 닫는다.
 - 공연 채팅방, 대표자 변경 안내, 푸시: fake 세션에만 있다.
 
 ### 확인이 필요한 가정
