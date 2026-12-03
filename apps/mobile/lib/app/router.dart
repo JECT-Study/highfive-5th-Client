@@ -297,7 +297,19 @@ GoRoute feedNoticeListRoute() => GoRoute(
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) back();
       },
-      child: FeedNoticeListView(concertId: concertId, onBack: back),
+      child: FeedNoticeListView(
+        concertId: concertId,
+        onBack: back,
+        onEditPost:
+            hasRoutePath(
+              GoRouter.of(context).configuration,
+              AppRoutes.showFeedPostEdit,
+            )
+            ? (feedId) => context.push<void>(
+                AppRoutes.showFeedPostEditOf(showId, '$feedId'),
+              )
+            : null,
+      ),
     );
   },
 );

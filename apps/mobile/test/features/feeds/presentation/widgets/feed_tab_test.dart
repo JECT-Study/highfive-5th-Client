@@ -63,6 +63,8 @@ void main() {
       FakeFeedRepository([feedPostSample(1, notice: true), feedPostSample(2)]),
     );
     expect(find.byKey(const ValueKey('feedTab_notice_1')), findsOneWidget);
+    // 공지는 아래 카드에는 다시 보이지 않는다.
+    expect(find.byKey(FeedTab.cardKey(1)), findsNothing);
     expect(find.byKey(FeedTab.cardKey(2)), findsOneWidget);
 
     await _tap(tester, find.byKey(const ValueKey('feedTab_noticesMore')));
@@ -123,6 +125,28 @@ void main() {
 
     expect(repository.calls, ['update 2']);
     expect(find.byKey(const ValueKey('feedTab_notice_2')), findsOneWidget);
+    expect(find.byKey(FeedTab.cardKey(2)), findsNothing);
+
+    // 공지 줄에는 더보기가 없어, 내 공지를 누르면 관리 시트로 공지를 내린다.
+    await _tap(tester, find.byKey(const ValueKey('feedTab_notice_2')));
+    expect(find.text('공지 내리기'), findsOneWidget);
+    await _tap(
+      tester,
+      find.byKey(FeedPostManageSheet.choiceKey(FeedPostManageChoice.notice)),
+    );
+    expect(repository.calls, ['update 2', 'update 2']);
+    expect(find.byKey(FeedTab.cardKey(2)), findsOneWidget);
+  });
+
+  testWidgets('남의 공지는 눌러도 관리 시트가 뜨지 않는다', (tester) async {
+    await _pump(
+      tester,
+      FakeFeedRepository([feedPostSample(1, notice: true, mine: false)]),
+      isHostLeader: true,
+    );
+    await tester.tap(find.byKey(const ValueKey('feedTab_notice_1')));
+    await tester.pumpAndSettle();
+    expect(find.byType(FeedPostManageSheet), findsNothing);
   });
 
   testWidgets('삭제는 확인을 받은 뒤에만 보낸다', (tester) async {

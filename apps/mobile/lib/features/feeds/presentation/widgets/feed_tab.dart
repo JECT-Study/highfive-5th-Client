@@ -22,7 +22,8 @@ import 'feed_post_manage_sheet.dart';
 /// 공연 페이지의 피드 탭 내용 (Figma `피드 탭-수정` 1372:9547). 공연 페이지 스크롤 안에 들어가는 sliver다.
 ///
 /// 위에서부터 전체·우리 팀 칩, 공지사항(가로로 넘김, 더보기), 글 카드. 글쓰기 버튼은 공연 페이지가 띄운다.
-/// 내 글만 더보기로 공지(대표자만)·수정·삭제를 고른다.
+/// 내 글은 카드 더보기로, 내 공지는 공지 줄을 눌러 공지(대표자만)·수정·삭제를 고른다.
+/// 공지는 위 공지사항에만 보이고 아래 카드에는 없다.
 class FeedTab extends ConsumerWidget {
   const FeedTab({
     super.key,
@@ -106,7 +107,7 @@ class FeedTab extends ConsumerWidget {
                   notices: notices,
                   now: now,
                   onMore: onOpenNotices,
-                  onOpenPost: onOpenPost,
+                  onTap: (notice) => _onNoticeTap(context, ref, notice),
                 ),
               ),
             ),
@@ -150,37 +151,25 @@ class FeedTab extends ConsumerWidget {
     );
   }
 
-  /// 내 글 더보기 (Figma 1372:5666) → 공지 전환, 수정 화면, 삭제 확인.
-  Future<void> _manage(
+  Future<void> _manage(BuildContext context, WidgetRef ref, FeedPost post) =>
+      manageFeedPost(
+        context,
+        ref,
+        post: post,
+        isHostLeader: isHostLeader,
+        onEditPost: onEditPost,
+      );
+
+  /// 공지 줄을 누르면: 내 공지는 관리 시트(공지 줄엔 더보기가 없다), 남의 공지는 글 상세.
+  /// 글 상세 Figma가 나오면 내 공지도 상세로 열고 거기서 관리한다.
+  VoidCallback? _onNoticeTap(
     BuildContext context,
     WidgetRef ref,
-    FeedPost post,
-  ) async {
-    final notifier = ref.read(feedListProvider(concertId).notifier);
-    final choice = await showFeedPostManageSheet(
-      context,
-      canNotice: isHostLeader,
-      isNotice: post.isNotice,
-    );
-    if (!context.mounted || choice == null) return;
-    switch (choice) {
-      case FeedPostManageChoice.notice:
-        await notifier.setNotice(post, notice: !post.isNotice);
-      case FeedPostManageChoice.edit:
-        await onEditPost?.call(post.feedId);
-      case FeedPostManageChoice.delete:
-        // 삭제 확인 Figma가 없어 공용 팝업을 쓴다 (docs/api/concert-feed.md).
-        if (await showAppDialog(
-          context,
-          title: '글을 삭제할까요?',
-          message: '댓글과 하트도 함께 지워지고 되돌릴 수 없어요.',
-          cancelLabel: '취소',
-          confirmLabel: '삭제하기',
-          destructive: true,
-        )) {
-          await notifier.delete(post);
-        }
-    }
+    FeedPost notice,
+  ) {
+    if (notice.isMine) return () => _manage(context, ref, notice);
+    final open = onOpenPost;
+    return open == null ? null : () => open(notice.feedId);
   }
 
   void _showFailure(
@@ -250,13 +239,15 @@ class _Notices extends StatelessWidget {
     required this.notices,
     required this.now,
     required this.onMore,
-    required this.onOpenPost,
+    required this.onTap,
   });
 
   final List<FeedPost> notices;
   final DateTime now;
   final VoidCallback? onMore;
-  final ValueChanged<int>? onOpenPost;
+
+  /// 공지 줄을 누를 때 할 일. null을 돌려주면 눌리지 않는다.
+  final VoidCallback? Function(FeedPost notice) onTap;
 
   static const _height = 66.0; // Figma: 공지 카드 높이
 
@@ -318,10 +309,7 @@ class _Notices extends StatelessWidget {
                       notice.author.nickname,
                       formatRelativeTime(notice.createdAt, now),
                     ],
-                    onTap: switch (onOpenPost) {
-                      final open? => () => open(notice.feedId),
-                      null => null,
-                    },
+                    onTap: onTap(notice),
                   ),
                 );
               },

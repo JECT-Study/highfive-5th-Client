@@ -54,7 +54,7 @@ Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
 void main() {
   group('피드 목록', () {
-    test('공지는 위 공지사항에도 모으고, 칩으로 거른다', () async {
+    test('공지는 위 공지사항에만, 나머지는 피드로 나누고 칩으로 거른다', () async {
       final repository = FakeFeedRepository([
         feedPostSample(1, notice: true),
         feedPostSample(2),
@@ -67,7 +67,7 @@ void main() {
 
       var state = container.read(provider);
       expect(state.notices.map((post) => post.feedId), [1]);
-      expect(state.feed.map((post) => post.feedId), [1, 2, 3]);
+      expect(state.feed.map((post) => post.feedId), [2, 3]);
 
       container.read(provider.notifier).selectScope(FeedScope.team);
       state = container.read(provider);
@@ -131,7 +131,7 @@ void main() {
       await _settle();
       expect(container.read(provider).notices.single.feedId, 2);
 
-      await notifier.delete(container.read(provider).feed.single);
+      await notifier.delete(container.read(provider).notices.single);
       await _settle();
       expect(container.read(provider).posts, isEmpty);
       expect(repository.calls, ['update 2', 'delete 2']);

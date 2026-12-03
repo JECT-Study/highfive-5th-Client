@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_icon.dart';
+import '../../models/feed_post.dart';
+import '../view_models/feed_list_view_model.dart';
 
 /// 글 관리 시트에서 고른 것.
 enum FeedPostManageChoice { notice, edit, delete }
@@ -20,6 +24,42 @@ Future<FeedPostManageChoice?> showFeedPostManageSheet(
   context,
   builder: (_) => FeedPostManageSheet(canNotice: canNotice, isNotice: isNotice),
 );
+
+/// 내 글 관리: 시트 (Figma 1372:5666) → 공지 전환, 수정 화면, 삭제 확인.
+/// 피드 카드의 더보기와 내 공지 줄(글 상세가 생기기 전까지)이 같이 쓴다.
+Future<void> manageFeedPost(
+  BuildContext context,
+  WidgetRef ref, {
+  required FeedPost post,
+  required bool isHostLeader,
+  required Future<void> Function(int feedId)? onEditPost,
+}) async {
+  final notifier = ref.read(feedListProvider(post.concertId).notifier);
+  final choice = await showFeedPostManageSheet(
+    context,
+    canNotice: isHostLeader,
+    isNotice: post.isNotice,
+  );
+  if (!context.mounted || choice == null) return;
+  switch (choice) {
+    case FeedPostManageChoice.notice:
+      await notifier.setNotice(post, notice: !post.isNotice);
+    case FeedPostManageChoice.edit:
+      await onEditPost?.call(post.feedId);
+    case FeedPostManageChoice.delete:
+      // 삭제 확인 Figma가 없어 공용 팝업을 쓴다 (docs/api/concert-feed.md).
+      if (await showAppDialog(
+        context,
+        title: '글을 삭제할까요?',
+        message: '댓글과 하트도 함께 지워지고 되돌릴 수 없어요.',
+        cancelLabel: '취소',
+        confirmLabel: '삭제하기',
+        destructive: true,
+      )) {
+        await notifier.delete(post);
+      }
+  }
+}
 
 class FeedPostManageSheet extends StatelessWidget {
   const FeedPostManageSheet({
