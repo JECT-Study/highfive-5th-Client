@@ -78,6 +78,9 @@ abstract final class AppRoutes {
   static const showScheduleNew = '/shows/:showId/schedule/new';
   static String showScheduleNewOf(String showId) =>
       '/shows/$showId/schedule/new';
+  static const showScheduleEdit = '/shows/:showId/schedule/:scheduleId/edit';
+  static String showScheduleEditOf(String showId, String scheduleId) =>
+      '/shows/$showId/schedule/$scheduleId/edit';
   static const showSchedule = '/shows/:showId/schedule/:scheduleId';
   static String showScheduleOf(String showId, String scheduleId) =>
       '/shows/$showId/schedule/$scheduleId';

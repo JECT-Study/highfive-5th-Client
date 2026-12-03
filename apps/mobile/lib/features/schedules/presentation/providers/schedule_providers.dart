@@ -7,6 +7,7 @@ import '../../../performances/data/repositories/concert_repository.dart';
 import '../../../performances/models/concert_detail.dart';
 import '../../data/repositories/schedule_repository.dart';
 import '../../models/concert_schedule.dart';
+import '../../models/schedule_failure.dart';
 
 /// 일정 저장소 연결 Provider. 로그인 세션마다 새로 만든다 (app `ConcertSessionScope`가 바꿔 끼운다).
 /// 테스트는 overrides로 바꿔 끼운다.
@@ -118,3 +119,27 @@ ScheduleTime? parseScheduleTime(String? value) {
   if (hour > 23 || minute > 59) return null;
   return ScheduleTime(hour, minute);
 }
+
+/// 일정 상세의 키. 공연 ID와 일정 ID.
+typedef ScheduleKey = ({int concertId, int scheduleId});
+
+/// 일정 한 건 (상세·수정 화면). 저장소가 이 공연이 바뀌었다고 알리면 다시 읽는다.
+final scheduleDetailProvider = FutureProvider.autoDispose
+    .family<ConcertSchedule, ScheduleKey>(
+      (ref, key) {
+        final repository = ref.watch(scheduleRepositoryProvider);
+        final changes = repository.changes
+            .where((concertId) => concertId == key.concertId)
+            .listen((_) => ref.invalidateSelf());
+        ref.onDispose(changes.cancel);
+        return repository.fetchSchedule(key.concertId, key.scheduleId);
+      },
+      dependencies: [scheduleRepositoryProvider],
+      // 없는 일정·남의 일정은 다시 읽어도 같다.
+      retry: (count, error) => switch (error) {
+        ScheduleFailure(reason: ScheduleFailureReason.failed) =>
+          ProviderContainer.defaultRetry(count, error),
+        ScheduleFailure() => null,
+        _ => ProviderContainer.defaultRetry(count, error),
+      },
+    );
