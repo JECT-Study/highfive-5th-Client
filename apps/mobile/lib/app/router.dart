@@ -10,10 +10,13 @@ import '../features/auth/presentation/views/profile_info_view.dart';
 import '../features/auth/presentation/views/profile_photo_view.dart';
 import '../features/auth/presentation/views/splash_view.dart';
 import '../features/auth/presentation/views/terms_detail_view.dart';
+import '../features/bands/presentation/providers/band_profile_providers.dart';
 import '../features/bands/presentation/views/band_basics_view.dart';
 import '../features/bands/presentation/views/band_details_view.dart';
 import '../features/bands/presentation/views/band_photo_view.dart';
+import '../features/bands/presentation/views/band_profile_view.dart';
 import '../features/bands/presentation/views/band_start_view.dart';
+import '../features/bands/presentation/widgets/my_bands_section.dart';
 import '../features/chat/models/chat_room.dart';
 import '../features/chat/presentation/providers/chat_providers.dart';
 import '../features/chat/presentation/views/chat_list_view.dart';
@@ -46,6 +49,7 @@ import '../features/ticketing/presentation/providers/ticket_page_providers.dart'
 import '../features/ticketing/presentation/providers/ticket_settings_providers.dart';
 import '../features/ticketing/presentation/views/ticket_management_preview.dart';
 import '../shared/theme/app_colors.dart';
+import '../shared/theme/app_spacing.dart';
 import 'chat_composition.dart';
 import 'concert_creation_entry.dart';
 import 'dev_home_demo.dart';
@@ -273,6 +277,24 @@ GoRoute concertBandRoute() => GoRoute(
   },
 );
 
+/// 밴드 프로필(`/bands/:bandId`, 기능명세서 6). 하단 탭 밖에 등록해 어느 화면에서든 push로 연다.
+/// 공연 카드를 누르면 공연 페이지를 그 위에 쌓는다.
+/// 스택에 이전 화면이 없으면(`go`로 바로 연 경우 등) 닫기와 시스템 뒤로 가기 모두 홈으로 간다.
+GoRoute bandProfileRoute() => GoRoute(
+  path: AppRoutes.band,
+  builder: (context, state) => PopScope(
+    canPop: context.canPop(),
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) context.go(AppRoutes.home);
+    },
+    child: BandProfileView(
+      bandId: _positiveIdFrom(state.pathParameters['bandId']!),
+      onClose: () => _leave(context),
+      onConcertTap: (concertId) => context.push(AppRoutes.showOf('$concertId')),
+    ),
+  ),
+);
+
 /// 공연 페이지의 공고 관리에서 push하는 모집 공고 수정. 닫거나 저장하면 공연 페이지로 돌아간다.
 GoRoute recruitPostEditRoute({bool usesConcertMock = false}) => GoRoute(
   path: AppRoutes.showRecruitEdit,
@@ -378,6 +400,8 @@ final routerProvider = Provider<GoRouter>(
       if (previousToken != nextToken) {
         ref.invalidate(myConcertsViewModelProvider);
         ref.invalidate(myConcertsRepositoryProvider);
+        // 이전 계정의 내 밴드 목록을 남기지 않는다.
+        ref.invalidate(myBandsProvider);
       }
       session.value = next;
       if (previousToken != null && nextToken == null) {
@@ -729,13 +753,24 @@ final routerProvider = Provider<GoRouter>(
                       ref.read(chatSessionGateProvider.notifier).close();
                       await ref.read(sessionProvider.notifier).logout();
                     },
-                    activity: MyConcertsSection(
-                      onOpenConcert: (id) async {
-                        await context.push<void>(AppRoutes.showOf('$id'));
-                      },
-                      onAddConcert: () async {
-                        await context.push<int>(AppRoutes.showNew);
-                      },
+                    // Figma 내 활동 탭: 내 밴드 아래 24에 내 공연.
+                    activity: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: AppSpacing.x6,
+                      children: [
+                        MyBandsSection(
+                          onOpenBand: (id) =>
+                              context.push(AppRoutes.bandOf('$id')),
+                        ),
+                        MyConcertsSection(
+                          onOpenConcert: (id) async {
+                            await context.push<void>(AppRoutes.showOf('$id'));
+                          },
+                          onAddConcert: () async {
+                            await context.push<int>(AppRoutes.showNew);
+                          },
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -794,6 +829,7 @@ final routerProvider = Provider<GoRouter>(
         ),
         concertShowRoute(),
         concertBandRoute(),
+        bandProfileRoute(),
         recruitPostCreateRoute(),
         recruitPostEditRoute(usesConcertMock: env.usesConcertMock),
         recruitPostDetailRoute(usesConcertMock: env.usesConcertMock),
