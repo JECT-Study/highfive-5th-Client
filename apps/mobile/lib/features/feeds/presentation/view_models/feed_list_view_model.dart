@@ -36,10 +36,10 @@ class FeedListState {
       if (post.isNotice && post.matches(scope)) post,
   ];
 
-  /// 칩에 맞는 일반 글. 공지는 위 공지사항에만 보인다.
+  /// 칩에 맞는 모든 글. 공지도 카드로 한 번 더 보여, 내 공지를 더보기로 관리할 수 있다.
   List<FeedPost> get feed => [
     for (final post in posts ?? const <FeedPost>[])
-      if (!post.isNotice && post.matches(scope)) post,
+      if (post.matches(scope)) post,
   ];
 
   FeedListState copyWith({

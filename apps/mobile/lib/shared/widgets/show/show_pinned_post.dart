@@ -13,6 +13,7 @@ class ShowPinnedPost extends StatelessWidget {
     super.key,
     required this.title,
     this.details = const [],
+    this.icon = AppIcons.pin,
     this.onTap,
   });
 
@@ -21,6 +22,9 @@ class ShowPinnedPost extends StatelessWidget {
 
   /// 제목 아래 점으로 나눈 정보 (예: 이름, 5시간 전).
   final List<String> details;
+
+  /// 왼쪽 아이콘. 피드 공지사항은 확성기(Figma 1372:9547)다.
+  final AppIcons icon;
 
   final VoidCallback? onTap;
 
@@ -48,11 +52,7 @@ class ShowPinnedPost extends StatelessWidget {
             child: Row(
               spacing: AppSpacing.x2_5,
               children: [
-                AppIcon(
-                  AppIcons.pin,
-                  size: _pinSize,
-                  color: colors.labelNormal,
-                ),
+                AppIcon(icon, size: _pinSize, color: colors.labelNormal),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

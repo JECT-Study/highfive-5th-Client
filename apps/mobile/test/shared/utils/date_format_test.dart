@@ -91,4 +91,23 @@ void main() {
       expect(daysUntilLocalDate('12/20', DateTime(2026, 11, 28)), isNull);
     });
   });
+
+  group('formatRelativeTime', () {
+    final now = DateTime(2026, 12, 3, 12);
+
+    test('지난 시간을 분·시간·일로 센다', () {
+      expect(formatRelativeTime(now, now), '방금 전');
+      expect(
+        formatRelativeTime(now.add(const Duration(minutes: 3)), now),
+        '방금 전',
+      );
+      expect(formatRelativeTime(DateTime(2026, 12, 3, 11, 50), now), '10분 전');
+      expect(formatRelativeTime(DateTime(2026, 12, 3, 7), now), '5시간 전');
+      expect(formatRelativeTime(DateTime(2026, 11, 30, 12), now), '3일 전');
+    });
+
+    test('일주일이 지나면 날짜로 보인다', () {
+      expect(formatRelativeTime(DateTime(2026, 11, 26, 12), now), '2026.11.26');
+    });
+  });
 }
