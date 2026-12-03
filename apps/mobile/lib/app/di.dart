@@ -25,14 +25,14 @@ import '../features/chat/data/repositories/chat_repository.dart';
 import '../features/chat/data/repositories/remote_chat_repository.dart';
 import '../features/chat/data/services/chat_service.dart';
 import '../features/chat/data/services/stomp_chat_socket.dart';
-import '../features/lineup/data/repositories/fake_lineup_repository.dart';
+import '../features/lineup/data/repositories/network_lineup_repository.dart';
+import '../features/lineup/data/services/lineup_service.dart';
 import '../features/lineup/data/repositories/lineup_repository.dart';
 import '../features/performances/data/repositories/concert_creation_repository.dart';
 import '../features/performances/data/repositories/concert_edit_repository.dart';
 import '../features/performances/data/repositories/concert_participants_repository.dart';
 import '../features/performances/data/repositories/concert_repository.dart';
 import '../features/performances/data/repositories/dev_mock_concert_repository.dart';
-import '../features/performances/data/repositories/fake_concert_management_repository.dart';
 import '../features/performances/data/repositories/concert_management_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
 import '../features/performances/data/repositories/local_concert_creation_repository.dart';
@@ -45,6 +45,7 @@ import '../features/recruitments/data/repositories/recruit_post_repository.dart'
 import '../features/recruitments/data/services/recruit_post_service.dart';
 import '../features/uploads/data/repositories/upload_repository.dart';
 import '../features/uploads/data/services/upload_service.dart';
+import 'concert_lineup_session.dart';
 import 'dev_mock_concert_session.dart';
 import 'env.dart';
 
@@ -106,7 +107,10 @@ void setupDi(AppEnv env) {
       () => UploadService(getIt<Dio>(), createStorageDio()),
     )
     ..registerLazySingleton(() => UploadRepository(getIt<UploadService>()))
-    ..registerFactory<LineupRepository>(() => FakeLineupRepository())
+    ..registerLazySingleton(() => LineupService(getIt<Dio>()))
+    ..registerFactory<LineupRepository>(
+      () => NetworkLineupRepository(getIt<LineupService>()),
+    )
     ..registerFactory(() => ChatService(getIt<Dio>()))
     // 요청 취소 토큰·캐시·소켓은 로그인 세션마다 새로 만들고 함께 폐기한다.
     ..registerFactory<ChatRepository>(
@@ -118,9 +122,8 @@ void setupDi(AppEnv env) {
         expiry: getIt<SessionExpiry>(),
       ),
     )
-    // 라인업 조회 초안도 아직 미배포. 실 API 연결 시 이 등록만 교체한다.
     ..registerLazySingleton<ConcertParticipantsRepository>(
-      UnavailableConcertParticipantsRepository.new,
+      () => RemoteConcertParticipantsRepository(getIt<ConcertDetailService>()),
     )
     ..registerLazySingleton(() => ConcertDetailService(getIt<Dio>()))
     ..registerLazySingleton<ConcertRepository>(
@@ -149,10 +152,12 @@ void setupDi(AppEnv env) {
               getIt<ConcertParticipantsRepository>(),
               getIt<RecruitPostRepository>(),
               getIt<DevMockRecruitPostIds>(),
+              lineupService: getIt<LineupService>(),
             )
-          : FakeConcertManagementRepository(
+          : ConcertLineupSession(
               getIt<ConcertRepository>(),
               getIt<ConcertParticipantsRepository>(),
+              getIt<LineupService>(),
             ),
     )
     ..registerLazySingleton<RecruitPostListRepository>(

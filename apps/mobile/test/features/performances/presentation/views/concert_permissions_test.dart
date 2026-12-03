@@ -86,8 +86,9 @@ class _HeldRefreshRoster extends FakeConcertParticipantsRepository {
   final response = Completer<List<ConcertParticipant>>();
 
   @override
-  Future<List<ConcertParticipant>> fetchParticipants(int concertId) =>
-      hold ? response.future : super.fetchParticipants(concertId);
+  Future<ConcertRoster> fetchParticipants(int concertId) => hold
+      ? response.future.then(ConcertRoster.new)
+      : super.fetchParticipants(concertId);
 }
 
 class _HeldRefreshManagement extends FakeConcertManagementRepository {
@@ -188,7 +189,10 @@ void _expectParticipants(WidgetTester tester, List<int> expectedIds) {
   final participants = container
       .read(concertParticipantsProvider(12))
       .requireValue;
-  expect(participants.map((team) => team.bandId), unorderedEquals(expectedIds));
+  expect(
+    participants.teams.map((team) => team.bandId),
+    unorderedEquals(expectedIds),
+  );
   expect(
     tester
         .widgetList<ShowTeamAvatar>(find.byType(ShowTeamAvatar))

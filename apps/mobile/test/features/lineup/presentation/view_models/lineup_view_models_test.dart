@@ -47,6 +47,11 @@ Lineup _lineup(List<int> ids) => Lineup(
 );
 
 class _Repository implements LineupRepository {
+  @override
+  bool supportsEditing(int concertId, {int? bandId}) => editingEnabled;
+
+  bool editingEnabled = true;
+
   Lineup lineup = _lineup([10, 20, 30]);
   BandSetlist setlist = const BandSetlist(
     isHost: true,
@@ -118,6 +123,43 @@ ProviderContainer _container(_Repository repository) {
 
 void main() {
   const key = (concertId: 1, bandId: 10);
+
+  test('목업 세션의 라인업과 셋리스트는 같은 세션 저장소에서 조회한다', () async {
+    final live = _Repository();
+    final preview = _Repository();
+    final root = _container(live);
+    final session = ProviderContainer(
+      parent: root,
+      overrides: [lineupRepositoryProvider.overrideWithValue(preview)],
+    );
+    addTearDown(session.dispose);
+
+    session.listen(lineupProvider(1), (_, _) {});
+    session.listen(setlistProvider(key), (_, _) {});
+    session.listen(songSearchProvider('곡'), (_, _) {});
+    await session.read(lineupProvider(1).future);
+    await session.read(setlistProvider(key).future);
+    await session.read(songSearchProvider('곡').future);
+
+    expect(preview.lineupLoads, 1);
+    expect(preview.setlistLoads, 1);
+    expect(preview.searches, ['곡']);
+    expect(live.lineupLoads, 0);
+    expect(live.setlistLoads, 0);
+    expect(live.searches, isEmpty);
+  });
+
+  test('조회 전용 공연에 순서 변경 명령을 보내도 저장하지 않는다', () async {
+    final repository = _Repository()..editingEnabled = false;
+    final container = _container(repository);
+    container.listen(lineupProvider(1), (_, _) {});
+    await container.read(lineupProvider(1).future);
+
+    await container.read(lineupProvider(1).notifier).reorder(0, 1);
+
+    expect(repository.orders, isEmpty);
+    expect(container.read(lineupWriteProvider(1)).isSaving, isFalse);
+  });
 
   for (final reorderFails in [false, true]) {
     for (final setlistFirst in [false, true]) {

@@ -63,7 +63,7 @@ class ConcertManagementViewModel extends Notifier<ConcertManagementState> {
           state.removedBandIds.isEmpty) {
         return;
       }
-      final returned = {for (final team in next.value!) team.bandId};
+      final returned = {for (final team in next.value!.teams) team.bandId};
       final remaining = state.removedBandIds.difference(returned);
       if (remaining.length == state.removedBandIds.length) return;
       state = ConcertManagementState(

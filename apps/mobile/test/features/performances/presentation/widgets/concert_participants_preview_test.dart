@@ -25,27 +25,31 @@ class _PendingParticipantsRepository implements ConcertParticipantsRepository {
   final response = Completer<List<ConcertParticipant>>();
 
   @override
-  Future<List<ConcertParticipant>> fetchParticipants(int concertId) =>
-      response.future;
+  Future<ConcertRoster> fetchParticipants(int concertId) =>
+      response.future.then(ConcertRoster.new);
 }
 
 class _ControlledParticipantsRepository
     implements ConcertParticipantsRepository {
   var calls = 0;
+  int? emptySlotCount;
   Future<List<ConcertParticipant>> Function() respond = () async =>
       FakeConcertParticipantsRepository.sample;
 
   @override
-  Future<List<ConcertParticipant>> fetchParticipants(int concertId) {
+  Future<ConcertRoster> fetchParticipants(int concertId) {
     calls++;
-    return respond();
+    return respond().then(
+      (teams) => ConcertRoster(teams, emptySlotCount: emptySlotCount),
+    );
   }
 }
 
 Future<void> _pump(
   WidgetTester tester,
-  ConcertParticipantsRepository repository,
-) async {
+  ConcertParticipantsRepository repository, {
+  int? recruitTeamCount,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
       key: UniqueKey(),
@@ -61,9 +65,12 @@ Future<void> _pump(
       ],
       child: MaterialApp(
         theme: AppTheme.light,
-        home: const Scaffold(
+        home: Scaffold(
           body: SingleChildScrollView(
-            child: ConcertParticipantsPreview(concertId: 12),
+            child: ConcertParticipantsPreview(
+              concertId: 12,
+              recruitTeamCount: recruitTeamCount,
+            ),
           ),
         ),
       ),
@@ -85,6 +92,16 @@ void main() {
       FakeConcertParticipantsRepository.sample.map((team) => team.name),
     );
     expect(avatars.map((avatar) => avatar.hostLabel != null), [true, false]);
+  });
+
+  testWidgets('삭제된 밴드가 목록에서 빠져도 서버가 준 빈자리 수만 보인다', (tester) async {
+    final repo = _ControlledParticipantsRepository()..emptySlotCount = 1;
+    await _pump(tester, repo, recruitTeamCount: 8);
+    final avatars = tester.widgetList<ShowTeamAvatar>(
+      find.byType(ShowTeamAvatar),
+    );
+    expect(avatars.where((avatar) => avatar.recruiting), hasLength(1));
+    expect(avatars.where((avatar) => !avatar.recruiting), hasLength(2));
   });
 
   testWidgets('불러오는 동안은 진행 표시만 보인다', (tester) async {

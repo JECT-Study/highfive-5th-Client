@@ -14,7 +14,7 @@ final concertParticipantsRepositoryProvider =
 
 /// 정보 탭 참여 밴드 미리보기가 쓰는 공연별 참여 밴드. 빼기 같은 쓰기 성공 후 이 family를 invalidate한다.
 final concertParticipantsProvider = FutureProvider.autoDispose
-    .family<List<ConcertParticipant>, int>(
+    .family<ConcertRoster, int>(
       (ref, concertId) => ref
           .watch(concertParticipantsRepositoryProvider)
           .fetchParticipants(concertId),

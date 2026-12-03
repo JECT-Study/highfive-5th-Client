@@ -48,6 +48,7 @@ import '../shared/theme/app_colors.dart';
 import 'chat_composition.dart';
 import 'concert_creation_entry.dart';
 import 'dev_home_demo.dart';
+import 'dev_mock_concert_session.dart';
 import 'lineup_route_scope.dart';
 import 'main_shell.dart';
 import 'providers.dart';
@@ -155,6 +156,7 @@ GoRoute concertShowRoute() => GoRoute(
   path: AppRoutes.show,
   builder: (context, state) {
     final showId = state.pathParameters['showId']!;
+    final concertId = _positiveIdFrom(showId);
     final canEdit = hasRoutePath(
       GoRouter.of(context).configuration,
       AppRoutes.showEdit,
@@ -166,7 +168,15 @@ GoRoute concertShowRoute() => GoRoute(
         if (!didPop) goHome();
       },
       child: ConcertDetailView(
-        concertId: _positiveIdFrom(showId),
+        concertId: concertId,
+        onViewLineup:
+            concertId != null &&
+                hasRoutePath(
+                  GoRouter.of(context).configuration,
+                  AppRoutes.showLineup,
+                )
+            ? () => context.push<void>(AppRoutes.showLineupOf(concertId))
+            : null,
         onBack: () => context.canPop() ? context.pop() : goHome(),
         onDeleted: goHome,
         onEdit: canEdit
@@ -351,6 +361,18 @@ final routerProvider = Provider<GoRouter>(
     final isDev = env.isDev;
     final homeReselections = isDev ? ValueNotifier<int>(0) : null;
     final session = ValueNotifier(ref.read(sessionProvider));
+    bool supportsLineupEditing(int concertId, {int? bandId}) {
+      if (env.usesConcertMock && _activeSession(session.value) != null) {
+        final concerts = ref.read(sessionConcertRepositoryProvider);
+        if (concerts is DevMockConcertSession) {
+          return concerts.lineup.supportsEditing(concertId, bandId: bandId);
+        }
+      }
+      return ref
+          .read(lineupRepositoryProvider)
+          .supportsEditing(concertId, bandId: bandId);
+    }
+
     final rootNavigator = GlobalKey<NavigatorState>();
     late final GoRouter router;
     String? pendingLineup;
@@ -747,11 +769,13 @@ final routerProvider = Provider<GoRouter>(
               : null,
           pageBuilder: (context, state) {
             final showId = state.pathParameters['showId']!;
+            final concertId = int.parse(showId);
             return MaterialPage<void>(
               key: ValueKey((state.pageKey, showId)),
               child: LineupRouteScope(
                 child: LineupView(
-                  concertId: int.parse(showId),
+                  concertId: concertId,
+                  readOnly: !supportsLineupEditing(concertId),
                   onExit: () => _leave(context),
                   onOpenSetlist: (bandId) async {
                     await context.push<void>(
@@ -765,9 +789,16 @@ final routerProvider = Provider<GoRouter>(
         ),
         GoRoute(
           path: AppRoutes.showSetlist,
-          redirect: (_, state) => AppRoutes.lineupDestination(state.uri) == null
-              ? AppRoutes.home
-              : null,
+          redirect: (_, state) {
+            if (AppRoutes.lineupDestination(state.uri) == null) {
+              return AppRoutes.home;
+            }
+            final concertId = int.parse(state.pathParameters['showId']!);
+            final bandId = int.parse(state.pathParameters['bandId']!);
+            return supportsLineupEditing(concertId, bandId: bandId)
+                ? null
+                : AppRoutes.showLineupOf(concertId);
+          },
           pageBuilder: (context, state) {
             final concert = int.parse(state.pathParameters['showId']!);
             final band = int.parse(state.pathParameters['bandId']!);
@@ -807,6 +838,7 @@ final routerProvider = Provider<GoRouter>(
     sessionProvider,
     chatSessionGateProvider,
     lineupRepositoryProvider,
+    sessionConcertRepositoryProvider,
     ticketPageRepositoryProvider,
     ticketSettingsStoreProvider,
     myConcertsRepositoryProvider,

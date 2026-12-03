@@ -385,8 +385,8 @@ Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까�
 | `/shows/:showId/feed/:postId` | 게시글 상세·댓글 | 피드-게시글상세_댓글 |
 | `/shows/:showId/schedule/new` | 일정 등록 | 일정-등록v2, 일정-날짜선택 v2 |
 | `/shows/:showId/schedule/:scheduleId` | 일정 상세·수정 | 일정 상세-* |
-| `/shows/:showId/setlist/:bandId` | 밴드별 셋리스트 (곡 추가·편집) | 라인업-각 밴드 셋리스트 페이지, 셋리스트-편집, 라인업-곡추가 |
-| `/shows/:showId/lineup` | 참여 팀 전체 공연 순서 조회·변경 (세션별 모의 저장소) | 라인업-설정, 라인업-밴드불러오기 |
+| `/shows/:showId/setlist/:bandId` | 목업 공연의 팀별 셋리스트 편집. 실제 공연은 읽을 수 있는 라인업으로 이동 | 라인업-각 밴드 셋리스트 페이지, 셋리스트-편집, 라인업-곡추가 |
+| `/shows/:showId/lineup` | 실제 공연의 참여 순서·팀별 셋리스트 미리보기. 명시적 개발 목업의 공연은 순서 편집도 가능 | 라인업-설정, 라인업-밴드불러오기 |
 | `/shows/:showId/bands/:bandId` | 정보 탭 참여 밴드의 읽기 전용 프로필. 알려진 참여자 값만 표시하며 밴드 소유자 화면과 분리 | 내밴드프로필 (2217:124048) |
 | `/shows/:showId/roles` | 역할 관리 (현장 담당자) | 역할관리-페이지, 역할관리-현장담당자추가 |
 | `/shows/:showId/account-owner` | 계좌 주인 지정·변경 | 계좌주인_지정화면, 계좌주인 변경-* |
