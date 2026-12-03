@@ -21,12 +21,16 @@ class RecruitPostListBody extends ConsumerWidget {
     super.key,
     required this.mode,
     this.onSearchAgain,
+    this.onOpenPost,
   });
 
   final RecruitPostListMode mode;
 
   /// 검색 결과가 없을 때 `다른 키워드로 검색하기`. null이면 버튼이 없다.
   final VoidCallback? onSearchAgain;
+
+  /// 공고 카드를 누르면 공고 ID를 넘긴다. null이면 카드를 눌러도 아무것도 하지 않는다.
+  final ValueChanged<int>? onOpenPost;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -89,16 +93,22 @@ class RecruitPostListBody extends ConsumerWidget {
       RecruitPostListStatus.ready => _PostList(
         state: state,
         viewModel: viewModel,
+        onOpenPost: onOpenPost,
       ),
     };
   }
 }
 
 class _PostList extends ConsumerWidget {
-  const _PostList({required this.state, required this.viewModel});
+  const _PostList({
+    required this.state,
+    required this.viewModel,
+    required this.onOpenPost,
+  });
 
   final RecruitPostListState state;
   final RecruitPostListViewModel viewModel;
+  final ValueChanged<int>? onOpenPost;
 
   /// 끝에서 이만큼 남으면 다음 페이지를 부른다.
   static const _loadMoreExtent = 300.0;
@@ -146,6 +156,10 @@ class _PostList extends ConsumerWidget {
               post: post,
               today: today,
               onFavorite: () => viewModel.toggleFavorite(post.recruitPostId),
+              onTap: switch (onOpenPost) {
+                final open? => () => open(post.recruitPostId),
+                null => null,
+              },
             );
           },
         ),
@@ -182,11 +196,13 @@ class _PostCard extends StatelessWidget {
     required this.post,
     required this.today,
     required this.onFavorite,
+    required this.onTap,
   });
 
   final RecruitPostSummary post;
   final DateTime today;
   final VoidCallback onFavorite;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -214,6 +230,7 @@ class _PostCard extends StatelessWidget {
       bookmarked: post.favorite,
       bookmarkSemanticLabel: post.favorite ? '찜 해제' : '찜하기',
       onBookmarkChanged: (_) => onFavorite(),
+      onTap: onTap,
     );
   }
 }

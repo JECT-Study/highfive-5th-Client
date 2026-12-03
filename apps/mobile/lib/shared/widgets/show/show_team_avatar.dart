@@ -66,7 +66,7 @@ class ShowTeamAvatar extends StatelessWidget {
     final circle = recruiting
         ? CustomPaint(
             size: const Size.square(_size),
-            painter: _DashedCirclePainter(color: colors.labelAlternative),
+            painter: DashedCirclePainter(color: colors.labelAlternative),
           )
         : Container(
             width: _size,
@@ -114,13 +114,14 @@ class ShowTeamAvatar extends StatelessWidget {
   }
 }
 
-/// Figma `border-dashed` 1px 원. Flutter 테두리에는 점선이 없어 직접 그린다.
-class _DashedCirclePainter extends CustomPainter {
-  const _DashedCirclePainter({required this.color});
+/// Figma `border-dashed` 원. Flutter 테두리에는 점선이 없어 직접 그린다.
+/// 팀 자리(1px, [ShowTeamAvatar])와 공고 열람 진행 카드(2px)가 같이 쓴다.
+class DashedCirclePainter extends CustomPainter {
+  const DashedCirclePainter({required this.color, this.strokeWidth = 1.0});
 
   final Color color;
+  final double strokeWidth;
 
-  static const _strokeWidth = 1.0; // Figma: border 1px
   static const _dash = 3.0; // Figma 그림에서 잰 점선 한 칸
   static const _gap = 3.0;
 
@@ -129,8 +130,8 @@ class _DashedCirclePainter extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = _strokeWidth;
-    final radius = (math.min(size.width, size.height) - _strokeWidth) / 2;
+      ..strokeWidth = strokeWidth;
+    final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
     final circle = Path()
       ..addOval(
         Rect.fromCircle(center: size.center(Offset.zero), radius: radius),
@@ -143,6 +144,6 @@ class _DashedCirclePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DashedCirclePainter oldDelegate) =>
-      oldDelegate.color != color;
+  bool shouldRepaint(DashedCirclePainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.strokeWidth != strokeWidth;
 }

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:highfive/features/performances/presentation/widgets/recruit_post_manage_sheet.dart';
+import 'package:highfive/shared/widgets/show/recruit_post_manage_sheet.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 
 Future<ValueNotifier<RecruitPostManageChoice?>> _open(

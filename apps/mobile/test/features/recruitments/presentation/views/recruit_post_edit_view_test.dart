@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/recruitments/data/repositories/recruit_post_repository.dart';
+import 'package:highfive/features/recruitments/models/recruit_post_detail.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_draft.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_editable.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_failure.dart';
@@ -37,6 +38,14 @@ class _Posts implements RecruitPostRepository {
     if (fetchError case final error?) throw error;
     return post;
   }
+
+  @override
+  Future<RecruitPostDetail> fetchDetail(int recruitPostId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> setFavorite(int recruitPostId, {required bool favorite}) =>
+      throw UnimplementedError();
 
   @override
   Future<void> update(int recruitPostId, RecruitPostDraft draft) async =>

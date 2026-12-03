@@ -12,6 +12,7 @@ import '../../../../../shared/widgets/show/show_lineup_item.dart';
 import '../../../../../shared/widgets/show/show_meta_text.dart';
 import '../../../../../shared/widgets/show/show_pinned_post.dart';
 import '../../../../../shared/widgets/show/show_progress_card.dart';
+import '../../../../../shared/widgets/show/show_recruit_progress_card.dart';
 import '../../../../../shared/widgets/show/show_stat_summary.dart';
 import '../../../../../shared/widgets/show/show_team_avatar.dart';
 import '../../../../../shared/widgets/show/show_top_bar.dart';
@@ -229,6 +230,15 @@ class ShowGallerySection extends StatelessWidget {
           code: 'ShowStatSummary',
           figma: 'Notice (Property 1 = Default)',
           child: ShowStatSummary(items: _entryStats),
+        ),
+        const GalleryItem(
+          code: 'ShowRecruitProgressCard',
+          figma: 'ProgressCard공고열람',
+          child: ShowRecruitProgressCard(
+            title: '3팀 확정, 1팀 더 모집 중',
+            teamImages: [null, null, null],
+            openSlots: 1,
+          ),
         ),
         GalleryItem(
           code: 'ShowProgressCard',
