@@ -38,8 +38,27 @@ GET /api/v1/users/me/withdrawal
 ## BE·기획에 물어볼 것
 
 - 탈퇴 API 경로·응답·에러 코드 (위 제안). 대표자 제한 에러에 밴드 이름을 담아 줄 수 있는지.
-- 로그인 계정 종류(kakao·apple·google)를 `GET /users/me`에 넣어 줄 수 있는지. 지금은 앱이 로그인할 때 누른 버튼을 기억한다 (이전 버전에서 로그인한 사람은 다시 로그인할 때까지 빈칸).
+- 로그인 계정 종류(kakao·apple·google)를 `GET /users/me`에 넣어 줄 수 있는지. 지금은 앱이 로그인할 때 누른 버튼을 기억한다 (이전 버전에서 로그인한 사람은 다시 로그인할 때까지 그 줄을 숨긴다).
 - 제한 팝업의 "팀원 N명"은 나를 뺀 팀원 수로 보인다. 밴드 생성 때 입력한 `memberCount`가 아니라 실제 합류한 사람 수다.
-- Figma 확인 팝업(2183:18200)에는 "함께 삭제되는 밴드"가 없다. 명세대로 안내 상자 아래에 이름을 넣었다.
+- Figma 확인 팝업(2183:18200)에는 "함께 삭제되는 밴드"가 없다. 명세대로 회색 안내 상자 위에 빨간 글자로 이름을 넣었다.
 - 탈퇴한 사용자 표시("탈퇴한 사용자"·기본 프로필 사진)를 서버가 이름을 바꿔 줄지, 앱이 표시할 값(예: `nickname: null` + 상태)을 받을지.
 - 대표자 위임 버튼(`PUT /bands/{bandId}/leader`)은 아직 앱 어디에도 없다. 위임하러 가기로 밴드 프로필을 열어도 위임할 수 없다.
+
+## 설정 화면에서 함께 바뀐 것
+
+| 줄 | 지금 |
+| --- | --- |
+| 계정 > 로그인 계정 | 로그인할 때 누른 버튼(kakao·apple·google)을 세션과 함께 보안 저장소에 둔다 (`auth.provider`). 로그아웃·탈퇴·계정 전환 때 토큰과 같이 지운다. 모르면 "계정" 묶음을 숨긴다 |
+| 이용약관 · 개인정보 처리방침 | `GET /api/v1/terms`에서 `code`가 `SERVICE`·`PRIVACY`인 약관의 `contentUrl`을 WebView로 연다 (`/settings/terms/:code`). 주소가 아직 null이면 "약관 내용을 준비 중이에요." |
+| 문의하기 | 메일 앱을 `highfive.jjak@gmail.com`으로 연다. 메일 앱이 없으면 주소를 복사하고 안내한다 |
+| 공지사항 | 화면·API가 없어 그대로 "준비 중" |
+
+## PR에 적을 것
+
+- 제목 `[WIP][JECT-207] 설정 계정·약관·문의·탈퇴`. JECT-205 위에 쌓았다 (설정 화면이 205에만 있다). 205가 develop에 합쳐진 뒤 base를 develop으로 바꾼다.
+- 탈퇴 API가 없어 확인 팝업의 탈퇴하기는 "탈퇴 기능은 준비 중이에요."만 보인다. 대표자 확인(내 밴드·밴드 프로필 조회)은 실제 API다.
+- 위임하러 가기는 밴드 프로필 화면(JECT-186)이 develop에 없어 "준비 중"이다. 합쳐지면 router의 `onOpenBand: null`을 `AppRoutes.bandOf`로 바꾼다. 위임 버튼은 그 화면에도 아직 없다.
+- 확인 팝업 문구는 명세의 굵은 글씨를 따랐다 (Figma 2183:18200보다 길다). "함께 삭제되는 밴드"는 Figma에 없어 빨간 안내 줄(`ShowConfirmPopup.warning`)로 넣었다.
+- 팝업은 공용 `ShowConfirmPopup`(느낌표 원·회색 안내 띠)을 그대로 썼다. 새 공용 위젯은 없다.
+- 입금 확인·환불 요청 토글은 명세상 주최 대표자·계좌 주인에게만 해당하지만, 역할을 알 API가 없어 205처럼 모두에게 보인다.
+- 팀원에게 한 줄 알림 (AGENTS 11): `Session`에 `provider` 추가·`SecureStore.providerKey`, `Term`에 `code` 추가, `TermsDetailView` 본문을 `TermWebPage`로 분리, DI에 `AccountService`·`AccountRepository`, 라우트 `/settings/terms/:code`, 새 기능 폴더 `features/account`.
