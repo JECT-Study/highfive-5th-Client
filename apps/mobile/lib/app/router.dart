@@ -34,6 +34,7 @@ import '../features/performances/presentation/providers/my_concerts_providers.da
 import '../features/performances/presentation/view_models/my_concerts_view_model.dart';
 import '../features/performances/presentation/views/concert_band_profile_view.dart';
 import '../features/performances/presentation/views/concert_detail_view.dart';
+import '../features/schedules/presentation/views/schedule_detail_view.dart';
 import '../features/schedules/presentation/views/schedule_write_view.dart';
 import '../features/schedules/presentation/widgets/schedule_tab.dart';
 import '../features/performances/presentation/views/concert_edit_view.dart';
@@ -268,6 +269,47 @@ GoRoute scheduleWriteRoute({required bool editing}) => GoRoute(
         concertId: editing && scheduleId == null ? null : concertId,
         scheduleId: scheduleId,
         onClose: close,
+      ),
+    );
+  },
+);
+
+/// 공연 페이지 일정 탭에서 push하는 일정 상세. 삭제하거나 닫으면 이전 화면으로 돌아간다.
+/// 직접 연 주소도 닫으면 공연 페이지로 간다.
+GoRoute scheduleDetailRoute() => GoRoute(
+  path: AppRoutes.showSchedule,
+  builder: (context, state) {
+    final showId = state.pathParameters['showId']!;
+    final concertId = _positiveIdFrom(showId);
+    final scheduleId = _positiveIdFrom(state.pathParameters['scheduleId']!);
+    void back() {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(
+          concertId == null ? AppRoutes.home : AppRoutes.showOf(showId),
+        );
+      }
+    }
+
+    return PopScope(
+      canPop: context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) back();
+      },
+      child: ScheduleDetailView(
+        concertId: concertId,
+        scheduleId: scheduleId,
+        onBack: back,
+        onEdit:
+            hasRoutePath(
+              GoRouter.of(context).configuration,
+              AppRoutes.showScheduleEdit,
+            )
+            ? (id) => context.push<void>(
+                AppRoutes.showScheduleEditOf(showId, '$id'),
+              )
+            : null,
       ),
     );
   },
@@ -940,6 +982,7 @@ final routerProvider = Provider<GoRouter>(
         // 등록(`/schedule/new`)을 상세(`/schedule/:scheduleId`)보다 먼저 맞춘다.
         scheduleWriteRoute(editing: false),
         scheduleWriteRoute(editing: true),
+        scheduleDetailRoute(),
         recruitPostEditRoute(usesConcertMock: env.usesConcertMock),
         recruitPostDetailRoute(usesConcertMock: env.usesConcertMock),
       ],
