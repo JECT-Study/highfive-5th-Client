@@ -26,6 +26,7 @@ import '../features/lineup/presentation/providers/lineup_providers.dart';
 import '../features/lineup/presentation/views/lineup_view.dart';
 import '../features/lineup/presentation/views/setlist_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
+import '../features/notifications/presentation/views/notification_list_view.dart';
 import '../features/performances/data/repositories/dev_mock_concert_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
 import '../features/performances/models/host_band.dart';
@@ -639,6 +640,14 @@ final routerProvider = Provider<GoRouter>(
             onSaved: () => context.canPop()
                 ? context.pop(true)
                 : context.go(AppRoutes.home),
+          ),
+        ),
+        // 홈 상단 종과 푸시 알림이 여는 알림 화면. 하단 탭 없이 전체 화면이다.
+        GoRoute(
+          path: AppRoutes.notifications,
+          builder: (context, state) => NotificationListView(
+            onBack: () =>
+                context.canPop() ? context.pop() : context.go(AppRoutes.home),
           ),
         ),
         // 하단 탭. 탭마다 스택을 따로 유지한다. 순서 = MainShell의 탭 순서.

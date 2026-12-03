@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/di/locator.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
+import '../features/notifications/data/repositories/notification_repository.dart';
 import '../features/performances/data/repositories/concert_management_repository.dart';
 import 'env.dart';
 
@@ -27,4 +28,17 @@ final sessionConcertRepositoryProvider = Provider<ConcertManagementRepository>((
   });
   ref.onDispose(repository.endSession);
   return repository;
+});
+
+/// 알림 목록을 로그인 세션 하나에 한정한다. 계정이 바뀌면 새 목록을 만들어 이전 계정의 알림·읽음 상태가 남지 않는다.
+final sessionNotificationRepositoryProvider = Provider<NotificationRepository>((
+  ref,
+) {
+  ref.watch(
+    sessionProvider.select(
+      (state) =>
+          state.isLoading || state.hasError ? null : state.value?.accessToken,
+    ),
+  );
+  return getIt<NotificationRepository>();
 });

@@ -46,6 +46,8 @@ import '../features/recruitments/data/repositories/dev_mock_recruit_post_reposit
 import '../features/recruitments/data/repositories/recruit_post_list_repository.dart';
 import '../features/recruitments/data/repositories/recruit_post_repository.dart';
 import '../features/recruitments/data/services/recruit_post_service.dart';
+import '../features/notifications/data/repositories/dev_notification_samples.dart';
+import '../features/notifications/data/repositories/notification_repository.dart';
 import '../features/uploads/data/repositories/upload_repository.dart';
 import '../features/uploads/data/services/upload_service.dart';
 import 'concert_lineup_session.dart';
@@ -132,6 +134,14 @@ void setupDi(AppEnv env) {
     ..registerLazySingleton(() => ConcertDetailService(getIt<Dio>()))
     ..registerLazySingleton<ConcertRepository>(
       () => RemoteConcertRepository(getIt<ConcertDetailService>()),
+    )
+    // 알림 목록 API 미배포: 로그인 세션마다 새 메모리 목록 (app/providers.dart).
+    ..registerFactory<NotificationRepository>(
+      () => env.usesNotificationMock
+          ? SessionNotificationRepository(
+              devNotificationSamples(DateTime.now()),
+            )
+          : SessionNotificationRepository(),
     )
     ..registerLazySingleton<MyConcertsRepository>(
       UnavailableMyConcertsRepository.new,
