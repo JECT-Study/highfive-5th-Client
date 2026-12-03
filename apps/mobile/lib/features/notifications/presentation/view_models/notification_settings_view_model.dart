@@ -11,7 +11,10 @@ final notificationSettingsViewModelProvider =
     >(
       NotificationSettingsViewModel.new,
       retry: (_, _) => null,
-      dependencies: [notificationPreferencesRepositoryProvider],
+      dependencies: [
+        notificationPreferencesRepositoryProvider,
+        pushServiceProvider,
+      ],
     );
 
 class NotificationSettingsViewModel
@@ -19,13 +22,26 @@ class NotificationSettingsViewModel
   /// 저장을 차례로 보낸다. 빠르게 여러 번 눌러도 마지막 값이 마지막에 저장된다.
   Future<void> _saving = Future.value();
 
+  /// OS 설정에서 알림을 껐으면 저장값과 무관하게 꺼진 것으로 보인다.
   @override
-  Future<NotificationPreferences> build() =>
-      ref.watch(notificationPreferencesRepositoryProvider).load();
+  Future<NotificationPreferences> build() async {
+    final repository = ref.watch(notificationPreferencesRepositoryProvider);
+    final push = ref.watch(pushServiceProvider);
+    final stored = await repository.load();
+    if (!stored.pushEnabled) return stored;
+    final permitted = await push.isPermitted();
+    return permitted ? stored : stored.copyWith(pushEnabled: false);
+  }
 
-  /// "푸시 알림 받기".
-  Future<void> setPushEnabled(bool enabled) =>
-      _update((current) => current.copyWith(pushEnabled: enabled));
+  /// "푸시 알림 받기". 켤 때는 OS 권한을 묻고, 거부돼 있으면 켜지 않고 false를 돌려준다.
+  Future<bool> setPushEnabled(bool enabled) async {
+    if (enabled && !await ref.read(pushServiceProvider).requestPermission()) {
+      return false;
+    }
+    if (!ref.mounted) return true;
+    await _update((current) => current.copyWith(pushEnabled: enabled));
+    return true;
+  }
 
   /// 종류별 토글. 푸시를 끈 동안은 바꾸지 않는다.
   Future<void> setTopic(NotificationTopic topic, bool enabled) => _update(

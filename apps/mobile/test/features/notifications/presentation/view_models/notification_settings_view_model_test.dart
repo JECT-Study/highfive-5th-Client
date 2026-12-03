@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/core/push/push_service.dart';
 import 'package:highfive/features/notifications/data/repositories/notification_preferences_repository.dart';
 import 'package:highfive/features/notifications/models/notification_preferences.dart';
 import 'package:highfive/features/notifications/presentation/providers/notification_providers.dart';
@@ -25,12 +26,39 @@ class _FakePreferencesRepository implements NotificationPreferencesRepository {
     if (failSave) throw StateError('save failed');
     stored = preferences;
   }
+
+  @override
+  Future<bool> wasPermissionAsked() async => false;
+
+  @override
+  Future<void> markPermissionAsked() async {}
 }
 
-ProviderContainer _container(NotificationPreferencesRepository repository) {
+/// OS 권한을 [permitted]로 흉내 낸다. 창을 띄우면 [requests]를 센다.
+class _FakePushService extends UnavailablePushService {
+  _FakePushService({this.permitted = true});
+
+  bool permitted;
+  int requests = 0;
+
+  @override
+  Future<bool> requestPermission() async {
+    requests++;
+    return permitted;
+  }
+
+  @override
+  Future<bool> isPermitted() async => permitted;
+}
+
+ProviderContainer _container(
+  NotificationPreferencesRepository repository, {
+  PushService? push,
+}) {
   final container = ProviderContainer(
     overrides: [
       notificationPreferencesRepositoryProvider.overrideWithValue(repository),
+      pushServiceProvider.overrideWithValue(push ?? _FakePushService()),
     ],
   );
   addTearDown(container.dispose);
@@ -92,6 +120,36 @@ void main() {
     expect(reloaded.pushEnabled, isTrue);
   });
 
+  test('OS 알림이 꺼져 있으면 저장값과 무관하게 꺼진 것으로 보인다', () async {
+    final container = _container(
+      _FakePreferencesRepository(),
+      push: _FakePushService(permitted: false),
+    );
+
+    final state = await container.read(
+      notificationSettingsViewModelProvider.future,
+    );
+
+    expect(state.pushEnabled, isFalse);
+  });
+
+  test('푸시를 켤 때 OS가 거부하면 켜지 않고 false를 돌려준다', () async {
+    final repository = _FakePreferencesRepository(
+      const NotificationPreferences(pushEnabled: false),
+    );
+    final push = _FakePushService(permitted: false);
+    final container = _container(repository, push: push);
+    await container.read(notificationSettingsViewModelProvider.future);
+
+    final changed = await container
+        .read(notificationSettingsViewModelProvider.notifier)
+        .setPushEnabled(true);
+
+    expect(changed, isFalse);
+    expect(push.requests, 1);
+    expect(repository.saveCount, 0);
+  });
+
   test('기기 저장 구현은 저장한 값을 다시 읽는다', () async {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
@@ -110,5 +168,8 @@ void main() {
     expect(loaded.pushEnabled, isTrue);
     expect(loaded.isOn(NotificationTopic.payment), isFalse);
     expect(loaded.isOn(NotificationTopic.chat), isTrue);
+    expect(await repository.wasPermissionAsked(), isFalse);
+    await repository.markPermissionAsked();
+    expect(await repository.wasPermissionAsked(), isTrue);
   });
 }

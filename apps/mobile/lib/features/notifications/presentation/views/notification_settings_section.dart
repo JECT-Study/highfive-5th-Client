@@ -27,7 +27,19 @@ class NotificationSettingsSection extends ConsumerWidget {
           key: pushKey,
           title: '푸시 알림 받기',
           checked: pushEnabled,
-          onChanged: preferences == null ? null : viewModel.setPushEnabled,
+          onChanged: preferences == null
+              ? null
+              : (enabled) async {
+                  final changed = await viewModel.setPushEnabled(enabled);
+                  if (changed || !context.mounted) return;
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      const SnackBar(
+                        content: Text('휴대폰 설정에서 이 앱의 알림을 허용해 주세요.'),
+                      ),
+                    );
+                },
         ),
         for (final topic in NotificationTopic.values)
           NotificationSettingRow.toggle(

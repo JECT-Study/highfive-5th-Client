@@ -10,6 +10,11 @@ abstract interface class NotificationPreferencesRepository {
   Future<NotificationPreferences> load();
 
   Future<void> save(NotificationPreferences preferences);
+
+  /// 로그인 화면의 "알림을 받아볼까요?"를 이미 보였는지. 한 번만 묻는다.
+  Future<bool> wasPermissionAsked();
+
+  Future<void> markPermissionAsked();
 }
 
 /// 토글 값만 기기에 저장한다. 계정·토큰 같은 정보는 넣지 않는다 (pr-checklist A9).
@@ -20,6 +25,7 @@ class LocalNotificationPreferencesRepository
   final SharedPreferencesAsync _prefs;
 
   static const _pushKey = 'notifications.push';
+  static const _askedKey = 'notifications.permissionAsked';
   static String _topicKey(NotificationTopic topic) =>
       'notifications.topic.${topic.name}';
 
@@ -43,4 +49,11 @@ class LocalNotificationPreferencesRepository
       await _prefs.setBool(_topicKey(topic), preferences.isOn(topic));
     }
   }
+
+  @override
+  Future<bool> wasPermissionAsked() async =>
+      await _prefs.getBool(_askedKey) ?? false;
+
+  @override
+  Future<void> markPermissionAsked() => _prefs.setBool(_askedKey, true);
 }

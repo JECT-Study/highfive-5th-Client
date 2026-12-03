@@ -1,8 +1,10 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/push/push_service.dart';
 import '../core/di/locator.dart';
 import '../core/network/auth_interceptor.dart';
 import '../core/network/dio_client.dart';
@@ -49,6 +51,7 @@ import '../features/recruitments/data/services/recruit_post_service.dart';
 import '../features/notifications/data/repositories/dev_notification_samples.dart';
 import '../features/notifications/data/repositories/notification_preferences_repository.dart';
 import '../features/notifications/data/repositories/notification_repository.dart';
+import '../features/notifications/data/repositories/push_token_repository.dart';
 import '../features/uploads/data/repositories/upload_repository.dart';
 import '../features/uploads/data/services/upload_service.dart';
 import 'concert_lineup_session.dart';
@@ -60,9 +63,16 @@ import 'env.dart';
 /// - 앱 전체가 공유하는 Service·Repository 등만 등록한다.
 /// - ViewModel(Notifier)은 Riverpod이 관리하므로 등록하지 않는다.
 /// - 다른 코드는 getIt을 직접 조회하지 않고 연결 Provider를 거친다.
-void setupDi(AppEnv env) {
+///
+/// [pushReady]는 Firebase를 시작했는지다. 아니면 푸시 없이 앱 안 알림만 쓴다.
+void setupDi(AppEnv env, {bool pushReady = false}) {
   getIt
     ..registerSingleton<AppEnv>(env)
+    ..registerLazySingleton<PushService>(
+      () => pushReady
+          ? FirebasePushService(FirebaseMessaging.instance)
+          : const UnavailablePushService(),
+    )
     ..registerSingleton<FlutterSecureStorage>(const FlutterSecureStorage())
     ..registerSingleton<SharedPreferencesAsync>(SharedPreferencesAsync());
   getIt
@@ -149,6 +159,7 @@ void setupDi(AppEnv env) {
         getIt<SharedPreferencesAsync>(),
       ),
     )
+    ..registerLazySingleton<PushTokenRepository>(PendingPushTokenRepository.new)
     ..registerLazySingleton<MyConcertsRepository>(
       UnavailableMyConcertsRepository.new,
     )

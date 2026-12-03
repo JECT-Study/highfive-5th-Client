@@ -110,6 +110,16 @@ class NotificationListViewModel extends AsyncNotifier<NotificationListState> {
   Future<NotificationListState> build() async {
     final repository = ref.watch(notificationRepositoryProvider);
     final now = ref.watch(notificationClockProvider);
+    // 새 푸시가 오면 고른 칩은 그대로 두고 목록만 다시 읽는다.
+    final changes = repository.changes.listen((_) async {
+      final latest = await repository.fetchNotifications();
+      final current = ref.mounted ? state.value : null;
+      if (current == null) return;
+      state = AsyncData(
+        current.copyWith(notifications: List.unmodifiable(latest)),
+      );
+    });
+    ref.onDispose(changes.cancel);
     final notifications = await repository.fetchNotifications();
     return NotificationListState(
       notifications: List.unmodifiable(notifications),

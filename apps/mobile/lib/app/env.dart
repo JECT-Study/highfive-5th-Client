@@ -1,3 +1,6 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
+
 /// 빌드 환경. 보통 `--flavor dev|prod`(네이티브 flavor)로 정한다.
 enum Flavor { dev, prod }
 
@@ -97,4 +100,50 @@ class AppEnv {
         .replace(scheme: api.scheme == 'http' ? 'ws' : 'wss', path: '/ws')
         .toString();
   }
+
+  /// Firebase(푸시) 설정. Firebase 프로젝트 `highfive-514104`의 앱별 값이다.
+  /// 콘솔에서 받은 google-services.json · GoogleService-Info.plist 값을 옮겼다 (네이티브 파일은 두지 않는다).
+  /// 웹·데스크톱 등 앱이 없는 플랫폼이면 null이고 푸시를 쓰지 않는다.
+  FirebaseOptions? firebaseOptions(TargetPlatform platform) =>
+      switch ((flavor, platform)) {
+        (Flavor.dev, TargetPlatform.android) => _firebaseAndroid(
+          '1:620350281095:android:f9955670d75106f42aaf22',
+        ),
+        (Flavor.prod, TargetPlatform.android) => _firebaseAndroid(
+          '1:620350281095:android:fe7978f693eed1f52aaf22',
+        ),
+        (Flavor.dev, TargetPlatform.iOS) => _firebaseIos(
+          appId: '1:620350281095:ios:df7c08cfcefc00052aaf22',
+          bundleId: 'com.ject.highfive.dev',
+        ),
+        (Flavor.prod, TargetPlatform.iOS) => _firebaseIos(
+          appId: '1:620350281095:ios:387573df659321c22aaf22',
+          bundleId: 'com.ject.highfive',
+        ),
+        _ => null,
+      };
+
+  static const _firebaseProjectId = 'highfive-514104';
+  static const _firebaseSenderId = '620350281095';
+  static const _firebaseStorageBucket = 'highfive-514104.firebasestorage.app';
+
+  static FirebaseOptions _firebaseAndroid(String appId) => FirebaseOptions(
+    apiKey: 'AIzaSyAd7fq6Ls3-fNu5_rhnX0DR9QJkUManDkI',
+    appId: appId,
+    messagingSenderId: _firebaseSenderId,
+    projectId: _firebaseProjectId,
+    storageBucket: _firebaseStorageBucket,
+  );
+
+  static FirebaseOptions _firebaseIos({
+    required String appId,
+    required String bundleId,
+  }) => FirebaseOptions(
+    apiKey: 'AIzaSyCj1ODpd9us_MUG-AHS_877LYyyF6R33oM',
+    appId: appId,
+    messagingSenderId: _firebaseSenderId,
+    projectId: _firebaseProjectId,
+    storageBucket: _firebaseStorageBucket,
+    iosBundleId: bundleId,
+  );
 }

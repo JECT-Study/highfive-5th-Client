@@ -28,6 +28,7 @@ import '../features/lineup/presentation/views/setlist_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
 import '../features/my_page/presentation/views/settings_view.dart';
 import '../features/notifications/presentation/views/notification_list_view.dart';
+import '../features/notifications/presentation/views/notification_permission_prompt.dart';
 import '../features/notifications/presentation/views/notification_settings_section.dart';
 import '../features/performances/data/repositories/dev_mock_concert_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
@@ -546,9 +547,12 @@ final routerProvider = Provider<GoRouter>(
         GoRoute(
           path: AppRoutes.login,
           // push: 약관 상세를 로그인 화면·약관 동의 시트 위에 쌓아 뒤로 가면 시트로 돌아온다.
-          builder: (context, state) => LoginView(
-            onViewTerm: (term) =>
-                context.push(AppRoutes.termsDetailOf(term.id)),
+          // 처음 한 번 로그인 화면 위에 "알림을 받아볼까요?"를 띄운다.
+          builder: (context, state) => NotificationPermissionPrompt(
+            child: LoginView(
+              onViewTerm: (term) =>
+                  context.push(AppRoutes.termsDetailOf(term.id)),
+            ),
           ),
         ),
         GoRoute(
