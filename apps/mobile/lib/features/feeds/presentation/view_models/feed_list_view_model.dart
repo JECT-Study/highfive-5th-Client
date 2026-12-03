@@ -13,6 +13,7 @@ class FeedListState {
     this.posts,
     this.loadFailed = false,
     this.scope = FeedScope.all,
+    this.sort = FeedSort.latest,
     this.busyIds = const {},
     this.failure,
   });
@@ -23,6 +24,9 @@ class FeedListState {
 
   /// 위 칩 (전체·우리 팀).
   final FeedScope scope;
+
+  /// 아래 카드 정렬. 공지사항은 늘 최신순이다.
+  final FeedSort sort;
 
   /// 하트·공지·삭제 요청 중인 글. 같은 글에 요청을 겹쳐 보내지 않는다.
   final Set<int> busyIds;
@@ -36,22 +40,32 @@ class FeedListState {
       if (post.isNotice && post.matches(scope)) post,
   ];
 
-  /// 칩에 맞는 일반 글. 공지는 위 공지사항에만 보인다.
-  List<FeedPost> get feed => [
-    for (final post in posts ?? const <FeedPost>[])
-      if (!post.isNotice && post.matches(scope)) post,
-  ];
+  /// 칩에 맞는 일반 글을 [sort] 순서로. 공지는 위 공지사항에만 보인다.
+  List<FeedPost> get feed {
+    final items = [
+      for (final post in posts ?? const <FeedPost>[])
+        if (!post.isNotice && post.matches(scope)) post,
+    ];
+    return switch (sort) {
+      FeedSort.latest =>
+        items..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
+      FeedSort.oldest =>
+        items..sort((a, b) => a.createdAt.compareTo(b.createdAt)),
+    };
+  }
 
   FeedListState copyWith({
     List<FeedPost>? posts,
     bool? loadFailed,
     FeedScope? scope,
+    FeedSort? sort,
     Set<int>? busyIds,
     FeedFailureReason? Function()? failure,
   }) => FeedListState(
     posts: posts ?? this.posts,
     loadFailed: loadFailed ?? this.loadFailed,
     scope: scope ?? this.scope,
+    sort: sort ?? this.sort,
     busyIds: busyIds ?? this.busyIds,
     failure: failure == null ? this.failure : failure(),
   );
@@ -98,6 +112,11 @@ class FeedListViewModel extends Notifier<FeedListState> {
   void selectScope(FeedScope scope) {
     if (state.scope == scope) return;
     state = state.copyWith(scope: scope);
+  }
+
+  void selectSort(FeedSort sort) {
+    if (state.sort == sort) return;
+    state = state.copyWith(sort: sort);
   }
 
   /// 하트를 누르거나 취소한다. 응답 전에 바로 바꿔 보이고, 실패하면 되돌린다.

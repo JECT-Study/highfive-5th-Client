@@ -75,6 +75,30 @@ void main() {
       expect(state.feed.map((post) => post.feedId), [3]);
     });
 
+    test('최신순·오래된순으로 카드를 정렬한다', () async {
+      final repository = FakeFeedRepository([
+        feedPostSample(1, createdAt: DateTime(2026, 12, 2)),
+        feedPostSample(2, createdAt: DateTime(2026, 12, 3)),
+        feedPostSample(3, createdAt: DateTime(2026, 12, 1)),
+      ]);
+      final container = _container(repository);
+      final provider = feedListProvider(_concertId);
+      container.listen(provider, (_, _) {});
+      await _settle();
+
+      expect(container.read(provider).feed.map((post) => post.feedId), [
+        2,
+        1,
+        3,
+      ]);
+      container.read(provider.notifier).selectSort(FeedSort.oldest);
+      expect(container.read(provider).feed.map((post) => post.feedId), [
+        3,
+        1,
+        2,
+      ]);
+    });
+
     test('하트는 바로 바뀌어 보이고 응답 수로 맞춘다. 요청 중엔 다시 보내지 않는다', () async {
       final repository = FakeFeedRepository([feedPostSample(2, reactions: 3)])
         ..gate = Completer();

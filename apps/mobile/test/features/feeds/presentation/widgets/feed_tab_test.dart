@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/features/feeds/models/feed_post.dart';
 import 'package:highfive/features/feeds/models/feed_post_draft.dart';
 import 'package:highfive/features/feeds/presentation/providers/feed_providers.dart';
 import 'package:highfive/features/feeds/presentation/widgets/feed_post_card.dart';
@@ -178,5 +179,24 @@ void main() {
     );
     expect(find.text('제목 2'), findsNothing);
     expect(find.text('본문'), findsOneWidget);
+  });
+
+  testWidgets('정렬을 오래된순으로 바꾸면 카드 순서가 바뀐다', (tester) async {
+    await _pump(
+      tester,
+      FakeFeedRepository([
+        feedPostSample(1, createdAt: DateTime(2026, 12, 2)),
+        feedPostSample(2, createdAt: DateTime(2026, 12, 1)),
+      ]),
+    );
+    double top(int feedId) =>
+        tester.getTopLeft(find.byKey(FeedTab.cardKey(feedId))).dy;
+    expect(top(1), lessThan(top(2)));
+
+    await _tap(tester, find.byKey(FeedTab.sortKey));
+    await _tap(tester, find.byKey(FeedTab.sortOptionKey(FeedSort.oldest)));
+
+    expect(find.text('오래된순'), findsOneWidget);
+    expect(top(2), lessThan(top(1)));
   });
 }

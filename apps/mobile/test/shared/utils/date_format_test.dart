@@ -106,8 +106,9 @@ void main() {
       expect(formatRelativeTime(DateTime(2026, 11, 30, 12), now), '3일 전');
     });
 
-    test('일주일이 지나면 날짜로 보인다', () {
-      expect(formatRelativeTime(DateTime(2026, 11, 26, 12), now), '2026.11.26');
+    test('오래된 글도 며칠 전으로 보인다', () {
+      expect(formatRelativeTime(DateTime(2026, 11, 26, 12), now), '7일 전');
+      expect(formatRelativeTime(DateTime(2026, 9, 4, 12), now), '90일 전');
     });
   });
 }

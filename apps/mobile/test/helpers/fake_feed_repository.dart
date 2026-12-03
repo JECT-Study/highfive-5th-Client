@@ -14,6 +14,7 @@ FeedPost feedPostSample(
   bool mine = true,
   FeedVisibility visibility = FeedVisibility.all,
   int reactions = 0,
+  DateTime? createdAt,
 }) => FeedPost(
   feedId: feedId,
   concertId: feedSampleConcertId,
@@ -24,7 +25,7 @@ FeedPost feedPostSample(
   bands: const [],
   title: '제목 $feedId',
   body: '본문',
-  createdAt: DateTime(2026, 12, 3),
+  createdAt: createdAt ?? DateTime(2026, 12, 3),
   reactionCount: reactions,
 );
 

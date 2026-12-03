@@ -5,9 +5,11 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/utils/date_format.dart';
+import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/app_list_row.dart';
 import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
@@ -21,7 +23,7 @@ import 'feed_post_manage_sheet.dart';
 
 /// 공연 페이지의 피드 탭 내용 (Figma `피드 탭-수정` 1372:9547). 공연 페이지 스크롤 안에 들어가는 sliver다.
 ///
-/// 위에서부터 전체·우리 팀 칩, 공지사항(가로로 넘김, 더보기), 글 카드. 글쓰기 버튼은 공연 페이지가 띄운다.
+/// 위에서부터 전체·우리 팀 칩과 정렬(최신순·오래된순), 공지사항(가로로 넘김, 더보기), 글 카드. 글쓰기 버튼은 공연 페이지가 띄운다.
 /// 내 글은 카드 더보기로, 내 공지는 공지 줄을 눌러 공지(대표자만)·수정·삭제를 고른다.
 /// 공지는 위 공지사항에만 보이고 아래 카드에는 없다.
 class FeedTab extends ConsumerWidget {
@@ -55,6 +57,9 @@ class FeedTab extends ConsumerWidget {
       ValueKey('feedTab_card_$feedId');
   static const allChipKey = ValueKey('feedTab_all');
   static const teamChipKey = ValueKey('feedTab_team');
+  static const sortKey = ValueKey('feedTab_sort');
+  static ValueKey<String> sortOptionKey(FeedSort sort) =>
+      ValueKey('feedTab_sort_${sort.name}');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -96,7 +101,9 @@ class FeedTab extends ConsumerWidget {
           SliverToBoxAdapter(
             child: _ScopeBar(
               scope: state.scope,
+              sort: state.sort,
               onSelected: notifier.selectScope,
+              onSort: notifier.selectSort,
             ),
           ),
           if (notices.isNotEmpty)
@@ -196,12 +203,46 @@ class FeedTab extends ConsumerWidget {
   }
 }
 
-/// 전체·우리 팀 칩과 정렬 표시. 정렬은 최신순 하나뿐이다.
+/// 전체·우리 팀 칩과 정렬 버튼 (`∨ 최신순`, 누르면 최신순·오래된순 시트).
 class _ScopeBar extends StatelessWidget {
-  const _ScopeBar({required this.scope, required this.onSelected});
+  const _ScopeBar({
+    required this.scope,
+    required this.sort,
+    required this.onSelected,
+    required this.onSort,
+  });
 
   final FeedScope scope;
+  final FeedSort sort;
   final ValueChanged<FeedScope> onSelected;
+  final ValueChanged<FeedSort> onSort;
+
+  /// 정렬 고르기 Figma가 없어 공용 시트에 두 줄로 보인다. 고른 줄에 체크.
+  Future<void> _pickSort(BuildContext context) async {
+    final picked = await showAppBottomSheet<FeedSort>(
+      context,
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final option in FeedSort.values)
+            AppListRow(
+              key: FeedTab.sortOptionKey(option),
+              title: option.label,
+              trailing: option == sort
+                  ? AppIcon(
+                      AppIcons.check,
+                      size: 20,
+                      color: context.colors.labelStrong,
+                    )
+                  : null,
+              onTap: () => Navigator.of(context).pop(option),
+            ),
+        ],
+      ),
+    );
+    if (picked != null) onSort(picked);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -222,10 +263,28 @@ class _ScopeBar extends StatelessWidget {
           onTap: () => onSelected(FeedScope.team),
         ),
         const Spacer(),
-        Text(
-          '최신순',
-          style: context.textStyles.caption1Regular.copyWith(
-            color: colors.labelNeutral,
+        InkWell(
+          key: FeedTab.sortKey,
+          onTap: () => _pickSort(context),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.x2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: AppSpacing.x0_5,
+              children: [
+                AppIcon(
+                  AppIcons.chevronDown,
+                  size: 16,
+                  color: colors.labelNeutral,
+                ),
+                Text(
+                  sort.label,
+                  style: context.textStyles.caption1Regular.copyWith(
+                    color: colors.labelNeutral,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],

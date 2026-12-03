@@ -3,6 +3,16 @@ import 'feed_post_draft.dart';
 /// 피드 목록 위 칩. 전체 = 모든 글, 우리 팀 = 내 밴드에만 공개한 글.
 enum FeedScope { all, team }
 
+/// 피드 글 정렬 (명세 JECT-203: 최신순·오래된순). 쓴 시각 기준.
+enum FeedSort {
+  latest('최신순'),
+  oldest('오래된순');
+
+  const FeedSort(this.label);
+
+  final String label;
+}
+
 /// 글·댓글을 쓴 사람. 탈퇴한 사람은 서버가 닉네임을 "탈퇴한 사용자"로, 사진을 null로 준다.
 class FeedAuthor {
   const FeedAuthor({required this.nickname, this.profileImageUrl});
