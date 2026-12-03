@@ -21,6 +21,9 @@ enum FeedPostIssue {
 
   /// 글자 수나 개수가 서버 최대를 넘는다.
   tooLong,
+
+  /// 서버가 받지 않았다 (`COMMON_004`). 문구는 서버 `reason`을 보인다.
+  rejected,
 }
 
 /// 피드 글쓰기·수정 폼의 입력값. Swagger `FeedWriteRequest` 검증과 같은 규칙으로 [validate]한다.
