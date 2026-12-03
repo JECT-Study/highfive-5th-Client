@@ -12,6 +12,8 @@ import '../core/network/session_expiry.dart';
 import '../core/sdk/photo_picker.dart';
 import '../core/sdk/share_sheet.dart';
 import '../core/storage/secure_store.dart';
+import '../features/account/data/repositories/account_repository.dart';
+import '../features/account/data/services/account_service.dart';
 import '../features/auth/data/repositories/auth_repository.dart';
 import '../features/auth/data/repositories/session_repository.dart';
 import '../features/auth/data/repositories/profile_repository.dart';
@@ -113,6 +115,10 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
     )
     ..registerLazySingleton(() => TermsService(getIt<Dio>()))
     ..registerLazySingleton(() => TermsRepository(getIt<TermsService>()))
+    ..registerLazySingleton(() => AccountService(getIt<Dio>()))
+    ..registerLazySingleton<AccountRepository>(
+      () => RemoteAccountRepository(getIt<AccountService>()),
+    )
     ..registerLazySingleton(() => ProfileService(getIt<Dio>()))
     ..registerLazySingleton(() => ProfileRepository(getIt<ProfileService>()))
     ..registerLazySingleton(() => BandService(getIt<Dio>()))

@@ -55,6 +55,10 @@ abstract final class AppRoutes {
   // 마이·설정·알림
   static const myProfileEdit = '/my/profile/edit';
   static const settings = '/settings';
+  // 설정 > 이용약관·개인정보 처리방침. :code는 약관 종류 (SERVICE·PRIVACY).
+  static const settingsTerm = '/settings/terms/:code';
+  static const settingsTermSegment = 'terms/:code';
+  static String settingsTermOf(String code) => '/settings/terms/$code';
   static const notifications = '/notifications';
 
   // 합동공연

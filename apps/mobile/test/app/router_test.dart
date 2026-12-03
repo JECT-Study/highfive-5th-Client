@@ -12,6 +12,10 @@ import 'package:highfive/app/providers.dart';
 import 'package:highfive/app/router.dart';
 import 'package:highfive/app/routes.dart';
 import 'package:highfive/core/storage/secure_store.dart';
+import 'package:highfive/features/account/data/repositories/account_repository.dart';
+import 'package:highfive/features/account/models/withdrawal_check.dart';
+import 'package:highfive/features/account/presentation/providers/account_providers.dart';
+import 'package:highfive/features/account/presentation/views/withdrawal_row.dart';
 import 'package:highfive/features/auth/data/repositories/auth_repository.dart';
 import 'package:highfive/features/auth/data/repositories/session_repository.dart';
 import 'package:dio/dio.dart';
@@ -42,6 +46,7 @@ import 'package:highfive/features/home/presentation/views/home_view.dart';
 import 'package:highfive/features/lineup/data/repositories/fake_lineup_repository.dart';
 import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
 import 'package:highfive/features/my_page/presentation/views/my_page_view.dart';
+import 'package:highfive/features/my_page/presentation/views/settings_view.dart';
 import 'package:highfive/features/performances/data/repositories/concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
@@ -83,6 +88,17 @@ import 'package:highfive/features/recruitments/presentation/providers/recruit_po
 import 'package:highfive/features/recruitments/presentation/views/recruit_search_view.dart';
 
 const _session = Session(accessToken: 'a');
+
+/// 탈퇴 API 대신 바로 성공한다. 대표자인 밴드는 없다.
+class _FakeAccountRepository implements AccountRepository {
+  int withdrawCalls = 0;
+
+  @override
+  Future<WithdrawalCheck> checkWithdrawal() async => const WithdrawalCheck();
+
+  @override
+  Future<void> withdraw() async => withdrawCalls++;
+}
 
 class _FailingTokenWrite extends SecureStore {
   _FailingTokenWrite() : super(const FlutterSecureStorage());
@@ -180,6 +196,7 @@ Future<void> _start(
   Completer<void>? deletion,
   BandRepository? bands,
   SecureStore? store,
+  AccountRepository? account,
 }) async {
   usePhoneSize(tester);
   addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
@@ -258,6 +275,9 @@ Future<void> _start(
         // 팀 모집 탭이 공고 목록을 바로 읽는다. 네트워크 없는 저장소로 바꿔 끼운다.
         recruitPostListRepositoryProvider.overrideWithValue(
           FakeRecruitPostListRepository(),
+        ),
+        accountRepositoryProvider.overrideWithValue(
+          account ?? _FakeAccountRepository(),
         ),
       ],
       child: capturable(const HighfiveApp()),
@@ -609,6 +629,40 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await _start(tester, stored);
     expect(find.byType(LoginView), findsOneWidget);
+  });
+
+  testWidgets('설정에서 탈퇴하면 세션과 로그인 계정이 지워지고 로그인으로 간다', (tester) async {
+    final account = _FakeAccountRepository();
+    await _start(tester, {
+      SecureStore.accessTokenKey: 'a',
+      SecureStore.providerKey: SocialProvider.kakao.name,
+    }, account: account);
+    final router = ProviderScope.containerOf(
+      tester.element(find.byType(HomeView)),
+    ).read(routerProvider);
+
+    router.push(AppRoutes.settings);
+    await tester.pumpAndSettle();
+    expect(find.byKey(SettingsView.loginAccountKey), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.byKey(WithdrawalRow.rowKey), 100);
+    await tester.tap(find.byKey(WithdrawalRow.rowKey));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(ShowConfirmPopup),
+            matching: find.byType(AppButton),
+          )
+          .last,
+    );
+    await tester.pumpAndSettle();
+
+    expect(account.withdrawCalls, 1);
+    expect(find.byType(LoginView), findsOneWidget);
+    final stored = await const FlutterSecureStorage().readAll();
+    expect(stored[SecureStore.accessTokenKey], isNull);
+    expect(stored[SecureStore.providerKey], isNull);
   });
 
   testWidgets(
