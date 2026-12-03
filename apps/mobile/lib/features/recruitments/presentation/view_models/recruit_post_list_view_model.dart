@@ -242,6 +242,51 @@ class RecruitPostListViewModel extends Notifier<RecruitPostListState> {
     }
   }
 
+  /// 다른 화면(공고 상세)에서 바꾼 찜을 카드에 옮긴다. 서버에는 보내지 않는다.
+  /// 상세가 누른 순간과 실패해 되돌릴 때 부른다.
+  /// 목록에 없거나 이 화면에서 찜을 보내는 중인 공고는 그대로 둔다.
+  void applyFavorite(int recruitPostId, {required bool favorite}) {
+    // 계정이 바뀌는 등으로 이 목록이 이미 사라졌으면 아무것도 하지 않는다.
+    if (!ref.mounted) return;
+    if (state.favoritePending.contains(recruitPostId)) return;
+    if (!state.items.any((item) => item.recruitPostId == recruitPostId)) {
+      return;
+    }
+    state = state.copyWith(
+      items: _replaceFavorite(state.items, recruitPostId, favorite),
+    );
+  }
+
+  /// 다른 화면(공고 상세)에서 지운 공고를 목록에서 뺀다. 조건·검색어·스크롤은 그대로 둔다.
+  void applyDeleted(int recruitPostId) => _removeLocally(recruitPostId);
+
+  /// 다른 화면(공고 상세)에서 마감한 공고를 옮긴다. 마감 숨기기 조건이면 빼고, 아니면 `마감`으로 바꾼다.
+  void applyClosed(int recruitPostId) {
+    if (!ref.mounted) return;
+    if (state.filter.hideClosed) return _removeLocally(recruitPostId);
+    if (!state.items.any((item) => item.recruitPostId == recruitPostId)) {
+      return;
+    }
+    state = state.copyWith(
+      items: [
+        for (final item in state.items)
+          item.recruitPostId == recruitPostId
+              ? item.copyWith(closed: true)
+              : item,
+      ],
+    );
+  }
+
+  void _removeLocally(int recruitPostId) {
+    if (!ref.mounted) return;
+    final items = [
+      for (final item in state.items)
+        if (item.recruitPostId != recruitPostId) item,
+    ];
+    if (items.length == state.items.length) return;
+    state = state.copyWith(items: items, totalCount: state.totalCount - 1);
+  }
+
   /// 찜 실패 안내를 닫았다.
   void dismissFavoriteFailure() {
     if (state.favoriteFailure == null) return;

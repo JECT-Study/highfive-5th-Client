@@ -4,10 +4,13 @@ import 'package:highfive/features/performances/data/repositories/fake_concert_ed
 import 'package:highfive/features/performances/models/recruitment_status.dart';
 import 'package:highfive/features/recruitments/data/repositories/dev_mock_recruit_post_repository.dart';
 import 'package:highfive/features/recruitments/data/repositories/recruit_post_repository.dart';
+import 'package:highfive/features/recruitments/models/recruit_post_detail.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_draft.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_editable.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_failure.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_options.dart';
+
+import '../../../../helpers/recruit_post_detail_sample.dart';
 
 /// 목업 공연이 아닌 요청이 서버로 가는지 기록한다.
 class _Remote implements RecruitPostRepository {
@@ -22,6 +25,16 @@ class _Remote implements RecruitPostRepository {
   @override
   Future<RecruitPostEditable> fetchEditable(int recruitPostId) =>
       throw UnimplementedError();
+
+  @override
+  Future<RecruitPostDetail> fetchDetail(int recruitPostId) async {
+    calls.add('detail $recruitPostId');
+    return recruitPostDetailSample(recruitPostId: recruitPostId);
+  }
+
+  @override
+  Future<void> setFavorite(int recruitPostId, {required bool favorite}) async =>
+      calls.add('favorite $recruitPostId $favorite');
 
   @override
   Future<void> update(int recruitPostId, RecruitPostDraft draft) async =>
@@ -96,5 +109,52 @@ void main() {
     await posts.create(12, _draft);
     await posts.close(5);
     expect(remote.calls, ['create 12', 'close 5']);
+  });
+
+  test('양수 공고의 상세·찜은 서버 저장소로 보낸다', () async {
+    await posts.fetchDetail(5);
+    await posts.setFavorite(5, favorite: true);
+
+    expect(remote.calls, ['detail 5', 'favorite 5 true']);
+  });
+
+  test('이번 세션의 목업 공고는 상세가 내 공고로 열리고 찜도 메모리로 바뀐다', () async {
+    final id = await posts.create(mockId, _draft);
+
+    final detail = await posts.fetchDetail(id);
+    expect(detail.recruitPostId, id);
+    expect(detail.mine, isTrue);
+    expect(detail.concert.concertId, mockId);
+    expect(detail.favorite, isFalse);
+
+    await posts.setFavorite(id, favorite: true);
+    expect((await posts.fetchDetail(id)).favorite, isTrue);
+
+    // 지우고 새로 쓴 공고는 찜을 이어받지 않는다.
+    await posts.delete(id);
+    final next = await posts.create(mockId, _draft);
+    expect((await posts.fetchDetail(next)).favorite, isFalse);
+    expect(remote.calls, isEmpty);
+  });
+
+  test('지난 세션의 음수 공고는 서버로 보내지 않고 없는 공고로 끝낸다', () async {
+    final id = await posts.create(mockId, _draft);
+    final stale = id - 1;
+
+    await expectLater(
+      posts.fetchDetail(stale),
+      throwsA(
+        isA<RecruitPostFailure>().having(
+          (failure) => failure.reason,
+          'reason',
+          RecruitPostFailureReason.postMissing,
+        ),
+      ),
+    );
+    await expectLater(
+      posts.setFavorite(stale, favorite: true),
+      throwsA(isA<RecruitPostFailure>()),
+    );
+    expect(remote.calls, isEmpty);
   });
 }

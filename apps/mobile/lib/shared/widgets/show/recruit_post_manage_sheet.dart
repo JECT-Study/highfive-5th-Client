@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../../../shared/theme/app_colors.dart';
-import '../../../../shared/theme/app_radius.dart';
-import '../../../../shared/theme/app_spacing.dart';
-import '../../../../shared/theme/app_typography.dart';
-import '../../../../shared/widgets/app_bottom_sheet.dart';
+import '../../theme/app_colors.dart';
+import '../../theme/app_radius.dart';
+import '../../theme/app_spacing.dart';
+import '../../theme/app_typography.dart';
+import '../app_bottom_sheet.dart';
 
 /// 공고 관리 시트에서 고른 것.
 enum RecruitPostManageChoice { edit, close, delete }

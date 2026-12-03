@@ -42,6 +42,9 @@ enum AppIcons {
   write('assets/icons/write.svg'), // Write (20)
   pin('assets/icons/pin.svg'), // Pin (20)
   bookmark('assets/icons/bookmark.svg'), // Icon:bookmark (20, 켜짐·꺼짐은 색으로)
+  bookmarkLine(
+    'assets/icons/bookmark_line.svg',
+  ), // IconBookmark Weight=Line (20, 공고 상세 찜 꺼짐)
   lock('assets/icons/lock.svg'), // Icon: lock
   chevronLeft('assets/icons/chevron_left.svg'), // Icon:arrow (16)
   camera('assets/icons/camera.svg'), // Camera (20, 프로필 사진 고르기)

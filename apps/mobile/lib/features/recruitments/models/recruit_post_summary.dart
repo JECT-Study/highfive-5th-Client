@@ -71,19 +71,20 @@ class RecruitPostSummary {
     return days < 0 ? null : days;
   }
 
-  /// 찜만 바꾼 사본. 찜 버튼을 누르면 서버 응답 전에 먼저 바꿔 보인다.
-  RecruitPostSummary copyWith({bool? favorite}) => RecruitPostSummary(
-    recruitPostId: recruitPostId,
-    title: title,
-    posterImageUrl: posterImageUrl,
-    genres: genres,
-    region: region,
-    closed: closed,
-    deadline: deadline,
-    careerLevel: careerLevel,
-    joinedTeamCount: joinedTeamCount,
-    recruitTeamCount: recruitTeamCount,
-    favorite: favorite ?? this.favorite,
-    performDate: performDate,
-  );
+  /// 찜·마감만 바꾼 사본. 찜 버튼을 누르면 서버 응답 전에 먼저 바꿔 보이고, 상세에서 마감하면 카드에 옮긴다.
+  RecruitPostSummary copyWith({bool? favorite, bool? closed}) =>
+      RecruitPostSummary(
+        recruitPostId: recruitPostId,
+        title: title,
+        posterImageUrl: posterImageUrl,
+        genres: genres,
+        region: region,
+        closed: closed ?? this.closed,
+        deadline: deadline,
+        careerLevel: careerLevel,
+        joinedTeamCount: joinedTeamCount,
+        recruitTeamCount: recruitTeamCount,
+        favorite: favorite ?? this.favorite,
+        performDate: performDate,
+      );
 }
