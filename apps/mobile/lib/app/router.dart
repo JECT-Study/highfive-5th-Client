@@ -41,6 +41,7 @@ import '../features/recruitments/presentation/views/recruit_post_detail_view.dar
 import '../features/recruitments/presentation/views/recruit_post_edit_view.dart';
 import '../features/recruitments/presentation/views/recruit_search_view.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
+import '../features/recruitments/presentation/widgets/recruit_favorite_list_body.dart';
 import '../features/recruitments/presentation/widgets/recruit_post_created_sheet.dart';
 import '../features/ticketing/presentation/providers/ticket_page_providers.dart';
 import '../features/ticketing/presentation/providers/ticket_settings_providers.dart';
@@ -603,6 +604,7 @@ final routerProvider = Provider<GoRouter>(
                   path: AppRoutes.recruit,
                   builder: (context, state) => RecruitmentListView(
                     onSearch: () => context.push(AppRoutes.recruitSearch),
+                    onOpenFavorites: () => context.go(AppRoutes.mySavedPosts),
                     onOpenPost: (postId) =>
                         context.push(AppRoutes.recruitDetailOf('$postId')),
                   ),
@@ -725,6 +727,24 @@ final routerProvider = Provider<GoRouter>(
                 GoRoute(
                   path: AppRoutes.my,
                   builder: (context, state) => MyPageView(
+                    initialTab:
+                        state.uri.queryParameters[AppRoutes.myTabQuery] ==
+                            AppRoutes.mySavedPostsTab
+                        ? MyPageTab.savedPosts
+                        : MyPageTab.activity,
+                    savedPosts: RecruitFavoriteListBody(
+                      // 공고 상세 화면(JECT-192)이 라우트 표에 있을 때만 카드를 누를 수 있다.
+                      onOpenPost:
+                          hasRoutePath(
+                            GoRouter.of(context).configuration,
+                            AppRoutes.recruitDetail,
+                          )
+                          ? (postId) => context.push<void>(
+                              AppRoutes.recruitDetailOf('$postId'),
+                            )
+                          : null,
+                      onBrowse: () => context.go(AppRoutes.recruit),
+                    ),
                     onSignOut: () async {
                       ref.read(chatSessionGateProvider.notifier).close();
                       await ref.read(sessionProvider.notifier).logout();

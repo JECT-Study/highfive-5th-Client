@@ -54,7 +54,10 @@ enum AppIcons {
   emptyMenuSearch(
     'assets/icons/empty_menu_search.svg',
   ), // boxicons:menu-search (64)
-  emptySearchX('assets/icons/empty_search_x.svg'); // boxicons:search-x (64)
+  emptySearchX('assets/icons/empty_search_x.svg'), // boxicons:search-x (64)
+  emptyBookmark(
+    'assets/icons/empty_bookmark.svg',
+  ); // Icon:bookmark (64, 저장한 공고 없음)
 
   const AppIcons(this.asset, {this.keepsOwnColors = false});
 

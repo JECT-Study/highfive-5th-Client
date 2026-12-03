@@ -68,6 +68,8 @@ import 'package:highfive/features/performances/presentation/providers/concert_cr
 import 'package:highfive/features/performances/presentation/views/concert_creation_view.dart';
 import 'package:highfive/features/performances/presentation/widgets/host_band_picker_sheet.dart';
 import 'package:highfive/features/performances/presentation/widgets/perform_date_sheet.dart';
+import 'package:highfive/features/recruitments/data/repositories/recruit_favorite_repository.dart';
+import 'package:highfive/features/recruitments/presentation/widgets/recruit_favorite_list_body.dart';
 import 'package:highfive/features/recruitments/presentation/views/recruitment_list_view.dart';
 import 'package:highfive/shared/widgets/app_bottom_nav_bar.dart';
 import 'package:highfive/shared/widgets/app_top_bar.dart';
@@ -253,6 +255,10 @@ Future<void> _start(
         // 팀 모집 탭이 공고 목록을 바로 읽는다. 네트워크 없는 저장소로 바꿔 끼운다.
         recruitPostListRepositoryProvider.overrideWithValue(
           FakeRecruitPostListRepository(),
+        ),
+        // 마이페이지 저장한 공고 탭. 찜 목록 API가 없어 메모리 예시를 쓴다.
+        recruitFavoriteRepositoryProvider.overrideWithValue(
+          FakeRecruitFavoriteRepository(),
         ),
       ],
       child: capturable(const HighfiveApp()),
@@ -905,6 +911,48 @@ void main() {
     await _start(tester, {SecureStore.accessTokenKey: 'a'});
 
     await tester.tap(find.byKey(HomeView.findRecruitmentsKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RecruitmentListView), findsOneWidget);
+  });
+
+  testWidgets('팀 모집 탭의 저장 아이콘은 마이페이지 저장한 공고 탭을 연다', (tester) async {
+    await _start(tester, {SecureStore.accessTokenKey: 'a'});
+    final router = ProviderScope.containerOf(
+      tester.element(find.byType(HighfiveApp)),
+    ).read(routerProvider)..go(AppRoutes.recruit);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('recruitList_favorites')));
+    await tester.pumpAndSettle();
+
+    expect(router.state.matchedLocation, AppRoutes.my);
+    expect(find.byType(RecruitFavoriteListBody), findsOneWidget);
+    expect(find.text('오합지졸2'), findsOneWidget);
+
+    // 내 활동으로 바꿀 수 있다.
+    await tester.tap(find.text('내 활동'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RecruitFavoriteListBody), findsNothing);
+    expect(find.text('로그아웃'), findsOneWidget);
+  });
+
+  testWidgets('저장한 공고가 없으면 공고 둘러보기로 팀 모집 탭에 간다', (tester) async {
+    await _start(tester, {SecureStore.accessTokenKey: 'a'});
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(HighfiveApp)),
+    );
+    final favorites = container.read(recruitFavoriteRepositoryProvider);
+    // 메모리 저장소는 실제 지연(Future.delayed)을 쓴다. 테스트 시계 밖에서 비운다.
+    await tester.runAsync(() async {
+      for (final post in await favorites.fetchFavorites()) {
+        await favorites.setFavorite(post.recruitPostId, favorite: false);
+      }
+    });
+    container.read(routerProvider).go(AppRoutes.mySavedPosts);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(RecruitFavoriteListBody.browseKey));
     await tester.pumpAndSettle();
 
     expect(find.byType(RecruitmentListView), findsOneWidget);

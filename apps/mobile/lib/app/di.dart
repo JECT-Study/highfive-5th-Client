@@ -40,6 +40,7 @@ import '../features/performances/data/repositories/my_concerts_repository.dart';
 import '../features/performances/data/services/concert_detail_service.dart';
 import '../features/performances/data/services/concert_edit_service.dart';
 import '../features/recruitments/data/repositories/dev_mock_recruit_post_repository.dart';
+import '../features/recruitments/data/repositories/recruit_favorite_repository.dart';
 import '../features/recruitments/data/repositories/recruit_post_list_repository.dart';
 import '../features/recruitments/data/repositories/recruit_post_repository.dart';
 import '../features/recruitments/data/services/recruit_post_service.dart';
@@ -157,6 +158,12 @@ void setupDi(AppEnv env) {
     )
     ..registerLazySingleton<RecruitPostListRepository>(
       () => RemoteRecruitPostListRepository(getIt<RecruitPostService>()),
+    )
+    // 찜 목록 API가 없다. MOCK_CONCERT에서만 예시 공고를 메모리로 보이고, 기본은 읽기 실패다.
+    ..registerLazySingleton<RecruitFavoriteRepository>(
+      () => env.usesConcertMock
+          ? FakeRecruitFavoriteRepository()
+          : UnavailableRecruitFavoriteRepository(),
     )
     ..registerLazySingleton(LocalConcertCreationRepository.new)
     ..registerLazySingleton(

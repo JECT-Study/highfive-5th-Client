@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/recruit_post_detail.dart';
 import '../../models/recruit_post_failure.dart';
 import '../providers/recruit_post_providers.dart';
+import 'recruit_favorite_list_view_model.dart';
 import 'recruit_post_list_view_model.dart';
 
 /// 공고 상세에서 하는 쓰기 명령.
@@ -57,7 +58,11 @@ class RecruitPostDetailState {
 final recruitPostDetailProvider = NotifierProvider.autoDispose
     .family<RecruitPostDetailViewModel, RecruitPostDetailState, int>(
       RecruitPostDetailViewModel.new,
-      dependencies: [recruitPostRepositoryProvider, recruitPostListProvider],
+      dependencies: [
+        recruitPostRepositoryProvider,
+        recruitPostListProvider,
+        recruitFavoriteListProvider,
+      ],
     );
 
 class RecruitPostDetailViewModel extends Notifier<RecruitPostDetailState> {
@@ -88,7 +93,7 @@ class RecruitPostDetailViewModel extends Notifier<RecruitPostDetailState> {
     final post = state.post;
     if (post == null || state.running != null) return;
     final favorite = !post.favorite;
-    // 뒤에 열려 있는 목록(팀 모집 탭·검색 결과)도 누른 순간 같이 바꾼다. 상세가 응답 전에 닫혀도
+    // 뒤에 열려 있는 목록(팀 모집 탭·검색 결과·저장한 공고)도 누른 순간 같이 바꾼다. 상세가 응답 전에 닫혀도
     // 목록은 이 값을 지닌다. 실패하면 이때 잡아 둔 목록만 되돌린다 (계정이 바뀌어 사라진 목록은 건너뛴다).
     final lists = _openLists();
     for (final list in lists) {
@@ -122,11 +127,13 @@ class RecruitPostDetailViewModel extends Notifier<RecruitPostDetailState> {
     }
   }
 
-  /// 지금 열려 있는 공고 목록 ViewModel들. 없는 목록은 만들지 않는다.
-  List<RecruitPostListViewModel> _openLists() => [
+  /// 지금 열려 있는 공고 목록 ViewModel들(팀 모집 탭·검색·저장한 공고). 없는 목록은 만들지 않는다.
+  List<RecruitPostChangeTarget> _openLists() => [
     for (final mode in RecruitPostListMode.values)
       if (ref.exists(recruitPostListProvider(mode)))
         ref.read(recruitPostListProvider(mode).notifier),
+    if (ref.exists(recruitFavoriteListProvider))
+      ref.read(recruitFavoriteListProvider.notifier),
   ];
 
   /// 모집을 마감한다. 다시 열 수 없다.
