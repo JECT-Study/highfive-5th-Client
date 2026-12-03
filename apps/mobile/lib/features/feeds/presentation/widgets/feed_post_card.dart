@@ -256,7 +256,7 @@ class _ReactionButton extends StatelessWidget {
               AppIcon(
                 reacted ? AppIcons.heartFill : AppIcons.heart,
                 size: 18,
-                color: reacted ? colors.pink500 : colors.labelNeutral,
+                color: reacted ? colors.labelStrong : colors.labelNeutral,
               ),
               Text(
                 '$count',
