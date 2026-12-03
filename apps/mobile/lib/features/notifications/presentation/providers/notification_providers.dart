@@ -42,3 +42,18 @@ final pushAvailableProvider = Provider<bool>(
   (ref) => false,
   dependencies: const [],
 );
+
+/// 푸시 설정(허용 팝업 답·설정 > 푸시 알림 받기)이 바뀐 횟수.
+/// 바뀌면 로그인 중인 앱이 토큰을 다시 등록하거나 해제한다 (`app/push_session_binding.dart`).
+final pushPreferenceRevisionProvider =
+    NotifierProvider<PushPreferenceRevision, int>(
+      PushPreferenceRevision.new,
+      dependencies: const [],
+    );
+
+class PushPreferenceRevision extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void bump() => state++;
+}

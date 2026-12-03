@@ -14,6 +14,7 @@ final notificationSettingsViewModelProvider =
       dependencies: [
         notificationPreferencesRepositoryProvider,
         pushServiceProvider,
+        pushPreferenceRevisionProvider,
       ],
     );
 
@@ -40,6 +41,7 @@ class NotificationSettingsViewModel
     }
     if (!ref.mounted) return true;
     await _update((current) => current.copyWith(pushEnabled: enabled));
+    if (ref.mounted) ref.read(pushPreferenceRevisionProvider.notifier).bump();
     return true;
   }
 

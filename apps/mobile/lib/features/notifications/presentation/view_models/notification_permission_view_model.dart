@@ -9,6 +9,7 @@ final notificationPermissionViewModelProvider =
       dependencies: [
         notificationPreferencesRepositoryProvider,
         pushServiceProvider,
+        pushPreferenceRevisionProvider,
       ],
     );
 
@@ -36,6 +37,7 @@ class NotificationPermissionViewModel extends Notifier<bool> {
       final granted = allow && await push.requestPermission();
       final current = await preferences.load();
       await preferences.save(current.copyWith(pushEnabled: granted));
+      if (ref.mounted) ref.read(pushPreferenceRevisionProvider.notifier).bump();
     } finally {
       if (ref.mounted) state = false;
     }
