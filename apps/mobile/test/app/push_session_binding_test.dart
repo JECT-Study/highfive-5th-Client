@@ -179,4 +179,22 @@ void main() {
     expect(find.byType(NotificationListView), findsOneWidget);
     expect(find.byKey(const ValueKey('notifications_row_n-1')), findsOneWidget);
   });
+
+  testWidgets('푸시로 연 알림 화면에서 시스템 뒤로 가기를 하면 홈으로 돌아간다', (tester) async {
+    final push = _FakePushService();
+    final container = await _open(
+      tester,
+      push: push,
+      tokens: _RecordingTokens(),
+      notifications: SessionNotificationRepository(),
+    );
+    push.opened.add(const PushMessage(body: '새 공지'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NotificationListView), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(container.read(routerProvider).state.uri.path, AppRoutes.home);
+  });
 }
