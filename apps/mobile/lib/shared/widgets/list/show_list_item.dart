@@ -13,9 +13,11 @@ class ShowListItem extends StatelessWidget {
     required this.title,
     this.statusTags = const [],
     this.details = const [],
+    this.summary,
     this.tags = const [],
     this.poster,
     this.bookmarked = false,
+    this.showBookmark = true,
     this.onBookmarkChanged,
     this.bookmarkSemanticLabel,
     this.onTap,
@@ -29,6 +31,9 @@ class ShowListItem extends StatelessWidget {
   /// 제목 아래 정보. 구분 점으로 나눠 한 줄에 보인다 (예: `서울 마포구`, `장소 미정`, `연주 1~3년`).
   final List<String> details;
 
+  /// 정보 아래 굵은 한 줄 (Figma `2팀 더 모집`). null이면 없다.
+  final String? summary;
+
   /// 맨 아래 작은 둥근 태그 (Figma TagRound M: 장르 `록`, `팝`).
   final List<String> tags;
 
@@ -37,6 +42,9 @@ class ShowListItem extends StatelessWidget {
 
   /// 찜했는지 (Figma IconBookmark `bookmark`).
   final bool bookmarked;
+
+  /// 찜 아이콘을 보일지. 찜할 수 없는 줄(예: 팀 목록)은 false.
+  final bool showBookmark;
 
   /// 찜 아이콘을 누르면 바뀔 값(`!bookmarked`)을 넘긴다. null이면 아이콘만 보이고 눌리지 않는다.
   final ValueChanged<bool>? onBookmarkChanged;
@@ -82,13 +90,14 @@ class ShowListItem extends StatelessWidget {
                       ],
                     ),
                   ),
-                  AppIcon(
-                    AppIcons.bookmark,
-                    size: _bookmarkSize,
-                    color: bookmarked
-                        ? colors.labelNormal
-                        : colors.labelAssistive,
-                  ),
+                  if (showBookmark)
+                    AppIcon(
+                      AppIcons.bookmark,
+                      size: _bookmarkSize,
+                      color: bookmarked
+                          ? colors.labelNormal
+                          : colors.labelAssistive,
+                    ),
                 ],
               ),
               Text(
@@ -102,6 +111,15 @@ class ShowListItem extends StatelessWidget {
             ],
           ),
           if (details.isNotEmpty) _DotSeparatedText(details),
+          if (summary case final summary?)
+            Text(
+              summary,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textStyles.caption1SemiBold.copyWith(
+                color: colors.labelStrong,
+              ),
+            ),
           if (tags.isNotEmpty)
             Wrap(
               spacing: AppSpacing.x1_5,
@@ -151,7 +169,7 @@ class ShowListItem extends StatelessWidget {
                     child: Stack(
                       children: [
                         content,
-                        if (onBookmarkChanged != null)
+                        if (showBookmark && onBookmarkChanged != null)
                           Positioned(
                             top: 0,
                             right: 0,

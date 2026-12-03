@@ -7,7 +7,7 @@ import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/show/show_meta_text.dart';
 import '../../models/band_profile.dart';
-import '../providers/band_profile_providers.dart';
+import '../providers/band_providers.dart';
 
 /// 공유 시트에 넘기는 글. 밴드 만들기 팝업(JECT-184)과 같은 문구다.
 String bandInviteShareText(BandProfile profile) =>
@@ -23,7 +23,7 @@ Future<void> shareBandInviteCode(
   if (profile.inviteCode == null) return;
   final box = context.findRenderObject() as RenderBox?;
   await ref
-      .read(bandProfileShareSheetProvider)
+      .read(shareSheetProvider)
       .shareText(
         bandInviteShareText(profile),
         origin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,

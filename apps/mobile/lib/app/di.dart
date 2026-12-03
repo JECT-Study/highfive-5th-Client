@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/di/locator.dart';
@@ -7,21 +8,33 @@ import '../core/network/auth_interceptor.dart';
 import '../core/network/dio_client.dart';
 import '../core/network/session_expiry.dart';
 import '../core/sdk/link_opener.dart';
+import '../core/sdk/photo_picker.dart';
 import '../core/sdk/share_sheet.dart';
 import '../core/storage/secure_store.dart';
 import '../features/auth/data/repositories/auth_repository.dart';
 import '../features/auth/data/repositories/session_repository.dart';
+import '../features/auth/data/repositories/profile_repository.dart';
 import '../features/auth/data/repositories/terms_repository.dart';
 import '../features/auth/data/services/auth_service.dart';
 import '../features/auth/data/services/google_auth_service.dart';
 import '../features/auth/data/services/kakao_auth_service.dart';
+import '../features/auth/data/services/profile_service.dart';
 import '../features/auth/data/services/terms_service.dart';
 import '../features/bands/data/repositories/band_profile_repository.dart';
+import '../features/bands/data/repositories/band_repository.dart';
 import '../features/bands/data/repositories/fake_band_profile_repository.dart';
+import '../features/bands/data/services/band_service.dart';
+import '../features/chat/data/repositories/chat_repository.dart';
+import '../features/chat/data/repositories/remote_chat_repository.dart';
+import '../features/chat/data/services/chat_service.dart';
+import '../features/chat/data/services/stomp_chat_socket.dart';
+import '../features/lineup/data/repositories/fake_lineup_repository.dart';
+import '../features/lineup/data/repositories/lineup_repository.dart';
 import '../features/performances/data/repositories/concert_creation_repository.dart';
 import '../features/performances/data/repositories/concert_edit_repository.dart';
 import '../features/performances/data/repositories/concert_participants_repository.dart';
 import '../features/performances/data/repositories/concert_repository.dart';
+import '../features/performances/data/repositories/dev_mock_concert_repository.dart';
 import '../features/performances/data/repositories/fake_concert_management_repository.dart';
 import '../features/performances/data/repositories/concert_management_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
@@ -29,6 +42,13 @@ import '../features/performances/data/repositories/local_concert_creation_reposi
 import '../features/performances/data/repositories/my_concerts_repository.dart';
 import '../features/performances/data/services/concert_detail_service.dart';
 import '../features/performances/data/services/concert_edit_service.dart';
+import '../features/recruitments/data/repositories/dev_mock_recruit_post_repository.dart';
+import '../features/recruitments/data/repositories/recruit_post_list_repository.dart';
+import '../features/recruitments/data/repositories/recruit_post_repository.dart';
+import '../features/recruitments/data/services/recruit_post_service.dart';
+import '../features/uploads/data/repositories/upload_repository.dart';
+import '../features/uploads/data/services/upload_service.dart';
+import 'dev_mock_concert_session.dart';
 import 'env.dart';
 
 /// 앱 공통 객체를 생성·연결한다. 앱 시작 시 한 번만 호출한다.
@@ -43,18 +63,23 @@ void setupDi(AppEnv env) {
     ..registerSingleton<SharedPreferencesAsync>(SharedPreferencesAsync());
   getIt
     ..registerLazySingleton(() => SecureStore(getIt<FlutterSecureStorage>()))
-    ..registerLazySingleton(SessionExpiry.new)
+    ..registerLazySingleton(
+      () => SessionExpiry(
+        currentGeneration: () => getIt<SecureStore>().sessionGeneration,
+      ),
+    )
     // API 호출용 Dio. 토큰을 붙이고 만료되면 재발급한다.
     // 재발급·재시도는 인터셉터가 없는 Dio로 보낸다.
     ..registerLazySingleton<Dio>(
-      () => createDio(baseUrl: env.apiBaseUrl)
-        ..interceptors.add(
-          AuthInterceptor(
-            store: getIt<SecureStore>(),
-            plainDio: createDio(baseUrl: env.apiBaseUrl),
-            expiry: getIt<SessionExpiry>(),
-          ),
-        ),
+      () =>
+          createDio(baseUrl: env.apiBaseUrl, sessionStore: getIt<SecureStore>())
+            ..interceptors.add(
+              AuthInterceptor(
+                store: getIt<SecureStore>(),
+                plainDio: createDio(baseUrl: env.apiBaseUrl),
+                expiry: getIt<SessionExpiry>(),
+              ),
+            ),
     )
     ..registerLazySingleton(() => SessionRepository(getIt<SecureStore>()))
     ..registerLazySingleton(() => AuthService(getIt<Dio>()))
@@ -74,27 +99,67 @@ void setupDi(AppEnv env) {
     )
     ..registerLazySingleton(() => TermsService(getIt<Dio>()))
     ..registerLazySingleton(() => TermsRepository(getIt<TermsService>()))
+    ..registerLazySingleton(() => ProfileService(getIt<Dio>()))
+    ..registerLazySingleton(() => ProfileRepository(getIt<ProfileService>()))
+    ..registerLazySingleton(() => BandService(getIt<Dio>()))
+    ..registerLazySingleton(() => BandRepository(getIt<BandService>()))
+    ..registerLazySingleton(() => PhotoPicker(ImagePicker()))
+    ..registerLazySingleton(ShareSheet.new)
+    ..registerLazySingleton(
+      () => UploadService(getIt<Dio>(), createStorageDio()),
+    )
+    ..registerLazySingleton(() => UploadRepository(getIt<UploadService>()))
+    ..registerFactory<LineupRepository>(() => FakeLineupRepository())
+    ..registerFactory(() => ChatService(getIt<Dio>()))
+    // 요청 취소 토큰·캐시·소켓은 로그인 세션마다 새로 만들고 함께 폐기한다.
+    ..registerFactory<ChatRepository>(
+      () => RemoteChatRepository(
+        service: getIt<ChatService>(),
+        socket: StompChatSocket(url: env.chatSocketUrl),
+        readAccessToken: () =>
+            getIt<SecureStore>().read(SecureStore.accessTokenKey),
+        expiry: getIt<SessionExpiry>(),
+      ),
+    )
     // 라인업 조회 초안도 아직 미배포. 실 API 연결 시 이 등록만 교체한다.
     ..registerLazySingleton<ConcertParticipantsRepository>(
       UnavailableConcertParticipantsRepository.new,
     )
-    // 조회와 쓰기를 같은 세션 저장소로 묶는다. 세션 Provider가 factory를 한 번씩 만든다.
-    ..registerFactory<ConcertManagementRepository>(
-      () => FakeConcertManagementRepository(
-        getIt<ConcertRepository>(),
-        getIt<ConcertParticipantsRepository>(),
-      ),
-    )
     ..registerLazySingleton(() => ConcertDetailService(getIt<Dio>()))
+    ..registerLazySingleton<ConcertRepository>(
+      () => RemoteConcertRepository(getIt<ConcertDetailService>()),
+    )
     ..registerLazySingleton<MyConcertsRepository>(
       UnavailableMyConcertsRepository.new,
     )
     ..registerLazySingleton(() => ConcertEditService(getIt<Dio>()))
-    ..registerLazySingleton<ConcertRepository>(
-      () => RemoteConcertRepository(getIt<ConcertDetailService>()),
-    )
     ..registerLazySingleton<ConcertEditRepository>(
       () => RemoteConcertEditRepository(getIt<ConcertEditService>()),
+    )
+    ..registerLazySingleton(() => RecruitPostService(getIt<Dio>()))
+    ..registerLazySingleton<RecruitPostRepository>(
+      () => RemoteRecruitPostRepository(getIt<RecruitPostService>()),
+    )
+    ..registerLazySingleton(DevMockRecruitPostIds.new)
+    // 삭제 기록과 명시적 dev 목업의 공연·공고는 로그인 세션 단위로 만든다.
+    ..registerFactory<ConcertManagementRepository>(
+      () => env.usesConcertMock
+          ? DevMockConcertSession(
+              DevMockConcertRepository(
+                getIt<ConcertRepository>(),
+                getIt<ConcertEditRepository>(),
+              ),
+              getIt<ConcertParticipantsRepository>(),
+              getIt<RecruitPostRepository>(),
+              getIt<DevMockRecruitPostIds>(),
+            )
+          : FakeConcertManagementRepository(
+              getIt<ConcertRepository>(),
+              getIt<ConcertParticipantsRepository>(),
+            ),
+    )
+    ..registerLazySingleton<RecruitPostListRepository>(
+      () => RemoteRecruitPostListRepository(getIt<RecruitPostService>()),
     )
     ..registerLazySingleton(LocalConcertCreationRepository.new)
     ..registerLazySingleton(
@@ -117,6 +182,9 @@ void setupDi(AppEnv env) {
         profiles: env.isDev ? FakeBandProfileRepository.devProfiles : const {},
       ),
     )
-    ..registerLazySingleton(ShareSheet.new)
     ..registerLazySingleton(LinkOpener.new);
 }
+
+/// 재설치 후 첫 실행이면 키체인에 남은 세션을 지운다. `setupDi` 다음, 화면을 띄우기 전에 부른다.
+Future<void> clearSessionIfReinstalled() => getIt<SessionRepository>()
+    .clearIfReinstalled(getIt<SharedPreferencesAsync>());

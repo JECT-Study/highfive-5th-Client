@@ -1,20 +1,43 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../shared/theme/app_spacing.dart';
-import '../../../../shared/theme/app_typography.dart';
+import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/app_top_bar.dart';
+import '../view_models/recruit_post_list_view_model.dart';
+import '../view_models/recruit_recent_searches_view_model.dart';
+import '../widgets/recruit_results_pane.dart';
 
-/// 하단 탭 팀 모집 첫 화면. 목록·필터는 팀 모집 기능 작업에서 채운다.
-class RecruitmentListView extends StatelessWidget {
-  const RecruitmentListView({super.key});
+/// 하단 탭 팀 모집 첫 화면 (Figma `팀 모집 탭-공고목록` 1946:17693).
+/// 상단 바(검색) → 필터 줄 → 공고·팀 탭 → 목록.
+class RecruitmentListView extends ConsumerWidget {
+  const RecruitmentListView({super.key, this.onSearch, this.onOpenPost});
+
+  /// 검색 아이콘. null이면 아이콘이 없다.
+  final VoidCallback? onSearch;
+
+  /// 공고 카드를 누르면 공고 ID를 넘긴다. null이면 카드를 눌러도 아무것도 하지 않는다.
+  final ValueChanged<int>? onOpenPost;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // 최근 검색어를 이 탭이 살아 있는 동안 붙잡아 둔다(검색 화면을 닫아도 남게).
+    ref.listen(recruitRecentSearchesProvider, (_, _) {});
+    final onSearch = this.onSearch;
     return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.x4),
-          child: Text('팀 모집', style: context.textStyles.head),
-        ),
+      appBar: AppTopBar(
+        title: '팀 모집',
+        trailing: onSearch == null
+            ? null
+            : AppIconButton(
+                key: const ValueKey('recruitList_search'),
+                icon: const AppIcon(AppIcons.search),
+                tooltip: '검색',
+                onPressed: onSearch,
+              ),
+      ),
+      body: RecruitResultsPane(
+        mode: RecruitPostListMode.browse,
+        onOpenPost: onOpenPost,
       ),
     );
   }

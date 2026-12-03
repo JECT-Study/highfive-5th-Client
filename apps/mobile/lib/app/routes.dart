@@ -15,7 +15,16 @@ abstract final class AppRoutes {
   static String termsDetailOf(int termId) => '/terms/$termId';
   static const signup = '/signup';
   static const onboardingProfile = '/onboarding/profile';
+  // 프로필 사진. 프로필 정보 입력 위에 쌓는다 (push).
+  static const onboardingProfilePhoto = '/onboarding/profile/photo';
+  // 밴드 시작: 새 밴드 만들기·코드로 합류하기 고르기.
+  static const onboardingBand = '/onboarding/band';
+  // 새 밴드 만들기 1(이름·장르·연주 기간·팀원 수). 밴드 시작 위에 쌓는다 (push).
   static const onboardingBandNew = '/onboarding/band/new';
+  // 새 밴드 만들기 2(포지션·지역·소개). 1 위에 쌓는다 (push).
+  static const onboardingBandNewDetails = '/onboarding/band/new/details';
+  // 새 밴드 사진. 2 위에 쌓고 여기서 만든다 (push).
+  static const onboardingBandNewPhoto = '/onboarding/band/new/details/photo';
   static const onboardingBandJoin = '/onboarding/band/join';
 
   // 하단 탭
@@ -26,15 +35,22 @@ abstract final class AppRoutes {
 
   // 팀 모집
   static const recruitSearch = '/recruit/search';
+
+  /// [recruit] 아래 붙는 검색 화면 경로 조각.
+  static const recruitSearchSegment = 'search';
   static const recruitNew = '/recruit/new';
   static const recruitDetail = '/recruit/:postId';
   static String recruitDetailOf(String postId) => '/recruit/$postId';
 
   // 채팅
   static const chatRoom = '/chat/:roomId';
-  static String chatRoomOf(String roomId) => '/chat/$roomId';
+  static const chatRoomSegment = ':roomId';
+  static String chatRoomOf(String roomId) =>
+      '/chat/${Uri.encodeComponent(roomId)}';
   static const chatMembers = '/chat/:roomId/members';
-  static String chatMembersOf(String roomId) => '/chat/$roomId/members';
+  static const chatMembersSegment = 'members';
+  static String chatMembersOf(String roomId) =>
+      '/chat/${Uri.encodeComponent(roomId)}/members';
 
   // 마이·설정·알림
   static const myProfileEdit = '/my/profile/edit';
@@ -48,6 +64,12 @@ abstract final class AppRoutes {
   static String showOf(String showId) => '/shows/$showId';
   static const showEdit = '/shows/:showId/edit';
   static String showEditOf(String showId) => '/shows/$showId/edit';
+  // 공연 페이지에서 쓰는 모집 공고 (공연당 하나).
+  static const showRecruitNew = '/shows/:showId/recruit/new';
+  static String showRecruitNewOf(String showId) => '/shows/$showId/recruit/new';
+  static const showRecruitEdit = '/shows/:showId/recruit/:postId/edit';
+  static String showRecruitEditOf(String showId, String postId) =>
+      '/shows/$showId/recruit/$postId/edit';
   static const showFeedNew = '/shows/:showId/feed/new';
   static String showFeedNewOf(String showId) => '/shows/$showId/feed/new';
   static const showFeedPost = '/shows/:showId/feed/:postId';
@@ -60,6 +82,8 @@ abstract final class AppRoutes {
   static String showScheduleOf(String showId, String scheduleId) =>
       '/shows/$showId/schedule/$scheduleId';
   static const showSetlist = '/shows/:showId/setlist/:bandId';
+  static const showLineup = '/shows/:showId/lineup';
+  static String showLineupOf(int concertId) => '/shows/$concertId/lineup';
   static String showSetlistOf(String showId, String bandId) =>
       '/shows/$showId/setlist/$bandId';
   // 정보 탭 참여 밴드에서 여는 밴드 프로필 (읽기 전용). 밴드 기능의 /bands/:bandId 화면이 생기면 그쪽으로 옮긴다.
@@ -67,6 +91,23 @@ abstract final class AppRoutes {
   static String showBandOf(String showId, String bandId) =>
       '/shows/$showId/bands/$bandId';
   static const showRoles = '/shows/:showId/roles';
+
+  /// 로그인 뒤 복원하는 대상은 양의 십진 정수 ID의 내부 라인업 경로뿐이다.
+  static String? lineupDestination(Uri uri) {
+    if (uri.hasScheme || uri.hasAuthority) return null;
+    final parts = uri.pathSegments;
+    if (parts.length < 3 || parts.first != 'shows') return null;
+    int? id(String text) =>
+        RegExp(r'^[1-9][0-9]*$').hasMatch(text) ? int.tryParse(text) : null;
+    final concert = id(parts[1]);
+    if (concert == null) return null;
+    if (parts.length == 3 && parts[2] == 'lineup') return showLineupOf(concert);
+    if (parts.length == 4 && parts[2] == 'setlist' && id(parts[3]) != null) {
+      return showSetlistOf('$concert', parts[3]);
+    }
+    return null;
+  }
+
   static String showRolesOf(String showId) => '/shows/$showId/roles';
   static const showAccountOwner = '/shows/:showId/account-owner';
   static String showAccountOwnerOf(String showId) =>
@@ -87,4 +128,7 @@ abstract final class AppRoutes {
 
   // dev 빌드 전용 (prod 라우터에는 등록하지 않는다)
   static const devWidgets = '/dev/widgets';
+  static const devTicketPage = '/dev/ticket-page';
+  static const devEntry = '/dev/entry';
+  static const devHome = '/dev/home';
 }

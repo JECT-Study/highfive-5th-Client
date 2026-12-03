@@ -43,9 +43,19 @@ enum AppIcons {
   write('assets/icons/write.svg'), // Write (20)
   pin('assets/icons/pin.svg'), // Pin (20)
   bookmark('assets/icons/bookmark.svg'), // Icon:bookmark (20, 켜짐·꺼짐은 색으로)
+  bookmarkLine(
+    'assets/icons/bookmark_line.svg',
+  ), // IconBookmark Weight=Line (20, 공고 상세 찜 꺼짐)
   lock('assets/icons/lock.svg'), // Icon: lock
   chevronLeft('assets/icons/chevron_left.svg'), // Icon:arrow (16)
-  checkCircleLarge('assets/icons/check_circle_large.svg'); // Icon60Check (60)
+  camera('assets/icons/camera.svg'), // Camera (20, 프로필 사진 고르기)
+  checkCircleLarge('assets/icons/check_circle_large.svg'), // Icon60Check (60)
+  filter('assets/icons/filter.svg'), // filter (20, 목록 위 전체 필터 버튼)
+  emptyNoWifi('assets/icons/empty_no_wifi.svg'), // clarity:no-wifi-solid (64)
+  emptyMenuSearch(
+    'assets/icons/empty_menu_search.svg',
+  ), // boxicons:menu-search (64)
+  emptySearchX('assets/icons/empty_search_x.svg'); // boxicons:search-x (64)
 
   const AppIcons(this.asset, {this.keepsOwnColors = false});
 

@@ -26,13 +26,15 @@ lib/
 │   │   ├── dio_client.dart          (있음) createDio: baseUrl·timeout·디버그 로그
 │   │   ├── auth_interceptor.dart    (있음) 토큰 첨부, AUTH_002 → 한 번만 재발급 후 재시도, AUTH_001·003·004 → SessionExpiry
 │   │   ├── session_expiry.dart      (있음) 서버가 세션을 끝냈다는 알림. 세션 ViewModel이 듣고 로그아웃
-│   │   ├── api_log_interceptor.dart (있음) 디버그 요청·응답 로그 (토큰 값 가림)
+│   │   ├── api_log_interceptor.dart (있음) 디버그 요청·응답 로그 (메서드·경로·상태와 서버 오류 코드)
 │   │   └── api_error_mapper.dart    (있음) DioException → AppException 변환 (서버 본문의 code를 담는다)
 │   ├── error/app_exception.dart     (있음) sealed class: NetworkException / ApiException(statusCode, code) / UnknownApiException
 │   ├── storage/
 │   │   ├── secure_store.dart        (있음) FlutterSecureStorage 래퍼 + 키 상수 (토큰)
 │   │   └── prefs_store.dart         SharedPreferencesAsync 래퍼 + 키 상수 (설정)
 │   ├── sdk/                         소셜 로그인·지도·푸시·QR 스캔 SDK 래퍼 (각 1파일)
+│   │   ├── photo_picker.dart        (있음) 앨범·카메라 사진 고르기 (image_picker)
+│   │   └── app_settings.dart        (있음) 이 앱의 iOS 설정 화면 열기 (거부한 권한 다시 켜기)
 │   └── webview/app_bridge.dart      웹 → 앱 명령 수신·검증 (출처·명령·버전)
 │
 ├── shared/                          공통 UI. 도메인 모델·데이터를 모른다 (값만 받아 그린다)
@@ -63,6 +65,7 @@ lib/
 └── features/
     └── <feature>/                   auth · bands · performances · recruitments · venues
         │                            · ticketing · payments · settlements · chat
+        │                            · uploads (사진을 저장소에 올리기. 개인·밴드 프로필이 repositories를 같이 쓴다)
         ├── models/                  도메인 모델. 화면이 쓰는 모양
         │   ├── performance.dart           freezed 클래스
         │   └── performance_status.dart    enum
@@ -151,7 +154,8 @@ View ── 사용자 명령 ──► ViewModel ──► Repository ──► 
 | 영속 | `core/storage` (인증은 secure, 설정은 prefs) | 토큰, 마지막 본 탭 |
 
 - 결과가 남는 명령(신청·예매·결제·입금 확인)은 Provider `build()`에서 실행하지 않는다. 버튼 → ViewModel 메서드. ViewModel은 `state.isLoading`이면 무시한다. 서버 멱등성 키가 있으면 같은 작업에 같은 키를 쓴다. 타임아웃은 실패 확정이 아니므로 결과를 먼저 조회한다.
-- 로그아웃·계정 전환: 세션 Provider 초기화 → Repository 캐시·소켓 정리 → secure storage 삭제. 이전 세션 요청의 늦은 응답은 세션 ID를 비교해 버린다. Riverpod 초기화만으로 Repository 캐시가 사라졌다고 가정하지 않는다.
+- 로그인·로그아웃을 시작하면 `SecureStore`가 세션 번호를 바꾼다. Dio는 요청을 만들 때 번호를 보관한다. 응답·재시도·만료 알림·토큰 저장은 현재 세션과 번호가 맞을 때만 처리한다. 같은 세션의 동시 만료 요청은 재발급 결과를 공유한다.
+- 계정이 바뀌면 이전 계정의 Repository 캐시와 소켓을 정리한다. dev의 `MOCK_CONCERT=true`에서는 공연 990100의 목록·상세·정보 수정·공고가 같은 로그인 세션의 메모리를 사용한다. 목업 삭제·계정 전환은 실제 `setupDi`와 `ConcertSessionScope`를 거쳐 확인한다.
 
 ## 5. 흐름 예시: 공연 상세
 
@@ -339,8 +343,12 @@ Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까�
 | `/login` | 로그인 (소셜 로그인 버튼). 약관 동의 전(`nextStep` terms)이면 닫히지 않는 약관 동의 시트를 띄운다 | 계정-회원가입 (1372:6594), 약관 동의 시트 (1965:11471) |
 | `/terms/:termId` | 약관 상세 (`contentUrl` WebView). 약관 동의 시트 위에 push | 약관 상세 (1965:11556) |
 | `/signup` | 회원가입 | 계정-회원가입 |
-| `/onboarding/profile` | 프로필 정보 입력 | 온보딩-프로필정보 입력1 |
-| `/onboarding/band/new` | 새 밴드 만들기 (밴드 정보 입력 1·2단계) | 온보딩-계정생성-새밴드만들기, 온보딩-밴드정보 입력1·2 |
+| `/onboarding/profile` | 프로필 정보 입력 (닉네임·장르·포지션). `nextStep` profile인 동안 이 화면과 사진 화면만 열린다 | 온보딩-프로필정보 입력1 (2216:139626) |
+| `/onboarding/profile/photo` | 프로필 사진 (건너뛰기 가능). 정보 입력 위에 push, 여기서 한 번에 저장 | 온보딩-프로필정보 입력1 (2216:139829) |
+| `/onboarding/band` | 밴드 시작 (새 밴드 만들기·코드로 합류하기 고르기). `nextStep` bandStart인 동안 이 화면과 새 밴드 화면만 열린다. 코드로 합류하기는 합류 작업 전까지 꺼 둔다 | 온보딩-계정생성-새밴드만들기 (2216:140356) |
+| `/onboarding/band/new` | 새 밴드 만들기 1 (이름 중복 확인·장르·연주 기간·팀원 수). 밴드 시작 위에 push | 온보딩-밴드정보 입력1 (2216:140161) |
+| `/onboarding/band/new/details` | 새 밴드 만들기 2 (포지션·활동 지역(시·도)·소개). 1 위에 push | 온보딩-밴드정보 입력2 (2216:139667) |
+| `/onboarding/band/new/details/photo` | 밴드 사진. 2 위에 push, 여기서 만든다. 업로드 용도가 없어 건너뛰기만 된다. 만들면 방 코드 팝업(복사·공유) → "다음"으로 `nextStep` home이 되어 홈으로 | 온보딩 `popup` |
 | `/onboarding/band/join` | 코드로 밴드 합류 | 온보딩-계정생성-코드로합류, 온보딩-코드합류-밴드확인 |
 
 ### 하단 탭
@@ -378,6 +386,7 @@ Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까�
 | `/shows/:showId/schedule/new` | 일정 등록 | 일정-등록v2, 일정-날짜선택 v2 |
 | `/shows/:showId/schedule/:scheduleId` | 일정 상세·수정 | 일정 상세-* |
 | `/shows/:showId/setlist/:bandId` | 밴드별 셋리스트 (곡 추가·편집) | 라인업-각 밴드 셋리스트 페이지, 셋리스트-편집, 라인업-곡추가 |
+| `/shows/:showId/lineup` | 참여 팀 전체 공연 순서 조회·변경 (세션별 모의 저장소) | 라인업-설정, 라인업-밴드불러오기 |
 | `/shows/:showId/bands/:bandId` | 정보 탭 참여 밴드의 읽기 전용 프로필. 알려진 참여자 값만 표시하며 밴드 소유자 화면과 분리 | 내밴드프로필 (2217:124048) |
 | `/shows/:showId/roles` | 역할 관리 (현장 담당자) | 역할관리-페이지, 역할관리-현장담당자추가 |
 | `/shows/:showId/account-owner` | 계좌 주인 지정·변경 | 계좌주인_지정화면, 계좌주인 변경-* |

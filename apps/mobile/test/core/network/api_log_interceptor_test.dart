@@ -29,20 +29,20 @@ class _FakeAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-Future<List<String>> _logsOf(
-  int statusCode,
-  Map<String, Object?> body, {
-  bool omitBody = false,
-}) async {
+Future<List<String>> _logsOf(int statusCode, Map<String, Object?> body) async {
   final logs = <String>[];
   final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))
     ..httpClientAdapter = _FakeAdapter(statusCode, body)
     ..interceptors.add(ApiLogInterceptor(log: logs.add));
   try {
     await dio.post<Object?>(
-      '/login',
-      data: {'token': 'social-secret', 'title': 'private-input'},
-      options: Options(extra: {ApiLogInterceptor.omitBody: omitBody}),
+      '/login?search=private-query',
+      data: {
+        'token': 'social-secret',
+        'title': 'private-input',
+        'content': 'private-chat',
+      },
+      options: Options(headers: {'Authorization': 'Bearer private-header'}),
     );
   } on DioException {
     // 오류 응답도 로그만 본다.
@@ -51,43 +51,30 @@ Future<List<String>> _logsOf(
 }
 
 void main() {
-  test('본문을 숨긴 호출은 요청·성공·실패 모두 상태와 경로만 기록한다', () async {
+  test('기본 요청과 응답은 공개할 메타데이터만 기록한다', () async {
     for (final status in [200, 403]) {
-      final logs = (await _logsOf(status, {
-        'message': 'private-response',
-      }, omitBody: true)).join('\n');
-      expect(logs, contains('$status POST /login'));
-      expect(logs, isNot(contains('private-input')));
-      expect(logs, isNot(contains('private-response')));
+      final logs = await _logsOf(status, {
+        'code': 'private-error-message',
+        'data': {
+          'nickname': 'private-nickname',
+          'inviteCode': 'private-invite',
+          'uploadUrl': 'https://cdn.test/photo?signature=private-signature',
+        },
+      });
+
+      expect(logs, [
+        '[API] → POST /login',
+        '[API] ${status == 200 ? '←' : '✕'} $status POST /login',
+      ]);
     }
   });
-  test('요청·응답을 찍되 토큰 값은 가리고 나머지는 그대로 둔다', () async {
-    final logs = await _logsOf(200, {
-      'code': 'COMMON_000',
-      'data': {
-        'accessToken': 'access-secret',
-        'refreshToken': 'refresh-secret',
-        'user': {'id': 12, 'nickname': null},
-        'nextStep': 'TERMS',
-      },
+
+  test('서버 오류는 계약 형식의 코드와 상태로 구별한다', () async {
+    final logs = await _logsOf(401, {
+      'code': 'AUTH_006',
+      'message': 'private-message',
     });
-    final all = logs.join('\n');
 
-    expect(all, isNot(contains('social-secret')));
-    expect(all, isNot(contains('access-secret')));
-    expect(all, isNot(contains('refresh-secret')));
-    expect(all, contains('/login'));
-    expect(all, contains('200'));
-    expect(all, contains('TERMS'));
-    expect(all, contains('12'));
-  });
-
-  test('오류 응답은 상태 코드와 서버 오류 코드를 찍는다', () async {
-    final logs = await _logsOf(401, {'code': 'AUTH_006', 'message': '실패'});
-    final all = logs.join('\n');
-
-    expect(all, contains('401'));
-    expect(all, contains('AUTH_006'));
-    expect(all, isNot(contains('social-secret')));
+    expect(logs.last, '[API] ✕ 401 POST /login AUTH_006');
   });
 }

@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/di/locator.dart';
 import '../../../../core/sdk/link_opener.dart';
-import '../../../../core/sdk/share_sheet.dart';
 import '../../data/repositories/band_profile_repository.dart';
 import '../../models/band_profile.dart';
 
@@ -10,13 +9,6 @@ import '../../models/band_profile.dart';
 /// 테스트는 overrides로 바꿔 끼운다.
 final bandProfileRepositoryProvider = Provider<BandProfileRepository>(
   (ref) => getIt<BandProfileRepository>(),
-);
-
-/// 시스템 공유 시트 연결 Provider (내 밴드의 코드 공유하기). 테스트는 overrides로 바꿔 끼운다.
-///
-/// 코드 합류(JECT-185)의 `shareSheetProvider`와 같은 역할이다. 두 브랜치가 develop에 모이면 하나로 합친다.
-final bandProfileShareSheetProvider = Provider<ShareSheet>(
-  (ref) => getIt<ShareSheet>(),
 );
 
 /// 외부 링크 열기 연결 Provider (SNS·영상 링크). 테스트는 overrides로 바꿔 끼운다.

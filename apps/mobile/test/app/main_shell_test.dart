@@ -12,6 +12,9 @@ import 'package:highfive/core/storage/secure_store.dart';
 import 'package:highfive/features/auth/data/repositories/session_repository.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/chat/presentation/views/chat_list_view.dart';
+import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart';
+import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
+import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/home/presentation/views/home_view.dart';
 import 'package:highfive/features/my_page/presentation/views/my_page_view.dart';
 import 'package:highfive/features/recruitments/presentation/views/recruitment_list_view.dart';
@@ -20,6 +23,10 @@ import 'package:highfive/features/performances/data/repositories/fake_concert_re
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/widgets/app_bottom_nav_bar.dart';
+
+import '../features/recruitments/fake_recruit_post_list_repository.dart';
+
+import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
 
 /// 로그인된 상태(저장된 토큰 있음)로 앱을 띄우고 [location]으로 이동한다.
 Future<void> _open(WidgetTester tester, String location) async {
@@ -45,8 +52,18 @@ Future<void> _open(WidgetTester tester, String location) async {
           ),
         ),
         sessionExpiryProvider.overrideWithValue(SessionExpiry()),
+        // 팀 모집 탭이 공고 목록을 바로 읽는다. 네트워크 없는 저장소로 바꿔 끼운다.
+        recruitPostListRepositoryProvider.overrideWithValue(
+          FakeRecruitPostListRepository(),
+        ),
         sessionRepositoryProvider.overrideWithValue(
           SessionRepository(SecureStore(const FlutterSecureStorage())),
+        ),
+        // 메시지 탭이 실서버 저장소를 만든다. 네트워크 없는 저장소로 바꿔 끼운다.
+        chatRepositoryFactoryProvider.overrideWithValue(
+          () =>
+              FakeChatStore(actors: ChatDemoFixture.actors)
+                  .bind(ChatDemoFixture.applicant.id),
         ),
       ],
       child: const HighfiveApp(),

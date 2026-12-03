@@ -14,11 +14,18 @@ import 'package:highfive/features/performances/presentation/widgets/concert_info
 import 'package:highfive/features/performances/presentation/widgets/concert_participants_preview.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_section.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/show/show_header.dart';
 import 'package:highfive/shared/widgets/show/show_progress_card.dart';
 import 'package:highfive/shared/widgets/show/show_team_avatar.dart';
 
-Future<void> _pump(WidgetTester tester, ConcertDetail detail) async {
+Future<void> _pump(
+  WidgetTester tester,
+  ConcertDetail detail, {
+  VoidCallback? onStartRecruitPost,
+  VoidCallback? onManageRecruitPost,
+  VoidCallback? onViewRecruitPost,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
       key: UniqueKey(),
@@ -39,7 +46,14 @@ Future<void> _pump(WidgetTester tester, ConcertDetail detail) async {
       child: MaterialApp(
         theme: AppTheme.light,
         home: Scaffold(
-          body: SingleChildScrollView(child: ConcertInfoTab(detail: detail)),
+          body: SingleChildScrollView(
+            child: ConcertInfoTab(
+              detail: detail,
+              onStartRecruitPost: onStartRecruitPost,
+              onManageRecruitPost: onManageRecruitPost,
+              onViewRecruitPost: onViewRecruitPost,
+            ),
+          ),
         ),
       ),
     ),
@@ -228,5 +242,138 @@ void main() {
           .summary,
       contains('101'),
     );
+  });
+
+  group('모집 공고 올리기 카드', () {
+    final hostLeader = FakeConcertRepository.sample.copyWith(
+      recruitment: null,
+      myPermissions: const ConcertPermissions(
+        isHostLeader: true,
+        isTeamLeader: true,
+      ),
+    );
+
+    testWidgets('공고가 없고 주최 대표자면 보이고, 누르면 알린다', (tester) async {
+      var started = 0;
+      await _pump(tester, hostLeader, onStartRecruitPost: () => started++);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ShowProgressCard),
+          matching: find.byType(AppButton),
+        ),
+      );
+      expect(started, 1);
+    });
+
+    testWidgets('공고가 있거나 대표자가 아니거나 지난 공연이면 보이지 않는다', (tester) async {
+      for (final detail in [
+        hostLeader.copyWith(
+          recruitment: FakeConcertRepository.sample.recruitment,
+        ),
+        hostLeader.copyWith(
+          myPermissions: const ConcertPermissions(
+            isHostLeader: false,
+            isTeamLeader: true,
+          ),
+        ),
+        hostLeader.copyWith(status: ConcertStatus.ended),
+      ]) {
+        await _pump(tester, detail, onStartRecruitPost: () {});
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is ShowProgressCard &&
+                widget.stage == ShowProgressStage.beforeRecruit &&
+                widget.actions.isNotEmpty,
+          ),
+          findsNothing,
+        );
+      }
+    });
+
+    testWidgets('작성 화면이 연결되지 않았으면 보이지 않는다', (tester) async {
+      await _pump(tester, hostLeader);
+
+      expect(find.byType(ShowProgressCard), findsNothing);
+    });
+  });
+
+  group('공고 관리 버튼', () {
+    Finder manageButton() => find.descendant(
+      of: find.byType(ShowProgressCard),
+      matching: find.byType(AppButton),
+    );
+
+    testWidgets('공고가 있고 주최 대표자면 보이고, 누르면 알린다', (tester) async {
+      var managed = 0;
+      await _pump(
+        tester,
+        FakeConcertRepository.sample.copyWith(
+          myPermissions: const ConcertPermissions(
+            isHostLeader: true,
+            isTeamLeader: true,
+          ),
+        ),
+        onManageRecruitPost: () => managed++,
+      );
+
+      await tester.tap(manageButton());
+      expect(managed, 1);
+    });
+
+    testWidgets('주최 대표자가 아니면 보이지 않는다', (tester) async {
+      await _pump(
+        tester,
+        FakeConcertRepository.sample,
+        onManageRecruitPost: () {},
+      );
+
+      expect(manageButton(), findsNothing);
+    });
+  });
+
+  group('공고 보기 버튼', () {
+    testWidgets('공고가 있으면 참여자 누구에게나 보이고, 누르면 알린다', (tester) async {
+      var viewed = 0;
+      await _pump(
+        tester,
+        FakeConcertRepository.sample,
+        onViewRecruitPost: () => viewed++,
+      );
+
+      await tester.tap(find.widgetWithText(AppButton, '공고 보기'));
+      expect(viewed, 1);
+    });
+
+    testWidgets('주최 대표자는 공고 관리와 공고 보기를 나란히 본다', (tester) async {
+      await _pump(
+        tester,
+        FakeConcertRepository.sample.copyWith(
+          myPermissions: const ConcertPermissions(
+            isHostLeader: true,
+            isTeamLeader: true,
+          ),
+        ),
+        onManageRecruitPost: () {},
+        onViewRecruitPost: () {},
+      );
+
+      final labels = tester
+          .widgetList<AppButton>(
+            find.descendant(
+              of: find.byType(ShowProgressCard),
+              matching: find.byType(AppButton),
+            ),
+          )
+          .map((button) => button.label);
+      expect(labels, ['공고 관리', '공고 보기']);
+    });
+
+    testWidgets('연결하지 않으면 보이지 않는다', (tester) async {
+      await _pump(tester, FakeConcertRepository.sample);
+
+      expect(find.text('공고 보기'), findsNothing);
+    });
   });
 }

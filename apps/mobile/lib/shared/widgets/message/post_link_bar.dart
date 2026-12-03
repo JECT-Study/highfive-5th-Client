@@ -15,6 +15,7 @@ class PostLinkBar extends StatelessWidget {
     required this.details,
     required this.actionLabel,
     required this.onTap,
+    this.showAction = true,
   });
 
   static const _dotSize = 2.0; // Figma: 정보 사이 점
@@ -28,6 +29,9 @@ class PostLinkBar extends StatelessWidget {
   /// 오른쪽 글자 (예: 공고 보기, 내 공고 보기).
   final String actionLabel;
   final VoidCallback? onTap;
+
+  /// false이면 액션 없이 공고 정보만 표시한다.
+  final bool showAction;
 
   @override
   Widget build(BuildContext context) {
@@ -46,11 +50,11 @@ class PostLinkBar extends StatelessWidget {
     );
 
     return Semantics(
-      button: true,
+      button: showAction && onTap != null,
       child: Material(
         color: colors.backgroundAlternative,
         child: InkWell(
-          onTap: onTap,
+          onTap: showAction ? onTap : null,
           child: Container(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.x5,
@@ -99,26 +103,27 @@ class PostLinkBar extends StatelessWidget {
                     ),
                   ),
                 ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      actionLabel,
-                      style: textStyles.caption1Medium.copyWith(
-                        color: colors.labelStrong,
+                if (showAction)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        actionLabel,
+                        style: textStyles.caption1Medium.copyWith(
+                          color: colors.labelStrong,
+                        ),
                       ),
-                    ),
-                    // 오른쪽 화살표는 왼쪽 화살표를 뒤집어 쓴다.
-                    Transform.flip(
-                      flipX: true,
-                      child: AppIcon(
-                        AppIcons.chevronLeft,
-                        size: _chevronSize,
-                        color: colors.labelStrong,
+                      // 오른쪽 화살표는 왼쪽 화살표를 뒤집어 쓴다.
+                      Transform.flip(
+                        flipX: true,
+                        child: AppIcon(
+                          AppIcons.chevronLeft,
+                          size: _chevronSize,
+                          color: colors.labelStrong,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
               ],
             ),
           ),
