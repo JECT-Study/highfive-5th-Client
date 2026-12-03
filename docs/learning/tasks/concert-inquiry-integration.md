@@ -18,4 +18,6 @@
 - 문의 생성이 거절되면 공고 마감 여부, 내 팀 공고인지, 선택한 밴드의 대표 권한을 확인한다. 서버 응답의 `CHAT_004`, `CHAT_002`, `AUTH_005`가 각각 마감, 내 팀 공고, 대표 권한 오류에 해당한다.
 - 공연 생성 요청의 응답을 잃었다면 재전송하기 전에 서버 기록을 확인한다. 서버가 중복 방지 키를 제공하지 않아 앱 재시작을 넘는 중복 방지는 보장할 수 없다.
 
-코드는 `app/router.dart`의 화면 이동, `RemoteHostBandRepository`의 역할 확인, `ConcertCreationRepository.create`의 생성, `RecruitInquiryComposition`의 공고 문의 순서로 읽으면 된다. HTTP 테스트와 시뮬레이터 검증에는 샘플 계정·응답을 사용했다. 실제 계정에서의 생성·문의와 사용자의 직접 확인은 별도로 남아 있다.
+코드는 `app/router.dart`의 화면 이동, `RemoteHostBandRepository`의 역할 확인, `ConcertCreationRepository.create`의 생성, `RecruitInquiryComposition`의 공고 문의 순서로 읽으면 된다.
+
+12월 3일 공고 상세와 채팅 읽음 처리가 반영된 `develop`에서 앱 전체 테스트 2,088개가 통과했다. 공고에서 문의방을 연 뒤 앱바 또는 시스템 뒤로 가기를 눌렀을 때 같은 공고로 돌아가는 경로도 확인했다. HTTP 테스트와 시뮬레이터에는 합성 계정·응답을 사용했다. 개발 서버에서 두 대표 계정으로 문의하고 수락하는 절차는 [채팅 API의 두 계정 확인 절차](../../api/chat.md#두-계정으로-공고-문의-확인)에 있다.
