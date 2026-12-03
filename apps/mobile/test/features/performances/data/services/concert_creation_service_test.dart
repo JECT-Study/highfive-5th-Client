@@ -84,7 +84,7 @@ const _request = ConcertCreateRequestDto(
 );
 
 void main() {
-  test('대표 밴드 조회·생성 성공과 실패에서 로그에는 경로와 상태만 남는다', () async {
+  test('대표 밴드 조회와 공연 생성은 본문을 기록하지 않고 실패 시 공개 오류 코드를 남긴다', () async {
     for (final isCreate in [false, true]) {
       for (final success in [true, false]) {
         final status = success ? (isCreate ? 201 : 200) : 403;
@@ -122,7 +122,10 @@ void main() {
             : 'GET /api/v1/users/me/bands';
         expect(logs, [
           '[API] → $path',
-          '[API] ${success ? '←' : '✕'} $status $path',
+          if (success)
+            '[API] ← $status $path'
+          else
+            '[API] ✕ $status $path AUTH_005',
         ]);
       }
     }
