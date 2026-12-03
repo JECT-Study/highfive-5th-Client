@@ -38,8 +38,9 @@ class ConcertSessionScope extends ConsumerWidget {
         concertRepositoryProvider.overrideWithValue(repository),
         concertParticipantsRepositoryProvider.overrideWithValue(repository),
         concertManagementRepositoryProvider.overrideWithValue(repository),
-        notificationRepositoryProvider.overrideWithValue(
-          ref.watch(sessionNotificationRepositoryProvider),
+        // 알림 화면을 열 때만 만든다.
+        notificationRepositoryProvider.overrideWith(
+          (ref) => ref.watch(sessionNotificationRepositoryProvider),
         ),
         if (repository is ConcertLineupSession)
           lineupRepositoryProvider.overrideWithValue(repository.lineup),
