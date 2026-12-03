@@ -11,7 +11,7 @@ import 'package:highfive/features/account/presentation/views/withdrawal_row.dart
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_notice.dart';
-import 'package:highfive/shared/widgets/show/show_confirm_popup.dart';
+import 'package:highfive/shared/widgets/app_dialog.dart';
 
 class _FakeAccountRepository implements AccountRepository {
   _FakeAccountRepository(this.check);
@@ -65,8 +65,7 @@ Future<void> _pump(
   );
 }
 
-ShowConfirmPopup _popup(WidgetTester tester) =>
-    tester.widget(find.byType(ShowConfirmPopup));
+AppDialog _popup(WidgetTester tester) => tester.widget(find.byType(AppDialog));
 
 Future<void> _tapRow(WidgetTester tester) async {
   await tester.tap(find.byKey(WithdrawalRow.rowKey));
@@ -110,7 +109,7 @@ void main() {
     await _tapRow(tester);
     await _tapConfirm(tester);
 
-    expect(find.byType(ShowConfirmPopup), findsNothing);
+    expect(find.byType(AppDialog), findsNothing);
     expect(find.byType(AppNotice), findsOneWidget);
   });
 
@@ -153,7 +152,7 @@ void main() {
     await _tapCancel(tester);
 
     expect(repository.withdrawCalls, 0);
-    expect(find.byType(ShowConfirmPopup), findsNothing);
+    expect(find.byType(AppDialog), findsNothing);
   });
 
   testWidgets('탈퇴가 실패하면 세션을 지우지 않고 안내한다', (tester) async {
@@ -185,6 +184,6 @@ void main() {
     expect(repository.checkCalls, 1);
     repository.checkResponse!.complete(_alone);
     await tester.pumpAndSettle();
-    expect(find.byType(ShowConfirmPopup), findsOneWidget);
+    expect(find.byType(AppDialog), findsOneWidget);
   });
 }

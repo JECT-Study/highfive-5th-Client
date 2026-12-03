@@ -58,7 +58,7 @@ GET /api/v1/users/me/withdrawal
 - 제목 `[WIP][JECT-207] 설정 계정·약관·문의·탈퇴`. JECT-205 위에 쌓았다 (설정 화면이 205에만 있다). 205가 develop에 합쳐진 뒤 base를 develop으로 바꾼다.
 - 탈퇴 API가 없어 확인 팝업의 탈퇴하기는 "탈퇴 기능은 준비 중이에요."만 보인다. 대표자 확인(내 밴드·밴드 프로필 조회)은 실제 API다.
 - 위임하러 가기는 밴드 프로필 화면(JECT-186)이 develop에 없어 "준비 중"이다. 합쳐지면 router의 `onOpenBand: null`을 `AppRoutes.bandOf`로 바꾼다. 위임 버튼은 그 화면에도 아직 없다.
-- 확인 팝업 문구는 명세의 굵은 글씨를 따랐다 (Figma 2183:18200보다 길다). "함께 삭제되는 밴드"는 Figma에 없어 빨간 안내 줄(`ShowConfirmPopup.warning`)로 넣었다.
-- 팝업은 공용 `ShowConfirmPopup`(느낌표 원·회색 안내 띠)을 그대로 썼다. 새 공용 위젯은 없다.
+- 확인 팝업 문구는 명세의 굵은 글씨를 따랐다 (Figma 2183:18200보다 길다). "함께 삭제되는 밴드"는 Figma에 없어 안내 띠 위 빨간 글자로 넣었다.
+- 두 팝업은 Figma `Dialog`라 공용 `AppDialog`를 쓴다. 공용 `AppDialog`에 `notice`(회색 안내 띠, Caption-1 가운데 정렬)·`warning`(빨간 글자)을 더했다. 둘 다 없는 기존 팝업은 그대로다. 느낌표는 원 없이 `AppIcons.exclamation`.
 - 입금 확인·환불 요청 토글은 명세상 주최 대표자·계좌 주인에게만 해당하지만, 역할을 알 API가 없어 205처럼 모두에게 보인다.
-- 팀원에게 한 줄 알림 (AGENTS 11): `Session`에 `provider` 추가·`SecureStore.providerKey`, `Term`에 `code` 추가, `TermsDetailView` 본문을 `TermWebPage`로 분리, DI에 `AccountService`·`AccountRepository`, 라우트 `/settings/terms/:code`, 새 기능 폴더 `features/account`.
+- 팀원에게 한 줄 알림 (AGENTS 11): `Session`에 `provider` 추가·`SecureStore.providerKey`, `Term`에 `code` 추가, `TermsDetailView` 본문을 `TermWebPage`로 분리, 공용 `AppDialog`에 `notice`·`warning` 추가, DI에 `AccountService`·`AccountRepository`, 라우트 `/settings/terms/:code`, 새 기능 폴더 `features/account`.

@@ -129,6 +129,10 @@ abstract final class AppDialogTokens {
   static const gap = 20.0;
   static const buttonGap = 8.0;
   static const radius = AppRadius.xxl;
+
+  /// 안내 띠가 있을 때 제목 · 설명 · 띠 사이 (Figma 탈퇴 팝업 2183:18359).
+  static const contentGap = 10.0;
+  static const noticeWidth = 280.0;
 }
 
 /// BottomSheet (Figma `BottomSheet`)와 그 안의 ModalHeader.

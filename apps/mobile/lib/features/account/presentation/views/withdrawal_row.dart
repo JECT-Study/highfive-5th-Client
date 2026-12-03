@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../shared/theme/app_colors.dart';
+import '../../../../shared/widgets/app_dialog.dart';
+import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/list/notification_row.dart';
-import '../../../../shared/widgets/show/show_confirm_popup.dart';
 import '../../models/account_failure.dart';
 import '../../models/withdrawal_check.dart';
 import '../view_models/withdrawal_view_model.dart';
@@ -25,6 +27,8 @@ class WithdrawalRow extends ConsumerWidget {
 
   static const rowKey = ValueKey('settings_withdraw');
 
+  static const _iconSlot = 60.0; // Figma: Dialog 아이콘 Slot
+
   // 명세 문구. Figma(2183:18200)보다 길다 (docs/api/account-withdraw.md).
   static const _notice =
       '회원정보와 소속 밴드, 찜, 채팅 권한이 모두 삭제되며 복구할 수 없어요.\n'
@@ -35,6 +39,16 @@ class WithdrawalRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pending = ref.watch(withdrawalViewModelProvider);
     final viewModel = ref.read(withdrawalViewModelProvider.notifier);
+    // Figma: 원 없이 빨간 느낌표만.
+    final alertIcon = SizedBox.square(
+      dimension: _iconSlot,
+      child: Center(
+        child: AppIcon(
+          AppIcons.exclamation,
+          color: context.colors.statusDestructive,
+        ),
+      ),
+    );
 
     void showFailure(AccountFailure failure) =>
         showAppToast(context, switch (failure.reason) {
@@ -44,9 +58,9 @@ class WithdrawalRow extends ConsumerWidget {
         });
 
     Future<void> openBlockedBand(List<WithdrawalBand> bands) async {
-      final go = await showShowConfirmPopup(
+      final go = await showAppDialog(
         context,
-        alert: true,
+        icon: alertIcon,
         title: '대표자를 먼저 위임해 주세요',
         message: '대표자는 위임하기 전에 탈퇴할 수 없어요.',
         notice: [
@@ -67,9 +81,9 @@ class WithdrawalRow extends ConsumerWidget {
 
     Future<void> confirmWithdrawal(WithdrawalCheck check) async {
       final deleted = check.deletedBands;
-      final confirmed = await showShowConfirmPopup(
+      final confirmed = await showAppDialog(
         context,
-        alert: true,
+        icon: alertIcon,
         title: '정말 탈퇴할까요?',
         message: '탈퇴하면 되돌릴 수 없어요.',
         warning: deleted.isEmpty

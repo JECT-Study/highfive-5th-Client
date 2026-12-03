@@ -64,6 +64,7 @@ import 'package:highfive/shared/widgets/show/show_confirm_popup.dart';
 import 'package:highfive/shared/widgets/show/show_team_avatar.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_page_header.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_dialog.dart';
 import 'package:highfive/features/performances/data/repositories/host_band_repository.dart';
 import 'package:highfive/features/performances/data/services/host_band_service.dart';
 import 'package:highfive/features/performances/data/services/concert_creation_service.dart';
@@ -651,7 +652,7 @@ void main() {
     await tester.tap(
       find
           .descendant(
-            of: find.byType(ShowConfirmPopup),
+            of: find.byType(AppDialog),
             matching: find.byType(AppButton),
           )
           .last,
