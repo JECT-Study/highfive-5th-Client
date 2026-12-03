@@ -25,6 +25,8 @@ import '../features/chat/data/repositories/chat_repository.dart';
 import '../features/chat/data/repositories/remote_chat_repository.dart';
 import '../features/chat/data/services/chat_service.dart';
 import '../features/chat/data/services/stomp_chat_socket.dart';
+import '../features/feeds/data/repositories/feed_repository.dart';
+import '../features/feeds/data/services/feed_service.dart';
 import '../features/lineup/data/repositories/network_lineup_repository.dart';
 import '../features/lineup/data/services/lineup_service.dart';
 import '../features/lineup/data/repositories/lineup_repository.dart';
@@ -163,6 +165,18 @@ void setupDi(AppEnv env) {
               getIt<ConcertParticipantsRepository>(),
               getIt<LineupService>(),
             ),
+    )
+    ..registerLazySingleton(() => FeedService(getIt<Dio>()))
+    // 목록 API가 없어 글 목록을 세션 동안 기억한다. 세션마다 새로 만든다 (ConcertSessionScope).
+    // dev는 화면 확인용 예시 글을 넣고, 목업 공연의 글은 서버에 보내지 않는다.
+    ..registerFactory<FeedRepository>(
+      () => SessionFeedRepository(
+        getIt<FeedService>(),
+        isLocalConcert: (concertId) =>
+            env.usesConcertMock &&
+            concertId == DevMockConcertRepository.mockConcertId,
+        seedSamples: env.isDev,
+      ),
     )
     ..registerLazySingleton<RecruitPostListRepository>(
       () => RemoteRecruitPostListRepository(getIt<RecruitPostService>()),

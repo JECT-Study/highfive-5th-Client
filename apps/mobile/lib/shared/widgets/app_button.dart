@@ -114,7 +114,13 @@ class AppButton extends StatelessWidget {
               height: metrics.height,
               child: Padding(
                 padding: metrics.padding,
-                child: Center(widthFactor: 1, child: content),
+                // 높이가 정해지지 않은 크기(floating)는 내용 높이만큼만 차지한다.
+                // 아니면 Scaffold의 floatingActionButton 자리처럼 느슨한 제약에서 세로로 늘어난다.
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: metrics.height == null ? 1 : null,
+                  child: content,
+                ),
               ),
             ),
           ),

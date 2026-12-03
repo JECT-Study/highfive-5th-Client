@@ -50,6 +50,16 @@ int? daysUntilLocalDate(String? date, DateTime today) {
   return target.difference(start).inDays;
 }
 
+/// 글·댓글 시각 → `방금 전`·`10분 전`·`5시간 전`, 24시간이 지나면 `3일 전` (명세 JECT-203).
+/// [now]보다 늦은 시각(기기 시계 차이)은 `방금 전`으로 본다.
+String formatRelativeTime(DateTime time, DateTime now) {
+  final elapsed = now.difference(time);
+  if (elapsed.inMinutes < 1) return '방금 전';
+  if (elapsed.inHours < 1) return '${elapsed.inMinutes}분 전';
+  if (elapsed.inDays < 1) return '${elapsed.inHours}시간 전';
+  return '${elapsed.inDays}일 전';
+}
+
 /// 날짜만 `DateTime.utc`로 만든다. 지역 시간으로 빼면 일광 절약 시간이 바뀌는 날 하루가 23·25시간이 되어
 /// 날 수가 틀린다.
 DateTime? _parseLocalDate(String? value) {

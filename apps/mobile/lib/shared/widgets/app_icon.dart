@@ -54,7 +54,12 @@ enum AppIcons {
   emptyMenuSearch(
     'assets/icons/empty_menu_search.svg',
   ), // boxicons:menu-search (64)
-  emptySearchX('assets/icons/empty_search_x.svg'); // boxicons:search-x (64)
+  emptySearchX('assets/icons/empty_search_x.svg'), // boxicons:search-x (64)
+  heart('assets/icons/heart.svg'), // 피드 카드 하트 (18, 꺼짐)
+  heartFill('assets/icons/heart_fill.svg'), // 피드 카드 하트 (18, 눌림)
+  comment('assets/icons/comment.svg'), // 피드 카드 댓글 (16)
+  link('assets/icons/link.svg'), // 피드 글쓰기 링크 첨부 (16)
+  clip('assets/icons/clip.svg'); // 피드 글쓰기 파일 첨부 (16)
 
   const AppIcons(this.asset, {this.keepsOwnColors = false});
 

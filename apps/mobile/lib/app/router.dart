@@ -32,6 +32,9 @@ import '../features/performances/models/host_band.dart';
 import '../features/performances/presentation/providers/concert_creation_providers.dart';
 import '../features/performances/presentation/providers/my_concerts_providers.dart';
 import '../features/performances/presentation/view_models/my_concerts_view_model.dart';
+import '../features/feeds/presentation/views/feed_notice_list_view.dart';
+import '../features/feeds/presentation/views/feed_post_write_view.dart';
+import '../features/feeds/presentation/widgets/feed_tab.dart';
 import '../features/performances/presentation/views/concert_band_profile_view.dart';
 import '../features/performances/presentation/views/concert_detail_view.dart';
 import '../features/performances/presentation/views/concert_edit_view.dart';
@@ -211,6 +214,111 @@ GoRoute concertShowRoute() => GoRoute(
             )
             ? (postId) =>
                   context.push<void>(AppRoutes.recruitDetailOf('$postId'))
+            : null,
+        feedTabBuilder: (concert) => FeedTab(
+          concertId: concert.concertId,
+          isHostLeader: concert.myPermissions.isHostLeader,
+          onEditPost:
+              hasRoutePath(
+                GoRouter.of(context).configuration,
+                AppRoutes.showFeedPostEdit,
+              )
+              ? (feedId) => context.push<void>(
+                  AppRoutes.showFeedPostEditOf(showId, '$feedId'),
+                )
+              : null,
+          onOpenNotices:
+              hasRoutePath(
+                GoRouter.of(context).configuration,
+                AppRoutes.showFeedNotices,
+              )
+              ? () => context.push<void>(AppRoutes.showFeedNoticesOf(showId))
+              : null,
+        ),
+        onWriteFeedPost:
+            hasRoutePath(
+              GoRouter.of(context).configuration,
+              AppRoutes.showFeedNew,
+            )
+            ? () => context.push<void>(AppRoutes.showFeedNewOf(showId))
+            : null,
+      ),
+    );
+  },
+);
+
+/// 공연 페이지 피드 탭에서 push하는 글쓰기(`feedId` 없음)·수정. 닫거나 저장하면 공연 페이지로 돌아간다.
+/// 직접 연 주소도 닫으면 공연 페이지로 간다.
+GoRoute feedPostWriteRoute({required bool editing}) => GoRoute(
+  path: editing ? AppRoutes.showFeedPostEdit : AppRoutes.showFeedNew,
+  builder: (context, state) {
+    final showId = state.pathParameters['showId']!;
+    final concertId = _positiveIdFrom(showId);
+    // 목업 공연·예시 글은 음수 ID라 수정 주소의 글 ID는 0이 아닌 정수를 받는다.
+    final feedId = editing
+        ? switch (int.tryParse(state.pathParameters['postId']!, radix: 10)) {
+            final id? when id != 0 => id,
+            _ => null,
+          }
+        : null;
+    void close() {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(
+          concertId == null ? AppRoutes.home : AppRoutes.showOf(showId),
+        );
+      }
+    }
+
+    return PopScope(
+      canPop: context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) close();
+      },
+      child: editing && feedId == null
+          ? FeedPostWriteView(concertId: null, onClose: close)
+          : FeedPostWriteView(
+              concertId: concertId,
+              feedId: feedId,
+              onClose: close,
+            ),
+    );
+  },
+);
+
+/// 피드 탭 공지사항의 더보기에서 push하는 공지 전체 목록.
+GoRoute feedNoticeListRoute() => GoRoute(
+  path: AppRoutes.showFeedNotices,
+  builder: (context, state) {
+    final showId = state.pathParameters['showId']!;
+    final concertId = _positiveIdFrom(showId);
+    void back() {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(
+          concertId == null ? AppRoutes.home : AppRoutes.showOf(showId),
+        );
+      }
+    }
+
+    return PopScope(
+      canPop: context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) back();
+      },
+      child: FeedNoticeListView(
+        concertId: concertId,
+        onBack: back,
+        onEditPost:
+            hasRoutePath(
+              GoRouter.of(context).configuration,
+              AppRoutes.showFeedPostEdit,
+            )
+            ? (feedId) => context.push<void>(
+                AppRoutes.showFeedPostEditOf(showId, '$feedId'),
+              )
             : null,
       ),
     );
@@ -881,6 +989,9 @@ final routerProvider = Provider<GoRouter>(
           usesChatFake: env.isDev && env.chatFakeEnabled,
         ),
         recruitPostCreateRoute(),
+        feedPostWriteRoute(editing: false),
+        feedNoticeListRoute(),
+        feedPostWriteRoute(editing: true),
         recruitPostEditRoute(usesConcertMock: env.usesConcertMock),
         recruitPostDetailRoute(usesConcertMock: env.usesConcertMock),
       ],
