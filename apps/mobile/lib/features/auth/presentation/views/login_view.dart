@@ -20,12 +20,20 @@ import 'terms_agreement_sheet.dart';
 /// 소셜 로그인 SDK를 붙이기 전이라 어느 버튼이든 임시 토큰으로 로그인한다 (`AuthService`).
 ///
 /// 로그인했지만 약관 동의 전(`nextStep` terms)이면 라우터가 이 화면에 머물게 하고,
-/// 이 화면이 약관 동의 시트를 띄운다 (docs/api/terms.md).
+/// 이 화면이 약관 동의 시트를 띄운다 (docs/api/terms.md). [holdTerms]인 동안은 미룬다.
 class LoginView extends ConsumerStatefulWidget {
-  const LoginView({super.key, required this.onViewTerm});
+  const LoginView({
+    super.key,
+    required this.onViewTerm,
+    this.holdTerms = false,
+  });
 
   /// 약관 동의 시트에서 "보기"를 눌렀다. 라우터가 약관 상세를 시트 위에 쌓는다.
   final ValueChanged<Term> onViewTerm;
+
+  /// 로그인 직후 다른 안내(알림 허용 팝업)가 먼저 뜨는 동안 약관 동의 시트를 미룬다.
+  /// false가 되면 그때 시트를 띄운다. 라우터가 정한다.
+  final bool holdTerms;
 
   static ValueKey<String> buttonKey(SocialProvider provider) =>
       ValueKey('login_${provider.name}');
@@ -45,6 +53,9 @@ class LoginView extends ConsumerStatefulWidget {
 class _LoginViewState extends ConsumerState<LoginView> {
   GlobalKey? _termsSheetKey;
 
+  /// 지금 계정이 약관 동의 전인지. 시트를 미루는 동안에도 기억해 둔다.
+  var _needsTerms = false;
+
   @override
   void initState() {
     super.initState();
@@ -57,9 +68,21 @@ class _LoginViewState extends ConsumerState<LoginView> {
             ? account?.accessToken
             : null;
       }),
-      (_, account) => _updateTermsSheet(account != null),
+      (_, account) {
+        _needsTerms = account != null;
+        _updateTermsSheet(_needsTerms && !widget.holdTerms);
+      },
       fireImmediately: true,
     );
+  }
+
+  @override
+  void didUpdateWidget(LoginView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.holdTerms == widget.holdTerms) return;
+    final show = _needsTerms && !widget.holdTerms;
+    // 이미 같은 상태면 시트를 닫았다 다시 열지 않는다.
+    if (show != (_termsSheetKey != null)) _updateTermsSheet(show);
   }
 
   /// 로그인 화면에 계속 머무르는 계정 교체·오류에서도 이전 계정의 시트를 닫는다.

@@ -26,6 +26,11 @@ import '../features/lineup/presentation/providers/lineup_providers.dart';
 import '../features/lineup/presentation/views/lineup_view.dart';
 import '../features/lineup/presentation/views/setlist_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
+import '../features/my_page/presentation/views/settings_view.dart';
+import '../features/notifications/presentation/view_models/notification_permission_view_model.dart';
+import '../features/notifications/presentation/views/notification_list_view.dart';
+import '../features/notifications/presentation/views/notification_permission_prompt.dart';
+import '../features/notifications/presentation/views/notification_settings_section.dart';
 import '../features/performances/data/repositories/dev_mock_concert_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
 import '../features/performances/models/host_band.dart';
@@ -86,6 +91,7 @@ Session? _activeSession(AsyncValue<Session?>? state) =>
 ///
 /// - 세션을 읽는 중 → 스플래시
 /// - 로그인 안 됨(복원 실패 포함) → 로그인 전 화면만, 나머지는 로그인으로
+/// - 로그인 됨 + [holdOnLogin](알림 허용 팝업에 아직 답하지 않음) + 로그인 화면 → 그대로 머문다
 /// - 로그인 됨 + 약관 동의 전(`nextStep` terms) → 로그인 화면에 머문다. 약관 동의 시트는 로그인 화면이 띄우고,
 ///   약관 상세는 그 위에 쌓인다. 나머지는 로그인으로
 /// - 로그인 됨 + 프로필 만들기 전(`nextStep` profile) → 프로필 정보·사진 화면만, 나머지는 프로필 정보로
@@ -97,6 +103,7 @@ String? sessionRedirect(
   AsyncValue<Session?> session,
   String location, {
   bool allowDevEntry = false,
+  bool holdOnLogin = false,
 }) {
   // dev 위젯 모음은 로그인과 상관없이 연다 (dev flavor 라우터에만 등록된다).
   if (location == AppRoutes.devWidgets) return null;
@@ -115,6 +122,8 @@ String? sessionRedirect(
         ? null
         : AppRoutes.login;
   }
+  // 로그인한 뒤 알림 허용 팝업에 답할 때까지 로그인 화면에 머문다 (약관 동의는 답한 뒤).
+  if (holdOnLogin && location == AppRoutes.login) return null;
   if (active.nextStep == NextStep.profile) {
     return _profileRoutes.contains(location)
         ? null
@@ -406,6 +415,14 @@ final routerProvider = Provider<GoRouter>(
     final isDev = env.isDev;
     final homeReselections = isDev ? ValueNotifier<int>(0) : null;
     final session = ValueNotifier(ref.read(sessionProvider));
+    // 알림 허용 팝업에 답하면 로그인 화면에서 다음 화면으로 보낸다.
+    final permissionAsked = ValueNotifier(0);
+    bool holdOnLogin() =>
+        ref.read(notificationPermissionViewModelProvider) != false;
+    ref.listen(
+      notificationPermissionViewModelProvider,
+      (_, _) => permissionAsked.value++,
+    );
     bool supportsLineupEditing(int concertId, {int? bandId}) {
       if (env.usesConcertMock && _activeSession(session.value) != null) {
         final concerts = ref.read(sessionConcertRepositoryProvider);
@@ -467,7 +484,7 @@ final routerProvider = Provider<GoRouter>(
     router = GoRouter(
       navigatorKey: rootNavigator,
       initialLocation: AppRoutes.splash,
-      refreshListenable: session,
+      refreshListenable: Listenable.merge([session, permissionAsked]),
       observers: [concertEditRouteObserver],
       redirect: (context, state) {
         final location = state.matchedLocation;
@@ -475,6 +492,7 @@ final routerProvider = Provider<GoRouter>(
           session.value,
           location,
           allowDevEntry: isDev,
+          holdOnLogin: holdOnLogin(),
         );
         final destination = AppRoutes.lineupDestination(state.uri);
         if (redirect != null && destination != null) {
@@ -543,9 +561,18 @@ final routerProvider = Provider<GoRouter>(
         GoRoute(
           path: AppRoutes.login,
           // push: 약관 상세를 로그인 화면·약관 동의 시트 위에 쌓아 뒤로 가면 시트로 돌아온다.
-          builder: (context, state) => LoginView(
-            onViewTerm: (term) =>
-                context.push(AppRoutes.termsDetailOf(term.id)),
+          // 로그인에 성공하면 로그인 화면에 머문 채 "알림을 받아볼까요?"를 먼저 한 번 묻고,
+          // 답한 뒤에 새 사용자의 약관 동의 시트를 띄운다.
+          builder: (context, state) => Consumer(
+            builder: (context, ref, _) => NotificationPermissionPrompt(
+              ready: _activeSession(ref.watch(sessionProvider)) != null,
+              child: LoginView(
+                holdTerms:
+                    ref.watch(notificationPermissionViewModelProvider) != false,
+                onViewTerm: (term) =>
+                    context.push(AppRoutes.termsDetailOf(term.id)),
+              ),
+            ),
           ),
         ),
         GoRoute(
@@ -641,6 +668,30 @@ final routerProvider = Provider<GoRouter>(
                 : context.go(AppRoutes.home),
           ),
         ),
+        // 홈 상단 톱니가 여는 설정. 하단 탭 없이 전체 화면이다.
+        GoRoute(
+          path: AppRoutes.settings,
+          builder: (context, state) => Consumer(
+            builder: (context, ref, _) => SettingsView(
+              onBack: () =>
+                  context.canPop() ? context.pop() : context.go(AppRoutes.home),
+              onSignOut: () async {
+                ref.read(chatSessionGateProvider.notifier).close();
+                await ref.read(sessionProvider.notifier).logout();
+              },
+              notifications: const NotificationSettingsSection(),
+              appVersion: ref.watch(appVersionProvider).value,
+            ),
+          ),
+        ),
+        // 홈 상단 종과 푸시 알림이 여는 알림 화면. 하단 탭 없이 전체 화면이다.
+        GoRoute(
+          path: AppRoutes.notifications,
+          builder: (context, state) => NotificationListView(
+            onBack: () =>
+                context.canPop() ? context.pop() : context.go(AppRoutes.home),
+          ),
+        ),
         // 하단 탭. 탭마다 스택을 따로 유지한다. 순서 = MainShell의 탭 순서.
         // 탭 안에서 이어지는 화면은 해당 branch의 routes 아래에 붙인다.
         StatefulShellRoute.indexedStack(
@@ -659,6 +710,9 @@ final routerProvider = Provider<GoRouter>(
                     HomeView home([Widget? operations]) => HomeView(
                       onCreateConcert: () => context.push(AppRoutes.showNew),
                       onFindRecruitments: () => context.go(AppRoutes.recruit),
+                      onOpenNotifications: () =>
+                          context.push(AppRoutes.notifications),
+                      onOpenSettings: () => context.push(AppRoutes.settings),
                       operations: operations,
                     );
                     return isDev
@@ -903,5 +957,6 @@ final routerProvider = Provider<GoRouter>(
     myConcertsRepositoryProvider,
     myConcertsViewModelProvider,
     concertCreationRepositoryProvider,
+    notificationPermissionViewModelProvider,
   ],
 );

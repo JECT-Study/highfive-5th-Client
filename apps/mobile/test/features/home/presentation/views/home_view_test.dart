@@ -20,6 +20,8 @@ void main() {
           home: HomeView(
             onCreateConcert: () => createConcert++,
             onFindRecruitments: () => findRecruitments++,
+            onOpenNotifications: () {},
+            onOpenSettings: () {},
           ),
         ),
       ),
@@ -41,11 +43,38 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
-        home: HomeView(onCreateConcert: () {}, onFindRecruitments: () {}),
+        home: HomeView(
+          onCreateConcert: () {},
+          onFindRecruitments: () {},
+          onOpenNotifications: () {},
+          onOpenSettings: () {},
+        ),
       ),
     );
     await tester.pumpAndSettle();
 
     expect(find.byKey(HomeView.createConcertKey), findsOneWidget);
+  });
+
+  testWidgets('상단 종은 알림, 톱니는 설정 콜백을 부른다', (tester) async {
+    usePhoneSize(tester);
+    var notifications = 0;
+    var settings = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: HomeView(
+          onCreateConcert: () {},
+          onFindRecruitments: () {},
+          onOpenNotifications: () => notifications++,
+          onOpenSettings: () => settings++,
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(HomeView.notificationsKey));
+    expect((notifications, settings), (1, 0));
+    await tester.tap(find.byKey(HomeView.settingsKey));
+    expect((notifications, settings), (1, 1));
   });
 }

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../../../shared/theme/app_spacing.dart';
 import '../../../../../shared/widgets/home/home_action_button.dart';
 import '../../../../../shared/widgets/home/home_list_row.dart';
-import '../../../../../shared/widgets/home/home_notice.dart';
 import '../../../../../shared/widgets/home/home_show_card.dart';
 import '../../../../../shared/widgets/home/home_show_card_small.dart';
 import '../../../../../shared/widgets/home/home_team_profile.dart';
@@ -92,16 +91,6 @@ class HomeGallerySection extends StatelessWidget {
               priceLabel: '팀당 약 20만원',
               onTap: () {},
             ),
-          ),
-        ),
-        GalleryItem(
-          code: 'HomeNotice',
-          figma: 'Notice (Property 1 = Default)',
-          child: HomeNotice(
-            tagLabel: '문의',
-            message: '오프비트가 0000공고에 문의했어요요요요요요용요요요',
-            timeLabel: '방금',
-            onTap: () {},
           ),
         ),
         GalleryItem(
