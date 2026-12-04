@@ -133,6 +133,7 @@ void main() {
       expect(post.recruitPostId, 7);
       expect(post.genres, [RecruitGenre.rock, RecruitGenre.indie]);
       expect(post.region, '서울 마포구');
+      expect(post.performDate, '2026-12-20');
       expect(post.closed, isFalse);
       expect(post.deadline, DateTime(2026, 12, 10));
       expect(post.careerLevel, RecruitCareerLevel.oneToThreeYears);
