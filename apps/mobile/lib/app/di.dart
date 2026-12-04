@@ -116,8 +116,9 @@ void setupDi(AppEnv env) {
     )
     ..registerFactory(() => ChatService(getIt<Dio>()))
     // 요청 취소 토큰·캐시·소켓은 로그인 세션마다 새로 만들고 함께 폐기한다.
-    ..registerFactory<ChatRepository>(
-      () => RemoteChatRepository(
+    ..registerFactoryParam<ChatRepository, String?, void>(
+      (viewerUserId, _) => RemoteChatRepository(
+        viewerUserId: viewerUserId,
         service: getIt<ChatService>(),
         myBands: MyBandMembershipRepository(getIt<HostBandService>()),
         socket: StompChatSocket(url: env.chatSocketUrl),

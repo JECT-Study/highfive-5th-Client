@@ -47,6 +47,7 @@ import '../features/ticketing/presentation/views/ticket_management_preview.dart'
 import '../shared/theme/app_colors.dart';
 import 'band_profile_inquiry_button.dart';
 import 'chat_composition.dart';
+import 'concert_chat_entry.dart';
 import 'concert_creation_entry.dart';
 import 'dev_home_demo.dart';
 import 'dev_mock_concert_session.dart';
@@ -154,7 +155,10 @@ int? _positiveIdFrom(String showId) =>
 /// 공연 페이지(`/shows/:showId`). 하단 탭 밖에 등록해 탭 바 없이 전체 화면으로 연다 (Figma 정보탭).
 /// 정보 수정은 수정 화면(`AppRoutes.showEdit`)이 같은 라우트 표에 있을 때만 그 화면으로 push한다.
 /// 스택에 이전 화면이 없으면(`go`로 바로 연 경우 등) 상단 버튼과 시스템 뒤로 가기 모두 홈으로 간다.
-GoRoute concertShowRoute() => GoRoute(
+GoRoute concertShowRoute({
+  bool usesConcertMock = false,
+  bool usesChatFake = false,
+}) => GoRoute(
   path: AppRoutes.show,
   builder: (context, state) {
     final showId = state.pathParameters['showId']!;
@@ -171,6 +175,21 @@ GoRoute concertShowRoute() => GoRoute(
       },
       child: ConcertDetailView(
         concertId: concertId,
+        chatAction:
+            concertId != null &&
+                !usesChatFake &&
+                !(usesConcertMock &&
+                    concertId == DevMockConcertRepository.mockConcertId) &&
+                hasRoutePath(
+                  GoRouter.of(context).configuration,
+                  AppRoutes.chatRoom,
+                )
+            ? ConcertChatEntry(
+                key: ValueKey(concertId),
+                concertId: concertId,
+                onOpen: (id) => context.push<void>(AppRoutes.chatRoomOf(id)),
+              )
+            : null,
         onViewLineup:
             concertId != null &&
                 hasRoutePath(
@@ -732,7 +751,10 @@ final routerProvider = Provider<GoRouter>(
                                 return ConcertChatRoomView(
                                   roomId: roomId,
                                   demoControls: controls,
-                                  onBack: () => context.go(AppRoutes.chat),
+                                  onBack: () => context.canPop()
+                                      ? context.pop()
+                                      : context.go(AppRoutes.chat),
+                                  onLeft: () => context.go(AppRoutes.chat),
                                   onMembers: () => context.push(
                                     AppRoutes.chatMembersOf(roomId),
                                   ),
@@ -740,6 +762,7 @@ final routerProvider = Provider<GoRouter>(
                               }
                               return InquiryChatView(
                                 roomId: roomId,
+                                onLeft: () => context.go(AppRoutes.chat),
                                 demoControls: controls,
                                 onBack: () => context.canPop()
                                     ? context.pop()
@@ -875,7 +898,10 @@ final routerProvider = Provider<GoRouter>(
             );
           },
         ),
-        concertShowRoute(),
+        concertShowRoute(
+          usesConcertMock: env.usesConcertMock,
+          usesChatFake: env.isDev && env.chatFakeEnabled,
+        ),
         concertBandRoute(
           usesConcertMock: env.usesConcertMock,
           usesChatFake: env.isDev && env.chatFakeEnabled,
