@@ -614,9 +614,6 @@ final routerProvider = Provider<GoRouter>(
                       path: 'photo',
                       builder: (context, state) => BandPhotoView(
                         onBack: () => context.pop(),
-                        // 사진·정보 2를 닫고 정보 1로 돌아가 이름을 다시 확인한다.
-                        onNameTaken: () =>
-                            context.go(AppRoutes.onboardingBandNew),
                         // 밴드가 생겼다: 서버 규칙상 다음은 홈이다 (docs/api/band-create.md).
                         // 세션이 바뀌면 redirect가 홈으로 옮긴다.
                         onCreated: (_) => ref

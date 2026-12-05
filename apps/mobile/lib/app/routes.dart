@@ -19,7 +19,7 @@ abstract final class AppRoutes {
   static const onboardingProfilePhoto = '/onboarding/profile/photo';
   // 밴드 시작: 새 밴드 만들기·코드로 합류하기 고르기.
   static const onboardingBand = '/onboarding/band';
-  // 새 밴드 만들기 1(이름·장르·연주 기간·팀원 수). 밴드 시작 위에 쌓는다 (push).
+  // 새 밴드 만들기 1(이름·장르·연주 기간). 밴드 시작 위에 쌓는다 (push).
   static const onboardingBandNew = '/onboarding/band/new';
   // 새 밴드 만들기 2(포지션·지역·소개). 1 위에 쌓는다 (push).
   static const onboardingBandNewDetails = '/onboarding/band/new/details';
