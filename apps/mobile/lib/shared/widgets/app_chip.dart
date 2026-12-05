@@ -10,7 +10,7 @@ const _chipBorderWidth = 1.0;
 
 /// Figma `Chip` 선택형 버튼. 선택지를 고르거나 목록을 거를 때 쓴다.
 ///
-/// 선택 전은 흰 바탕 + 테두리, 선택 후는 진한 바탕 + 흰 글자.
+/// 선택 상태에 따라 테마의 선택 배경·글자색을 사용한다.
 /// 하나만 고르기·여러 개 고르기 규칙은 화면(ViewModel)이 정하고, 이 위젯은 [selected]를 그대로 보여준다.
 /// 누를 수 없는 상태 표시는 Chip이 아니라 `AppTag`를 쓴다.
 class AppChip extends StatelessWidget {
@@ -28,9 +28,19 @@ class AppChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final background = selected ? colors.labelNormal : colors.backgroundNormal;
-    final foreground = selected ? colors.staticWhite : colors.labelNormal;
-    final borderColor = selected ? colors.labelNormal : colors.lineStrong;
+    final background = selected
+        ? colors.selectionBackground
+        : colors.raisedSurface;
+    final foreground = selected
+        ? colors.selectionForeground
+        : colors.labelNormal;
+    final borderColor = selected
+        ? colors.selectionBackground
+        : colors.controlBorder;
+    // 라이트 칩은 테두리 1px 바깥까지 여백에 포함하고, 다크 칩은 색면 안에서 잰다.
+    final inset = colors.controlBorder == colors.raisedSurface
+        ? 0.0
+        : _chipBorderWidth;
 
     return Semantics(
       button: true,
@@ -44,9 +54,9 @@ class AppChip extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppChipTokens.paddingX + _chipBorderWidth,
-              vertical: AppChipTokens.paddingY + _chipBorderWidth,
+            padding: EdgeInsets.symmetric(
+              horizontal: AppChipTokens.paddingX + inset,
+              vertical: AppChipTokens.paddingY + inset,
             ),
             child: Text(
               label,

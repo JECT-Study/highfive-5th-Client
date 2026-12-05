@@ -23,7 +23,10 @@ class AppCheckbox extends StatelessWidget {
     final enabled = onChanged != null;
     // 비활성: Figma check=Disabled (바탕 Interaction/Disabled, 테두리 Label/Disabled).
     // 체크된 비활성은 Figma에 없어 같은 테두리색을 바탕으로 채운다.
-    final borderColor = enabled ? colors.labelNeutral : colors.labelDisable;
+    final enabledBorder = checked
+        ? colors.checkboxSelectedFill
+        : colors.labelNeutral;
+    final borderColor = enabled ? enabledBorder : colors.labelDisable;
     final fillColor = checked
         ? borderColor
         : (enabled ? null : colors.interactionDisable);
@@ -45,7 +48,9 @@ class AppCheckbox extends StatelessWidget {
             ? AppIcon(
                 AppIcons.check,
                 size: AppSelectionTokens.checkboxSize,
-                color: colors.staticWhite,
+                color: enabled
+                    ? colors.selectionForeground
+                    : colors.staticWhite,
               )
             : null,
       ),
@@ -80,7 +85,7 @@ class AppRadio extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: selected ? colors.labelNormal : null,
+          color: selected ? colors.selectionBackground : null,
           border: selected
               ? null
               : Border.all(color: colors.interactionInactive),
@@ -91,7 +96,7 @@ class AppRadio extends StatelessWidget {
                 height: AppSelectionTokens.radioDotSize,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: colors.staticWhite,
+                  color: colors.selectionForeground,
                 ),
               )
             : null,
@@ -100,7 +105,7 @@ class AppRadio extends StatelessWidget {
   }
 }
 
-/// Figma `Toggle`. 켜면 진한 바탕, 끄면 옅은 바탕에 흰 원이 오른쪽·왼쪽으로 간다.
+/// Figma `Toggle`. 켜면 손잡이가 오른쪽으로 이동하고 강조색을 표시한다.
 class AppToggle extends StatelessWidget {
   const AppToggle({
     super.key,
@@ -136,7 +141,7 @@ class AppToggle extends StatelessWidget {
               ),
               alignment: checked ? Alignment.centerRight : Alignment.centerLeft,
               decoration: BoxDecoration(
-                color: checked ? colors.labelStrong : colors.labelAssistive,
+                color: checked ? colors.actionFill : colors.labelAssistive,
                 borderRadius: BorderRadius.circular(
                   AppSelectionTokens.toggleHeight,
                 ),
@@ -146,7 +151,7 @@ class AppToggle extends StatelessWidget {
                 height: AppSelectionTokens.toggleThumbSize,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: colors.staticWhite,
+                  color: checked ? colors.actionForeground : colors.staticWhite,
                 ),
               ),
             ),

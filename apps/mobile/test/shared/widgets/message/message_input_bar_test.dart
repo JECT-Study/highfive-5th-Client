@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_icon.dart';
 import 'package:highfive/shared/widgets/message/message_input_bar.dart';
 
 Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
@@ -11,6 +13,46 @@ Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
 );
 
 void main() {
+  testWidgets('메시지 입력창과 보내기 아이콘은 현재 표면과 전경 역할을 따른다', (tester) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    for (final theme in [AppTheme.light, AppTheme.concertDark]) {
+      final colors = theme.extension<AppColors>()!;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: MessageInputBar(
+              controller: controller,
+              hintText: '',
+              sendLabel: 'send',
+              onSend: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final container = tester.widget<Container>(
+        find
+            .descendant(
+              of: find.byType(MessageInputBar),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      expect(
+        (container.decoration! as BoxDecoration).color,
+        colors.raisedSurface,
+      );
+      for (final input in ['', 'sample']) {
+        controller.text = input;
+        await tester.pump();
+        final icon = tester.widget<AppIcon>(find.byType(AppIcon));
+        expect(icon.color, colors.iconNormal);
+      }
+    }
+  });
+
   testWidgets('글자가 없거나 공백뿐이면 보내기를 눌러도 onSend를 부르지 않는다', (tester) async {
     final controller = TextEditingController();
     addTearDown(controller.dispose);

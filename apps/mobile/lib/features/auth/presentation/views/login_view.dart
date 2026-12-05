@@ -15,8 +15,8 @@ import '../view_models/login_view_model.dart';
 import '../view_models/session_view_model.dart';
 import 'terms_agreement_sheet.dart';
 
-/// 로그인 화면 (Figma `계정-회원가입`, node `1372:6594`).
-/// 디자이너 확인 전이라 토큰에 없는 시안 값도 [_Draft]에 모아 시안과 똑같이 맞춘다.
+/// 로그인 화면 (Figma `계정-회원가입`, 라이트 `1372:6594`, 다크 `2216:140022`).
+/// 시안에서 정한 화면 전용 치수는 [_Draft]에 모은다.
 /// 소셜 로그인 SDK를 붙이기 전이라 어느 버튼이든 임시 토큰으로 로그인한다 (`AuthService`).
 ///
 /// 로그인했지만 약관 동의 전(`nextStep` terms)이면 라우터가 이 화면에 머물게 하고,
@@ -137,7 +137,7 @@ class _LoginViewState extends ConsumerState<LoginView> {
                           ],
                         ),
                       ),
-                      _DraftButtonTheme(
+                      _LoginButtonTheme(
                         child: Column(
                           children: [
                             _LoginButton(
@@ -177,7 +177,7 @@ class _LoginViewState extends ConsumerState<LoginView> {
                               '로그인에 문제가 있으신가요?',
                               textAlign: TextAlign.center,
                               style: context.textStyles.body1Medium.copyWith(
-                                color: _Draft.gray,
+                                color: context.colors.mutedCaption,
                               ),
                             ),
                           ],
@@ -195,13 +195,8 @@ class _LoginViewState extends ConsumerState<LoginView> {
   }
 }
 
-/// Figma 로그인 시안 값 중 토큰과 다른 것. 디자이너 확인 전 임시로 시안에 맞춘다.
-/// 확정되면 토큰으로 옮기거나(docs/design-tokens.md 2절) 토큰 값으로 바꾸고 이 클래스를 지운다.
-/// 시안 값과 토큰 값 비교는 docs/design-tokens.md "Figma 화면과 어긋난 값 → 로그인".
+/// 공통 규격과 다른 로그인 시안의 배치와 글자 치수.
 abstract final class _Draft {
-  static const ink = Color(0xFF1A1A1A); // 카카오 버튼 바탕, Apple·Google 글자
-  static const buttonBorder = Color(0xFFC5C5C5); // Apple·Google 버튼 테두리
-  static const gray = Color(0xFF7F7F7F); // 부제목·도움말 글자
   static const titleSize = 26.0;
   static const subtitleLineHeight = 1.5;
   static const logoGap = 28.0; // 로고 ↔ 제목
@@ -211,26 +206,26 @@ abstract final class _Draft {
   static const buttonsBottom = 110.0; // 마지막 버튼 → 홈 인디케이터 위 (시안 144 - 34)
 }
 
-/// 로그인 버튼만 시안 색·글자 굵기로 그리도록 AppButton이 읽는 토큰을 이 아래에서만 바꾼다.
-/// fill 바탕(label.strong)·weak 글자(label.neutral) → [_Draft.ink], weak 테두리(line.neutral) → [_Draft.buttonBorder],
-/// 버튼 글자 Title-2(B)·Title-2(R) → Title-2(SB).
-class _DraftButtonTheme extends StatelessWidget {
-  const _DraftButtonTheme({required this.child});
+/// 공용 버튼에 현재 팔레트의 소셜 로그인 색과 SemiBold 글자 스타일을 적용한다.
+class _LoginButtonTheme extends StatelessWidget {
+  const _LoginButtonTheme({required this.child});
 
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = context.colors;
     final textStyles = context.textStyles;
     return Theme(
       data: theme.copyWith(
         extensions: [
           ...theme.extensions.values,
-          context.colors.copyWith(
-            labelStrong: _Draft.ink,
-            labelNeutral: _Draft.ink,
-            lineNeutral: _Draft.buttonBorder,
+          colors.copyWith(
+            actionFill: colors.brandedActionFill,
+            actionForeground: colors.brandedActionForeground,
+            weakActionForeground: colors.outlinedActionText,
+            weakActionBorder: colors.outlinedActionBorder,
           ),
           textStyles.copyWith(
             title2Bold: textStyles.title2SemiBold,
@@ -290,7 +285,7 @@ class _Intro extends StatelessWidget {
           textAlign: TextAlign.center,
           style: textStyles.body1Medium.copyWith(
             height: _Draft.subtitleLineHeight,
-            color: _Draft.gray,
+            color: context.colors.mutedCaption,
           ),
         ),
       ],
