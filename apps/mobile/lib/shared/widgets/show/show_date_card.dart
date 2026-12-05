@@ -66,7 +66,7 @@ class ShowDateCard extends StatelessWidget {
       weekdayColor,
     ) = type == ShowDateCardType.normal
         ? (colors.fillStrong, colors.labelNormal, colors.labelAlternative)
-        : (colors.labelNormal, colors.staticWhite, colors.labelAssistive);
+        : (colors.labelNormal, colors.onEmphasis, colors.onEmphasis);
     final hasInfo = details.isNotEmpty || bandLabel != null || tags.isNotEmpty;
 
     return Semantics(

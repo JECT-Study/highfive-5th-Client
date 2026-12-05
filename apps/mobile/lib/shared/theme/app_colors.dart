@@ -1,28 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// 원시(primitive) 팔레트. Figma 디자인 시스템 Primitive와 같은 이름·값 (v4 색상변경V3 반영).
-/// 이 파일 밖에서 쓰지 않는다. 아직 안 쓰는 원시 값(gray.800 외 gray.*)은 docs 표에만 있고, 쓸 때 여기에 추가한다.
-///
-/// 값의 기준은 `docs/design-tokens.md`이고,
-/// `apps/web/src/shared/styles/tokens.css`와 같은 값을 유지한다.
-abstract final class _Palette {
-  static const pink50 = Color(0xFFFFD6E9);
-  static const pink300 = Color(0xFFFF5FA6);
-  static const pink500 = Color(0xFFFF2F8C);
-  static const pink600 = Color(0xFFDC136C);
-  static const pink700 = Color(0xFF8E0341);
-  static const blue50 = Color(0xFFE9F4FF);
-  static const blue500 = Color(0xFF2F97FF);
-  static const blue600 = Color(0xFF2887E6);
-  static const blue700 = Color(0xFF1A6EC2);
-  static const gray800 = Color(0xFF0B0B0C);
-  static const white = Color(0xFFFFFFFF);
-  static const black = Color(0xFF000000);
-}
+part 'app_color_palettes.generated.dart';
 
-/// 의미(semantic) 색 토큰. 이름은 Figma Semantic 이름을 camelCase로 옮긴 것.
-/// 위젯은 `context.colors.labelNormal`처럼 이것만 쓰고 hex 값이나 `Colors.*`를 직접 쓰지 않는다.
-/// Figma Semantic 값이 Primitive에 없으면 여기에 값을 그대로 둔다.
+/// 색 역할의 값은 design/colors.json에서 생성한다. 화면은 context.colors로 역할을 읽는다.
 @immutable
 class AppColors extends ThemeExtension<AppColors> {
   const AppColors({
@@ -63,47 +43,39 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.blue600,
     required this.blue700,
     required this.gray800,
+    required this.actionFill,
+    required this.controlBorder,
+    required this.weakActionBorder,
+    required this.weakActionForeground,
+    required this.disabledActionFill,
+    required this.disabledActionForeground,
+    required this.brandLink,
+    required this.accentSubtle,
+    required this.accentStrong,
+    required this.accentText,
+    required this.actionForeground,
+    required this.actionSecondary,
+    required this.selectionBackground,
+    required this.selectionForeground,
+    required this.checkboxSelectedFill,
+    required this.infoForeground,
+    required this.iconNormal,
+    required this.onEmphasis,
+    required this.raisedSurface,
+    required this.navSelectedIcon,
+    required this.navInactive,
+    required this.shortcutFill,
+    required this.shortcutForeground,
+    required this.shortcutOutline,
+    required this.outlinedActionText,
+    required this.outlinedActionBorder,
+    required this.mutedCaption,
+    required this.brandedActionFill,
+    required this.brandedActionForeground,
   });
 
-  static const light = AppColors(
-    labelNormal: Color(0xFF171719), // Label/Normal
-    labelStrong: _Palette.black, // Label/Strong
-    labelNeutral: Color(0xFF47484C), // Label/Neutral
-    labelAlternative: Color(0xFF6E6E73), // Label/Alternative
-    labelAssistive: Color(0xFFB9B9B9), // Label/Assistive
-    labelDisable: Color(0xFFDFDFE0), // Label/Disable
-    backgroundNormal: _Palette.white, // Background/Normal/Normal
-    backgroundAlternative: Color(0xFFF7F7F8), // Background/Normal/Alternative
-    backgroundWarning: Color(0xFFFFE7E7), // Background/Normal/Warning
-    interactionInactive: Color(0xFF989BA2), // Interaction/Inactive
-    interactionDisable: Color(0xFFF4F4F5), // Interaction/Disable
-    lineNormal: Color(0xFFE0E0E2), // Line/Normal
-    lineNeutral: Color(0xFFE8E8EA), // Line/Neutral
-    lineAlternative: Color(0xFFF4F4F5), // Line/Alternative
-    lineStrong: Color(0xFFD9D9D9), // Line/Strong
-    statusPositive: Color(0xFF00BF40), // Status/Positive
-    statusCautionary: Color(0xFFFF9200), // Status/Cautionary
-    statusDestructive: Color(0xFFDB1F25), // Status/Destructive
-    inversePrimary: Color(0xFF3385FF), // Inverse/Primary
-    inverseBackground: Color(0xFF1B1C1E), // Inverse/Background
-    inverseLabel: Color(0xFFF7F7F8), // Inverse/Label
-    staticWhite: _Palette.white, // Static/White
-    staticBlack: _Palette.black, // Static/Black
-    fillNormal: Color(0xFFF4F4F5), // Fill/Normal
-    fillStrong: Color(0xFFE8E8EA), // Fill/Strong
-    fillAlternative: Color(0x0D70737C), // Fill/Alternative (5%)
-    materialDimmer: Color(0x85171719), // Material/Dimmer (52%)
-    pink50: _Palette.pink50, // Primary-Pink/50
-    pink300: _Palette.pink300, // Primary-Pink/300
-    pink500: _Palette.pink500, // Primary-Pink/500
-    pink600: _Palette.pink600, // Primary-Pink/600
-    pink700: _Palette.pink700, // Primary-Pink/700
-    blue50: _Palette.blue50, // Primary-Blue/50
-    blue500: _Palette.blue500, // Primary-Blue/500
-    blue600: _Palette.blue600, // Primary-Blue/600
-    blue700: _Palette.blue700, // Primary-Blue/700
-    gray800: _Palette.gray800, // Neutral/Gray-800 (아이콘 기본색)
-  );
+  static const light = _lightColors;
+  static const concertDark = _concertDarkColors;
 
   final Color labelNormal;
   final Color labelStrong;
@@ -142,6 +114,36 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color blue600;
   final Color blue700;
   final Color gray800;
+
+  final Color actionFill;
+  final Color controlBorder;
+  final Color weakActionBorder;
+  final Color weakActionForeground;
+  final Color disabledActionFill;
+  final Color disabledActionForeground;
+  final Color brandLink;
+  final Color accentSubtle;
+  final Color accentStrong;
+  final Color accentText;
+  final Color actionForeground;
+  final Color actionSecondary;
+  final Color selectionBackground;
+  final Color selectionForeground;
+  final Color checkboxSelectedFill;
+  final Color infoForeground;
+  final Color iconNormal;
+  final Color onEmphasis;
+  final Color raisedSurface;
+  final Color navSelectedIcon;
+  final Color navInactive;
+  final Color shortcutFill;
+  final Color shortcutForeground;
+  final Color shortcutOutline;
+  final Color outlinedActionText;
+  final Color outlinedActionBorder;
+  final Color mutedCaption;
+  final Color brandedActionFill;
+  final Color brandedActionForeground;
 
   @override
   AppColors copyWith({
@@ -182,6 +184,35 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? blue600,
     Color? blue700,
     Color? gray800,
+    Color? actionFill,
+    Color? controlBorder,
+    Color? weakActionBorder,
+    Color? weakActionForeground,
+    Color? disabledActionFill,
+    Color? disabledActionForeground,
+    Color? brandLink,
+    Color? accentSubtle,
+    Color? accentStrong,
+    Color? accentText,
+    Color? actionForeground,
+    Color? actionSecondary,
+    Color? selectionBackground,
+    Color? selectionForeground,
+    Color? checkboxSelectedFill,
+    Color? infoForeground,
+    Color? iconNormal,
+    Color? onEmphasis,
+    Color? raisedSurface,
+    Color? navSelectedIcon,
+    Color? navInactive,
+    Color? shortcutFill,
+    Color? shortcutForeground,
+    Color? shortcutOutline,
+    Color? outlinedActionText,
+    Color? outlinedActionBorder,
+    Color? mutedCaption,
+    Color? brandedActionFill,
+    Color? brandedActionForeground,
   }) {
     return AppColors(
       labelNormal: labelNormal ?? this.labelNormal,
@@ -222,6 +253,37 @@ class AppColors extends ThemeExtension<AppColors> {
       blue600: blue600 ?? this.blue600,
       blue700: blue700 ?? this.blue700,
       gray800: gray800 ?? this.gray800,
+      actionFill: actionFill ?? this.actionFill,
+      controlBorder: controlBorder ?? this.controlBorder,
+      weakActionBorder: weakActionBorder ?? this.weakActionBorder,
+      weakActionForeground: weakActionForeground ?? this.weakActionForeground,
+      disabledActionFill: disabledActionFill ?? this.disabledActionFill,
+      disabledActionForeground:
+          disabledActionForeground ?? this.disabledActionForeground,
+      brandLink: brandLink ?? this.brandLink,
+      accentSubtle: accentSubtle ?? this.accentSubtle,
+      accentStrong: accentStrong ?? this.accentStrong,
+      accentText: accentText ?? this.accentText,
+      actionForeground: actionForeground ?? this.actionForeground,
+      actionSecondary: actionSecondary ?? this.actionSecondary,
+      selectionBackground: selectionBackground ?? this.selectionBackground,
+      selectionForeground: selectionForeground ?? this.selectionForeground,
+      checkboxSelectedFill: checkboxSelectedFill ?? this.checkboxSelectedFill,
+      infoForeground: infoForeground ?? this.infoForeground,
+      iconNormal: iconNormal ?? this.iconNormal,
+      onEmphasis: onEmphasis ?? this.onEmphasis,
+      raisedSurface: raisedSurface ?? this.raisedSurface,
+      navSelectedIcon: navSelectedIcon ?? this.navSelectedIcon,
+      navInactive: navInactive ?? this.navInactive,
+      shortcutFill: shortcutFill ?? this.shortcutFill,
+      shortcutForeground: shortcutForeground ?? this.shortcutForeground,
+      shortcutOutline: shortcutOutline ?? this.shortcutOutline,
+      outlinedActionText: outlinedActionText ?? this.outlinedActionText,
+      outlinedActionBorder: outlinedActionBorder ?? this.outlinedActionBorder,
+      mutedCaption: mutedCaption ?? this.mutedCaption,
+      brandedActionFill: brandedActionFill ?? this.brandedActionFill,
+      brandedActionForeground:
+          brandedActionForeground ?? this.brandedActionForeground,
     );
   }
 
@@ -302,6 +364,87 @@ class AppColors extends ThemeExtension<AppColors> {
       blue600: Color.lerp(blue600, other.blue600, t)!,
       blue700: Color.lerp(blue700, other.blue700, t)!,
       gray800: Color.lerp(gray800, other.gray800, t)!,
+      actionFill: Color.lerp(actionFill, other.actionFill, t)!,
+      controlBorder: Color.lerp(controlBorder, other.controlBorder, t)!,
+      weakActionBorder: Color.lerp(
+        weakActionBorder,
+        other.weakActionBorder,
+        t,
+      )!,
+      weakActionForeground: Color.lerp(
+        weakActionForeground,
+        other.weakActionForeground,
+        t,
+      )!,
+      disabledActionFill: Color.lerp(
+        disabledActionFill,
+        other.disabledActionFill,
+        t,
+      )!,
+      disabledActionForeground: Color.lerp(
+        disabledActionForeground,
+        other.disabledActionForeground,
+        t,
+      )!,
+      brandLink: Color.lerp(brandLink, other.brandLink, t)!,
+      accentSubtle: Color.lerp(accentSubtle, other.accentSubtle, t)!,
+      accentStrong: Color.lerp(accentStrong, other.accentStrong, t)!,
+      accentText: Color.lerp(accentText, other.accentText, t)!,
+      actionForeground: Color.lerp(
+        actionForeground,
+        other.actionForeground,
+        t,
+      )!,
+      actionSecondary: Color.lerp(actionSecondary, other.actionSecondary, t)!,
+      selectionBackground: Color.lerp(
+        selectionBackground,
+        other.selectionBackground,
+        t,
+      )!,
+      selectionForeground: Color.lerp(
+        selectionForeground,
+        other.selectionForeground,
+        t,
+      )!,
+      checkboxSelectedFill: Color.lerp(
+        checkboxSelectedFill,
+        other.checkboxSelectedFill,
+        t,
+      )!,
+      infoForeground: Color.lerp(infoForeground, other.infoForeground, t)!,
+      iconNormal: Color.lerp(iconNormal, other.iconNormal, t)!,
+      onEmphasis: Color.lerp(onEmphasis, other.onEmphasis, t)!,
+      raisedSurface: Color.lerp(raisedSurface, other.raisedSurface, t)!,
+      navSelectedIcon: Color.lerp(navSelectedIcon, other.navSelectedIcon, t)!,
+      navInactive: Color.lerp(navInactive, other.navInactive, t)!,
+      shortcutFill: Color.lerp(shortcutFill, other.shortcutFill, t)!,
+      shortcutForeground: Color.lerp(
+        shortcutForeground,
+        other.shortcutForeground,
+        t,
+      )!,
+      shortcutOutline: Color.lerp(shortcutOutline, other.shortcutOutline, t)!,
+      outlinedActionText: Color.lerp(
+        outlinedActionText,
+        other.outlinedActionText,
+        t,
+      )!,
+      outlinedActionBorder: Color.lerp(
+        outlinedActionBorder,
+        other.outlinedActionBorder,
+        t,
+      )!,
+      mutedCaption: Color.lerp(mutedCaption, other.mutedCaption, t)!,
+      brandedActionFill: Color.lerp(
+        brandedActionFill,
+        other.brandedActionFill,
+        t,
+      )!,
+      brandedActionForeground: Color.lerp(
+        brandedActionForeground,
+        other.brandedActionForeground,
+        t,
+      )!,
     );
   }
 }

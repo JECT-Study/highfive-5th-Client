@@ -13,6 +13,7 @@ class AppStepProgress extends StatelessWidget {
     required this.total,
     this.title,
     this.trailingLabel,
+    this.compact = false,
   }) : assert(total > 0 && current >= 0 && current <= total);
 
   final int current;
@@ -20,14 +21,17 @@ class AppStepProgress extends StatelessWidget {
   final String? title;
   final String? trailingLabel;
 
+  /// 화면이 자체 여백을 제공할 때는 막대 바깥 여백을 제거한다.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textStyles = context.textStyles;
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppProgressTokens.paddingX,
-      ),
+      padding: compact
+          ? EdgeInsets.zero
+          : const EdgeInsets.symmetric(horizontal: AppProgressTokens.paddingX),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -53,14 +57,18 @@ class AppStepProgress extends StatelessWidget {
               ],
             ),
           Padding(
-            padding: const EdgeInsets.only(
-              top: AppProgressTokens.barPaddingTop,
-              bottom: AppProgressTokens.barPaddingBottom,
-            ),
+            padding: compact
+                ? EdgeInsets.zero
+                : const EdgeInsets.only(
+                    top: AppProgressTokens.barPaddingTop,
+                    bottom: AppProgressTokens.barPaddingBottom,
+                  ),
             child: Semantics(
               value: '$current/$total',
               child: Row(
-                spacing: AppProgressTokens.segmentGap,
+                spacing: compact
+                    ? AppProgressTokens.compactSegmentGap
+                    : AppProgressTokens.segmentGap,
                 children: [
                   for (var i = 0; i < total; i++)
                     Expanded(
@@ -68,7 +76,7 @@ class AppStepProgress extends StatelessWidget {
                         height: AppProgressTokens.segmentHeight,
                         decoration: BoxDecoration(
                           color: i < current
-                              ? colors.labelNormal
+                              ? colors.selectionBackground
                               : colors.fillStrong,
                           borderRadius: BorderRadius.circular(
                             AppProgressTokens.segmentRadius,

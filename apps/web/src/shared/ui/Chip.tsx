@@ -6,7 +6,7 @@ type ChipProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-pressed'> &
 };
 
 /**
- * Figma `Chip` 선택형 버튼. 선택 전은 흰 바탕 + 테두리, 선택 후는 진한 바탕 + 흰 글자.
+ * Figma `Chip` 선택형 버튼. 선택하면 테마의 선택 배경과 글자색을 함께 적용한다.
  * 하나만·여러 개 고르기 규칙은 화면이 정하고, 이 컴포넌트는 `selected`를 aria-pressed로 보여준다.
  * 누를 수 없는 상태 표시는 Chip이 아니라 `Tag`를 쓴다.
  */

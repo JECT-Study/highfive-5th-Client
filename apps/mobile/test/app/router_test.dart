@@ -30,7 +30,6 @@ import 'package:highfive/features/auth/presentation/views/terms_agreement_sheet.
 import 'package:highfive/features/bands/data/repositories/band_repository.dart';
 import 'package:highfive/features/bands/data/services/band_service.dart';
 import 'package:highfive/features/bands/models/band_draft.dart';
-import 'package:highfive/features/bands/models/band_name_check_result.dart';
 import 'package:highfive/features/bands/models/band_options.dart';
 import 'package:highfive/features/bands/models/created_band.dart';
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
@@ -144,7 +143,7 @@ class _FakeGoogleAuthService extends GoogleAuthService {
   Future<String?> login() async => 'google-token';
 }
 
-/// 서버 대신 선택지·이름 확인·생성 결과를 돌려준다.
+/// 서버 대신 선택지와 생성 결과를 돌려준다.
 class _FakeBandRepository extends BandRepository {
   _FakeBandRepository() : super(BandService(Dio()));
 
@@ -159,8 +158,9 @@ class _FakeBandRepository extends BandRepository {
   );
 
   @override
-  Future<BandNameCheckResult> checkName(String name) async =>
-      BandNameCheckResult.available;
+  Future<List<BandOption>> fetchDistricts(String regionCode) async => [
+    (code: '11440', label: '마포구'),
+  ];
 
   @override
   Future<CreatedBand> createBand(BandDraft draft) async {
@@ -432,10 +432,8 @@ void main() {
 
     await tester.tap(find.byKey(BandStartView.createCardKey));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(BandBasicsView.nameFieldKey), '새벽세시');
+    await tester.enterText(find.byKey(BandBasicsView.nameFieldKey), '새벽 세시');
     await tester.pump();
-    await tester.tap(find.byKey(BandBasicsView.checkButtonKey));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('록'));
     // 휴대폰 크기에서는 아래 항목이 화면 밖에 있어 스크롤해 누른다.
     await tester.ensureVisible(find.text('1~3년'));
@@ -450,6 +448,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('서울').last);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('마포구'));
+    await tester.tap(find.text('마포구'));
+    await tester.pump();
     await tester.ensureVisible(
       find.byKey(BandDetailsView.introductionFieldKey),
     );
@@ -463,7 +464,9 @@ void main() {
 
     await tester.tap(find.byKey(BandPhotoView.submitButtonKey));
     await tester.pumpAndSettle();
-    expect(bands.created.single.name, '새벽세시');
+    expect(bands.created.single.name, '새벽 세시');
+    expect(bands.created.single.regionCode, 'SEOUL');
+    expect(bands.created.single.districtCodes, ['11440']);
     expect(find.text('K7QX'), findsOneWidget);
 
     await tester.tap(find.text('다음'));

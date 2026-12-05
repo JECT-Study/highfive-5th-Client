@@ -31,15 +31,11 @@ class BandPhotoView extends ConsumerWidget {
   const BandPhotoView({
     super.key,
     required this.onBack,
-    required this.onNameTaken,
     required this.onCreated,
   });
 
   /// 밴드 정보 2로 돌아간다.
   final VoidCallback onBack;
-
-  /// 만드는 사이 이름을 다른 밴드가 가져갔다. 밴드 정보 1로 돌려보낸다.
-  final VoidCallback onNameTaken;
 
   /// 밴드를 만들고 방 코드 팝업을 닫았다. 라우터가 홈으로 옮긴다.
   final ValueChanged<CreatedBand> onCreated;
@@ -57,7 +53,7 @@ class BandPhotoView extends ConsumerWidget {
     ref.listen(bandCreateViewModelProvider, (previous, next) {
       if (previous?.creating != true || next.creating) return;
       if (next.created case final band?) {
-        _showCreated(context, band, next.memberCount);
+        _showCreated(context, band);
       } else if (next.failure case final failure?) {
         _showCreateFailure(context, failure);
       }
@@ -101,7 +97,7 @@ class BandPhotoView extends ConsumerWidget {
                       children: [
                         const _Avatar(),
                         Text(
-                          state.name,
+                          state.name.trim(),
                           textAlign: TextAlign.center,
                           style: textStyles.title1Bold.copyWith(
                             color: colors.labelNormal,
@@ -156,12 +152,8 @@ class BandPhotoView extends ConsumerWidget {
 
   /// 방 코드 팝업을 이 화면 위에 띄우고, "다음"으로 닫히면 [onCreated]를 부른다.
   /// Figma는 홈 위에 그렸지만 홈(다른 기능)이 밴드 팝업을 열 수 없어 여기서 띄운다.
-  Future<void> _showCreated(
-    BuildContext context,
-    CreatedBand band,
-    int memberCount,
-  ) async {
-    await showBandCreatedDialog(context, band: band, memberCount: memberCount);
+  Future<void> _showCreated(BuildContext context, CreatedBand band) async {
+    await showBandCreatedDialog(context, band: band);
     onCreated(band);
   }
 
@@ -171,7 +163,6 @@ class BandPhotoView extends ConsumerWidget {
     BandFailureReason failure,
   ) async {
     final (title, message) = switch (failure) {
-      BandFailureReason.nameTaken => ('이미 사용 중인 밴드 이름이에요', '밴드 이름을 다시 정해 주세요.'),
       BandFailureReason.invalidInput => ('밴드를 만들지 못했어요', '입력한 정보를 다시 확인해 주세요.'),
       BandFailureReason.network => (
         '밴드를 만들지 못했어요',
@@ -187,8 +178,6 @@ class BandPhotoView extends ConsumerWidget {
       message: message,
       confirmLabel: '확인',
     );
-    // 다른 밴드가 가져간 이름: 밴드 정보 1에서 다시 확인하게 한다.
-    if (failure == BandFailureReason.nameTaken) onNameTaken();
   }
 }
 

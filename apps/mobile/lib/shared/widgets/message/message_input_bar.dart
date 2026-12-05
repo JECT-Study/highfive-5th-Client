@@ -45,7 +45,7 @@ class MessageInputBar extends StatelessWidget {
       height: AppInputTokens.height,
       padding: const EdgeInsets.symmetric(horizontal: AppInputTokens.paddingX),
       decoration: BoxDecoration(
-        color: colors.backgroundNormal,
+        color: colors.raisedSurface,
         border: Border.all(color: colors.lineStrong),
         borderRadius: BorderRadius.circular(AppRadius.full),
       ),
@@ -70,7 +70,7 @@ class MessageInputBar extends StatelessWidget {
             ValueListenableBuilder(
               valueListenable: controller,
               builder: (context, value, _) => AppIconButton(
-                icon: AppIcon(AppIcons.sendFill, color: colors.gray800),
+                icon: AppIcon(AppIcons.sendFill, color: colors.iconNormal),
                 tooltip: sendLabel,
                 onPressed: enabled && value.text.trim().isNotEmpty
                     ? onSend

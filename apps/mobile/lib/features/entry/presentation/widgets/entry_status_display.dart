@@ -43,7 +43,7 @@ class EntryStatusDisplay extends StatelessWidget {
                 key: const ValueKey('entry_progress'),
                 value: current.progress,
                 minHeight: AppSpacing.x2,
-                color: context.colors.pink500,
+                color: Theme.of(context).colorScheme.primary,
                 backgroundColor: context.colors.fillStrong,
               ),
               if (current.confirmed == 0)

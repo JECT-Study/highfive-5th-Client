@@ -21,5 +21,12 @@ BandCodesDto _$BandCodesDtoFromJson(Map<String, dynamic> json) => BandCodesDto(
       .toList(),
 );
 
+BandDistrictsDto _$BandDistrictsDtoFromJson(Map<String, dynamic> json) =>
+    BandDistrictsDto(
+      districts: (json['DISTRICT'] as List<dynamic>)
+          .map((e) => BandCodeDto.fromJson(e as Map<String, dynamic>))
+          .toList(),
+    );
+
 BandCodeDto _$BandCodeDtoFromJson(Map<String, dynamic> json) =>
     BandCodeDto(code: json['code'] as String, name: json['name'] as String);

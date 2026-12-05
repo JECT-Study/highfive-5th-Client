@@ -9,7 +9,7 @@ import 'package:highfive/features/bands/data/repositories/band_repository.dart';
 import 'package:highfive/features/bands/data/services/band_service.dart';
 import 'package:highfive/features/bands/models/band_draft.dart';
 import 'package:highfive/features/bands/models/band_failure.dart';
-import 'package:highfive/features/bands/models/band_name_check_result.dart';
+import 'package:highfive/features/bands/models/band_options.dart';
 import 'package:highfive/features/bands/models/created_band.dart';
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
 import 'package:highfive/features/bands/presentation/view_models/band_create_view_model.dart';
@@ -19,7 +19,7 @@ import 'package:highfive/shared/widgets/app_button.dart';
 
 const _band = (id: 12, name: '새벽세시', inviteCode: 'K7QX');
 
-/// 이름 확인은 늘 통과하고, 생성은 [create]·[createError]대로 돌려준다.
+/// 생성은 [create]·[createError]대로 돌려준다.
 class _FakeBandRepository extends BandRepository {
   _FakeBandRepository({this.create, this.createError})
     : super(BandService(Dio()));
@@ -29,8 +29,9 @@ class _FakeBandRepository extends BandRepository {
   final created = <BandDraft>[];
 
   @override
-  Future<BandNameCheckResult> checkName(String name) async =>
-      BandNameCheckResult.available;
+  Future<List<BandOption>> fetchDistricts(String regionCode) async => [
+    (code: 'ALL', label: '서울 전체'),
+  ];
 
   @override
   Future<CreatedBand> createBand(BandDraft draft) {
@@ -56,14 +57,16 @@ Future<List<Object>> _pump(
   addTearDown(container.dispose);
   container.listen(bandCreateViewModelProvider, (_, _) {});
   if (filled) {
-    final viewModel = container.read(bandCreateViewModelProvider.notifier)
+    final viewModel = container.read(bandCreateViewModelProvider.notifier);
+    viewModel
       ..changeName('새벽세시')
       ..toggleGenre('ROCK')
       ..selectCareerLevel('Y1_TO_3')
-      ..togglePosition('VOCAL')
-      ..selectRegion('SEOUL')
+      ..togglePosition('VOCAL');
+    await viewModel.selectRegion('SEOUL');
+    viewModel
+      ..toggleDistrict('ALL')
       ..changeIntroduction('홍대 인디 밴드');
-    await viewModel.checkName();
   }
   await tester.pumpWidget(
     UncontrolledProviderScope(
@@ -72,7 +75,6 @@ Future<List<Object>> _pump(
         theme: AppTheme.light,
         home: BandPhotoView(
           onBack: () => calls.add('back'),
-          onNameTaken: () => calls.add('nameTaken'),
           onCreated: calls.add,
         ),
       ),
@@ -138,24 +140,6 @@ void main() {
     await _pump(tester, _FakeBandRepository(), filled: false);
 
     expect(_submit(tester).onPressed, isNull);
-  });
-
-  testWidgets('이름을 다른 밴드가 가져갔으면 알리고 밴드 정보 1로 돌려보낸다', (tester) async {
-    final calls = await _pump(
-      tester,
-      _FakeBandRepository(
-        createError: const BandFailure(BandFailureReason.nameTaken),
-      ),
-    );
-
-    await tester.tap(find.byKey(BandPhotoView.submitButtonKey));
-    await tester.pumpAndSettle();
-    expect(find.text('이미 사용 중인 밴드 이름이에요'), findsOneWidget);
-
-    await tester.tap(find.text('확인'));
-    await tester.pumpAndSettle();
-
-    expect(calls, ['nameTaken']);
   });
 
   testWidgets('연결 실패면 알리고 그대로 머물러 다시 누를 수 있다', (tester) async {
