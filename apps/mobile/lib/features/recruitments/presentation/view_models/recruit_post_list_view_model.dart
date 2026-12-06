@@ -89,6 +89,14 @@ class RecruitPostListState {
   );
 }
 
+/// 공고 상세에서 바꾼 찜·마감·삭제를 뒤에 열린 공고 목록(팀 모집 탭·검색·저장한 공고)에 옮긴다.
+/// 서버에는 보내지 않는다. 목록이 이미 사라졌으면(계정 전환 등) 아무것도 하지 않는다.
+abstract interface class RecruitPostChangeTarget {
+  void applyFavorite(int recruitPostId, {required bool favorite});
+  void applyClosed(int recruitPostId);
+  void applyDeleted(int recruitPostId);
+}
+
 /// 어느 화면의 목록인가. 같은 ViewModel을 두 화면이 따로 쓴다.
 enum RecruitPostListMode {
   /// 팀 모집 탭. 들어오자마자 최신 공고를 읽는다.
@@ -110,7 +118,8 @@ final recruitPostListProvider = NotifierProvider.autoDispose
     );
 
 /// 공고 목록 읽기·다음 페이지·조건 바꾸기·찜.
-class RecruitPostListViewModel extends Notifier<RecruitPostListState> {
+class RecruitPostListViewModel extends Notifier<RecruitPostListState>
+    implements RecruitPostChangeTarget {
   RecruitPostListViewModel(this.mode);
 
   final RecruitPostListMode mode;
@@ -245,6 +254,7 @@ class RecruitPostListViewModel extends Notifier<RecruitPostListState> {
   /// 다른 화면(공고 상세)에서 바꾼 찜을 카드에 옮긴다. 서버에는 보내지 않는다.
   /// 상세가 누른 순간과 실패해 되돌릴 때 부른다.
   /// 목록에 없거나 이 화면에서 찜을 보내는 중인 공고는 그대로 둔다.
+  @override
   void applyFavorite(int recruitPostId, {required bool favorite}) {
     // 계정이 바뀌는 등으로 이 목록이 이미 사라졌으면 아무것도 하지 않는다.
     if (!ref.mounted) return;
@@ -258,9 +268,11 @@ class RecruitPostListViewModel extends Notifier<RecruitPostListState> {
   }
 
   /// 다른 화면(공고 상세)에서 지운 공고를 목록에서 뺀다. 조건·검색어·스크롤은 그대로 둔다.
+  @override
   void applyDeleted(int recruitPostId) => _removeLocally(recruitPostId);
 
   /// 다른 화면(공고 상세)에서 마감한 공고를 옮긴다. 마감 숨기기 조건이면 빼고, 아니면 `마감`으로 바꾼다.
+  @override
   void applyClosed(int recruitPostId) {
     if (!ref.mounted) return;
     if (state.filter.hideClosed) return _removeLocally(recruitPostId);

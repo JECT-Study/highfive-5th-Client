@@ -8,6 +8,7 @@ import '../theme/app_typography.dart';
 enum AppNoticeType { info, warning }
 
 /// Figma `Notice` 안내 띠. 아이콘은 [icon]·[trailing]에 넣는다 (24 × 24).
+/// 오른쪽 밑줄 글자 버튼(예: 되돌리기, Figma 1439:11322)은 [actionLabel]·[onAction].
 class AppNotice extends StatelessWidget {
   const AppNotice({
     super.key,
@@ -15,12 +16,20 @@ class AppNotice extends StatelessWidget {
     this.type = AppNoticeType.info,
     this.icon,
     this.trailing,
+    this.actionLabel,
+    this.onAction,
+    this.actionKey,
   });
 
   final String message;
   final AppNoticeType type;
   final Widget? icon;
   final Widget? trailing;
+
+  /// 오른쪽 밑줄 글자 버튼. [trailing]과 같이 쓰지 않는다.
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final Key? actionKey;
 
   @override
   Widget build(BuildContext context) {
@@ -65,6 +74,31 @@ class AppNotice extends StatelessWidget {
             if (trailing != null) ...[
               const SizedBox(width: AppNoticeTokens.gap),
               slot(trailing!),
+            ],
+            if (actionLabel case final actionLabel?) ...[
+              const SizedBox(width: AppNoticeTokens.gap),
+              Semantics(
+                button: true,
+                child: GestureDetector(
+                  key: actionKey,
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onAction,
+                  child: SizedBox(
+                    height: AppNoticeTokens.iconSize,
+                    child: Center(
+                      child: Text(
+                        actionLabel,
+                        // Figma: Body/2/400 밑줄, Static/Black.
+                        style: textStyles.body1Regular.copyWith(
+                          color: colors.staticBlack,
+                          decoration: TextDecoration.underline,
+                          decorationColor: colors.staticBlack,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ],
           ],
         ),

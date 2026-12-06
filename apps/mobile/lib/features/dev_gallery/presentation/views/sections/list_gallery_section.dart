@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../../shared/theme/app_spacing.dart';
 import '../../../../../shared/widgets/app_icon.dart';
 import '../../../../../shared/widgets/list/notification_row.dart';
+import '../../../../../shared/widgets/app_tag.dart';
 import '../../../../../shared/widgets/list/show_list_item.dart';
 import 'gallery_item.dart';
 
@@ -35,7 +36,10 @@ class _ListGallerySectionState extends State<ListGallerySection> {
               ),
               ShowListItem(
                 title: '오합지졸2',
-                statusTags: const ['마감', 'D-10'],
+                statusTags: const [
+                  (label: '마감', style: AppTagStyle.neutral),
+                  (label: 'D-10', style: AppTagStyle.outlined),
+                ],
                 details: const ['서울 마포구', '장소 미정', '연주 1~3년'],
                 tags: const ['록', '팝'],
                 bookmarked: _bookmarked,
@@ -46,7 +50,9 @@ class _ListGallerySectionState extends State<ListGallerySection> {
               const GalleryCaption('show = false · bookmark = true (찜 버튼 없음)'),
               ShowListItem(
                 title: '오합지졸2',
-                statusTags: const ['D-10'],
+                statusTags: const [
+                  (label: 'D-10', style: AppTagStyle.outlined),
+                ],
                 details: const ['서울 마포구', '장소 미정', '연주 1~3년'],
                 tags: const ['록', '팝'],
                 bookmarked: true,

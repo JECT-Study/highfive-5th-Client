@@ -48,6 +48,7 @@ import '../features/performances/data/services/concert_creation_service.dart';
 import '../features/performances/data/services/host_band_service.dart';
 import '../features/performances/data/services/concert_edit_service.dart';
 import '../features/recruitments/data/repositories/dev_mock_recruit_post_repository.dart';
+import '../features/recruitments/data/repositories/recruit_favorite_repository.dart';
 import '../features/recruitments/data/repositories/recruit_post_list_repository.dart';
 import '../features/recruitments/data/repositories/recruit_post_repository.dart';
 import '../features/recruitments/data/services/recruit_post_service.dart';
@@ -173,6 +174,13 @@ void setupDi(AppEnv env) {
     )
     ..registerLazySingleton<RecruitPostListRepository>(
       () => RemoteRecruitPostListRepository(getIt<RecruitPostService>()),
+    )
+    // 찜 목록 API가 없다. dev는 예시 공고를 메모리로 보이고, prod는 읽기 실패다(라우터가 입구를 숨긴다).
+    // 예시 공고 ID는 음수라 공고 상세가 서버로 보내지 않는다.
+    ..registerLazySingleton<RecruitFavoriteRepository>(
+      () => env.isDev
+          ? FakeRecruitFavoriteRepository()
+          : UnavailableRecruitFavoriteRepository(),
     )
     ..registerLazySingleton(() => HostBandService(getIt<Dio>()))
     ..registerLazySingleton(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/features/recruitments/data/repositories/recruit_favorite_repository.dart';
 import 'package:highfive/features/recruitments/data/repositories/recruit_post_repository.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_detail.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_draft.dart';
@@ -10,6 +11,7 @@ import 'package:highfive/features/recruitments/models/recruit_post_failure.dart'
 import 'package:highfive/features/recruitments/models/recruit_post_options.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_summary.dart';
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
+import 'package:highfive/features/recruitments/presentation/view_models/recruit_favorite_list_view_model.dart';
 import 'package:highfive/features/recruitments/presentation/view_models/recruit_post_detail_view_model.dart';
 import 'package:highfive/features/recruitments/presentation/view_models/recruit_post_list_view_model.dart';
 
@@ -60,6 +62,25 @@ class _Posts implements RecruitPostRepository {
   @override
   Future<void> update(int recruitPostId, RecruitPostDraft draft) =>
       throw UnimplementedError();
+}
+
+/// 저장한 공고 저장소. 바로 응답하고 읽은 횟수·보낸 찜을 기록한다.
+class _Favorites implements RecruitFavoriteRepository {
+  _Favorites(this.posts);
+
+  List<RecruitPostSummary> posts;
+  var fetches = 0;
+  final sent = <String>[];
+
+  @override
+  Future<List<RecruitPostSummary>> fetchFavorites() async {
+    fetches++;
+    return posts;
+  }
+
+  @override
+  Future<void> setFavorite(int recruitPostId, {required bool favorite}) async =>
+      sent.add('favorite $recruitPostId $favorite');
 }
 
 /// 목록 카드 하나 (공고 [id], 찜 안 함).
@@ -455,6 +476,96 @@ void main() {
       await container.read(recruitPostDetailProvider(5).notifier).close();
 
       expect(listOf(container).items, isEmpty);
+    });
+  });
+
+  group('저장한 공고에도 옮긴다', () {
+    /// 저장한 공고(공고 5·6, 둘 다 찜)와 상세(공고 5)를 같이 연다.
+    Future<({ProviderContainer container, _Favorites favorites})> openSaved(
+      _Posts posts,
+    ) async {
+      final favorites = _Favorites([
+        _summary(5).copyWith(favorite: true),
+        _summary(6).copyWith(favorite: true),
+      ]);
+      final container = ProviderContainer(
+        overrides: [
+          recruitPostRepositoryProvider.overrideWithValue(posts),
+          recruitFavoriteRepositoryProvider.overrideWithValue(favorites),
+        ],
+      );
+      addTearDown(container.dispose);
+      container
+        ..listen(recruitFavoriteListProvider, (_, _) {})
+        ..listen(recruitPostDetailProvider(5), (_, _) {});
+      await pumpEventQueue();
+      return (container: container, favorites: favorites);
+    }
+
+    List<(int, bool)> savedOf(ProviderContainer container) => [
+      for (final item in container.read(recruitFavoriteListProvider).items)
+        (item.recruitPostId, item.closed),
+    ];
+
+    test('상세에서 찜을 풀면 바로 빠지고, 저장한 공고 쪽은 서버에 다시 보내지 않는다', () async {
+      final posts = _Posts(
+        detail: () async => recruitPostDetailSample(favorite: true),
+      );
+      final (:container, :favorites) = await openSaved(posts);
+
+      await container
+          .read(recruitPostDetailProvider(5).notifier)
+          .toggleFavorite();
+
+      expect(savedOf(container), [(6, false)]);
+      expect(posts.calls, contains('favorite 5 false'));
+      expect(favorites.sent, isEmpty);
+    });
+
+    test('찜 풀기가 실패하면 저장한 공고를 다시 읽어 되돌린다', () async {
+      final posts = _Posts(
+        detail: () async => recruitPostDetailSample(favorite: true),
+        write: () async =>
+            throw const RecruitPostFailure(RecruitPostFailureReason.failed),
+      );
+      final (:container, :favorites) = await openSaved(posts);
+      expect(favorites.fetches, 1);
+
+      await container
+          .read(recruitPostDetailProvider(5).notifier)
+          .toggleFavorite();
+      await pumpEventQueue();
+
+      expect(favorites.fetches, 2);
+      expect(savedOf(container), [(5, false), (6, false)]);
+    });
+
+    test('마감하면 저장한 공고에 마감으로 남는다', () async {
+      final posts = _Posts(detail: () async => recruitPostDetailSample());
+      final (:container, favorites: _) = await openSaved(posts);
+
+      await container.read(recruitPostDetailProvider(5).notifier).close();
+
+      expect(savedOf(container), [(5, true), (6, false)]);
+    });
+
+    test('삭제하면 저장한 공고에서 빠진다', () async {
+      final posts = _Posts(detail: () async => recruitPostDetailSample());
+      final (:container, favorites: _) = await openSaved(posts);
+
+      await container.read(recruitPostDetailProvider(5).notifier).delete();
+
+      expect(savedOf(container), [(6, false)]);
+    });
+
+    test('저장한 공고가 열려 있지 않으면 만들지 않는다', () async {
+      final posts = _Posts(detail: () async => recruitPostDetailSample());
+      final container = _open(posts);
+      await pumpEventQueue();
+
+      await container.read(recruitPostDetailProvider(5).notifier).delete();
+
+      expect(container.exists(recruitFavoriteListProvider), isFalse);
     });
   });
 }

@@ -44,6 +44,7 @@ import '../features/recruitments/presentation/views/recruit_post_create_view.dar
 import '../features/recruitments/presentation/views/recruit_post_edit_view.dart';
 import '../features/recruitments/presentation/views/recruit_search_view.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
+import '../features/recruitments/presentation/widgets/recruit_favorite_list_body.dart';
 import '../features/recruitments/presentation/widgets/recruit_post_created_sheet.dart';
 import '../features/ticketing/presentation/providers/ticket_page_providers.dart';
 import '../features/ticketing/presentation/providers/ticket_settings_providers.dart';
@@ -438,6 +439,9 @@ final routerProvider = Provider<GoRouter>(
   (ref) {
     // flavor는 앱 실행 중 바뀌지 않으므로 read로 한 번만 읽는다.
     final env = ref.read(appEnvProvider);
+    // 찜 목록 API가 아직 없다. 예시 목록이 있는 dev에서만 저장한 공고 아이콘·탭을 보이고,
+    // prod는 숨겨 늘 실패하는 화면을 열지 않는다 (docs/api/recruit-favorites.md). 찜·해제는 어디서나 실제 API다.
+    final showsFavorites = env.isDev;
     Widget Function(int)? bandInquiryFromList(BuildContext context) =>
         env.isDev && env.chatFakeEnabled
         ? null
@@ -737,6 +741,9 @@ final routerProvider = Provider<GoRouter>(
                   path: AppRoutes.recruit,
                   builder: (context, state) => RecruitmentListView(
                     onSearch: () => context.push(AppRoutes.recruitSearch),
+                    onOpenFavorites: showsFavorites
+                        ? () => context.go(AppRoutes.mySavedPosts)
+                        : null,
                     bandInquiryAction: bandInquiryFromList(context),
                     onOpenBand: (bandId) =>
                         context.push<void>(AppRoutes.bandOf('$bandId')),
@@ -867,6 +874,26 @@ final routerProvider = Provider<GoRouter>(
                 GoRoute(
                   path: AppRoutes.my,
                   builder: (context, state) => MyPageView(
+                    initialTab:
+                        state.uri.queryParameters[AppRoutes.myTabQuery] ==
+                            AppRoutes.mySavedPostsTab
+                        ? MyPageTab.savedPosts
+                        : MyPageTab.activity,
+                    savedPosts: !showsFavorites
+                        ? null
+                        : RecruitFavoriteListBody(
+                            // 공고 상세 화면(JECT-192)이 라우트 표에 있을 때만 카드를 누를 수 있다.
+                            onOpenPost:
+                                hasRoutePath(
+                                  GoRouter.of(context).configuration,
+                                  AppRoutes.recruitDetail,
+                                )
+                                ? (postId) => context.push<void>(
+                                    AppRoutes.recruitDetailOf('$postId'),
+                                  )
+                                : null,
+                            onBrowse: () => context.go(AppRoutes.recruit),
+                          ),
                     onSignOut: () async {
                       ref.read(chatSessionGateProvider.notifier).close();
                       await ref.read(sessionProvider.notifier).logout();

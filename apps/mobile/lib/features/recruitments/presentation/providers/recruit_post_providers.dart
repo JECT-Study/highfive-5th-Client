@@ -5,6 +5,7 @@ import '../../../../core/error/app_exception.dart';
 import '../../../performances/data/repositories/concert_repository.dart';
 import '../../../performances/models/concert_detail.dart';
 import '../../../performances/models/concert_edit_form.dart';
+import '../../data/repositories/recruit_favorite_repository.dart';
 import '../../data/repositories/recruit_post_list_repository.dart';
 import '../../data/repositories/recruit_post_repository.dart';
 import '../../models/recruit_post_editable.dart';
@@ -20,6 +21,12 @@ final recruitPostRepositoryProvider = Provider<RecruitPostRepository>(
 /// 팀 모집 탭 공고 목록·찜 저장소 연결 Provider. 테스트는 overrides로 바꿔 끼운다.
 final recruitPostListRepositoryProvider = Provider<RecruitPostListRepository>(
   (ref) => getIt<RecruitPostListRepository>(),
+  dependencies: const [],
+);
+
+/// 저장한 공고(찜 목록) 저장소 연결 Provider. 테스트는 overrides로 바꿔 끼운다.
+final recruitFavoriteRepositoryProvider = Provider<RecruitFavoriteRepository>(
+  (ref) => getIt<RecruitFavoriteRepository>(),
   dependencies: const [],
 );
 

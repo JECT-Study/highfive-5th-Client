@@ -6,13 +6,12 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_icon.dart';
-import '../../../../shared/widgets/list/show_list_item.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/recruit_post_failure.dart';
-import '../../models/recruit_post_summary.dart';
 import '../providers/recruit_post_providers.dart';
 import '../view_models/recruit_post_list_view_model.dart';
 import 'recruit_empty_state.dart';
+import 'recruit_post_card.dart';
 
 /// 공고 탭 내용: 정렬 글자 → 카드 목록(당겨서 새로고침·끝에서 다음 페이지) 또는 로딩·오류·빈 상태.
 /// 팀 모집 탭과 검색 화면이 [mode]만 바꿔 같이 쓴다.
@@ -151,7 +150,7 @@ class _PostList extends ConsumerWidget {
             }
             if (index == items.length + 1) return _footer();
             final post = items[index - 1];
-            return _PostCard(
+            return RecruitPostCard(
               key: ValueKey('recruitPost_${post.recruitPostId}'),
               post: post,
               today: today,
@@ -186,51 +185,5 @@ class _PostList extends ConsumerWidget {
       );
     }
     return const SizedBox.shrink();
-  }
-}
-
-/// 공고 카드 한 장 (Figma `List`). 공고 상세 화면이 아직 없어 카드는 눌리지 않는다.
-class _PostCard extends StatelessWidget {
-  const _PostCard({
-    super.key,
-    required this.post,
-    required this.today,
-    required this.onFavorite,
-    required this.onTap,
-  });
-
-  final RecruitPostSummary post;
-  final DateTime today;
-  final VoidCallback onFavorite;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final daysLeft = post.daysLeft(today);
-    final careerLevel = post.careerLevel;
-    final posterUrl = post.posterImageUrl;
-    return ShowListItem(
-      title: post.title,
-      poster: posterUrl == null ? null : NetworkImage(posterUrl),
-      statusTags: [
-        if (post.closed)
-          '마감'
-        else if (daysLeft != null)
-          daysLeft == 0 ? 'D-DAY' : 'D-$daysLeft',
-      ],
-      details: [
-        if (post.region.isNotEmpty) post.region,
-        if (careerLevel != null) '연주 ${careerLevel.label}',
-      ],
-      // Figma는 마감 카드에도 남은 팀 수를 보인다.
-      summary: post.remainingTeamCount == 0
-          ? null
-          : '${post.remainingTeamCount}팀 더 모집',
-      tags: [for (final genre in post.genres) genre.label],
-      bookmarked: post.favorite,
-      bookmarkSemanticLabel: post.favorite ? '찜 해제' : '찜하기',
-      onBookmarkChanged: (_) => onFavorite(),
-      onTap: onTap,
-    );
   }
 }
