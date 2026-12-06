@@ -42,4 +42,4 @@ API가 생기면 Remote 구현 하나를 더하고 `app/di.dart`를 바꾼 뒤 `
   - `AppIcons.bookmarkLine`(192와 같은 파일·같은 줄), `AppIcons.emptyBookmark` 추가.
   - 191의 `_PostCard`를 `RecruitPostCard`로 분리. develop(192) 머지 때 카드 `onTap`을 `RecruitPostCard`로 옮겼다.
   - 공고 상세가 열린 목록에 찜·마감·삭제를 옮기는 대상에 저장한 공고를 더했다 (`RecruitPostChangeTarget`, 192의 팀 모집 탭·검색 목록과 같은 방식).
-- 로그아웃 정리: 목록 상태는 화면 ViewModel(autoDispose)에만 있다. 메모리 예시 저장소는 MOCK_CONCERT 전용이라 계정이 바뀌어도 같은 예시를 보인다.
+- 로그아웃 정리: 목록 상태는 화면 ViewModel(autoDispose)에만 있다. 메모리 예시 저장소는 dev 전용이라 계정이 바뀌어도 같은 예시를 보인다.
