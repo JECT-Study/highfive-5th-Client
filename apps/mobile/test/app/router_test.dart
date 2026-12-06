@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/app/app.dart';
+import 'package:highfive/app/chat_composition.dart';
 import 'package:highfive/app/env.dart';
 import 'package:highfive/app/providers.dart';
 import 'package:highfive/app/router.dart';
@@ -27,16 +28,19 @@ import 'package:highfive/features/auth/presentation/view_models/session_view_mod
 import 'package:highfive/features/auth/presentation/views/login_view.dart';
 import 'package:highfive/features/auth/presentation/views/terms_agreement_sheet.dart';
 import 'package:highfive/features/bands/data/repositories/band_repository.dart';
+import 'package:highfive/features/bands/data/repositories/band_join_repository.dart';
 import 'package:highfive/features/bands/data/services/band_service.dart';
 import 'package:highfive/features/bands/models/band_draft.dart';
-import 'package:highfive/features/bands/models/band_name_check_result.dart';
 import 'package:highfive/features/bands/models/band_options.dart';
 import 'package:highfive/features/bands/models/created_band.dart';
+import 'package:highfive/features/bands/models/joined_band.dart';
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
 import 'package:highfive/features/bands/presentation/views/band_basics_view.dart';
 import 'package:highfive/features/bands/presentation/views/band_details_view.dart';
 import 'package:highfive/features/bands/presentation/views/band_photo_view.dart';
 import 'package:highfive/features/bands/presentation/views/band_start_view.dart';
+import 'package:highfive/features/bands/presentation/widgets/band_invite_sheet.dart';
+import 'package:highfive/features/bands/presentation/widgets/band_joined_dialog.dart';
 import 'package:highfive/features/home/presentation/views/home_view.dart';
 import 'package:highfive/features/lineup/data/repositories/fake_lineup_repository.dart';
 import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
@@ -59,10 +63,11 @@ import 'package:highfive/shared/widgets/show/show_team_avatar.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_page_header.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/features/performances/data/repositories/host_band_repository.dart';
+import 'package:highfive/features/performances/data/services/host_band_service.dart';
+import 'package:highfive/features/performances/data/services/concert_creation_service.dart';
 import 'package:highfive/features/performances/data/repositories/concert_creation_repository.dart';
 import 'package:highfive/features/performances/data/repositories/local_concert_creation_repository.dart';
 import 'package:highfive/features/performances/models/concert_draft.dart';
-import 'package:highfive/features/performances/models/host_band.dart';
 import 'package:highfive/features/performances/models/concert_genre.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_creation_providers.dart';
 import 'package:highfive/features/performances/presentation/views/concert_creation_view.dart';
@@ -74,6 +79,7 @@ import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/app_chip.dart';
 
 import '../support/capture.dart';
+import '../features/chat/data/chat_api_stub.dart';
 import '../features/recruitments/fake_recruit_post_list_repository.dart';
 
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
@@ -109,6 +115,12 @@ class _HeldDeletionRepository extends FakeConcertManagementRepository {
 }
 
 /// 서버 대신 바로 로그인 응답을 돌려준다.
+/// 서버 대신 어떤 코드든 합류시킨다.
+class _FakeBandJoinRepository implements BandJoinRepository {
+  @override
+  Future<JoinedBand> join(String inviteCode) async => (id: 1, name: '소음공장');
+}
+
 class _FakeAuthService extends AuthService {
   _FakeAuthService() : super(Dio());
 
@@ -141,7 +153,7 @@ class _FakeGoogleAuthService extends GoogleAuthService {
   Future<String?> login() async => 'google-token';
 }
 
-/// 서버 대신 선택지·이름 확인·생성 결과를 돌려준다.
+/// 서버 대신 선택지와 생성 결과를 돌려준다.
 class _FakeBandRepository extends BandRepository {
   _FakeBandRepository() : super(BandService(Dio()));
 
@@ -156,8 +168,9 @@ class _FakeBandRepository extends BandRepository {
   );
 
   @override
-  Future<BandNameCheckResult> checkName(String name) async =>
-      BandNameCheckResult.available;
+  Future<List<BandOption>> fetchDistricts(String regionCode) async => [
+    (code: '11440', label: '마포구'),
+  ];
 
   @override
   Future<CreatedBand> createBand(BandDraft draft) async {
@@ -171,6 +184,8 @@ Future<void> _start(
   WidgetTester tester,
   Map<String, String> stored, {
   LocalConcertCreationRepository? local,
+  HostBandRepository? hostBands,
+  ConcertCreationRepository? creation,
   ConcertRepository? concerts,
   Completer<void>? deletion,
   BandRepository? bands,
@@ -241,10 +256,10 @@ Future<void> _start(
           () => DateTime(2026, 11, 28, 12),
         ),
         hostBandRepositoryProvider.overrideWithValue(
-          const FakeHostBandRepository(),
+          hostBands ?? const FakeHostBandRepository(),
         ),
         concertCreationRepositoryProvider.overrideWithValue(
-          ConcertCreationRepository(local: local),
+          creation ?? ConcertCreationRepository(local: local),
         ),
         concertTodayProvider.overrideWithValue(() => DateTime(2026, 11, 28)),
         bandRepositoryProvider.overrideWithValue(
@@ -254,10 +269,25 @@ Future<void> _start(
         recruitPostListRepositoryProvider.overrideWithValue(
           FakeRecruitPostListRepository(),
         ),
+        bandJoinRepositoryProvider.overrideWithValue(_FakeBandJoinRepository()),
       ],
       child: capturable(const HighfiveApp()),
     ),
   );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _submitConcert(WidgetTester tester, String title) async {
+  await tester.enterText(find.byKey(ConcertCreationView.titleKey), title);
+  await tester.tap(find.byType(AppChip).first);
+  await tester.tap(find.byKey(ConcertCreationView.performDateKey));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(PerformDateSheet.dayKey(DateTime(2026, 11, 30))));
+  await tester.pump();
+  await tester.tap(find.byKey(PerformDateSheet.confirmKey));
+  await tester.pumpAndSettle();
+
+  await tester.tap(find.byKey(ConcertCreationView.submitKey));
   await tester.pumpAndSettle();
 }
 
@@ -413,10 +443,8 @@ void main() {
 
     await tester.tap(find.byKey(BandStartView.createCardKey));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(BandBasicsView.nameFieldKey), '새벽세시');
+    await tester.enterText(find.byKey(BandBasicsView.nameFieldKey), '새벽 세시');
     await tester.pump();
-    await tester.tap(find.byKey(BandBasicsView.checkButtonKey));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('록'));
     // 휴대폰 크기에서는 아래 항목이 화면 밖에 있어 스크롤해 누른다.
     await tester.ensureVisible(find.text('1~3년'));
@@ -431,6 +459,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('서울').last);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('마포구'));
+    await tester.tap(find.text('마포구'));
+    await tester.pump();
     await tester.ensureVisible(
       find.byKey(BandDetailsView.introductionFieldKey),
     );
@@ -444,10 +475,35 @@ void main() {
 
     await tester.tap(find.byKey(BandPhotoView.submitButtonKey));
     await tester.pumpAndSettle();
-    expect(bands.created.single.name, '새벽세시');
+    expect(bands.created.single.name, '새벽 세시');
+    expect(bands.created.single.regionCode, 'SEOUL');
+    expect(bands.created.single.districtCodes, ['11440']);
     expect(find.text('K7QX'), findsOneWidget);
 
     await tester.tap(find.text('다음'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomeView), findsOneWidget);
+    expect(
+      await const FlutterSecureStorage().read(key: SecureStore.nextStepKey),
+      NextStep.home.name,
+    );
+  });
+
+  testWidgets('밴드가 없으면 코드로 합류하고 완료 팝업을 닫으면 홈이다', (tester) async {
+    await _start(tester, {
+      SecureStore.accessTokenKey: 'a',
+      SecureStore.nextStepKey: NextStep.bandStart.name,
+    });
+    expect(find.byType(BandStartView), findsOneWidget);
+
+    await tester.enterText(find.byKey(BandStartView.codeFieldKey), 'K7QX');
+    await tester.pump();
+    await tester.tap(find.byKey(BandStartView.nextButtonKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(BandInviteSheet.joinButtonKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(BandJoinedPopup.homeButtonKey));
     await tester.pumpAndSettle();
 
     expect(find.byType(HomeView), findsOneWidget);
@@ -847,15 +903,17 @@ void main() {
   });
 
   testWidgets('검증된 실제 주최 밴드를 extra로 주면 선택 없이 폼을 연다', (tester) async {
-    await _start(tester, {SecureStore.accessTokenKey: 'a'});
+    final api = ChatApiStub()
+      ..reply('GET /api/v1/users/me/bands', {
+        'bands': [
+          {'bandId': 42, 'name': '대표 밴드', 'role': 'LEADER'},
+        ],
+      });
+    final leaders = RemoteHostBandRepository(HostBandService(chatTestDio(api)));
+    final band = (await tester.runAsync(leaders.fetchHostBands))!.single;
+    await _start(tester, {SecureStore.accessTokenKey: 'a'}, hostBands: leaders);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(HighfiveApp)),
-    );
-    const band = HostBand.authenticated(
-      id: 42,
-      name: '서버에서 확인한 대표 밴드',
-      genres: [ConcertGenre.rock],
-      memberCount: 4,
     );
 
     container.read(routerProvider).push(AppRoutes.showNew, extra: band);
@@ -881,24 +939,161 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(HostBandPickerSheet.nextKey));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(ConcertCreationView.titleKey), '로컬 미리보기');
-    await tester.tap(find.byType(AppChip).first);
-    await tester.tap(find.byKey(ConcertCreationView.performDateKey));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(PerformDateSheet.dayKey(DateTime(2026, 11, 30))),
-    );
-    await tester.pump();
-    await tester.tap(find.byKey(PerformDateSheet.confirmKey));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(ConcertCreationView.submitKey));
-    await tester.pumpAndSettle();
+    await _submitConcert(tester, '로컬 미리보기');
 
     expect(await result.timeout(const Duration(seconds: 5)), -1);
     expect(find.byType(ConcertCreationView), findsNothing);
     expect(find.byType(HomeView), findsOneWidget);
     await capture(tester, 'flow-3-local-created-return-home');
+  });
+
+  testWidgets('세션 종료가 시작되면 열린 시트와 새로 연 시트의 대표 밴드 조회를 차단한다', (tester) async {
+    const path = 'GET /api/v1/users/me/bands';
+    final api = ChatApiStub()
+      ..reply(path, {
+        'bands': [
+          {'bandId': 41, 'name': '첫 대표 밴드', 'role': 'LEADER'},
+        ],
+      });
+    final dio = chatTestDio(api);
+    final leaders = RemoteHostBandRepository(HostBandService(dio));
+    await _start(
+      tester,
+      {SecureStore.accessTokenKey: 'a'},
+      hostBands: leaders,
+      creation: ConcertCreationRepository.remote(
+        ConcertCreationService(dio),
+        leaders,
+      ),
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(HighfiveApp)),
+    );
+    await tester.tap(find.byKey(HomeView.createConcertKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(HostBandPickerSheet.optionKey(41)), findsOneWidget);
+    expect(api.requestsTo(path), hasLength(1));
+
+    // 로그아웃 응답이 지연되어 토큰이 남아 있어도 시트는 새 요청을 할 수 없다.
+    container.read(chatSessionGateProvider.notifier).close();
+    await tester.pumpAndSettle();
+    expect(container.read(sessionProvider).value?.accessToken, 'a');
+    expect(find.byKey(HostBandPickerSheet.emptyKey), findsOneWidget);
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(HomeView.createConcertKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(HostBandPickerSheet.emptyKey), findsOneWidget);
+    expect(api.requestsTo(path), hasLength(1));
+    expect(api.requestsTo('POST /api/v1/concerts'), isEmpty);
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pumpAndSettle();
+
+    api.reply(path, {
+      'bands': [
+        {'bandId': 52, 'name': '새 계정의 밴드', 'role': 'LEADER'},
+      ],
+    });
+    await container
+        .read(sessionProvider.notifier)
+        .signIn(const Session(accessToken: 'b'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(HomeView.createConcertKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(HostBandPickerSheet.optionKey(52)), findsOneWidget);
+    expect(find.byKey(HostBandPickerSheet.optionKey(41)), findsNothing);
+    expect(api.requestsTo(path), hasLength(2));
+  });
+
+  for (final origin in [AppRoutes.home, AppRoutes.my]) {
+    testWidgets('$origin 공연 생성 후 서버가 반환한 상세로 가고 뒤로 가면 출발 탭이다', (tester) async {
+      const leaderId = 42;
+      final concert = FakeMyConcertsRepository.samples.last;
+      final api = ChatApiStub()
+        ..reply('GET /api/v1/users/me/bands', {
+          'bands': [
+            {'bandId': leaderId, 'name': '새 밴드', 'role': 'LEADER'},
+          ],
+        })
+        ..reply('POST /api/v1/concerts', {
+          'concertId': concert.concertId,
+        }, status: 201);
+      final dio = chatTestDio(api);
+      final leaders = RemoteHostBandRepository(HostBandService(dio));
+      await _start(
+        tester,
+        {SecureStore.accessTokenKey: 'a'},
+        hostBands: leaders,
+        creation: ConcertCreationRepository.remote(
+          ConcertCreationService(dio),
+          leaders,
+        ),
+      );
+      final router = ProviderScope.containerOf(
+        tester.element(find.byType(HighfiveApp)),
+      ).read(routerProvider);
+      if (origin == AppRoutes.my) {
+        router.go(AppRoutes.my);
+        await tester.pumpAndSettle();
+      }
+      final create = origin == AppRoutes.home
+          ? find.byKey(HomeView.createConcertKey)
+          : find.descendant(
+              of: find.byType(MyConcertsSection),
+              matching: find.byType(AppButton),
+            );
+      await tester.ensureVisible(create);
+      await tester.tap(create);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(HostBandPickerSheet.optionKey(leaderId)),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(HostBandPickerSheet.nextKey));
+      await tester.pumpAndSettle();
+      await _submitConcert(tester, concert.title);
+
+      expect(
+        api.requestsTo('POST /api/v1/concerts').single.data['bandId'],
+        leaderId,
+      );
+      expect(
+        router.state.matchedLocation,
+        AppRoutes.showOf('${concert.concertId}'),
+      );
+      expect(
+        tester
+            .widget<ConcertDetailView>(find.byType(ConcertDetailView))
+            .concertId,
+        concert.concertId,
+      );
+      expect(find.byType(ConcertCreationView), findsNothing);
+      await tester.tap(find.byTooltip('뒤로'));
+      await tester.pumpAndSettle();
+      expect(router.state.matchedLocation, origin);
+      expect(
+        find.byType(origin == AppRoutes.home ? HomeView : MyPageView),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('홈에서 로컬 미리보기를 생성하면 음수 ID로 상세를 열지 않고 홈에 돌아온다', (tester) async {
+    final local = LocalConcertCreationRepository();
+    await _start(tester, {SecureStore.accessTokenKey: 'a'}, local: local);
+    await tester.tap(find.byKey(HomeView.createConcertKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(HostBandPickerSheet.optionKey(1)));
+    await tester.pump();
+    await tester.tap(find.byKey(HostBandPickerSheet.nextKey));
+    await tester.pumpAndSettle();
+    await _submitConcert(tester, '로컬 공연');
+
+    expect(local.concerts.keys.single, isNegative);
+    expect(find.byType(HomeView), findsOneWidget);
+    expect(find.byType(ConcertDetailView), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('모집 중인 공연 찾기는 팀 모집 탭으로 간다', (tester) async {

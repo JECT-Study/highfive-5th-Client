@@ -2,23 +2,23 @@
 
 `POST /api/v1/concerts`
 
-- dev 서버: `https://dev-api.highfive-app.link` (Swagger `/swagger-ui/index.html`). 2026-11-28 Swagger와 Notion `합동공연 생성`(JECT-217)을 대조했다. 둘이 다르면 Swagger를 따른다.
+- dev 서버: `https://dev-api.highfive-app.link` (Swagger `/swagger-ui/index.html`). 2026-12-01 Swagger의 공연 생성·내 밴드 목록과 Notion의 합동공연 생성(JECT-217)을 확인했다. 둘이 다르면 Swagger를 따른다.
 - BE 명세를 앱에서 쓰는 부분만 옮겼다. 명세가 바뀌면 이 파일과 `features/performances/data/dto/concert_create_dto.dart`를 같이 고친다.
-- 기본 앱 실서버 POST 비활성, 인증된 dev 환경 미검증. 아래는 로컬 HTTP 테스트로 확인하는 서버 계약이며 라이브 생성 연동 완료를 뜻하지 않는다.
+- 일반 dev·prod 앱은 로그인한 사용자의 대표 밴드를 조회한 뒤 생성 API를 호출한다. 테스트에서는 개발 서버에 데이터를 남기지 않고 HTTP 응답을 재현한다.
 - 요청한 밴드(`bandId`)가 주최 팀(라인업 1번)이 되고, 만든 사람(그 밴드의 대표자)이 초기 주최 대표자가 된다.
 
 ## 진입·임시 데이터의 경계
 
 - 공용 진입: `context.push<int>(AppRoutes.showNew)`. `extra`가 없으면 밴드 선택 시트를 연 뒤 생성 폼으로 간다. 취소하면 이전 화면으로 돌아온다. JECT-154의 추가 버튼도 이 주소만 사용한다.
-- 인증된 서버 응답/밴드 프로필에서 현재 계정이 대표자임을 확인했을 때만 `HostBand.authenticated(...)`를 `extra`로 넘겨 폼을 바로 연다. 기본 DI는 이 밴드를 넘겨도 실제 POST를 하지 않고 비활성 안내를 표시한다. 실제 밴드 프로필 화면과 대표 밴드 조회 API는 아직 없다.
-- 기본 `HostBand(...)`와 `FakeHostBandRepository`는 임시 출처다. 모든 flavor에서 `LocalConcertCreationRepository`에만 생성하며 공유 dev 서버에도 POST하지 않는다. 음수 로컬 ID와 입력을 메모리에 보관하며 앱 종료 시 사라진다. prod는 임시 목록도 노출하지 않는다.
-- 기본 `ConcertCreationRepository`는 로컬 생성만 허용하며 `ConcertCreationService`를 DI에 등록하지 않는다. 원격 어댑터는 `ConcertCreationRepository.forContractTest(service)`의 명시적인 로컬 테스트 주입으로만 사용한다. 실제 POST 계약은 loopback HTTP 서버로 검증한다.
+- `GET /api/v1/users/me/bands`가 반환한 `data.bands`에서 `role == LEADER`인 밴드만 선택할 수 있다. 선택에 쓰는 값은 `bandId`와 `name`이다. 방 코드와 응답 본문은 로그에 남기지 않는다.
+- 폼에서 저장하면 현재 계정의 목록으로 대표 자격을 다시 확인하고 공연을 생성한다. 서버가 반환한 양수 ID의 상세 화면으로 이동한다. 대표 여부의 최종 판단은 서버가 한다.
+- 개발 빌드에서 `--dart-define=MOCK_CONCERT=true`를 지정하면 샘플 밴드와 메모리 저장소를 쓴다. 임시 공연은 음수 ID를 반환하며 생성 폼을 닫는다.
 
 ## 요청
 
 | 필드 | 타입 | 필수 | 서버 검증 | 앱에서 |
 | --- | --- | --- | --- | --- |
-| bandId | Long | O | | 밴드 선택 시트에서 고른 밴드. 밴드 조회 API가 없어 지금은 임시 목록(`FakeHostBandRepository`) |
+| bandId | Long | O | | 현재 세션의 대표 밴드 목록에서 고른 ID |
 | title | String | O | 공백 불가, 최대 30자 | 앞뒤 공백을 빼고 보낸다 |
 | genres | String[] | O | 1개 이상, `ROCK`·`INDIE`·`METAL`·`PUNK`·`POP`·`JAZZ`·`ETC` | Figma 칩 7개. "직접입력"은 `ETC` (직접 입력 값은 서버가 아직 받지 않는다) |
 | recruitTeamCount | Integer | O | 1 이상 | 주최 팀 제외, 1부터 |
@@ -61,12 +61,10 @@
 결과 조회·멱등성 키 계약이 없다. 그래서 앱은 실패를 두 가지로 나눈다.
 
 - 다시 보내도 되는 실패: 본문을 보내기 전 연결 실패(`NetworkException`), 입력 오류, 그 밖의 4xx. 고치거나 다시 누른다.
-- 만들어졌는지 모르는 실패: 본문 전송 후 연결 끊김·응답 시간 초과, 3xx·5xx, 성공 응답을 해석하지 못함. 계약 테스트용 저장소가 밴드별로 기억해 화면 재진입 후에도 같은 밴드의 POST를 막는다. 앱 재시작까지 보장하는 영속 잠금은 아니므로 최종 중복 방지는 서버의 조회·멱등성 계약이 필요하다. 생성 POST는 자동 리다이렉트를 하지 않는다.
+- 만들어졌는지 모르는 실패: 본문 전송 후 연결 끊김·응답 시간 초과, 3xx·5xx, 성공 응답을 해석하지 못함. 생성 저장소가 현재 세션에서 밴드별로 기억해 화면 재진입 후에도 같은 밴드의 POST를 막는다. 앱 재시작까지 보장하는 영속 잠금은 아니므로 최종 중복 방지는 서버의 조회·멱등성 계약이 필요하다. 생성 POST는 자동 리다이렉트를 하지 않는다.
 - 화면이 폐기되면 요청을 취소한다. 이미 서버가 받은 요청을 되돌리는 것은 아니다. 본문 전송 전 취소는 결과 불명 잠금을 남기지 않는다.
 
 ## 아직 없는 것
 
-- 만든 뒤 공연 페이지(`/shows/:showId`, JECT-150)로 이동. 지금은 만든 ID를 연 쪽에 돌려주고 화면을 닫는다.
-- 내가 대표자인 밴드 목록 API → `HostBandRepository` 실제 구현으로 `app/di.dart` 한 줄 교체.
 - 밴드 프로필의 "공연 추가하기" 연결: 실제 프로필 화면이 아직 없어 이번 범위에서 추가하지 않는다.
 - 포스터 업로드 용도, 장소 검색(Figma `합동공연생성-장소검색` 2217:123484), 지역 코드 형식, 장르 직접 입력·최대 개수 [합의 필요].

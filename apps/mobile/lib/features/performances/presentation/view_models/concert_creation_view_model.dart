@@ -13,7 +13,13 @@ final concertCreationViewModelProvider =
     NotifierProvider.autoDispose<
       ConcertCreationViewModel,
       ConcertCreationState
-    >(ConcertCreationViewModel.new);
+    >(
+      ConcertCreationViewModel.new,
+      dependencies: [
+        concertCreationSessionProvider,
+        concertCreationRepositoryProvider,
+      ],
+    );
 
 /// 합동공연 만들기 상태. 입력 중인 값은 화면(TextEditingController 등)이 갖는다.
 class ConcertCreationState {
@@ -48,7 +54,11 @@ class ConcertCreationState {
 
 class ConcertCreationViewModel extends Notifier<ConcertCreationState> {
   @override
-  ConcertCreationState build() => const ConcertCreationState();
+  ConcertCreationState build() {
+    return ref.watch(concertCreationSessionProvider) != null
+        ? const ConcertCreationState()
+        : _failed(ConcertCreationFailureReason.forbidden);
+  }
 
   /// 밴드를 정한 즉시 기존 전송 차단 이유를 보여 준다.
   void restore(HostBand band) {
@@ -79,12 +89,16 @@ class ConcertCreationViewModel extends Notifier<ConcertCreationState> {
       state = ConcertCreationState(concertId: concertId);
     } on ConcertCreationFailure catch (failure) {
       if (!ref.mounted) return;
-      if (kDebugMode) debugPrint('[ConcertCreation] 생성 실패: $failure');
+      if (kDebugMode) {
+        debugPrint('[ConcertCreation] 생성 실패: ${failure.reason.name}');
+      }
       state = _failed(failure.reason);
     } catch (error) {
       // 성공 응답을 해석하지 못한 경우 등: 서버는 이미 만들었을 수 있다.
       if (!ref.mounted) return;
-      if (kDebugMode) debugPrint('[ConcertCreation] 결과 불명: $error');
+      if (kDebugMode) {
+        debugPrint('[ConcertCreation] 결과 불명: ${error.runtimeType}');
+      }
       state = _failed(ConcertCreationFailureReason.uncertain);
     }
   }

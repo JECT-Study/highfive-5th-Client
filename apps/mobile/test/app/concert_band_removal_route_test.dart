@@ -105,7 +105,7 @@ void main() {
       tester.element(find.byType(ConcertDetailView)),
     );
     final before = await scoped.read(concertParticipantsProvider(12).future);
-    expect(before.map((team) => team.bandId), [3, 9001]);
+    expect(before.teams.map((team) => team.bandId), [3, 9001]);
 
     await tester.ensureVisible(_guestAvatar);
     await tester.pump();
@@ -135,7 +135,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final after = await scoped.read(concertParticipantsProvider(12).future);
-    expect(after.map((team) => team.bandId), [3]);
+    expect(after.teams.map((team) => team.bandId), [3]);
     expect(_guestAvatar, findsNothing);
     expect(find.byKey(_removeGuest), findsNothing);
     expect(find.byType(ShowConfirmPopup), findsNothing);
@@ -173,7 +173,7 @@ void main() {
       ConcertManagementFailure.forbidden,
     );
     final roster = await scoped.read(concertParticipantsProvider(12).future);
-    expect(roster.map((team) => team.bandId), [3, 9001]);
+    expect(roster.teams.map((team) => team.bandId), [3, 9001]);
     await tester.ensureVisible(_guestAvatar);
     await tester.pump();
     await tester.tap(_guestAvatar);

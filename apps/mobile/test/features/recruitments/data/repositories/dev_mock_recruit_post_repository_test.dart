@@ -83,6 +83,7 @@ void main() {
 
   test('작성·마감·삭제가 목업 공연의 모집 현황에 반영된다', () async {
     final id = await posts.create(mockId, _draft);
+    expect((await posts.fetchDetail(id)).isFixture, isTrue);
     expect(
       (await concerts.fetchDetail(mockId)).recruitment?.status,
       RecruitmentStatus.recruiting,

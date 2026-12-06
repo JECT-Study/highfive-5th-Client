@@ -15,7 +15,7 @@
 
 .filled {
   background: var(--color-label-normal);
-  color: var(--color-static-white);
+  color: var(--color-on-emphasis);
 }
 
 .outlined {

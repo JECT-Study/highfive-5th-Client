@@ -232,7 +232,7 @@ class HomeShowAddCard extends StatelessWidget {
       button: true,
       enabled: onTap != null,
       child: Material(
-        color: colors.labelNormal,
+        color: colors.shortcutFill,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
@@ -250,12 +250,12 @@ class HomeShowAddCard extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 spacing: AppSpacing.x2,
                 children: [
-                  AppIcon(AppIcons.add, color: colors.staticWhite),
+                  AppIcon(AppIcons.add, color: colors.shortcutForeground),
                   Text(
                     label,
                     textAlign: TextAlign.center,
                     style: context.textStyles.title2SemiBold.copyWith(
-                      color: colors.staticWhite,
+                      color: colors.shortcutForeground,
                     ),
                   ),
                 ],
@@ -465,7 +465,7 @@ class _BandSlot extends StatelessWidget {
                       child: AppIcon(
                         AppIcons.add,
                         size: _addIconSize,
-                        color: colors.gray800,
+                        color: colors.iconNormal,
                       ),
                     ),
                   )

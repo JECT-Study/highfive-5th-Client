@@ -49,6 +49,7 @@ void main() {
   testWidgets('크기별 높이는 컴포넌트 토큰을 따른다', (tester) async {
     final heights = {
       AppButtonSize.large: AppButtonTokens.largeHeight,
+      AppButtonSize.compactLarge: AppButtonTokens.compactLargeHeight,
       AppButtonSize.medium: AppButtonTokens.mediumHeight,
       AppButtonSize.small: AppButtonTokens.smallHeight,
     };

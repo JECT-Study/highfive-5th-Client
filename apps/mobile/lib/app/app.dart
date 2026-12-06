@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/auth/models/next_step.dart';
+import '../features/auth/presentation/view_models/session_view_model.dart';
+import '../features/performances/presentation/providers/concert_creation_providers.dart';
 import '../shared/theme/app_theme.dart';
+import 'chat_composition.dart';
 import 'concert_session_scope.dart';
 import 'providers.dart';
 import 'router.dart';
@@ -19,12 +23,25 @@ class HighfiveApp extends ConsumerWidget {
     final router = ref.watch(routerProvider);
     return MaterialApp.router(
       title: 'highfive',
-      theme: AppTheme.light,
+      theme: AppTheme.appDefault,
       routerConfig: router,
       builder: (context, child) {
         // 기기의 글자 크기 설정을 따르지 않는다. 디자인 토큰 크기 그대로 보인다 (docs/design-tokens.md 글자).
-        child = ConcertSessionScope(
-          child: MediaQuery.withNoTextScaling(child: child!),
+        child = ProviderScope(
+          overrides: [
+            concertCreationSessionProvider.overrideWith((ref) {
+              final session = ref.watch(sessionProvider);
+              return ref.watch(chatSessionGateProvider) &&
+                      !session.isLoading &&
+                      !session.hasError &&
+                      session.value?.nextStep == NextStep.home
+                  ? session.value
+                  : null;
+            }),
+          ],
+          child: ConcertSessionScope(
+            child: MediaQuery.withNoTextScaling(child: child!),
+          ),
         );
         if (!env.isDev) return child;
         // dev 빌드는 release 모드로도 배포하므로 DEBUG 배너와 별개로 표시한다.

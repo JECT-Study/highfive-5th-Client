@@ -98,6 +98,35 @@ void main() {
     );
   });
 
+  test('공연 순서가 미정인 팀도 서버 배열 위치와 미리보기를 유지한다', () async {
+    Map<String, Object?> team(int id, int? order) => {
+      'concertTeamId': id,
+      'lineupOrder': order,
+      'isHost': false,
+      'band': {..._band, 'bandId': id},
+      'setlistPreview': ['미리보기'],
+      'setlistTotalCount': 4,
+    };
+    adapter.data = {
+      'teams': [team(11, null), team(22, 2)],
+      'emptySlotCount': 1,
+    };
+    final lineup = await repository.getLineup(84);
+    expect(lineup.teams.map((team) => team.band.bandId), [11, 22]);
+    expect(lineup.teams.map((team) => team.lineupOrder), [null, 2]);
+    expect(lineup.teams.first.setlistTotalCount, 4);
+    expect(lineup.emptySlotCount, 1);
+  });
+
+  test('서버 성공 코드가 아닌 응답을 정상 라인업으로 표시하지 않는다', () async {
+    adapter.code = 'COMMON_005';
+    adapter.data = {'teams': [], 'emptySlotCount': 0};
+    await expectLater(
+      repository.getLineup(84),
+      throwsA(isA<UnknownApiException>()),
+    );
+  });
+
   test('라인업 변경은 bandIds 전체를 PUT으로 전송한다', () async {
     await repository.saveLineup(2, [7, 3, 12]);
     expect(adapter.request.method, 'PUT');

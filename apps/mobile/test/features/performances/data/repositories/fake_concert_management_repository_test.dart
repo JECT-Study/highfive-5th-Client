@@ -13,11 +13,11 @@ import 'package:highfive/features/performances/models/concert_management_failure
 
 class _Roster implements ConcertParticipantsRepository {
   @override
-  Future<List<ConcertParticipant>> fetchParticipants(int concertId) async =>
-      const [
+  Future<ConcertRoster> fetchParticipants(int concertId) async =>
+      ConcertRoster(const [
         ConcertParticipant(bandId: 3, name: '주최', isHost: true),
         ConcertParticipant(bandId: 4, name: '참여', isHost: false),
-      ];
+      ]);
 }
 
 class _Details implements ConcertRepository {
@@ -40,11 +40,10 @@ Matcher _code(String code) =>
     isA<ApiException>().having((error) => error.code, 'code', code);
 
 class _PendingRoster implements ConcertParticipantsRepository {
-  final response = Completer<List<ConcertParticipant>>();
+  final response = Completer<ConcertRoster>();
 
   @override
-  Future<List<ConcertParticipant>> fetchParticipants(int concertId) =>
-      response.future;
+  Future<ConcertRoster> fetchParticipants(int concertId) => response.future;
 }
 
 Future<String?> _outcome(Future<void> command) async {
@@ -140,7 +139,7 @@ void main() {
     await repository.removeBand(12, 4);
 
     expect(
-      (await repository.fetchParticipants(12)).map((team) => team.bandId),
+      (await repository.fetchParticipants(12)).teams.map((team) => team.bandId),
       [3],
     );
     expect((await repository.fetchDetail(12)).recruitment!.joinedTeamCount, 0);
@@ -185,7 +184,7 @@ void main() {
     );
 
     expect(
-      (await repository.fetchParticipants(12)).map((team) => team.bandId),
+      (await repository.fetchParticipants(12)).teams.map((team) => team.bandId),
       [3, 4],
     );
   });
@@ -199,7 +198,7 @@ void main() {
     await expectLater(repository.deleteConcert(12), throwsA(_code('AUTH_005')));
     await expectLater(repository.removeBand(12, 4), throwsA(_code('AUTH_005')));
 
-    expect(await repository.fetchParticipants(12), hasLength(2));
+    expect((await repository.fetchParticipants(12)).teams, hasLength(2));
   });
 
   for (final status in [

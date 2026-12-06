@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/presentation/view_models/session_view_model.dart';
 import '../features/auth/presentation/views/splash_view.dart';
+import '../features/lineup/presentation/providers/lineup_providers.dart';
 import '../features/performances/presentation/providers/concert_detail_providers.dart';
 import '../features/performances/presentation/providers/concert_edit_providers.dart';
 import '../features/performances/presentation/providers/concert_management_providers.dart';
@@ -10,6 +11,7 @@ import '../features/performances/presentation/providers/concert_participants_pro
 import '../features/performances/presentation/providers/concert_recruit_post_providers.dart';
 import '../features/performances/presentation/providers/my_concerts_providers.dart';
 import '../features/recruitments/presentation/providers/recruit_post_providers.dart';
+import 'concert_lineup_session.dart';
 import 'dev_mock_concert_session.dart';
 import 'providers.dart';
 
@@ -35,6 +37,8 @@ class ConcertSessionScope extends ConsumerWidget {
         concertRepositoryProvider.overrideWithValue(repository),
         concertParticipantsRepositoryProvider.overrideWithValue(repository),
         concertManagementRepositoryProvider.overrideWithValue(repository),
+        if (repository is ConcertLineupSession)
+          lineupRepositoryProvider.overrideWithValue(repository.lineup),
         if (repository is DevMockConcertSession) ...[
           concertEditRepositoryProvider.overrideWithValue(repository),
           myConcertsRepositoryProvider.overrideWithValue(repository.myConcerts),

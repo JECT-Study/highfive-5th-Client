@@ -9,9 +9,9 @@ void main() {
     final participants = await FakeConcertParticipantsRepository()
         .fetchParticipants(12);
 
-    expect(participants.map((p) => p.isHost), [true, false]);
+    expect(participants.teams.map((p) => p.isHost), [true, false]);
     expect(
-      participants.where((p) => !p.isHost),
+      participants.teams.where((p) => !p.isHost),
       hasLength(FakeConcertRepository.sample.recruitment!.joinedTeamCount),
     );
   });
@@ -19,7 +19,7 @@ void main() {
   test('주최 밴드는 공연 상세 fake의 주최 밴드이자 내 밴드다', () async {
     final participants = await FakeConcertParticipantsRepository()
         .fetchParticipants(12);
-    final host = participants.singleWhere((p) => p.isHost);
+    final host = participants.teams.singleWhere((p) => p.isHost);
 
     expect(host.bandId, FakeConcertRepository.sample.hostBandId);
     expect(FakeConcertRepository.sample.myBandIds, contains(host.bandId));
@@ -62,7 +62,7 @@ void main() {
 
     final result = await repository.fetchParticipants(27);
 
-    expect(result, FakeConcertParticipantsRepository.sample);
+    expect(result.teams, FakeConcertParticipantsRepository.sample);
     await expectLater(
       repository.fetchParticipants(28),
       throwsA(isA<ApiException>().having((e) => e.code, 'code', 'CONCERT_001')),

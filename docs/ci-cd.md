@@ -13,6 +13,7 @@ develop → main 머지 → 모바일 변경이 있으면 자동 prod 빌드·�
 | 긴급 patch | Actions 탭에서 수동 실행 | Shorebird patch (Dart 코드만) → staging → 검증 후 수동 게시 |
 
 - `develop` → **dev** flavor (`com.ject.highfive.dev`), `main` → **prod** flavor (`com.ject.highfive`). flavor가 달라서 두 앱 동시 설치 가능.
+- TestFlight만 배포할 때는 수동 실행에서 **iOS TestFlight만 업로드**를 선택한다. PR을 기기에서 확인할 때는 해당 브랜치를 선택하면 dev 앱으로 올라간다. 빌드 번호는 App Release 실행 번호를 사용한다.
 - App Store 심사 제출 · Google Play 출시는 **prod만, 콘솔에서 수동 승인**.
 
 ## 배포가 기대는 앱 설정 (`apps/mobile`)

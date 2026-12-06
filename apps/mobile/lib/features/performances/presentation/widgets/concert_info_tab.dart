@@ -4,6 +4,7 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/utils/date_format.dart';
+import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/show/show_header.dart';
 import '../../../../shared/widgets/show/show_progress_card.dart';
 import '../../models/concert_access.dart';
@@ -22,6 +23,7 @@ class ConcertInfoTab extends StatelessWidget {
     super.key,
     required this.detail,
     this.onBandTap,
+    this.onViewLineup,
     this.onStartRecruitPost,
     this.onManageRecruitPost,
     this.onViewRecruitPost,
@@ -29,6 +31,7 @@ class ConcertInfoTab extends StatelessWidget {
 
   final ConcertDetail detail;
   final ValueChanged<int>? onBandTap;
+  final VoidCallback? onViewLineup;
 
   /// 공고가 없을 때 "모집 공고 올리기"를 누르면 부른다. null이면 카드를 보이지 않는다.
   final VoidCallback? onStartRecruitPost;
@@ -39,6 +42,7 @@ class ConcertInfoTab extends StatelessWidget {
   /// 공고가 있을 때 "공고 보기"를 누르면 부른다. null이면 버튼을 보이지 않는다.
   final VoidCallback? onViewRecruitPost;
 
+  static const viewLineupKey = ValueKey('concertInfo_viewLineup');
   static const startRecruitPostKey = ValueKey('concertInfo_startRecruitPost');
 
   // Figma: 정보 줄의 이름 칸 40 + 간격 12. 주소도 오른쪽 값과 같은 곳에서 시작한다.
@@ -131,6 +135,16 @@ class ConcertInfoTab extends StatelessWidget {
               detail.recruitment?.status == RecruitmentStatus.recruiting,
           onBandTap: onBandTap,
         ),
+        if (onViewLineup case final openLineup?)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
+            child: AppButton(
+              key: viewLineupKey,
+              label: '라인업 보기',
+              onPressed: openLineup,
+              variant: AppButtonVariant.weak,
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.all(AppSpacing.x5),
           child: ConcertDeleteButton(concertId: detail.concertId),

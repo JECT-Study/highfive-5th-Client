@@ -4,11 +4,14 @@ import '../../models/concert_participant.dart';
 
 part 'concert_participants_dto.g.dart';
 
-/// 라인업 조회 초안(`GET /api/v1/concerts/{concertId}/lineup`) 응답 `data`에서 참여 밴드 미리보기에 쓰는 값만 읽는다.
-/// 공연 순서·셋리스트·빈자리 수는 라인업 기능(JECT-165)이 읽으므로 받지 않는다. docs/api/concert-participants.md 참조.
+/// 라인업 조회(`GET /api/v1/concerts/{concertId}/lineup`) 응답 `data`에서 참여 밴드 미리보기에 쓰는 값만 읽는다.
+/// 공연 순서·셋리스트는 라인업 기능(JECT-165)이 읽으므로 받지 않는다. docs/api/concert-participants.md 참조.
 @JsonSerializable(createToJson: false)
 class ConcertParticipantsDto {
-  const ConcertParticipantsDto({required this.teams});
+  const ConcertParticipantsDto({
+    required this.teams,
+    required this.emptySlotCount,
+  });
 
   factory ConcertParticipantsDto.fromJson(Map<String, dynamic> json) =>
       _$ConcertParticipantsDtoFromJson(json);
@@ -16,8 +19,13 @@ class ConcertParticipantsDto {
   /// 공연 순서대로 온다.
   final List<ConcertParticipantDto> teams;
 
-  List<ConcertParticipant> toModel() =>
-      List.unmodifiable([for (final team in teams) team.toModel()]);
+  @JsonKey(fromJson: _integer)
+  final int emptySlotCount;
+
+  ConcertRoster toModel() => ConcertRoster(
+    teams.map((team) => team.toModel()),
+    emptySlotCount: emptySlotCount,
+  );
 }
 
 @JsonSerializable(createToJson: false)

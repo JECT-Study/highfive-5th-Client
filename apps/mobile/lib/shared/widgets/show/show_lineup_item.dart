@@ -108,14 +108,15 @@ class ShowLineupItem extends StatelessWidget {
                         ],
                       ),
                     ),
-                    Transform.flip(
-                      flipX: true,
-                      child: AppIcon(
-                        AppIcons.chevronLeft,
-                        size: _chevronSize,
-                        color: colors.labelAlternative,
+                    if (onTap != null)
+                      Transform.flip(
+                        flipX: true,
+                        child: AppIcon(
+                          AppIcons.chevronLeft,
+                          size: _chevronSize,
+                          color: colors.labelAlternative,
+                        ),
                       ),
-                    ),
                   ],
                 ),
                 if (hasSetList)

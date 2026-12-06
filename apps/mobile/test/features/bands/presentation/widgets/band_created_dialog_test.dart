@@ -28,7 +28,7 @@ Future<List<String>> _pump(WidgetTester tester, _FakeShareSheet share) async {
         home: Builder(
           builder: (context) => TextButton(
             onPressed: () async {
-              await showBandCreatedDialog(context, band: _band, memberCount: 4);
+              await showBandCreatedDialog(context, band: _band);
               closed.add('closed');
             },
             child: const Text('open'),
@@ -43,12 +43,12 @@ Future<List<String>> _pump(WidgetTester tester, _FakeShareSheet share) async {
 }
 
 void main() {
-  testWidgets('밴드 이름·방 코드·팀원 수를 보인다', (tester) async {
+  testWidgets('생성 결과에는 밴드 이름과 방 코드가 보이고 팀원 수는 없다', (tester) async {
     await _pump(tester, _FakeShareSheet());
 
-    expect(find.text('소음공장이 만들어졌어요'), findsOneWidget);
-    expect(find.text('A7K2'), findsOneWidget);
-    expect(find.text('팀원 4명'), findsOneWidget);
+    expect(find.textContaining(_band.name), findsOneWidget);
+    expect(find.text(_band.inviteCode), findsOneWidget);
+    expect(find.textContaining(RegExp(r'\d+\s*명')), findsNothing);
   });
 
   testWidgets('코드복사를 누르면 방 코드를 클립보드에 넣고 복사했다고 알린다', (tester) async {

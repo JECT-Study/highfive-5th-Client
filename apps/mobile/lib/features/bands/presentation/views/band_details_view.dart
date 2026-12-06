@@ -5,6 +5,7 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_chip_group.dart';
 import '../../../../shared/widgets/app_dropdown.dart';
 import '../../../../shared/widgets/app_form_section.dart';
 import '../../../../shared/widgets/app_progress_bar.dart';
@@ -19,8 +20,8 @@ import '../widgets/region_picker_sheet.dart';
 /// 온보딩 새 밴드 만들기 2: 연주 포지션·활동 지역·밴드 소개
 /// (Figma `온보딩-밴드정보 입력2`, node `2216:139667`). docs/api/band-create.md
 ///
-/// 활동 지역은 시·도 하나만 고른다. Figma의 구 단위 칩은 서버가 받지 않아 그리지 않는다.
-/// 밴드 소개는 기능명세서대로 필수다 (서버는 선택으로 받는다, "확인 필요").
+/// 활동할 시·도를 고르면 서버가 내려준 시·군·구 중 한 곳 이상을 선택한다.
+/// 밴드 소개는 필수다.
 /// 밴드 정보 1 위에 쌓이고, "다음"을 누르면 사진 화면이 이 위에 쌓인다.
 class BandDetailsView extends ConsumerStatefulWidget {
   const BandDetailsView({
@@ -38,6 +39,8 @@ class BandDetailsView extends ConsumerStatefulWidget {
   static const optionsRetryKey = ValueKey('band_details_options_retry');
   static const positionCustomFieldKey = ValueKey('band_position_custom');
   static const regionDropdownKey = ValueKey('band_region');
+  static const districtChipsKey = ValueKey('band_districts');
+  static const districtRetryKey = ValueKey('band_districts_retry');
   static const introductionFieldKey = ValueKey('band_introduction');
   static const nextButtonKey = ValueKey('band_details_next');
 
@@ -68,7 +71,7 @@ class _BandDetailsViewState extends ConsumerState<BandDetailsView> {
       selectedCode: selectedCode,
     );
     if (code == null || !mounted) return;
-    ref.read(bandCreateViewModelProvider.notifier).selectRegion(code);
+    await ref.read(bandCreateViewModelProvider.notifier).selectRegion(code);
   }
 
   @override
@@ -155,6 +158,10 @@ class _BandDetailsViewState extends ConsumerState<BandDetailsView> {
                               ),
                             ],
                           ),
+                          if (state.regionCode != null) ...[
+                            const SizedBox(height: AppSpacing.x8),
+                            _districtSection(state, viewModel),
+                          ],
                         ],
                         AsyncError() => [
                           BandOptionsError(
@@ -215,6 +222,43 @@ class _BandDetailsViewState extends ConsumerState<BandDetailsView> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _districtSection(
+    BandCreateState state,
+    BandCreateViewModel viewModel,
+  ) {
+    return AppFormSection(
+      title: '시·군·구',
+      required: true,
+      hint: '활동할 곳을 모두 골라 주세요.',
+      children: [
+        switch (state.districtOptions) {
+          AsyncData(value: final options) when options.isNotEmpty =>
+            AppChipGroup(
+              key: BandDetailsView.districtChipsKey,
+              labels: [for (final option in options) option.label],
+              selectedIndexes: {
+                for (final (i, option) in options.indexed)
+                  if (state.districtCodes.contains(option.code)) i,
+              },
+              onTap: state.locked
+                  ? null
+                  : (i) => viewModel.toggleDistrict(options[i].code),
+            ),
+          AsyncLoading() => const Center(
+            child: CircularProgressIndicator.adaptive(),
+          ),
+          _ => BandOptionsError(
+            retryKey: BandDetailsView.districtRetryKey,
+            message: state.districtOptions.hasError
+                ? '시·군·구 목록을 불러오지 못했어요.'
+                : '선택할 수 있는 시·군·구가 없어요.',
+            onRetry: viewModel.retryDistricts,
+          ),
+        },
+      ],
     );
   }
 

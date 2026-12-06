@@ -20,7 +20,7 @@
 
 .info {
   background: var(--color-background-alternative);
-  color: var(--color-gray-800);
+  color: var(--color-info-foreground);
   font: var(--text-body1-regular);
 }
 

@@ -11,6 +11,21 @@ Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
 );
 
 void main() {
+  testWidgets('다크 테마에서 오늘 날짜를 고르기 전에도 읽을 수 있다', (tester) async {
+    final theme = AppTheme.concertDark;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: theme,
+        home: const Scaffold(body: CalendarDayCell(date: '12', today: true)),
+      ),
+    );
+    final text = tester.widget<Text>(find.text('12'));
+    final contrast =
+        (text.style!.color!.computeLuminance() + 0.05) /
+        (theme.scaffoldBackgroundColor.computeLuminance() + 0.05);
+    expect(contrast, greaterThanOrEqualTo(4.5));
+  });
+
   testWidgets('날짜 칸을 누르면 onTap을 부른다', (tester) async {
     var taps = 0;
     await _pump(tester, CalendarDayCell(date: '12', onTap: () => taps++));
