@@ -32,16 +32,19 @@ import 'package:highfive/features/auth/presentation/view_models/session_view_mod
 import 'package:highfive/features/auth/presentation/views/login_view.dart';
 import 'package:highfive/features/auth/presentation/views/terms_agreement_sheet.dart';
 import 'package:highfive/features/bands/data/repositories/band_repository.dart';
+import 'package:highfive/features/bands/data/repositories/fake_band_profile_repository.dart';
 import 'package:highfive/features/bands/data/repositories/band_join_repository.dart';
 import 'package:highfive/features/bands/data/services/band_service.dart';
 import 'package:highfive/features/bands/models/band_draft.dart';
 import 'package:highfive/features/bands/models/band_options.dart';
 import 'package:highfive/features/bands/models/created_band.dart';
 import 'package:highfive/features/bands/models/joined_band.dart';
+import 'package:highfive/features/bands/presentation/providers/band_profile_providers.dart';
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
 import 'package:highfive/features/bands/presentation/views/band_basics_view.dart';
 import 'package:highfive/features/bands/presentation/views/band_details_view.dart';
 import 'package:highfive/features/bands/presentation/views/band_photo_view.dart';
+import 'package:highfive/features/bands/presentation/views/band_profile_view.dart';
 import 'package:highfive/features/bands/presentation/views/band_start_view.dart';
 import 'package:highfive/features/home/presentation/providers/home_providers.dart';
 import 'package:highfive/features/bands/presentation/widgets/band_invite_sheet.dart';
@@ -104,12 +107,15 @@ import 'package:highfive/features/recruitments/presentation/views/recruit_search
 
 const _session = Session(accessToken: 'a');
 
-/// 탈퇴 API 대신 바로 성공한다. 대표자인 밴드는 없다.
+/// 탈퇴 API 대신 바로 성공한다. 확인 결과는 [check] (기본: 대표자인 밴드 없음).
 class _FakeAccountRepository implements AccountRepository {
+  _FakeAccountRepository([this.check = const WithdrawalCheck()]);
+
+  final WithdrawalCheck check;
   int withdrawCalls = 0;
 
   @override
-  Future<WithdrawalCheck> checkWithdrawal() async => const WithdrawalCheck();
+  Future<WithdrawalCheck> checkWithdrawal() async => check;
 
   @override
   Future<void> withdraw() async => withdrawCalls++;
@@ -346,6 +352,10 @@ Future<void> _start(
         ),
         accountRepositoryProvider.overrideWithValue(
           account ?? _FakeAccountRepository(),
+        ),
+        // 위임하러 가기·내 밴드가 여는 밴드 프로필. 네트워크 없는 예시 밴드.
+        bandProfileRepositoryProvider.overrideWithValue(
+          FakeBandProfileRepository(),
         ),
         // 홈 `지금 팀을 모집 중인 공연`도 같은 목록을 읽는다.
         homeRecruitPostRepositoryProvider.overrideWithValue(
@@ -735,6 +745,39 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await _start(tester, stored);
     expect(find.byType(LoginView), findsOneWidget);
+  });
+
+  testWidgets('위임 제한 팝업의 위임하러 가기는 그 밴드 프로필을 연다', (tester) async {
+    final account = _FakeAccountRepository(
+      const WithdrawalCheck(
+        blockingBands: [(id: 3, name: '새벽세시', teammateCount: 2)],
+      ),
+    );
+    await _start(tester, {SecureStore.accessTokenKey: 'a'}, account: account);
+    final router = ProviderScope.containerOf(
+      tester.element(find.byType(HomeView)),
+    ).read(routerProvider);
+
+    router.push(AppRoutes.settings);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(WithdrawalRow.rowKey), 100);
+    await tester.tap(find.byKey(WithdrawalRow.rowKey));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(AppDialog),
+            matching: find.byType(AppButton),
+          )
+          .last,
+    );
+    await tester.pumpAndSettle();
+
+    expect(account.withdrawCalls, 0);
+    expect(
+      tester.widget<BandProfileView>(find.byType(BandProfileView)).bandId,
+      3,
+    );
   });
 
   testWidgets('설정에서 탈퇴하면 세션과 로그인 계정이 지워지고 로그인으로 간다', (tester) async {

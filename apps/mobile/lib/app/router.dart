@@ -849,9 +849,9 @@ final routerProvider = Provider<GoRouter>(
                     container.read(chatSessionGateProvider.notifier).close();
                     await container.read(sessionProvider.notifier).signOut();
                   },
-                  // 밴드 프로필(/bands/:bandId)은 JECT-186에 있다. 합쳐지면
-                  // (id) => context.push(AppRoutes.bandOf('$id'))로 연결한다.
-                  onOpenBand: null,
+                  // 위임하러 가기 → 위임이 필요한 밴드의 프로필.
+                  onOpenBand: (bandId) =>
+                      context.push<void>(AppRoutes.bandOf('$bandId')),
                 ),
                 loginProvider: ref.watch(sessionProvider).value?.provider,
                 appVersion: ref.watch(appVersionProvider).value,
