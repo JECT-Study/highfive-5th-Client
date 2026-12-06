@@ -182,6 +182,24 @@ class _FakeBandRepository extends BandRepository {
 }
 
 /// [stored]가 저장된 상태로 앱을 처음부터 띄운다 (앱 재시작과 같다).
+const _prodEnv = AppEnv(
+  flavor: Flavor.prod,
+  apiBaseUrl: 'http://localhost',
+  kakaoNativeAppKey: 'test',
+  googleIosClientId: 'test',
+  googleServerClientId: 'test',
+);
+
+/// dev + `MOCK_CONCERT`. 찜 목록 API가 없어 저장한 공고 아이콘·탭은 이때만 보인다.
+const _mockConcertEnv = AppEnv(
+  flavor: Flavor.dev,
+  apiBaseUrl: 'http://localhost',
+  kakaoNativeAppKey: 'test',
+  googleIosClientId: 'test',
+  googleServerClientId: 'test',
+  concertMockEnabled: true,
+);
+
 Future<void> _start(
   WidgetTester tester,
   Map<String, String> stored, {
@@ -192,6 +210,7 @@ Future<void> _start(
   Completer<void>? deletion,
   BandRepository? bands,
   SecureStore? store,
+  AppEnv env = _prodEnv,
 }) async {
   usePhoneSize(tester);
   addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
@@ -217,15 +236,7 @@ Future<void> _start(
           ref.onDispose(repository.endSession);
           return repository;
         }),
-        appEnvProvider.overrideWithValue(
-          const AppEnv(
-            flavor: Flavor.prod,
-            apiBaseUrl: 'http://localhost',
-            kakaoNativeAppKey: 'test',
-            googleIosClientId: 'test',
-            googleServerClientId: 'test',
-          ),
-        ),
+        appEnvProvider.overrideWithValue(env),
         sessionExpiryProvider.overrideWithValue(SessionExpiry()),
         bandSessionExpiryProvider.overrideWith(
           (ref) => ref.read(sessionExpiryProvider),
@@ -1111,8 +1122,27 @@ void main() {
     expect(find.byType(RecruitmentListView), findsOneWidget);
   });
 
-  testWidgets('팀 모집 탭의 저장 아이콘은 마이페이지 저장한 공고 탭을 연다', (tester) async {
+  testWidgets('찜 목록 API가 없는 기본 앱은 저장 아이콘과 저장한 공고 탭을 숨긴다', (tester) async {
     await _start(tester, {SecureStore.accessTokenKey: 'a'});
+    final router = ProviderScope.containerOf(
+      tester.element(find.byType(HighfiveApp)),
+    ).read(routerProvider)..go(AppRoutes.recruit);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('recruitList_favorites')), findsNothing);
+
+    // 주소로 바로 열어도 내 활동만 보인다.
+    router.go(AppRoutes.mySavedPosts);
+    await tester.pumpAndSettle();
+    expect(find.byType(RecruitFavoriteListBody), findsNothing);
+    expect(find.text('저장한 공고'), findsNothing);
+    expect(find.text('로그아웃'), findsOneWidget);
+  });
+
+  testWidgets('팀 모집 탭의 저장 아이콘은 마이페이지 저장한 공고 탭을 연다', (tester) async {
+    await _start(tester, {
+      SecureStore.accessTokenKey: 'a',
+    }, env: _mockConcertEnv);
     final router = ProviderScope.containerOf(
       tester.element(find.byType(HighfiveApp)),
     ).read(routerProvider)..go(AppRoutes.recruit);
@@ -1133,7 +1163,9 @@ void main() {
   });
 
   testWidgets('저장한 공고가 없으면 공고 둘러보기로 팀 모집 탭에 간다', (tester) async {
-    await _start(tester, {SecureStore.accessTokenKey: 'a'});
+    await _start(tester, {
+      SecureStore.accessTokenKey: 'a',
+    }, env: _mockConcertEnv);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(HighfiveApp)),
     );

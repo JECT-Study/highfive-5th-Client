@@ -1,17 +1,17 @@
 # 저장한 공고 (찜 목록)
 
-- dev 서버: `https://dev-api.highfive-app.link` (Swagger `/swagger-ui/index.html`, 태그 `모집 공고`). 2026-12-02 Swagger 기준. 찜 버튼은 [recruit-post-list.md](./recruit-post-list.md), 공고 상세는 [recruit-post-detail.md](./recruit-post-detail.md).
+- dev 서버: `https://dev-api.highfive-app.link` (Swagger `/swagger-ui/index.html`, 태그 `모집 공고`). 2026-12-06 Swagger 기준. 찜 버튼은 [recruit-post-list.md](./recruit-post-list.md), 공고 상세는 [recruit-post-detail.md](./recruit-post-detail.md).
 - 기능명세서 18 (JECT-195): 공고 카드의 찜 버튼으로 저장한 공고를 모아 보고, 바로 공고 상세로 들어간다.
 
-## 상태: UI만 ([WIP])
+## 상태: 목록 API 대기 (입구는 숨겨서 합친다)
 
 **찜 목록 API가 없다.** Swagger에는 찜 걸기·풀기(`PUT|DELETE /api/v1/recruit-posts/{recruitPostId}/favorite`)만 있고,
 `GET /api/v1/recruit-posts`에도 찜만 거르는 조건이 없다. 그래서 화면은 `RecruitFavoriteRepository` 뒤에 두고:
 
-- 기본(dev·prod): `UnavailableRecruitFavoriteRepository` → "공고를 불러오지 못했어요" 실패 화면.
+- 기본(dev·prod): `UnavailableRecruitFavoriteRepository`. 늘 실패하는 화면을 열지 않도록 라우터가 **팀 모집 탭의 저장 아이콘과 마이페이지 `저장한 공고` 탭을 숨긴다** (`/my?tab=saved`로 바로 열어도 내 활동만 보인다). 찜 걸기·풀기(목록 카드·공고 상세)는 실제 API라 그대로 쓴다.
 - dev + `--dart-define=MOCK_CONCERT=true`: `FakeRecruitFavoriteRepository` → Figma 예시 공고 3개를 메모리로. 합성 ID가 서버로 나가지 않게 기본 앱에는 등록하지 않고, ID는 음수다(#56 목업 규칙). 목업 세션에는 이 공고가 없어 상세를 열면 `공고를 찾을 수 없어요`가 보인다.
 
-API가 생기면 Remote 구현 하나를 더하고 `app/di.dart`만 바꾼다. 찜 걸기·풀기는 이미 있는 `RecruitPostService.addFavorite/removeFavorite`를 쓴다.
+API가 생기면 Remote 구현 하나를 더하고 `app/di.dart`를 바꾼 뒤 `app/router.dart`의 `showsFavorites`를 지운다. 찜 걸기·풀기는 이미 있는 `RecruitPostService.addFavorite/removeFavorite`를 쓴다.
 
 **BE에 요청할 API (명세 18 기준):** 내 찜 목록, 최근 찜 순, 마감 공고 포함(마감 표시), 삭제된 공고 제외, 개인 단위(같은 밴드 팀원끼리 따로).
 카드에 쓰는 필드는 목록 API의 `RecruitPostSummaryResponse`와 같다.
