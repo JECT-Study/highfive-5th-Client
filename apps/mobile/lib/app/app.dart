@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/models/next_step.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
+import '../features/notifications/presentation/providers/notification_providers.dart';
 import '../features/performances/presentation/providers/concert_creation_providers.dart';
 import '../shared/theme/app_theme.dart';
 import 'chat_composition.dart';
 import 'concert_session_scope.dart';
 import 'providers.dart';
+import 'push_session_binding.dart';
 import 'router.dart';
 import 'routes.dart';
 
@@ -21,6 +23,7 @@ class HighfiveApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final env = ref.watch(appEnvProvider);
     final router = ref.watch(routerProvider);
+    final pushAvailable = ref.watch(pushAvailableProvider);
     return MaterialApp.router(
       title: 'highfive',
       theme: AppTheme.appDefault,
@@ -43,6 +46,8 @@ class HighfiveApp extends ConsumerWidget {
             child: MediaQuery.withNoTextScaling(child: child!),
           ),
         );
+        // 로그인 세션과 푸시(토큰 등록·알림 열기)를 잇는다.
+        if (pushAvailable) child = PushSessionBinding(child: child);
         if (!env.isDev) return child;
         // dev 빌드는 release 모드로도 배포하므로 DEBUG 배너와 별개로 표시한다.
         // DEV 띠를 길게 누르면 공통 위젯 모음을 연다.

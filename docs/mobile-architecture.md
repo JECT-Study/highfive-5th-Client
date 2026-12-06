@@ -32,7 +32,8 @@ lib/
 │   ├── storage/
 │   │   ├── secure_store.dart        (있음) FlutterSecureStorage 래퍼 + 키 상수 (토큰)
 │   │   └── prefs_store.dart         SharedPreferencesAsync 래퍼 + 키 상수 (설정)
-│   ├── sdk/                         소셜 로그인·지도·푸시·QR 스캔 SDK 래퍼 (각 1파일)
+│   ├── push/push_service.dart       (있음) 푸시 권한·토큰·수신 (Firebase Cloud Messaging). 어떤 알림인지는 모른다
+│   ├── sdk/                         소셜 로그인·지도·QR 스캔 SDK 래퍼 (각 1파일)
 │   │   ├── photo_picker.dart        (있음) 앨범·카메라 사진 고르기 (image_picker)
 │   │   └── app_settings.dart        (있음) 이 앱의 iOS 설정 화면 열기 (거부한 권한 다시 켜기)
 │   └── webview/app_bridge.dart      웹 → 앱 명령 수신·검증 (출처·명령·버전)
@@ -157,6 +158,7 @@ View ── 사용자 명령 ──► ViewModel ──► Repository ──► 
 - 결과가 남는 명령(신청·예매·결제·입금 확인)은 Provider `build()`에서 실행하지 않는다. 버튼 → ViewModel 메서드. ViewModel은 `state.isLoading`이면 무시한다. 서버 멱등성 키가 있으면 같은 작업에 같은 키를 쓴다. 타임아웃은 실패 확정이 아니므로 결과를 먼저 조회한다.
 - 로그인·로그아웃을 시작하면 `SecureStore`가 세션 번호를 바꾼다. Dio는 요청을 만들 때 번호를 보관한다. 응답·재시도·만료 알림·토큰 저장은 현재 세션과 번호가 맞을 때만 처리한다. 같은 세션의 동시 만료 요청은 재발급 결과를 공유한다.
 - 계정이 바뀌면 이전 계정의 Repository 캐시와 소켓을 정리한다. dev의 `MOCK_CONCERT=true`에서는 공연 990100의 목록·상세·정보 수정·공고가 같은 로그인 세션의 메모리를 사용한다. 목업 삭제·계정 전환은 실제 `setupDi`와 `ConcertSessionScope`를 거쳐 확인한다.
+- 알림 목록도 로그인 세션마다 새로 만든다(`sessionNotificationRepositoryProvider`). 로그아웃하면 `PushSessionBinding`이 푸시 토큰을 해제·삭제하고, 해제 뒤 늦게 끝난 등록 결과는 버린다.
 
 ## 5. 흐름 예시: 공연 상세
 
@@ -313,11 +315,13 @@ dev와 prod는 네이티브 flavor로 나눈다. 앱 ID가 달라서 두 앱이 
 | 카카오 네이티브 앱 키 | Dev 키 (`8f7351ff…`) | Default 키 (`68320ddf…`) |
 | Google iOS 클라이언트 ID | `620350281095-0h5cs8o8…` | `620350281095-gadtuaqo…` |
 | Google 서버(웹) 클라이언트 ID | `620350281095-d3ubpmrm…` (같음) | 같음 |
+| Firebase(푸시) 앱 | `highfive-514104`의 `com.ject.highfive.dev` 앱 | 같은 프로젝트의 `com.ject.highfive` 앱 |
 
 - 값이 정해지는 순서: `--flavor dev`를 주면 Flutter가 `FLUTTER_APP_FLAVOR=dev`를 넣고, `AppEnv.fromEnvironment()`가 그 값을 먼저 읽는다. 없으면 `--dart-define=FLAVOR`(flavor 없이 도는 테스트·도구용)를, 그것도 없으면 dev를 쓴다. 모르는 값이면 시작할 때 바로 실패한다.
 - 설정 위치: Android는 `android/app/build.gradle.kts`의 `productFlavors`다. 앱 이름은 `resValue("string", "app_name", ...)`로 넣고, AGP 9는 이 기능이 기본으로 꺼져 있어 `buildFeatures.resValues = true`가 필요하다. iOS는 빌드 구성 `Debug-dev`·`Release-dev`·`Profile-dev`(prod도 같은 셋)와 공유 스킴 `dev`·`prod`다. Flutter는 스킴 이름이 flavor 이름과 같아야 찾는다. iOS 앱 이름은 빌드 설정 `APP_DISPLAY_NAME`이 `Info.plist`의 `CFBundleDisplayName`으로 들어간다.
 - 카카오 네이티브 앱 키는 한 카카오 앱의 키 두 개다(dev → Dev, prod → Default). Android 키 해시도 같은 키에 등록한다. 같은 값이 세 곳에 있어 바꿀 때 셋 다 바꾼다: `lib/app/env.dart`(`KakaoSdk.init`), iOS 빌드 설정 `KAKAO_NATIVE_APP_KEY`(`Info.plist`의 URL 스킴 `kakao$(KAKAO_NATIVE_APP_KEY)`), Android `build.gradle.kts`의 `manifestPlaceholders["kakaoNativeAppKey"]`(`AndroidManifest.xml`의 리다이렉트 스킴).
 - Google 로그인: iOS 클라이언트 ID는 `lib/app/env.dart`(`googleIosClientId`)와 iOS 빌드 설정 `GOOGLE_REVERSED_CLIENT_ID`(뒤집은 값, `Info.plist` URL 스킴) 두 곳에 있다. Android는 코드에 ID가 없고 Google Cloud 콘솔의 Android 클라이언트(패키지명 + SHA-1)로 알아본다. 그래서 서명 키가 늘면(다른 개발자 Mac의 debug 키, release 키, Play 앱 서명 키) 그 SHA-1로 Android 클라이언트를 추가해야 한다. 서버(웹) 클라이언트 ID는 ID 토큰의 대상이고 BE가 검증에 쓴다.
+- Firebase(푸시)는 네이티브 설정 파일 없이 `lib/app/env.dart`의 `firebaseOptions`로 시작한다(`app/firebase_setup.dart`). 시작하지 못하면 푸시 없이 앱 안 알림만 쓴다. 알림 화면 예시는 `--dart-define=MOCK_NOTIFICATIONS=true`(dev만).
 - **명령에는 항상 `--flavor`를 붙인다.** Android는 flavor 없이 빌드하면 `Gradle build failed to produce an .apk file` 오류로 실패한다. iOS는 원래 `Runner` 스킴이 남아 있어 flavor 없이도 빌드되지만, 결과는 prod 앱 ID에 dev 환경(DEV 배너·dev API)이 섞인 앱이다. 이 빌드는 배포에 쓰지 않는다.
 - Xcode에서 직접 빌드할 때 Dart 쪽 flavor는 빌드 구성 이름에서 정해진다. `Debug-dev`처럼 `-` 뒤 이름이 스킴 이름과 같으면 그 flavor를 쓴다(flutter_tools `parseFlavorFromConfiguration`). 그래서 `dev`·`prod` 스킴을 고르면 맞게 들어간다. `Runner` 스킴(구성 `Debug`)은 구성 이름에 flavor가 없어서 마지막 `fvm flutter` 명령이 `ios/Flutter/Generated.xcconfig`에 남긴 `FLAVOR` 값을 쓴다. 그러니 Xcode에서는 `Runner` 스킴으로 빌드하지 않는다.
 - CocoaPods를 쓰게 되면 `ios/Podfile`의 `project 'Runner', {...}`에 새 구성 6개를 매핑해야 한다(`Debug-dev`는 `:debug`, `Release-dev`·`Profile-dev`는 `:release`, prod도 같게). 각 구성의 Pods xcconfig도 include해야 한다. 지금은 SwiftPM을 써서 Podfile이 없다.
@@ -371,8 +375,8 @@ Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까�
 | `/chat/:roomId` | 공고·밴드 문의방. 공고 없이 팀 검색·프로필에서 시작한 대화에서는 메시지를 보내거나 내 메시지함에서 방을 숨길 수 있다. 대표자 단체 채팅은 개발용 예시에서 제공한다 | 문의채팅-*, 캐주얼 문의, 합동공연 대표자 채팅 |
 | `/chat/:roomId/members` | 채팅 참여자 목록 | 합동공연 대표자 채팅-참여자 목록 |
 | `/my/profile/edit` | 내 프로필 수정 | 내 프로필 수정 |
-| `/settings` | 설정 (계정·탈퇴·고객지원) | 설정 |
-| `/notifications` | 알림 목록 | 알림-목록, 알림-비어있음 |
+| `/settings` | 설정 (알림 토글·안내·고객지원·로그아웃). 홈 상단 톱니에서 연다 | 설정 |
+| `/notifications` | 알림 목록. 홈 상단 종과 푸시 알림을 누르면 연다 (docs/api/notifications.md) | 알림-목록 1698:8123, 알림-비어있음 1698:8023 |
 
 ### 합동공연
 
@@ -406,7 +410,7 @@ Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까�
 ### 아직 안 정한 것
 
 - 관객 쪽(공유 링크로 공연 보기·예매·현장 신청·내 티켓·환불)은 확정 영역 밖이다. 앱인지 웹(`apps/web`)인지부터 정한다.
-- 공유 링크·푸시 알림이 여는 딥링크 형식.
+- 공유 링크가 여는 딥링크 형식. 푸시 알림은 지금 종류와 무관하게 `/notifications`를 연다.
 
 ## 12. 화면 크기·방향
 

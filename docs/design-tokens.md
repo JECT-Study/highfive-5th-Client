@@ -230,7 +230,7 @@ Pink·Blue는 Figma 라이트 팔레트의 브랜드 색이고 Gray-800은 기�
 | 체크박스·라디오 | `AppCheckbox`·`AppRadio` / `Checkbox`·`Radio` | `Checkbox`, `Radio Button` |
 | 토글 | `AppToggle` / - | `Toggle` |
 | 필터 | `AppFilterChip` / - | `Filter` |
-| 안내 띠 | `AppNotice` / `Notice` | `Notice` |
+| 안내 띠 (토스트는 `showAppToast`) | `AppNotice` / `Notice` | `Notice` |
 | 다이얼로그 | `AppDialog`·`showAppDialog` / `Dialog` | `Dialog` |
 | 바텀시트 | `AppBottomSheet`·`showAppBottomSheet`·`AppModalHeader` / - | `BottomSheet`, `ModalHeader` |
 | 목록 한 줄 | `AppListRow` / - | `ListRow` |
@@ -296,7 +296,6 @@ dev 빌드의 컴포넌트 모음 화면(`/dev/widgets`, DEV 띠 길게 누르�
 | | `DetailList` | `QrDetailRow` |
 | `home/` | `CardLarge` (default · ticket · d-day / add) | `HomeShowCard` / `HomeShowAddCard` |
 | | `CardSmall` | `HomeShowCardSmall` |
-| | `Notice` | `HomeNotice` |
 | | `HomeList` | `HomeListRow` |
 | | `TeamProfile` | `HomeTeamProfile` |
 | | `Btn` (addBtn · searchBtn) | `HomeActionButton` |
