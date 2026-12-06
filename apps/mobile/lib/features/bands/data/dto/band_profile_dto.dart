@@ -29,6 +29,7 @@ class BandProfileDto {
     required this.members,
     required this.isMyBand,
     required this.inviteCode,
+    this.myRole,
   });
 
   factory BandProfileDto.fromJson(Map<String, dynamic> json) =>
@@ -78,6 +79,9 @@ class BandProfileDto {
 
   /// 팀원에게만 온다. 다른 팀이면 null.
   final String? inviteCode;
+
+  /// 이 밴드에서 내 역할 `LEADER`·`MEMBER`. 팀원이 아니면 null.
+  final String? myRole;
 }
 
 /// [BandProfileDto.members] 한 명. 포지션은 개인 프로필의 값이다.

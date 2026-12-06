@@ -18,14 +18,42 @@ class BandProfileService {
       final response = await _dio.get<Map<String, dynamic>>(
         '/api/v1/bands/$bandId',
       );
-      return ApiResponse.fromJson(
-        response.data!,
-        (data) => BandProfileDto.fromJson(data! as Map<String, dynamic>),
-      ).data;
+      return _profileOf(response.data!);
     } on DioException catch (error) {
       throw mapDioException(error);
     }
   }
+
+  /// 대표자를 팀원 [userId]에게 넘긴다. 응답은 바뀐 밴드 프로필이다.
+  Future<BandProfileDto> delegateLeader(int bandId, int userId) async {
+    try {
+      final response = await _dio.put<Map<String, dynamic>>(
+        '/api/v1/bands/$bandId/leader',
+        data: {'userId': userId},
+      );
+      return _profileOf(response.data!);
+    } on DioException catch (error) {
+      throw mapDioException(error);
+    }
+  }
+
+  /// 팀원 [userId]를 밴드에서 내보낸다. 응답은 바뀐 밴드 프로필이다.
+  Future<BandProfileDto> removeMember(int bandId, int userId) async {
+    try {
+      final response = await _dio.delete<Map<String, dynamic>>(
+        '/api/v1/bands/$bandId/members/$userId',
+      );
+      return _profileOf(response.data!);
+    } on DioException catch (error) {
+      throw mapDioException(error);
+    }
+  }
+
+  static BandProfileDto _profileOf(Map<String, dynamic> body) =>
+      ApiResponse.fromJson(
+        body,
+        (data) => BandProfileDto.fromJson(data! as Map<String, dynamic>),
+      ).data;
 
   /// [regionCode] 시·도의 시·군·구 이름. 맨 앞은 `OO 전체`(`ALL`)다.
   Future<List<BandCodeDto>> fetchDistricts(String regionCode) async {
