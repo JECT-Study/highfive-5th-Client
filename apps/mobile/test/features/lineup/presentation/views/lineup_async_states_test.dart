@@ -11,8 +11,12 @@ import 'package:highfive/features/lineup/presentation/views/setlist_view.dart';
 import 'package:highfive/features/lineup/presentation/widgets/song_add_sheet.dart';
 import 'package:highfive/features/lineup/presentation/widgets/song_row.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/show/show_lineup_item.dart';
 
 class _ControlledRepository implements LineupRepository {
+  @override
+  bool supportsEditing(int concertId, {int? bandId}) => true;
+
   final lineups = <Completer<Lineup>>[];
   final setlists = <Completer<BandSetlist>>[];
   final searches = <Completer<List<LineupSong>>>[];
@@ -109,6 +113,55 @@ Future<void> _submitSearch(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('조회 전용 라인업은 서버 순번과 미정 팀을 표시하고 편집 동작을 노출하지 않는다', (tester) async {
+    final repository = _ControlledRepository();
+    var opens = 0;
+    await _open(
+      tester,
+      repository,
+      LineupView(
+        concertId: 5,
+        readOnly: true,
+        onOpenSetlist: (_) async {
+          opens++;
+        },
+      ),
+    );
+    final unordered = _team.copyWith(
+      concertTeamId: 30,
+      lineupOrder: null,
+      band: _band.copyWith(bandId: 18),
+    );
+    repository.lineups.single.complete(
+      Lineup(
+        teams: [
+          _team.copyWith(
+            lineupOrder: 3,
+            setlistPreview: ['Song'],
+            setlistTotalCount: 4,
+          ),
+          unordered,
+        ],
+        emptySlotCount: 1,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final card = find.byKey(LineupView.teamKey(_band.bandId));
+    final preview = tester.widget<ShowLineupItem>(card);
+    expect(preview.setList, ['Song']);
+    expect(preview.setListMoreLabel, '+3');
+    expect(preview.onTap, isNull);
+    expect(find.text('3번째'), findsOneWidget);
+    expect(find.text('미정'), findsOneWidget);
+    expect(find.byKey(LineupView.emptySlotKey), findsOneWidget);
+    expect(find.byType(ReorderableListView), findsNothing);
+    expect(find.byType(ReorderableDelayedDragStartListener), findsNothing);
+    expect(find.byKey(LineupView.positionKey(0)), findsNothing);
+    await tester.tap(card);
+    expect(opens, 0);
+  });
+
   for (final empty in [true, false]) {
     testWidgets(
       'lineup retries a failed load into ${empty ? 'empty' : 'data'}',

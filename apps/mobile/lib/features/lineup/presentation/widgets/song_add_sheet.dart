@@ -244,7 +244,7 @@ class _AddTag extends StatelessWidget {
     final colors = context.colors;
     final (background, foreground) = added
         ? (colors.fillStrong, colors.labelAssistive)
-        : (colors.labelNormal, colors.staticWhite);
+        : (colors.labelNormal, colors.onEmphasis);
     final label = added ? '추가됨' : '추가';
     return Semantics(
       button: true,

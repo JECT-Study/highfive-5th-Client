@@ -12,7 +12,6 @@ import '../providers/band_providers.dart';
 Future<void> showBandCreatedDialog(
   BuildContext context, {
   required CreatedBand band,
-  required int memberCount,
 }) => showDialog<void>(
   context: context,
   barrierDismissible: false,
@@ -21,23 +20,16 @@ Future<void> showBandCreatedDialog(
     child: Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
-      child: BandCreatedPopup(band: band, memberCount: memberCount),
+      child: BandCreatedPopup(band: band),
     ),
   ),
 );
 
 /// 방 코드 팝업 본문. 코드 복사·공유하기·다음.
 class BandCreatedPopup extends ConsumerStatefulWidget {
-  const BandCreatedPopup({
-    super.key,
-    required this.band,
-    required this.memberCount,
-  });
+  const BandCreatedPopup({super.key, required this.band});
 
   final CreatedBand band;
-
-  /// 밴드를 만들 때 입력한 팀원 수 (응답에는 없어 입력값을 보인다).
-  final int memberCount;
 
   /// 공유 시트에 넘기는 글. 기획 문구가 없어 Figma 안내 문구에 맞췄다.
   static String shareText(CreatedBand band) =>
@@ -76,7 +68,6 @@ class _BandCreatedPopupState extends ConsumerState<BandCreatedPopup> {
       message: '팀원들과 함께 첫 공연을 준비해요',
       codeLabel: '팀원 초대 방 코드',
       code: band.inviteCode,
-      memberLabel: '팀원 ${widget.memberCount}명',
       copyLabel: _copied ? '복사했어요' : '코드복사',
       onCopyPressed: _copy,
       shareLabel: '공유하기',

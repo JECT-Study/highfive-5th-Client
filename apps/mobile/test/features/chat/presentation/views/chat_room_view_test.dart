@@ -209,7 +209,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+    expect(find.byType(MessageInputBar), findsNothing);
+    expect(
+      find.byKey(const ValueKey('inquiry_chat_read_only')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('host_decision')), findsNothing);
     expect(
       tester

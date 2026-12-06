@@ -47,7 +47,7 @@ final concertBandProfileProvider = Provider.autoDispose
           return const AsyncLoading();
         }
         final detail = concert.requireValue;
-        final band = participants.requireValue
+        final band = participants.requireValue.teams
             .where((participant) => participant.bandId == key.bandId)
             .firstOrNull;
         return AsyncData(

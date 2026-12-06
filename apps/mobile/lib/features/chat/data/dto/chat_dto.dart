@@ -5,20 +5,31 @@ part 'chat_dto.g.dart';
 /// 채팅 API 응답의 `data` (docs/api/chat.md, Swagger 태그 채팅).
 /// Swagger가 필수로 표시하지 않은 값 중 비어 올 수 있는 것은 null을 받는다.
 
+/// 개수·커서처럼 0 이상 정수여야 하는 값. 없거나 null이면 null(모름)이다.
+/// 값이 있는데 음수·소수·유한하지 않은 수·숫자 아님이면 모르는 것으로 넘기지 않고
+/// [FormatException]을 던져 다른 필드의 파싱 오류와 같은 경로로 실패시킨다.
+/// JSON이 정수로 보낸 `3.0`처럼 값이 정수인 실수는 정수로 받는다.
+int? _nonNegativeInt(Object? value) => switch (value) {
+  null => null,
+  final int number when number >= 0 => number,
+  final double number
+      when number.isFinite &&
+          number >= 0 &&
+          number == number.truncateToDouble() =>
+    number.toInt(),
+  _ => throw FormatException('0 이상의 정수여야 합니다: ${value.runtimeType}', value),
+};
+
 /// 밴드 (`BandResponse`).
 @JsonSerializable(createToJson: false)
 class ChatBandDto {
-  const ChatBandDto({
-    required this.bandId,
-    required this.name,
-    this.profileImageUrl,
-  });
+  const ChatBandDto({required this.bandId, this.name, this.profileImageUrl});
 
   factory ChatBandDto.fromJson(Map<String, dynamic> json) =>
       _$ChatBandDtoFromJson(json);
 
   final int bandId;
-  final String name;
+  final String? name;
 
   /// 채팅 화면은 아직 밴드 이미지를 그리지 않는다.
   final String? profileImageUrl;
@@ -38,6 +49,9 @@ class ChatMessageDto {
     this.senderBandId,
     this.senderNickname,
     this.senderProfileImageUrl,
+    this.subjectUserId,
+    this.subjectBandId,
+    this.subjectNickname,
     this.content,
   });
 
@@ -50,7 +64,7 @@ class ChatMessageDto {
   /// `TEXT` | `SYSTEM`.
   final String type;
 
-  /// `SYSTEM`일 때 `ACCEPTED` | `REJECTED`. 문구는 앱이 만든다.
+  /// `SYSTEM`일 때 수락·거절·대표자 변경 등의 사건을 구분한다.
   final String? systemType;
 
   /// `SYSTEM`이면 null.
@@ -60,6 +74,11 @@ class ChatMessageDto {
 
   /// 채팅 화면은 아직 보낸 사람 이미지를 그리지 않는다.
   final String? senderProfileImageUrl;
+
+  /// 대표자 변경의 대상. 시스템 메시지 작성자와 구분한다.
+  final int? subjectUserId;
+  final int? subjectBandId;
+  final String? subjectNickname;
 
   /// `SYSTEM`이면 null.
   final String? content;
@@ -93,35 +112,43 @@ class ChatMessagePageDto {
 class ChatRoomDetailDto {
   const ChatRoomDetailDto({
     required this.chatRoomId,
+    this.type = 'INQUIRY',
     required this.inquiryStatus,
-    required this.targetBand,
-    required this.inquirerBand,
+    this.targetBand,
+    this.inquirerBand,
+    this.participantBands = const [],
     required this.myBandIds,
     required this.canWrite,
     required this.canAnswer,
+    this.canLeave,
     this.recruitPostId,
     this.concertId,
     this.concertTitle = '',
+    this.myLastReadMessageId,
   });
 
   factory ChatRoomDetailDto.fromJson(Map<String, dynamic> json) =>
       _$ChatRoomDetailDtoFromJson(json);
 
   final int chatRoomId;
+  final String type;
 
-  /// `PENDING` | `ACCEPTED` | `REJECTED`.
-  final String inquiryStatus;
+  /// 공고 문의는 `PENDING` | `ACCEPTED` | `REJECTED`, 밴드 프로필 문의는 null.
+  final String? inquiryStatus;
   final int? recruitPostId;
   final int? concertId;
   final String concertTitle;
 
   /// 공고를 올린 밴드.
-  final ChatBandDto targetBand;
+  final ChatBandDto? targetBand;
 
   /// 문의한 밴드.
-  final ChatBandDto inquirerBand;
+  final ChatBandDto? inquirerBand;
 
-  /// 이 방의 두 밴드 중 내가 속한 밴드.
+  /// 공연 채팅은 라인업 순서다. 밴드 간 주최·문의 역할은 제공하지 않는다.
+  final List<ChatBandDto> participantBands;
+
+  /// 이 방에 참여하는 밴드 중 내가 속한 밴드.
   final List<int> myBandIds;
 
   /// false면 입력창 대신 "대표자만 메시지를 보낼 수 있어요" 안내.
@@ -129,6 +156,13 @@ class ChatRoomDetailDto {
 
   /// 수락·거절 버튼을 보여 줄지.
   final bool canAnswer;
+
+  /// 예전 문의 응답에는 없었다. 공연 채팅은 서버가 허용할 때만 나갈 수 있다.
+  final bool? canLeave;
+
+  /// 내가 마지막으로 읽은 메시지 ID. 값이 없으면 null이다.
+  @JsonKey(fromJson: _nonNegativeInt)
+  final int? myLastReadMessageId;
 }
 
 /// 메시지함 항목의 마지막 메시지 (`LastMessage`).
@@ -149,32 +183,43 @@ class ChatLastMessageDto {
 class ChatRoomSummaryDto {
   const ChatRoomSummaryDto({
     required this.chatRoomId,
-    required this.direction,
+    this.type = 'INQUIRY',
+    this.direction,
     required this.inquiryStatus,
-    required this.counterpartBand,
+    this.counterpartBand,
     required this.lastActivityAt,
     this.concertTitle = '',
     this.lastMessage,
+    this.unreadCount,
+    this.canLeave,
   });
 
   factory ChatRoomSummaryDto.fromJson(Map<String, dynamic> json) =>
       _$ChatRoomSummaryDtoFromJson(json);
 
   final int chatRoomId;
+  final String type;
 
   /// `RECEIVED` 받은 문의 | `SENT` 보낸 문의.
-  final String direction;
-  final String inquiryStatus;
+  final String? direction;
+
+  /// 공고와 연결되지 않은 밴드 프로필 문의는 null.
+  final String? inquiryStatus;
   final String concertTitle;
 
   /// 상대 밴드.
-  final ChatBandDto counterpartBand;
+  final ChatBandDto? counterpartBand;
 
   /// 아직 메시지가 없으면 null.
   final ChatLastMessageDto? lastMessage;
 
   /// 정렬 기준 시각 (마지막 메시지, 없으면 방을 만든 시각).
   final DateTime lastActivityAt;
+  final bool? canLeave;
+
+  /// 안 읽은 메시지 수. 값이 없으면 null(모름)이고 잘못된 형식은 파싱 오류다.
+  @JsonKey(fromJson: _nonNegativeInt)
+  final int? unreadCount;
 }
 
 /// 메시지함 한 쪽 (`PageResponseChatRoomSummaryResponse`).
@@ -197,5 +242,11 @@ class InquiryCreatedDto {
   factory InquiryCreatedDto.fromJson(Map<String, dynamic> json) =>
       _$InquiryCreatedDtoFromJson(json);
 
+  @JsonKey(fromJson: _roomId)
   final int chatRoomId;
+
+  static int _roomId(Object? value) => switch (value) {
+    final int id when id > 0 => id,
+    _ => throw const FormatException('문의 응답의 방 ID가 유효하지 않습니다.'),
+  };
 }

@@ -16,18 +16,18 @@ import '../widgets/lineup_slot_settings.dart';
 
 /// 공연 라인업 (Figma 정보 탭 라인업 블록 `2220:137235`, 화면 `3팀 모집, 1팀 들어온 상태` 2217:123232).
 ///
-/// 합류한 팀은 서버가 공연 순서대로 모두 준다 (명세 1.4). 카드를 끌어 놓으면 전체 순서를 저장하고 (1.10),
-/// 누르면 그 팀의 셋리스트를 연다. 순서 칸에서는 이미 합류한 팀을 선택해 그 위치로 옮긴다.
-/// 빈 모집 슬롯은 편집하지 않는다.
+/// 서버가 정한 순서로 팀과 셋리스트 미리보기를 보여준다. 목업에서는 순서 편집과 전체 셋리스트도 열 수 있다.
 class LineupView extends ConsumerStatefulWidget {
   const LineupView({
     super.key,
     required this.concertId,
     required this.onOpenSetlist,
     this.onExit,
+    this.readOnly = false,
   });
 
   final int concertId;
+  final bool readOnly;
   final VoidCallback? onExit;
 
   /// 팀 카드를 눌렀다. 셋리스트 화면이 닫힐 때 끝나는 Future를 돌려준다 (그동안 다시 열지 않는다).
@@ -53,7 +53,7 @@ class LineupView extends ConsumerStatefulWidget {
 }
 
 /// 빈자리 안내 (Figma `Line up` 합류 준비).
-const _emptySlotMessage = '합류한 팀이 순서대로 여기에 쌓여요';
+String _emptySlotMessage(int count) => '남은 자리 $count팀';
 
 class _LineupViewState extends ConsumerState<LineupView> {
   /// 끌어 놓은 순서. 저장하는 동안 이 순서를 보여 주고, 끝나면 서버 결과(실패면 원래 순서)를 따른다.
@@ -197,14 +197,17 @@ class _LineupViewState extends ConsumerState<LineupView> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
           child: teams.isEmpty
-              ? const ShowLineupPlaceholder(
+              ? ShowLineupPlaceholder(
                   key: LineupView.emptyKey,
-                  message: _emptySlotMessage,
+                  message: lineup.emptySlotCount > 0
+                      ? _emptySlotMessage(lineup.emptySlotCount)
+                      : '아직 합류한 팀이 없어요',
                 )
               : _LineupTimeline(
                   teams: teams,
-                  showEmptySlot: lineup.emptySlotCount > 0,
+                  emptySlotCount: lineup.emptySlotCount,
                   // 저장·다시 불러오기 중에는 순서를 바꾸지 않는다 (ViewModel도 무시한다).
+                  readOnly: widget.readOnly,
                   reorderEnabled: !saving && !reloading,
                   onReorder: (oldIndex, newIndex) =>
                       _reorder(teams, oldIndex, newIndex),
@@ -266,7 +269,8 @@ const _timeColumnWidth = 56.0;
 class _LineupTimeline extends StatelessWidget {
   const _LineupTimeline({
     required this.teams,
-    required this.showEmptySlot,
+    required this.emptySlotCount,
+    required this.readOnly,
     required this.reorderEnabled,
     required this.onReorder,
     required this.onOpenSetlist,
@@ -274,7 +278,8 @@ class _LineupTimeline extends StatelessWidget {
   });
 
   final List<LineupTeam> teams;
-  final bool showEmptySlot;
+  final int emptySlotCount;
+  final bool readOnly;
   final bool reorderEnabled;
   final void Function(int oldIndex, int newIndex) onReorder;
   final ValueChanged<int> onOpenSetlist;
@@ -288,9 +293,15 @@ class _LineupTimeline extends StatelessWidget {
       children: [
         Stack(
           children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 0),
-              child: ReorderableListView.builder(
+            if (readOnly)
+              Column(
+                key: LineupView.listKey,
+                children: [
+                  for (var i = 0; i < teams.length; i++) _teamItem(context, i),
+                ],
+              )
+            else
+              ReorderableListView.builder(
                 key: LineupView.listKey,
                 shrinkWrap: true,
                 primary: false,
@@ -303,7 +314,6 @@ class _LineupTimeline extends StatelessWidget {
                 onReorderItem: onReorder,
                 itemBuilder: _teamItem,
               ),
-            ),
             Positioned(
               left: 0,
               top: 0,
@@ -316,7 +326,7 @@ class _LineupTimeline extends StatelessWidget {
                     markerFill: colors.backgroundNormal,
                     markerStroke: colors.labelNormal,
                     markerY: _RailPainter.startMarkerY,
-                    lineBelow: showEmptySlot || teams.length > 1,
+                    lineBelow: emptySlotCount > 0 || teams.length > 1,
                   ),
                   child: const SizedBox.expand(),
                 ),
@@ -324,7 +334,7 @@ class _LineupTimeline extends StatelessWidget {
             ),
           ],
         ),
-        if (showEmptySlot)
+        if (emptySlotCount > 0)
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -343,13 +353,13 @@ class _LineupTimeline extends StatelessWidget {
                     ),
                   ),
                 ),
-                const Expanded(
+                Expanded(
                   child: Padding(
                     // Figma `WrapList`: 팀 카드와 빈자리 사이 10
-                    padding: EdgeInsets.only(top: AppSpacing.x2_5),
+                    padding: const EdgeInsets.only(top: AppSpacing.x2_5),
                     child: ShowLineupPlaceholder(
                       key: LineupView.emptySlotKey,
-                      message: _emptySlotMessage,
+                      message: _emptySlotMessage(emptySlotCount),
                     ),
                   ),
                 ),
@@ -365,53 +375,65 @@ class _LineupTimeline extends StatelessWidget {
     final band = team.band;
     final imageUrl = band.profileImageUrl;
     final hiddenSongs = team.setlistTotalCount - team.setlistPreview.length;
+    final card = ShowLineupItem(
+      key: LineupView.teamKey(band.bandId),
+      name: band.name,
+      roleLabel: team.isHost ? '주최' : null,
+      details: [
+        if (band.genres.isNotEmpty) genreNames(band.genres),
+        '${band.memberCount}명',
+      ],
+      setList: team.setlistPreview,
+      setListMoreLabel: hiddenSongs > 0 ? '+$hiddenSongs' : null,
+      image: imageUrl == null ? null : NetworkImage(imageUrl),
+      onTap: readOnly ? null : () => onOpenSetlist(band.bandId),
+    );
     return Padding(
       key: ValueKey(band.bandId),
-      // Figma `Wrap`: 카드 사이 14
       padding: EdgeInsets.only(
         bottom: index == teams.length - 1 ? 0 : AppSpacing.x3_5,
       ),
-      // 스크롤을 순서 변경으로 저장하지 않도록 길게 누른 뒤 카드를 끈다.
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: AppSpacing.x3_5,
         children: [
           SizedBox(
             width: _timeColumnWidth,
-            child: Semantics(
-              label: '${index + 1}번째 공연 순서 설정',
-              child: TextButton(
-                key: LineupView.positionKey(index),
-                onPressed: reorderEnabled ? () => onOpenPosition(index) : null,
-                style: TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  foregroundColor: context.colors.labelNeutral,
-                  textStyle: context.textStyles.caption1Medium,
-                ),
-                child: Text('${index + 1}번째'),
-              ),
-            ),
+            child: readOnly
+                ? Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.x3_5),
+                    child: Text(
+                      team.lineupOrder == null ? '미정' : '${team.lineupOrder}번째',
+                      style: context.textStyles.caption1Medium.copyWith(
+                        color: context.colors.labelNeutral,
+                      ),
+                    ),
+                  )
+                : Semantics(
+                    label: '${index + 1}번째 공연 순서 설정',
+                    child: TextButton(
+                      key: LineupView.positionKey(index),
+                      onPressed: reorderEnabled
+                          ? () => onOpenPosition(index)
+                          : null,
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        foregroundColor: context.colors.labelNeutral,
+                        textStyle: context.textStyles.caption1Medium,
+                      ),
+                      child: Text('${index + 1}번째'),
+                    ),
+                  ),
           ),
           Expanded(
-            child: ReorderableDelayedDragStartListener(
-              key: LineupView.dragHandleKey(band.bandId),
-              index: index,
-              enabled: reorderEnabled,
-              child: ShowLineupItem(
-                key: LineupView.teamKey(band.bandId),
-                name: band.name,
-                roleLabel: team.isHost ? '주최' : null,
-                details: [
-                  if (band.genres.isNotEmpty) genreNames(band.genres),
-                  '${band.memberCount}명',
-                ],
-                setList: team.setlistPreview,
-                // 명세 1.4: 앞 3곡만 오고, 넘는 곡 수는 "+N"으로 보인다.
-                setListMoreLabel: hiddenSongs > 0 ? '+$hiddenSongs' : null,
-                image: imageUrl == null ? null : NetworkImage(imageUrl),
-                onTap: () => onOpenSetlist(band.bandId),
-              ),
-            ),
+            child: readOnly
+                ? card
+                : ReorderableDelayedDragStartListener(
+                    key: LineupView.dragHandleKey(band.bandId),
+                    index: index,
+                    enabled: reorderEnabled,
+                    child: card,
+                  ),
           ),
         ],
       ),

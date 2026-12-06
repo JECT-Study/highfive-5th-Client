@@ -1,10 +1,11 @@
 import 'package:dio/dio.dart';
 
+import '../../../../core/error/app_exception.dart';
 import '../../../../core/network/api_error_mapper.dart';
 import '../../../../core/network/api_response.dart';
 import '../dto/lineup_dto.dart';
 
-/// Notion 공연 API 계약. 현재 Swagger에는 아직 제공되지 않는 엔드포인트다.
+/// 공개된 라인업 조회와 순서 변경·셋리스트에 관한 서버 계약.
 class LineupService {
   LineupService(this._dio);
 
@@ -12,15 +13,27 @@ class LineupService {
 
   Future<LineupDto> getLineup(int concertId) async {
     try {
-      final response = await _dio.get<Map<String, dynamic>>(
+      final response = await _dio.get<Object?>(
         '/api/v1/concerts/$concertId/lineup',
+        options: Options(followRedirects: false),
       );
-      return ApiResponse.fromJson(
-        response.data!,
-        (data) => LineupDto.fromJson(data! as Map<String, dynamic>),
-      ).data;
+      if ((response.statusCode, response.data) case (
+        200,
+        {
+          'status': 200,
+          'code': 'COMMON_000',
+          'data': final Map<String, dynamic> data,
+        },
+      )) {
+        return LineupDto.fromJson(data);
+      }
+      throw const FormatException('공연 라인업 응답이 올바르지 않습니다.');
     } on DioException catch (error) {
       throw mapDioException(error);
+    } on TypeError catch (error) {
+      throw UnknownApiException(error);
+    } on FormatException catch (error) {
+      throw UnknownApiException(error);
     }
   }
 

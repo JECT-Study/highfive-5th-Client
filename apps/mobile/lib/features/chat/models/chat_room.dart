@@ -1,7 +1,6 @@
 import 'inquiry_decision.dart';
 
 /// 화면이 쓰는 채팅 모델. 서버 계약은 docs/api/chat.md, DTO 변환은 data 층이 한다.
-/// 공연 채팅방·대표자 변경 안내는 서버 API가 없어 fake 세션에서만 만들어진다.
 enum ChatRoomKind { inquiry, performance }
 
 enum ChatRole { leader, member }
@@ -29,6 +28,12 @@ enum ChatFailure {
   /// `CHAT_002`: 우리 밴드의 공고에 문의했다.
   ownPost,
 
+  /// 내 소속 밴드에는 프로필 문의를 보낼 수 없다.
+  ownBand,
+
+  /// BAND_004: 상대 밴드가 없거나 삭제됐다.
+  bandMissing,
+
   /// `CHAT_004`: 마감되었거나 문의할 수 없는 공고다.
   postClosed,
 
@@ -37,12 +42,21 @@ enum ChatFailure {
 
   /// `CONCERT_001`: 수락하려는 공연이 삭제됐다.
   concertMissing,
+
+  /// `CHAT_007`: 이 방의 메시지가 아닌 읽음 위치를 보냈다.
+  invalidReadPosition,
+
+  /// `CHAT_008`: 이 방에는 수락·거절할 공고가 없다.
+  notAnswerable,
+
+  /// `CHAT_009`: 공연 종료 전에는 공연 채팅방을 나갈 수 없다.
+  concertNotEnded,
 }
 
 /// [invitation]·[rejection]은 서버 SYSTEM 메시지(ACCEPTED·REJECTED)다.
 /// [rejection]은 줄로 그리지 않고 거절 결과 카드의 위치만 정한다.
-/// [handover]는 서버 API가 없어 fake 세션에서만 생긴다.
-enum ChatMessageKind { text, invitation, rejection, handover }
+/// [handover]는 대표자 변경, [system]은 앱에 추가되기 전의 시스템 알림이다.
+enum ChatMessageKind { text, invitation, rejection, handover, system }
 
 class ChatException implements Exception {
   const ChatException(this.reason);
@@ -62,7 +76,7 @@ class ChatActor {
   final String name;
   final ChatRole role;
 
-  /// 명세 없음: 세션 roster에서 역할 변경마다 증가하는 로컬 임기 버전.
+  /// 세션에서 역할이 바뀔 때마다 증가하는 로컬 임기 버전.
   final int roleRevision;
 }
 
@@ -115,13 +129,13 @@ class ChatMessage {
   final ChatMessageKind kind;
 }
 
-/// 이 방을 보는 쪽. 서버는 사람이 아니라 방의 두 밴드 중 내가 속한 밴드(`myBandIds`)로 알려 준다.
+/// 이 방을 보는 쪽. 서버는 방의 참여 밴드 중 내가 속한 밴드(`myBandIds`)로 알려 준다.
 class ChatViewer {
   const ChatViewer({this.teamIds = const {}, this.userId});
 
   final Set<String> teamIds;
 
-  /// 명세 없음: 서버는 내 사용자 id를 주지 않는다. fake 세션만 채운다.
+  /// 현재 세션의 사용자 ID. 공연방은 발신자와 계정이 일치할 때만 내 메시지로 표시한다.
   final String? userId;
 }
 
@@ -129,9 +143,15 @@ class ChatRoomAccess {
   const ChatRoomAccess({
     required this.canSend,
     required this.canDecide,
+    this.canLeave = true,
     this.roleRevision = 0,
+    this.senderBandRequired = false,
   });
   final bool canSend;
+  final bool canLeave;
+
+  /// 서버가 이 방의 전송을 CHAT_005로 거절하면 발신 밴드를 고른다.
+  final bool senderBandRequired;
   final int roleRevision;
 
   /// JECT-156: 참가 수락·거절은 주최팀 대표자만 가능하다.
@@ -178,7 +198,9 @@ class ChatRoom {
   final ChatRoomKind kind;
   final List<ChatMessage> messages;
   final ChatRoomAccess access;
-  final InquiryDecision decision;
+
+  /// 공고가 없는 밴드 프로필 문의에는 참가 결정이 없다.
+  final InquiryDecision? decision;
   final ConcertMembershipGrant? membershipGrant;
 
   /// 결과 카드를 결정 당시 대화 위치에 고정한다. 서버는 그 위치에 SYSTEM 메시지를 남긴다.
@@ -190,23 +212,23 @@ class ChatRoom {
   /// 더 오래된 메시지가 서버에 남아 있다 (`before` 커서로 더 불러온다).
   final bool hasOlder;
 
-  /// 명세 없음: 저장소가 수락된 합류 증거로 구성한 참여 팀과 전체 roster.
+  /// 실서버는 참여 밴드 목록을 보내며 개인별 참여자·합류 안내는 데모에서만 제공한다.
   final List<InquiryTeam> teams;
   final List<ChatActor> participants;
 
   /// 명세 없음: 공연방 합류 안내를 시간순으로 두기 위한 기록.
   final List<ConcertTeamJoin> joins;
 
-  /// 명세 없음: 현재 actor의 커서 뒤에 온, 다른 작성자의 메시지 수.
-  /// 서버에 안 읽은 수 API가 없어 실서버 방은 항상 0이다.
+  /// 데모 방의 안 읽은 수. 실서버는 메시지함 요약에 안 읽은 수를 제공한다.
   final int unreadCount;
 
   /// 내가 속한 밴드가 공고를 올린 쪽이다 (받은 문의).
   bool get isHostSide => viewer.teamIds.contains(target.host.id);
 
-  /// 내 쪽 말풍선인가. 사용자 id를 알면 작성자로, 모르면 밴드로 가른다.
+  /// 사용자 ID가 없는 이전 문의 세션에서만 밴드 기준 정렬을 유지한다.
   bool isMine(ChatMessage message) => switch (viewer.userId) {
     final userId? => message.authorId == userId,
-    null => viewer.teamIds.contains(message.teamId),
+    null =>
+      kind == ChatRoomKind.inquiry && viewer.teamIds.contains(message.teamId),
   };
 }

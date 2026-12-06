@@ -10,6 +10,9 @@ class NetworkLineupRepository implements LineupRepository {
   final LineupService _service;
 
   @override
+  bool supportsEditing(int concertId, {int? bandId}) => false;
+
+  @override
   Future<Lineup> getLineup(int concertId) async =>
       (await _service.getLineup(concertId)).toModel();
 

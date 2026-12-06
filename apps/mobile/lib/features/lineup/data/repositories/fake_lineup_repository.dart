@@ -2,11 +2,14 @@ import '../../../../core/error/app_exception.dart';
 import '../../models/lineup.dart';
 import 'lineup_repository.dart';
 
-/// 세션별로 생성한다. 공연 1, 2 / 밴드 3, 7, 12만 존재한다.
+/// 지정한 개발용 공연에 밴드 3, 7, 12의 데이터를 세션별로 생성한다.
 /// 밴드 3 멤버의 시점이며 새 인스턴스는 모든 편집 상태를 초기화한다.
 class FakeLineupRepository implements LineupRepository {
-  FakeLineupRepository({this.memberBandId = 3}) {
-    for (final concertId in [1, 2]) {
+  FakeLineupRepository({
+    this.memberBandId = 3,
+    List<int> concertIds = const [1, 2],
+  }) {
+    for (final concertId in concertIds) {
       _orders[concertId] = [3, 7, 12];
       _setlists[concertId] = {
         3: [],
@@ -62,6 +65,22 @@ class FakeLineupRepository implements LineupRepository {
     ),
   ];
 
+  @override
+  bool supportsEditing(int concertId, {int? bandId}) {
+    final order = _orders[concertId];
+    return order != null && (bandId == null || order.contains(bandId));
+  }
+
+  void forgetBand(int concertId, int bandId) {
+    _orders[concertId]?.remove(bandId);
+    _setlists[concertId]?.remove(bandId);
+  }
+
+  void forgetConcert(int concertId) {
+    _orders.remove(concertId);
+    _setlists.remove(concertId);
+  }
+
   List<int> _order(int concertId) {
     final order =
         _orders[concertId] ??
@@ -90,7 +109,7 @@ class FakeLineupRepository implements LineupRepository {
             setlistTotalCount: _setlists[concertId]![order[i]]!.length,
           ),
       ],
-      emptySlotCount: 1,
+      emptySlotCount: _bands.length + 1 - order.length,
     );
   }
 

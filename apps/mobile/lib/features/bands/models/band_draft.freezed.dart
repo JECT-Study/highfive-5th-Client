@@ -17,9 +17,9 @@ mixin _$BandDraft {
 
  String get name;/// 고른 순서대로. [genreCustomCode]가 있으면 [genreCustomName]을 보낸다.
  List<String> get genreCodes; String? get genreCustomName;/// 고른 순서대로. [positionCustomCode]가 있으면 [positionCustomName]을 보낸다.
- List<String> get positionCodes; String? get positionCustomName; String get careerLevel;/// 1~20.
- int get memberCount;/// 시·도 코드.
- String get regionCode;/// 화면에서는 필수(기능명세서 4). 서버는 선택이라 비어 있으면 null로 보낸다.
+ List<String> get positionCodes; String? get positionCustomName; String get careerLevel;/// 시·도 코드.
+ String get regionCode;/// 고른 시·도의 시·군·구 코드. 시·도 전체는 ALL 하나로 담는다.
+ List<String> get districtCodes;/// 밴드 소개. 생성 화면에서 비어 있는 값으로는 진행할 수 없다.
  String? get introduction;/// 업로드한 사진 주소. 건너뛰면 null (기본 이미지).
  String? get profileImageUrl;
 /// Create a copy of BandDraft
@@ -33,20 +33,20 @@ $BandDraftCopyWith<BandDraft> get copyWith => _$BandDraftCopyWithImpl<BandDraft>
 @override
 bool operator ==(Object other) {
   final _this = this as BandDraft;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BandDraft&&(identical(other.name, _this.name) || other.name == _this.name)&&const DeepCollectionEquality().equals(other.genreCodes, _this.genreCodes)&&(identical(other.genreCustomName, _this.genreCustomName) || other.genreCustomName == _this.genreCustomName)&&const DeepCollectionEquality().equals(other.positionCodes, _this.positionCodes)&&(identical(other.positionCustomName, _this.positionCustomName) || other.positionCustomName == _this.positionCustomName)&&(identical(other.careerLevel, _this.careerLevel) || other.careerLevel == _this.careerLevel)&&(identical(other.memberCount, _this.memberCount) || other.memberCount == _this.memberCount)&&(identical(other.regionCode, _this.regionCode) || other.regionCode == _this.regionCode)&&(identical(other.introduction, _this.introduction) || other.introduction == _this.introduction)&&(identical(other.profileImageUrl, _this.profileImageUrl) || other.profileImageUrl == _this.profileImageUrl));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BandDraft&&(identical(other.name, _this.name) || other.name == _this.name)&&const DeepCollectionEquality().equals(other.genreCodes, _this.genreCodes)&&(identical(other.genreCustomName, _this.genreCustomName) || other.genreCustomName == _this.genreCustomName)&&const DeepCollectionEquality().equals(other.positionCodes, _this.positionCodes)&&(identical(other.positionCustomName, _this.positionCustomName) || other.positionCustomName == _this.positionCustomName)&&(identical(other.careerLevel, _this.careerLevel) || other.careerLevel == _this.careerLevel)&&(identical(other.regionCode, _this.regionCode) || other.regionCode == _this.regionCode)&&const DeepCollectionEquality().equals(other.districtCodes, _this.districtCodes)&&(identical(other.introduction, _this.introduction) || other.introduction == _this.introduction)&&(identical(other.profileImageUrl, _this.profileImageUrl) || other.profileImageUrl == _this.profileImageUrl));
 }
 
 
 @override
 int get hashCode {
   final _this = this as BandDraft;
-  return Object.hash(runtimeType,_this.name,const DeepCollectionEquality().hash(_this.genreCodes),_this.genreCustomName,const DeepCollectionEquality().hash(_this.positionCodes),_this.positionCustomName,_this.careerLevel,_this.memberCount,_this.regionCode,_this.introduction,_this.profileImageUrl);
+  return Object.hash(runtimeType,_this.name,const DeepCollectionEquality().hash(_this.genreCodes),_this.genreCustomName,const DeepCollectionEquality().hash(_this.positionCodes),_this.positionCustomName,_this.careerLevel,_this.regionCode,const DeepCollectionEquality().hash(_this.districtCodes),_this.introduction,_this.profileImageUrl);
 }
 
 @override
 String toString() {
   final _this = this as BandDraft;
-  return 'BandDraft(name: ${_this.name}, genreCodes: ${_this.genreCodes}, genreCustomName: ${_this.genreCustomName}, positionCodes: ${_this.positionCodes}, positionCustomName: ${_this.positionCustomName}, careerLevel: ${_this.careerLevel}, memberCount: ${_this.memberCount}, regionCode: ${_this.regionCode}, introduction: ${_this.introduction}, profileImageUrl: ${_this.profileImageUrl})';
+  return 'BandDraft(name: ${_this.name}, genreCodes: ${_this.genreCodes}, genreCustomName: ${_this.genreCustomName}, positionCodes: ${_this.positionCodes}, positionCustomName: ${_this.positionCustomName}, careerLevel: ${_this.careerLevel}, regionCode: ${_this.regionCode}, districtCodes: ${_this.districtCodes}, introduction: ${_this.introduction}, profileImageUrl: ${_this.profileImageUrl})';
 }
 
 
@@ -57,7 +57,7 @@ abstract mixin class $BandDraftCopyWith<$Res>  {
   factory $BandDraftCopyWith(BandDraft value, $Res Function(BandDraft) _then) = _$BandDraftCopyWithImpl;
 @useResult
 $Res call({
- String name, List<String> genreCodes, String? genreCustomName, List<String> positionCodes, String? positionCustomName, String careerLevel, int memberCount, String regionCode, String? introduction, String? profileImageUrl
+ String name, List<String> genreCodes, String? genreCustomName, List<String> positionCodes, String? positionCustomName, String careerLevel, String regionCode, List<String> districtCodes, String? introduction, String? profileImageUrl
 });
 
 
@@ -74,7 +74,7 @@ class _$BandDraftCopyWithImpl<$Res>
 
 /// Create a copy of BandDraft
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? name = null,Object? genreCodes = null,Object? genreCustomName = freezed,Object? positionCodes = null,Object? positionCustomName = freezed,Object? careerLevel = null,Object? memberCount = null,Object? regionCode = null,Object? introduction = freezed,Object? profileImageUrl = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? name = null,Object? genreCodes = null,Object? genreCustomName = freezed,Object? positionCodes = null,Object? positionCustomName = freezed,Object? careerLevel = null,Object? regionCode = null,Object? districtCodes = null,Object? introduction = freezed,Object? profileImageUrl = freezed,}) {
   return _then(BandDraft(
 name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,genreCodes: null == genreCodes ? _self.genreCodes : genreCodes // ignore: cast_nullable_to_non_nullable
@@ -82,9 +82,9 @@ as List<String>,genreCustomName: freezed == genreCustomName ? _self.genreCustomN
 as String?,positionCodes: null == positionCodes ? _self.positionCodes : positionCodes // ignore: cast_nullable_to_non_nullable
 as List<String>,positionCustomName: freezed == positionCustomName ? _self.positionCustomName : positionCustomName // ignore: cast_nullable_to_non_nullable
 as String?,careerLevel: null == careerLevel ? _self.careerLevel : careerLevel // ignore: cast_nullable_to_non_nullable
-as String,memberCount: null == memberCount ? _self.memberCount : memberCount // ignore: cast_nullable_to_non_nullable
-as int,regionCode: null == regionCode ? _self.regionCode : regionCode // ignore: cast_nullable_to_non_nullable
-as String,introduction: freezed == introduction ? _self.introduction : introduction // ignore: cast_nullable_to_non_nullable
+as String,regionCode: null == regionCode ? _self.regionCode : regionCode // ignore: cast_nullable_to_non_nullable
+as String,districtCodes: null == districtCodes ? _self.districtCodes : districtCodes // ignore: cast_nullable_to_non_nullable
+as List<String>,introduction: freezed == introduction ? _self.introduction : introduction // ignore: cast_nullable_to_non_nullable
 as String?,profileImageUrl: freezed == profileImageUrl ? _self.profileImageUrl : profileImageUrl // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
@@ -171,10 +171,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String name,  List<String> genreCodes,  String? genreCustomName,  List<String> positionCodes,  String? positionCustomName,  String careerLevel,  int memberCount,  String regionCode,  String? introduction,  String? profileImageUrl)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String name,  List<String> genreCodes,  String? genreCustomName,  List<String> positionCodes,  String? positionCustomName,  String careerLevel,  String regionCode,  List<String> districtCodes,  String? introduction,  String? profileImageUrl)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _BandDraft() when $default != null:
-return $default(_that.name,_that.genreCodes,_that.genreCustomName,_that.positionCodes,_that.positionCustomName,_that.careerLevel,_that.memberCount,_that.regionCode,_that.introduction,_that.profileImageUrl);case _:
+return $default(_that.name,_that.genreCodes,_that.genreCustomName,_that.positionCodes,_that.positionCustomName,_that.careerLevel,_that.regionCode,_that.districtCodes,_that.introduction,_that.profileImageUrl);case _:
   return orElse();
 
 }
@@ -192,10 +192,10 @@ return $default(_that.name,_that.genreCodes,_that.genreCustomName,_that.position
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String name,  List<String> genreCodes,  String? genreCustomName,  List<String> positionCodes,  String? positionCustomName,  String careerLevel,  int memberCount,  String regionCode,  String? introduction,  String? profileImageUrl)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String name,  List<String> genreCodes,  String? genreCustomName,  List<String> positionCodes,  String? positionCustomName,  String careerLevel,  String regionCode,  List<String> districtCodes,  String? introduction,  String? profileImageUrl)  $default,) {final _that = this;
 switch (_that) {
 case _BandDraft():
-return $default(_that.name,_that.genreCodes,_that.genreCustomName,_that.positionCodes,_that.positionCustomName,_that.careerLevel,_that.memberCount,_that.regionCode,_that.introduction,_that.profileImageUrl);case _:
+return $default(_that.name,_that.genreCodes,_that.genreCustomName,_that.positionCodes,_that.positionCustomName,_that.careerLevel,_that.regionCode,_that.districtCodes,_that.introduction,_that.profileImageUrl);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -212,10 +212,10 @@ return $default(_that.name,_that.genreCodes,_that.genreCustomName,_that.position
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String name,  List<String> genreCodes,  String? genreCustomName,  List<String> positionCodes,  String? positionCustomName,  String careerLevel,  int memberCount,  String regionCode,  String? introduction,  String? profileImageUrl)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String name,  List<String> genreCodes,  String? genreCustomName,  List<String> positionCodes,  String? positionCustomName,  String careerLevel,  String regionCode,  List<String> districtCodes,  String? introduction,  String? profileImageUrl)?  $default,) {final _that = this;
 switch (_that) {
 case _BandDraft() when $default != null:
-return $default(_that.name,_that.genreCodes,_that.genreCustomName,_that.positionCodes,_that.positionCustomName,_that.careerLevel,_that.memberCount,_that.regionCode,_that.introduction,_that.profileImageUrl);case _:
+return $default(_that.name,_that.genreCodes,_that.genreCustomName,_that.positionCodes,_that.positionCustomName,_that.careerLevel,_that.regionCode,_that.districtCodes,_that.introduction,_that.profileImageUrl);case _:
   return null;
 
 }
@@ -227,7 +227,7 @@ return $default(_that.name,_that.genreCodes,_that.genreCustomName,_that.position
 
 
 class _BandDraft implements BandDraft {
-  const _BandDraft({required this.name, required  List<String> genreCodes, this.genreCustomName, required  List<String> positionCodes, this.positionCustomName, required this.careerLevel, required this.memberCount, required this.regionCode, this.introduction, this.profileImageUrl}): _genreCodes = genreCodes,_positionCodes = positionCodes;
+  const _BandDraft({required this.name, required  List<String> genreCodes, this.genreCustomName, required  List<String> positionCodes, this.positionCustomName, required this.careerLevel, required this.regionCode, required  List<String> districtCodes, this.introduction, this.profileImageUrl}): _genreCodes = genreCodes,_positionCodes = positionCodes,_districtCodes = districtCodes;
   
 
 @override final  String name;
@@ -252,11 +252,18 @@ class _BandDraft implements BandDraft {
 
 @override final  String? positionCustomName;
 @override final  String careerLevel;
-/// 1~20.
-@override final  int memberCount;
 /// 시·도 코드.
 @override final  String regionCode;
-/// 화면에서는 필수(기능명세서 4). 서버는 선택이라 비어 있으면 null로 보낸다.
+/// 고른 시·도의 시·군·구 코드. 시·도 전체는 ALL 하나로 담는다.
+ final  List<String> _districtCodes;
+/// 고른 시·도의 시·군·구 코드. 시·도 전체는 ALL 하나로 담는다.
+@override List<String> get districtCodes {
+  if (_districtCodes is EqualUnmodifiableListView) return _districtCodes;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_districtCodes);
+}
+
+/// 밴드 소개. 생성 화면에서 비어 있는 값으로는 진행할 수 없다.
 @override final  String? introduction;
 /// 업로드한 사진 주소. 건너뛰면 null (기본 이미지).
 @override final  String? profileImageUrl;
@@ -271,18 +278,18 @@ _$BandDraftCopyWith<_BandDraft> get copyWith => __$BandDraftCopyWithImpl<_BandDr
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BandDraft&&(identical(other.name, name) || other.name == name)&&const DeepCollectionEquality().equals(other.genreCodes, _genreCodes)&&(identical(other.genreCustomName, genreCustomName) || other.genreCustomName == genreCustomName)&&const DeepCollectionEquality().equals(other.positionCodes, _positionCodes)&&(identical(other.positionCustomName, positionCustomName) || other.positionCustomName == positionCustomName)&&(identical(other.careerLevel, careerLevel) || other.careerLevel == careerLevel)&&(identical(other.memberCount, memberCount) || other.memberCount == memberCount)&&(identical(other.regionCode, regionCode) || other.regionCode == regionCode)&&(identical(other.introduction, introduction) || other.introduction == introduction)&&(identical(other.profileImageUrl, profileImageUrl) || other.profileImageUrl == profileImageUrl));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BandDraft&&(identical(other.name, name) || other.name == name)&&const DeepCollectionEquality().equals(other.genreCodes, _genreCodes)&&(identical(other.genreCustomName, genreCustomName) || other.genreCustomName == genreCustomName)&&const DeepCollectionEquality().equals(other.positionCodes, _positionCodes)&&(identical(other.positionCustomName, positionCustomName) || other.positionCustomName == positionCustomName)&&(identical(other.careerLevel, careerLevel) || other.careerLevel == careerLevel)&&(identical(other.regionCode, regionCode) || other.regionCode == regionCode)&&const DeepCollectionEquality().equals(other.districtCodes, _districtCodes)&&(identical(other.introduction, introduction) || other.introduction == introduction)&&(identical(other.profileImageUrl, profileImageUrl) || other.profileImageUrl == profileImageUrl));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,name,const DeepCollectionEquality().hash(_genreCodes),genreCustomName,const DeepCollectionEquality().hash(_positionCodes),positionCustomName,careerLevel,memberCount,regionCode,introduction,profileImageUrl);
+    return Object.hash(runtimeType,name,const DeepCollectionEquality().hash(_genreCodes),genreCustomName,const DeepCollectionEquality().hash(_positionCodes),positionCustomName,careerLevel,regionCode,const DeepCollectionEquality().hash(_districtCodes),introduction,profileImageUrl);
 }
 
 @override
 String toString() {
-    return 'BandDraft(name: $name, genreCodes: $genreCodes, genreCustomName: $genreCustomName, positionCodes: $positionCodes, positionCustomName: $positionCustomName, careerLevel: $careerLevel, memberCount: $memberCount, regionCode: $regionCode, introduction: $introduction, profileImageUrl: $profileImageUrl)';
+    return 'BandDraft(name: $name, genreCodes: $genreCodes, genreCustomName: $genreCustomName, positionCodes: $positionCodes, positionCustomName: $positionCustomName, careerLevel: $careerLevel, regionCode: $regionCode, districtCodes: $districtCodes, introduction: $introduction, profileImageUrl: $profileImageUrl)';
 }
 
 
@@ -293,7 +300,7 @@ abstract mixin class _$BandDraftCopyWith<$Res> implements $BandDraftCopyWith<$Re
   factory _$BandDraftCopyWith(_BandDraft value, $Res Function(_BandDraft) _then) = __$BandDraftCopyWithImpl;
 @override @useResult
 $Res call({
- String name, List<String> genreCodes, String? genreCustomName, List<String> positionCodes, String? positionCustomName, String careerLevel, int memberCount, String regionCode, String? introduction, String? profileImageUrl
+ String name, List<String> genreCodes, String? genreCustomName, List<String> positionCodes, String? positionCustomName, String careerLevel, String regionCode, List<String> districtCodes, String? introduction, String? profileImageUrl
 });
 
 
@@ -310,7 +317,7 @@ class __$BandDraftCopyWithImpl<$Res>
 
 /// Create a copy of BandDraft
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? name = null,Object? genreCodes = null,Object? genreCustomName = freezed,Object? positionCodes = null,Object? positionCustomName = freezed,Object? careerLevel = null,Object? memberCount = null,Object? regionCode = null,Object? introduction = freezed,Object? profileImageUrl = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? name = null,Object? genreCodes = null,Object? genreCustomName = freezed,Object? positionCodes = null,Object? positionCustomName = freezed,Object? careerLevel = null,Object? regionCode = null,Object? districtCodes = null,Object? introduction = freezed,Object? profileImageUrl = freezed,}) {
   return _then(_BandDraft(
 name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,genreCodes: null == genreCodes ? _self._genreCodes : genreCodes // ignore: cast_nullable_to_non_nullable
@@ -318,9 +325,9 @@ as List<String>,genreCustomName: freezed == genreCustomName ? _self.genreCustomN
 as String?,positionCodes: null == positionCodes ? _self._positionCodes : positionCodes // ignore: cast_nullable_to_non_nullable
 as List<String>,positionCustomName: freezed == positionCustomName ? _self.positionCustomName : positionCustomName // ignore: cast_nullable_to_non_nullable
 as String?,careerLevel: null == careerLevel ? _self.careerLevel : careerLevel // ignore: cast_nullable_to_non_nullable
-as String,memberCount: null == memberCount ? _self.memberCount : memberCount // ignore: cast_nullable_to_non_nullable
-as int,regionCode: null == regionCode ? _self.regionCode : regionCode // ignore: cast_nullable_to_non_nullable
-as String,introduction: freezed == introduction ? _self.introduction : introduction // ignore: cast_nullable_to_non_nullable
+as String,regionCode: null == regionCode ? _self.regionCode : regionCode // ignore: cast_nullable_to_non_nullable
+as String,districtCodes: null == districtCodes ? _self._districtCodes : districtCodes // ignore: cast_nullable_to_non_nullable
+as List<String>,introduction: freezed == introduction ? _self.introduction : introduction // ignore: cast_nullable_to_non_nullable
 as String?,profileImageUrl: freezed == profileImageUrl ? _self.profileImageUrl : profileImageUrl // ignore: cast_nullable_to_non_nullable
 as String?,
   ));

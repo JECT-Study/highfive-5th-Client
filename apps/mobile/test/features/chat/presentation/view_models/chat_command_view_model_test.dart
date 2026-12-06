@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart';
 import 'package:highfive/features/chat/data/repositories/chat_repository.dart';
 import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
+import 'package:highfive/features/chat/models/chat_inbox_item.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/models/chat_room_summary.dart';
 import 'package:highfive/features/chat/models/inquiry_decision.dart';
@@ -40,13 +41,16 @@ class _HeldRepository implements ChatRepository {
   }
 
   @override
-  Future<void> send(String roomId, String text) async {
+  Future<void> send(String roomId, String text, {String? bandId}) async {
     await gate.future;
     return delegate.send(roomId, text);
   }
 
   @override
-  Stream<List<ChatRoomSummary>> inbox() => delegate.inbox();
+  Stream<List<ChatRoomSummary>> inbox({ChatInboxTab tab = ChatInboxTab.all}) =>
+      delegate.inbox(tab: tab);
+  @override
+  Future<void> leaveRoom(String roomId) => delegate.leaveRoom(roomId);
   @override
   Future<void> loadOlder(String roomId) => delegate.loadOlder(roomId);
   @override

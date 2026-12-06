@@ -4,23 +4,23 @@
 
 ## 1. 원칙
 
-- **기준은 이 문서의 표**다. Figma 변수가 생기면 그 이름을 그대로 따라 표를 고친다.
+- **색상 원본은 [design/colors.json](../design/colors.json)**이다. 이 문서에는 용도와 Figma 근거를 기록한다. 간격·모서리·글자는 아래 표를 기준으로 한다.
 - **두 단계**: 원시(primitive) 토큰(`pink.500`, `gray.200`)은 팔레트, 의미(semantic) 토큰(`label.normal`, `line.normal`)은 쓰임새. 화면 코드는 **의미 토큰만** 쓴다. 원시 토큰은 토큰 파일 안에서만 참조한다. 디자인이 바뀌면 의미 토큰이 가리키는 원시 값만 바꾸면 되고 화면 코드는 그대로다.
-- **앱과 웹은 각자 파일에 손으로 같은 값을 둔다.** 토큰이 수십 개 수준이라 생성 도구(Style Dictionary 등)보다 손 동기화가 단순하다. 토큰이 100개를 넘거나 다크 모드가 들어오면 그때 생성 도구를 검토한다.
+- 색은 한 원본에서 Flutter 팔레트와 CSS 변수를 생성한다. 간격·모서리·글자는 앱과 웹에서 같은 이름·값을 유지한다.
 
 | 위치 | 파일 |
 | --- | --- |
-| 기준 | `docs/design-tokens.md` (이 문서) |
+| 색상 원본 | `design/colors.json` |
+| 앱·웹 색 생성 결과 | `apps/mobile/lib/shared/theme/app_color_palettes.generated.dart`, `apps/web/src/shared/styles/colors.generated.css` |
 | 앱 | `apps/mobile/lib/shared/theme/app_colors.dart`, `app_spacing.dart`, `app_radius.dart`, `app_typography.dart`, `app_shadows.dart`, `app_component_tokens.dart`, 글꼴 `assets/fonts/pretendard/` |
 | 웹 | `apps/web/src/shared/styles/tokens.css` |
 
 ## 2. 바꾸는 절차
 
-1. 디자이너와 값·이름 확정
-2. 이 문서의 표 수정
-3. 앱 파일과 웹 파일을 같이 수정
-4. 한 PR에 셋 다 넣고, 바뀐 화면 캡처(앱·웹) 첨부
-5. 상대 리뷰 (토큰은 "사전 공유" 대상)
+1. 앱·웹 기본 테마는 `design/colors.json`의 `defaultTheme`으로 설정한다. 현재 값은 블랙·라임 팔레트인 `concertDark`다. 색만 수정할 때는 함께 바뀌어야 할 요소를 확인한다. 예를 들어 공연 테마의 라임 전체를 바꾸려면 `design/colors.json`의 `palette["concert-primary"]`를 수정한다. 소셜 버튼만 바꾸려면 원본 `concertDark`의 `branded-action-fill`이 참조하는 색을 바꾼다.
+2. 저장소 루트에서 `node tools/generate-colors.mjs`를 실행한다. 생성 결과는 앱과 웹이 빌드할 때 그대로 읽는다. `node tools/generate-colors.mjs --check`로 원본과 두 파일의 일치를 확인할 수 있다.
+3. 새 역할을 추가할 때는 앱의 `AppColors`에도 필드·생성자·`copyWith`·`lerp`를 추가하고 위젯과 CSS를 연결한다. 간격·모서리·글자 변경은 기존처럼 양쪽 토큰 파일을 수정한다.
+4. 이 문서의 용도·값 표를 갱신하고 같은 PR에서 원본·생성 결과·영향 화면을 함께 검토한다.
 
 한쪽만 바꾸지 않는다. 새 토큰이 필요하면 먼저 기존 토큰으로 안 되는지 본다.
 
@@ -34,7 +34,7 @@
 ### 색 — 원시 (토큰 파일 안에서만)
 
 Figma 디자인 시스템 v3 Primitive (Neutral → `gray`, Primary-Pink → `pink`, Primary-Blue → `blue`).
-(미사용)은 아직 어떤 의미 토큰도 가리키지 않아 토큰 파일에 없다. 처음 쓸 때 앱·웹 토큰 파일에 같이 추가한다.
+(미사용)은 아직 어떤 의미 토큰도 가리키지 않아 토큰 파일에 없다. 처음 쓰는 색은 공통 원본에 추가하고 양쪽 팔레트를 생성한다.
 
 | 이름 | 값 |
 | --- | --- |
@@ -61,7 +61,7 @@ Figma 디자인 시스템 v3 Primitive (Neutral → `gray`, Primary-Pink → `pi
 ### 색 — 의미 (화면 코드가 쓰는 것)
 
 Figma Semantic 이름 그대로. 앱은 `context.colors.<앱 이름>`, 웹은 `var(<웹 이름>)`.
-Figma Semantic 값이 원시 팔레트에 없으면 토큰 파일의 의미 토큰에 값을 그대로 둔다. %는 불투명도.
+Figma Semantic 값이 원시 팔레트에 없으면 색상 원본의 역할에 값을 그대로 둔다. %는 불투명도.
 
 | 이름 | 값 | 앱 | 웹 | 쓰임 |
 | --- | --- | --- | --- | --- |
@@ -95,7 +95,7 @@ Figma Semantic 값이 원시 팔레트에 없으면 토큰 파일의 의미 토�
 
 ### 색 — 화면에서 바로 쓰는 원시 색 (Primary-Pink · Primary-Blue · Gray-800)
 
-Pink·Blue는 Figma에서 둘 다 Primary다. Gray-800은 Figma Icon 컴포넌트 기본색(선택된 하단 탭 등). 화면에서 바로 쓴다. Material 기본 위젯의 primary는 `pink.500`, secondary는 `blue.500`.
+Pink·Blue는 Figma 라이트 팔레트의 브랜드 색이고 Gray-800은 기존 아이콘 색이다. 아래 이름은 기존 코드와의 호환을 위해 제공한다. 새 버튼·선택 표시·기본 아이콘에는 테마별 의미 역할을 쓴다. Material 기본 위젯의 라이트 강조색은 `pink.500`·`blue.500`이다.
 
 | 이름 | 앱 | 웹 |
 | --- | --- | --- |
@@ -110,7 +110,33 @@ Pink·Blue는 Figma에서 둘 다 Primary다. Gray-800은 Figma Icon 컴포넌�
 | blue.700 | `blue700` | `--color-blue-700` |
 | gray.800 | `gray800` | `--color-gray-800` |
 
-다크 모드 전용 값(Figma Background/Elevated, Transparent)은 다크 모드를 넣을 때 추가한다.
+공연 테마의 기본 화면과 한 단 높은 표면은 아래 표에서 각각 지정한다.
+
+### 버튼·선택·화면 표면의 색 역할
+
+`defaultTheme`은 `light` 또는 `concertDark`로 지정한다. 앱의 `AppTheme.appDefault`와 웹의 `:root`가 같은 설정을 읽는다. 라이트를 유지하면서 다크 시안을 미리 확인할 때는 앱을 `MaterialApp(theme: AppTheme.concertDark, ...)`로 열거나 웹 루트에 `data-theme="concert-dark"`를 지정한다. 이 설정은 Flutter 화면과 웹 CSS에 적용된다. 앱이 그려지기 전의 Android·iOS 시작 화면은 네이티브 리소스에서 색을 정한다. 홈 배경과 하단 탭 배경, 본문 글자와 채움 버튼 바탕은 각기 다른 역할을 읽는다. 밝은 시안에서 같은 색이어도 다음 테마에서 각각 지정할 수 있다.
+
+| 용도 | 역할 | 라이트 | 다크 |
+| --- | --- | --- | --- |
+| 기본 화면 / 하단 탭·보조 버튼 바탕 | `backgroundNormal` / `raisedSurface` | 흰색 / 흰색 | `#141416` / `#222125` |
+| 공용 채움 버튼의 바탕 / 글자 | `actionFill` / `actionForeground` | 검정 / 흰색 | `#C4FD5E` / `#141416` |
+| 선택 칩의 바탕 / 글자 | `selectionBackground` / `selectionForeground` | `#171719` / 흰색 | `#C4FD5E` / `#141416` |
+| 입력·칩 테두리 | `controlBorder` | `#D9D9D9` | `#222125` |
+| 보조 버튼 테두리 / 글자 | `weakActionBorder` / `weakActionForeground` | `#E8E8EA` / `#47484C` | `#222125` / `#BFBFC0` |
+| 비활성 버튼 바탕 / 글자 | `disabledActionFill` / `disabledActionForeground` | `#989BA2` / 흰색 | `#302F34` / `#A09FA2` |
+| 브랜드 링크 | `brandLink` | `#FF2F8C` | `#C4FD5E` |
+| 일정·알림 강조 바탕 / 강한 강조 / 글자 | `accentSubtle` / `accentStrong` / `accentText` | `pink.50` / `pink.600` / `pink.700` | `#222125` / `#C4FD5E` / `#C4FD5E` |
+| 하단 탭의 선택 아이콘 / 미선택 아이콘·라벨 | `navSelectedIcon` / `navInactive` | `#0B0B0C` / `#989BA2` | `#BFBFC0` / `#BFBFC0` |
+| 홈 공연 열기 바탕 / 글자·아이콘 | `shortcutFill` / `shortcutForeground` | `#171719` / 흰색 | `#C4FD5E` / `#141416` |
+| 홈 공연 찾기 테두리 | `shortcutOutline` | `#171719` | `#59595D` |
+| 소셜 채움 버튼의 바탕 / 글자 | `brandedActionFill` / `brandedActionForeground` | `#1A1A1A` / 흰색 | `#C4FD5E` / `#141416` |
+| 소셜 보조 버튼의 글자 / 테두리 | `outlinedActionText` / `outlinedActionBorder` | `#1A1A1A` / `#C5C5C5` | `#EAEAEB` / `#222125` |
+| 체크박스의 선택 바탕 | `checkboxSelectedFill` | `#47484C` | `#C4FD5E` |
+| 일반 안내 글자 / 기본 아이콘 | `infoForeground` / `iconNormal` | `#0B0B0C` | `#EAEAEB` |
+| 명도가 뒤바뀌는 강조 바탕 위 글자·아이콘 | `onEmphasis` | 흰색 | `#141416` |
+| 로그인 부제목·도움말 | `mutedCaption` | `#7F7F7F` | `#A09FA2` |
+
+다크 홈의 선택 탭은 굵고 밝은 라벨(`labelStrong`)로 구별한다. 버튼을 바꿀 때는 같은 팔레트에서 본문과 채움 버튼, 선택·미선택 탭을 함께 확인한다. 소셜 버튼과 홈 바로가기 색은 각각의 프레임을 따른다. [변환 홈](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2216-139522) · [변환 로그인](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2216-140022)
 
 ### 간격 (이름의 숫자 × 4 = 값)
 
@@ -296,8 +322,8 @@ Figma 아이콘이 없어 Material 아이콘으로 대신한 곳: `ShowActionRow
 
 | 중요도 | 바탕 | 글자 | 테두리 | 비활성 |
 | --- | --- | --- | --- | --- |
-| fill | label.strong | static.white | 없음 | 바탕 interaction.inactive, 글자 static.white |
-| weak | background.normal | label.neutral (floating은 label.normal) | line.neutral | 바탕 interaction.disable, 글자 label.alternative |
+| fill | actionFill | actionForeground | 없음 | 바탕 interaction.inactive, 글자 static.white |
+| weak | raisedSurface | label.neutral (floating은 label.normal) | line.neutral | 바탕 interaction.disable, 글자 label.alternative |
 | danger (large·floating) | status.destructive | static.white | 없음 | fill과 같음 |
 | danger (medium·small) | background.normal | status.destructive | status.destructive | weak와 같음 |
 
@@ -305,7 +331,7 @@ Figma 아이콘이 없어 Material 아이콘으로 대신한 곳: `ShowActionRow
 
 **입력창** — 높이 47, 좌우 여백 14(1px 테두리 안쪽에서 잰다. 바깥 테두리에서 글자·아이콘까지 15 — Figma `654:5752`·`1501:10747`), 아이콘·단위와 간격 10, radius.md (10). 바탕 background.normal, 테두리 line.strong, 글자 Body-1(R) label.normal, 안내 문구 label.alternative. 비활성: 바탕 interaction.disable, 글자 label.alternative. 오류: 테두리 status.destructive (Figma Error variant `1501:10747`, 변수 Status/Destructive). 앱 `AppTextField`는 Material 입력창이 테두리를 여백에 넣지 않고 입력 앞뒤에 4를 더하므로(M3 `gapPadding`·아이콘 간격) 위젯 안에서 보정해 웹과 같은 위치에 둔다. 포커스: 웹은 테두리를 label.normal로 바꾼다(키보드로 이동할 때 어느 칸인지 보여야 해서. Figma에 모양이 없어 임시값이고 오류 색이 우선), 앱은 커서로 알리고 테두리는 그대로 둔다. TextArea도 같다.
 
-**칩** — 여백 좌우 12 · 위아래 8 (1px 테두리 안쪽. 높이 38 = Figma `1497:9998`), radius.full, 글자 Body-1(R). 선택 전: 바탕 background.normal, 테두리 line.strong, 글자 label.normal. 선택 후: 바탕·테두리 label.normal, 글자 static.white.
+**칩** — 여백 좌우 12 · 위아래 8 (1px 테두리 안쪽. 높이 38 = Figma `1497:9998`), radius.full, 글자 Body-1(R). 선택 전: 바탕 background.normal, 테두리 line.strong, 글자 label.normal. 선택 후: 바탕·테두리 selectionBackground, 글자 selectionForeground.
 
 **상태 속성 이름** — 같은 뜻은 앱·웹·모든 컴포넌트에서 같은 이름을 쓴다. 상태 값은 화면(ViewModel)이 갖고 컴포넌트는 받은 값을 그린다.
 
@@ -323,17 +349,17 @@ Figma 아이콘이 없어 Material 아이콘으로 대신한 곳: `ShowActionRow
 | --- | --- | --- |
 | TextArea | 높이 100, 여백 14, radius.md | Input과 같음. 글자 수 Caption-1(R) label.alternative. 비활성: 바탕·테두리 interaction.disable |
 | Dropdown | Input과 같음, 화살표 18 | 테두리 line.strong. 값 있음: 글자·화살표 label.normal, 없음: 글자 label.alternative·화살표 label.assistive |
-| Checkbox | 상자 14, 모서리 2, 누르는 영역 44 | 테두리 label.neutral, 체크: 바탕 label.neutral + 흰 체크. 비활성: 바탕 interaction.disable + 테두리 label.disable (체크된 비활성은 Figma에 없어 바탕도 label.disable) |
-| Radio | 원 22, 안쪽 점 10, 누르는 영역 44 | 안 고름: 테두리 interaction.inactive, 고름: 바탕 label.normal + 흰 점 |
-| Toggle | 50 × 26, 원 16 | 켬: label.strong, 꺼짐: label.assistive, 원 static.white |
+| Checkbox | 상자 14, 모서리 2, 누르는 영역 44 | 테두리 label.neutral. 선택 바탕 checkboxSelectedFill, 체크 selectionForeground. 비활성: 바탕 interaction.disable + 테두리 label.disable (체크된 비활성은 Figma에 없어 바탕도 label.disable) |
+| Radio | 원 22, 안쪽 점 10, 누르는 영역 44 | 미선택 테두리 interaction.inactive, 선택 바탕 selectionBackground, 안쪽 점 selectionForeground |
+| Toggle | 50 × 26, 원 16 | 켠 상태 바탕·원 actionFill / actionForeground, 끈 상태 label.assistive / static.white |
 | Filter | 여백 12 · 8, 간격 2, radius.full | 테두리 line.neutral, 글자 Body-1(M) label.normal, 걸림: 바탕 fill.strong |
-| Notice | 여백 12 · 10, 간격 4, 아이콘 24, radius.md | info: background.alternative + Body-1(R) gray.800, warning: background.warning + Title-2(SB) status.destructive |
+| Notice | 여백 12 · 10, 간격 4, 아이콘 24, radius.md | info: background.alternative + Body-1(R) infoForeground, warning: background.warning + Title-2(SB) status.destructive |
 | Dialog | 폭 323, 여백 위 30 · 옆·아래 10, 간격 20, radius.xxl | 제목 Title-1(B) label.normal, 설명 Body-1(M) label.neutral, 뒤 material.dimmer, 버튼은 weak + fill(또는 danger) large |
 | BottomSheet | 여백 위 12 · 옆 20 · 아래 34, 간격 16, 위쪽 radius.xxl, 손잡이 40 × 4 | 바탕 background.normal, 손잡이 line.strong. ModalHeader: 제목 Title-1(B) label.normal, 보조 Body-1(R) label.neutral, 간격 8 |
 | ListRow | 높이 44, 여백 10, 간격 10, 뒤 요소 폭 52 | 글자 Title-2(SB) label.normal |
 | TabList | 탭 높이 44, 여백 12, 밑줄 2 | 아래 선 line.strong. 고름: Body-1(B) label.strong + 밑줄, 안 고름: Body-1(R) interaction.inactive |
 | Top · IconButton | 높이 56, 여백 6, 버튼 44, 아이콘 24 | 제목 Title-2(B) label.normal |
-| Badge | 지름 20 원 (길어지지 않음, `99+`는 원 안에 맞게 줄임) | 바탕 label.strong, 글자 Tag-1(SB) static.white |
+| Badge | 지름 20 원 (길어지지 않음, `99+`는 원 안에 맞게 줄임) | 바탕 label.strong, 글자 Tag-1(SB) onEmphasis |
 | Divider | 두께 10 | background.alternative |
 | ProgressBar | 여백 8, 막대 높이 4 · 간격 4 · 모서리 2 | 제목 Body-1(SB) label.normal, 단계 Caption-1(SB) label.alternative, 끝남 칸 label.normal, 남은 칸 fill.strong |
 | InputCount | 버튼 44, radius.md | 테두리 line.strong, 값 Title-2(B) label.normal, 끌 버튼 label.assistive |
@@ -343,7 +369,7 @@ Figma 아이콘이 없어 Material 아이콘으로 대신한 곳: `ShowActionRow
 
 | | 여백 | 모서리 | 글자 | 색 |
 | --- | --- | --- | --- | --- |
-| 네모 (small·medium·large = XS·S·XL) | 좌우 8 · 위아래 5 | radius.xs (6) | Tag-1(M) / Tag-1(SB) / Caption-1(R) | neutral: fill.strong + label.normal, filled: label.normal + static.white, outlined: 테두리 label.normal |
+| 네모 (small·medium·large = XS·S·XL) | 좌우 8 · 위아래 5 | radius.xs (6) | Tag-1(M) / Tag-1(SB) / Caption-1(R) | neutral: fill.strong + label.normal, filled: label.normal + onEmphasis, outlined: 테두리 label.normal |
 | 둥근 small (M) | 8 | radius.full | Tag-1(M) | fill.strong + label.neutral |
 | 둥근 medium (L) | 좌우 10 · 위아래 6 | radius.full | Caption-1(SB) | fill.strong + label.strong |
 | 둥근 large (XL) | 좌우 10 · 위아래 4 | radius.full | Body-1(M) | fill.strong + label.normal |
@@ -386,6 +412,7 @@ Figma `디자인` 파일 `디자인시스템_v4` 페이지(`107:315`)의 `디자
 | background.warning | `#F1E1E1` | `#FFE7E7` | 변수 `색상/Background/Normal/Warning`(공통·Button 컴포넌트) |
 | Head(B) | 없음 | Bold 24 / 130% | 타이포그래피 표 `1502:11355`~`11358` |
 | 입력창·칩 여백 | 앱만 테두리 포함 14(글자는 18) | 테두리 안쪽 14 = 바깥에서 15 | Input `654:5752`·`1501:10747`, Chip `1497:9998` 높이 38 |
+| 입력창 보조행·검색 | 없음 | 보조행 높이 56·줄상자 17·값·보조행 간격 4(Body-1(R) Label/Neutral), 검색 간격 8·값 Body-1(M) Label/Strong | Input `1959:20282`(스케줄 수정 인스턴스 `2216:135334`), `1701:13048` — 2026-11-30 버전 REST 값 확인 |
 
 디자이너 확인 필요:
 
@@ -398,16 +425,15 @@ Figma `디자인` 파일 `디자인시스템_v4` 페이지(`107:315`)의 `디자
 
 코드에 아직 없는 v4 항목:
 
-- Input `Fill/서브텍스트`(`1959:20282`, 높이 56, 값 아래 `상세주소` 한 줄 Label/Neutral). 글자에 스타일이 연결되지 않아 값을 확인한 뒤 추가한다.
-- Input `2Fill`(`1701:13048`, 검색 아이콘 + 지우기 20)은 지금 `prefix`·`suffix`로 만든다.
-- 밴드 합동공연 Dark(`2218:149494`, `밴드 합동공연/Dark/*` 변수)는 다크 화면을 만들 때 추가한다. Lime·Purple·Glow·Primary·Secondary 일부는 변수가 없다.
+- Input `Fill/서브텍스트`(`1959:20282`)는 `AppTextField.subtext`/웹 `TextField subtext`로, `2Fill`(`1701:13048`)은 `variant: search` + `prefix`·`suffix`로 추가했다 (위 v4 대조 표 참고).
+- 공연 테마는 밴드 합동공연 Dark(`2218:149494`)와 변환 홈·로그인을 따랐다. Glow 등 아직 쓰이지 않는 Figma 효과는 해당 컴포넌트를 작업할 때 확인한다.
 - Accent(Background·Foreground)는 색상 프레임에 이름만 있고 값이 없다.
 
 #### Figma 화면과 어긋난 값 (디자이너 확인 필요)
 
-화면 시안이 공통 컴포넌트·토큰 대신 직접 칠한 값을 쓴 곳이다. 디자이너 확인 전까지 화면은 시안과 똑같이 맞추고, 토큰에 없는 값은 그 화면 파일의 `_Draft` 클래스 한 곳에 모은다. 디자이너가 시안 값이 맞다고 하면 토큰을 추가하거나 값을 바꾸고(2절 절차), 토큰 값이 맞다고 하면 화면을 토큰으로 바꾼다. 어느 쪽이든 끝나면 `_Draft`를 지운다. 화면 PR 설명에도 같은 표를 붙인다.
+화면 시안이 공통 컴포넌트·토큰 대신 직접 칠한 값을 쓴 곳이다. 토큰에 없는 색이 실제로 필요하면 쓰임을 정해 공통 색상 원본에 추가한다. 디자이너 확인이 남은 배치·치수는 화면의 `_Draft` 한 곳에 모은다. 디자이너가 시안 값이 맞다고 하면 토큰을 추가하거나 값을 바꾸고(2절 절차), 토큰 값이 맞다고 하면 화면을 토큰으로 바꾼다. 어느 쪽이든 끝나면 `_Draft`를 지운다. 화면 PR 설명에도 같은 표를 붙인다.
 
-**로그인 (`계정-회원가입`, Figma node `1372:6594`, JECT-180)** — `login_view.dart`의 `_Draft`
+**로그인 (`계정-회원가입`, Figma node `1372:6594`, JECT-180)** — 기존 라이트 화면의 측정값과 당시 가장 가까웠던 공통 토큰이다. 색상은 위 역할 표에서 관리하며 `_Draft`에는 배치·글자 치수만 둔다.
 
 | 자리 | Figma 화면 값 (지금 쓰는 것) | 가장 가까운 토큰 |
 | --- | --- | --- |
@@ -423,7 +449,7 @@ Figma `디자인` 파일 `디자인시스템_v4` 페이지(`107:315`)의 `디자
 | 상태 표시줄 → 로고 / 마지막 버튼 → 홈 인디케이터 | 119 위 고정 / 110 아래 고정 (시안 top 163 - 44, bottom 144 - 34) | 토큰 없음. 부제목 ↔ 버튼은 남는 높이라 화면마다 다르다 (812 화면 약 79, iPhone 17 Pro 약 120) |
 | 짧은 화면 (시안 없음) | — | 로고 위 119부터 줄이고, 부제목 ↔ 버튼은 최소 spacing.x8 (32). 그래도 모자라면 스크롤 (iPhone SE 등). 최소값은 디자이너 확인 필요 |
 
-버튼 색·글자 굵기는 AppButton을 그대로 쓰고, 로그인 버튼 아래에서만 AppButton이 읽는 토큰을 바꿔 맞춘다(`_DraftButtonTheme`). 아이콘 크기·간격은 AppButton의 `iconSize`·`iconGap`으로 넘긴다.
+로그인 버튼은 `_LoginButtonTheme`에서 현재 팔레트의 소셜 버튼 색과 SemiBold 글꼴을 `AppButton`에 전달한다. 아이콘 크기·간격은 AppButton의 `iconSize`·`iconGap`으로 넘긴다.
 
 정해지지 않은 것:
 
@@ -481,14 +507,14 @@ Container(
 
 - 위젯·컴포넌트에서 hex, `Colors.*`, 숫자 px·dp 직접 사용
 - 화면 코드에서 컴포넌트 토큰(`AppButtonTokens`, `--button-*` 등) 사용. 버튼이 필요하면 `AppButton`/`Button`을 쓴다
-- 원시 토큰(`_Palette.*`, `--gray-200`)을 토큰 파일 밖에서 참조
+- 화면에서 팔레트 원시 값이나 비공개 CSS 변수(`--gray-800` 등)를 직접 참조
 - 앱·웹 중 한쪽만 바꾸기
 - 특정 화면 전용 토큰 만들기 (새 값이 필요하면 범용 단계로 추가)
 - 토큰 파일에 색·크기 외의 로직 넣기
 
 ## 6. 아직 없는 것 (필요해질 때 같은 절차로 추가)
 
-- 다크 모드 (`AppColors.dark`, `@media (prefers-color-scheme: dark)`). 밴드 합동공연 Dark 팔레트는 Figma `2218:149494`
+- 시스템 밝기에 따른 자동 전환과 사용자 테마 설정. 기본 테마는 공통 색상 원본에서 결정한다.
 - 애니메이션 시간
 - 여러 조각으로 그려진 Figma 아이콘(menu, bell, bookmark, lock, camera 등). 쓸 때 Figma에서 SVG로 내보내 `assets/icons/`와 `AppIcons`에 추가
 - 영역별 컴포넌트는 들어가 있다. 화면을 만들 때 Figma와 다시 맞춘다

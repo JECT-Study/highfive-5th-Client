@@ -3,7 +3,7 @@
 기준은 2026-11-28 Notion API 명세의 GET `/api/v1/concerts/{concertId}`,
 GET `/api/v1/concerts/{concertId}/lineup`, DELETE `/api/v1/concerts/{concertId}`,
 DELETE `/api/v1/concerts/{concertId}/teams/{bandId}` 초안이다.
-상세 GET과 수정 PUT은 #41의 원격 저장소를 사용한다. 라인업 조회·두 DELETE는 미배포이므로 네트워크 쓰기를 연결하지 않는다.
+상세 GET과 수정 PUT은 #41의 원격 저장소를 사용한다. 2026년 12월 3일 기준 라인업 GET도 개발 서버로 연결한다. 두 DELETE는 공개 대기 중이며 앱의 숨김은 로그인 세션에만 적용한다.
 
 ## 권한과 진입점
 
@@ -29,7 +29,7 @@ JECT-153이 소유하므로 이 브랜치가 복제하거나 의존하지 않는
 
 `FakeConcertManagementRepository`는 JECT-148의 공연 조회와 JECT-150의 참여 밴드 조회를
 위임받아 같은 인스턴스로 조회·삭제를 처리한다. 참가자 원본을 새로 만들지 않는다.
-기본 앱에서는 라인업 미연동을 알리며 상세 GET을 중복 요청하지 않는다. 테스트에서만 공연 12의 주최 밴드 3, 합성 참여 밴드 9001을 공통 fixture에서 읽는다.
+기본 앱은 공연 상세에서 권한을 읽고, 라인업 GET에서 참여 팀과 빈자리 수를 읽는다. 공연이나 밴드를 숨기면 현재 로그인 세션의 정보 탭과 라인업에 함께 반영한다. 테스트에서는 공연 12의 주최 밴드 3, 합성 참여 밴드 9001을 공통 fixture에서 읽는다.
 기본 fixture의 권한 두 개는 계속 false이며, 주최자 검증은 테스트의 별도 fixture로만 한다.
 
 삭제 tombstone과 빠진 밴드 ID는 Provider보다 수명이 긴 세션 저장소에 남는다.

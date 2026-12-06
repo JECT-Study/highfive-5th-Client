@@ -8,7 +8,7 @@ import 'app_icon.dart';
 /// 하단 탭 하나 (아이콘 + 라벨).
 typedef AppBottomNavItem = ({AppIcons icon, String label});
 
-/// Figma NavEX 하단 탭 바. 흰 바탕 + 위쪽 구분선, 탭을 같은 폭으로 나눈다.
+/// Figma NavEX 하단 탭 바. 위쪽에 구분선을 두고 탭을 같은 폭으로 나눈다.
 /// 어떤 탭이 있는지와 누르면 어디로 갈지는 쓰는 쪽(`app/main_shell.dart`)이 정한다.
 class AppBottomNavBar extends StatelessWidget {
   const AppBottomNavBar({
@@ -26,7 +26,7 @@ class AppBottomNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: context.colors.backgroundNormal,
+        color: context.colors.raisedSurface,
         border: Border(top: BorderSide(color: context.colors.lineNeutral)),
       ),
       child: SafeArea(
@@ -61,16 +61,14 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 선택: 아이콘 Neutral/Gray-800(Figma 아이콘 기본색) + 라벨 Caption-1(SB) Label/Strong.
-    // 선택 안 됨: 아이콘·라벨 Interaction/Inactive + Caption-1(R).
     final colors = context.colors;
-    final iconColor = selected ? colors.gray800 : colors.interactionInactive;
+    final iconColor = selected ? colors.navSelectedIcon : colors.navInactive;
     final style = selected
         ? context.textStyles.caption1SemiBold.copyWith(
             color: colors.labelStrong,
           )
         : context.textStyles.caption1Regular.copyWith(
-            color: colors.interactionInactive,
+            color: colors.navInactive,
           );
 
     // Figma에 눌림 효과가 없어 잉크(ripple) 없이 탭만 받는다.

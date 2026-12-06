@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/error/app_exception.dart';
+import 'package:highfive/core/network/api_log_interceptor.dart';
+import 'package:highfive/features/performances/data/services/host_band_service.dart';
 import 'package:highfive/features/performances/data/dto/concert_create_dto.dart';
 import 'package:highfive/features/performances/data/services/concert_creation_service.dart';
 
@@ -82,6 +84,73 @@ const _request = ConcertCreateRequestDto(
 );
 
 void main() {
+  test('대표 밴드 조회와 공연 생성은 본문을 기록하지 않고 실패 시 공개 오류 코드를 남긴다', () async {
+    for (final isCreate in [false, true]) {
+      for (final success in [true, false]) {
+        final status = success ? (isCreate ? 201 : 200) : 403;
+        final logs = <String>[];
+        final adapter = _FakeAdapter.respond(status, {
+          'status': status,
+          'code': success ? 'COMMON_000' : 'AUTH_005',
+          'message': 'private-response',
+          'data': isCreate
+              ? {'concertId': 12}
+              : {
+                  'bands': [
+                    {
+                      'bandId': 1,
+                      'name': 'private-band',
+                      'role': 'LEADER',
+                      'inviteCode': 'private-code',
+                    },
+                  ],
+                },
+        });
+        final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))
+          ..httpClientAdapter = adapter
+          ..interceptors.add(ApiLogInterceptor(log: logs.add));
+        final future = isCreate
+            ? ConcertCreationService(dio).create(_request)
+            : HostBandService(dio).fetchMyBands(CancelToken());
+        if (success) {
+          await future;
+        } else {
+          await expectLater(future, throwsA(isA<ApiException>()));
+        }
+        final path = isCreate
+            ? 'POST /api/v1/concerts'
+            : 'GET /api/v1/users/me/bands';
+        expect(logs, [
+          '[API] → $path',
+          if (success)
+            '[API] ← $status $path'
+          else
+            '[API] ✕ $status $path AUTH_005',
+        ]);
+      }
+    }
+  });
+
+  test('대표 권한 확인에 쓰는 밴드 ID는 양의 정수여야 한다', () async {
+    for (final invalid in [0, -1, 3.2, '3']) {
+      final adapter = _FakeAdapter.respond(200, {
+        'status': 200,
+        'code': 'COMMON_000',
+        'data': {
+          'bands': [
+            {'bandId': invalid, 'name': '테스트', 'role': 'LEADER'},
+          ],
+        },
+      });
+      final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))
+        ..httpClientAdapter = adapter;
+      await expectLater(
+        HostBandService(dio).fetchMyBands(CancelToken()),
+        throwsA(isA<FormatException>()),
+      );
+    }
+  });
+
   test('로컬 HTTP 서버에서 실제 POST 경로·JSON 본문·201 겉봉투를 검증한다', () async {
     await HttpOverrides.runWithHttpOverrides(() async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

@@ -47,7 +47,8 @@ void main() {
 
     final participants = ConcertParticipantsDto.fromJson(data).toModel();
 
-    expect(participants, const [
+    expect(participants.emptySlotCount, 2);
+    expect(participants.teams, const [
       ConcertParticipant(
         bandId: 3,
         name: '새벽세시',
@@ -70,7 +71,7 @@ void main() {
   test('참여 팀이 없으면 빈 목록이다', () {
     final data = _data()..['teams'] = <Object>[];
 
-    expect(ConcertParticipantsDto.fromJson(data).toModel(), isEmpty);
+    expect(ConcertParticipantsDto.fromJson(data).toModel().teams, isEmpty);
   });
 
   test('주최 여부·밴드·밴드 ID·이름이 없으면 기본값으로 채우지 않고 실패한다', () {
@@ -145,11 +146,14 @@ void main() {
     final participants = ConcertParticipantsDto.fromJson(_data()).toModel();
 
     expect(
-      () => participants.add(
+      () => participants.teams.add(
         const ConcertParticipant(bandId: 1, name: '추가', isHost: false),
       ),
       throwsUnsupportedError,
     );
-    expect(() => participants.first.genres.add('POP'), throwsUnsupportedError);
+    expect(
+      () => participants.teams.first.genres.add('POP'),
+      throwsUnsupportedError,
+    );
   });
 }

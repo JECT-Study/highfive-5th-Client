@@ -38,6 +38,18 @@ class BandCodesDto {
   );
 }
 
+/// `GET /api/v1/codes?types=DISTRICT&region=...` 응답의 `data`.
+@JsonSerializable(createToJson: false)
+class BandDistrictsDto {
+  const BandDistrictsDto({required this.districts});
+
+  factory BandDistrictsDto.fromJson(Map<String, dynamic> json) =>
+      _$BandDistrictsDtoFromJson(json);
+
+  @JsonKey(name: 'DISTRICT')
+  final List<BandCodeDto> districts;
+}
+
 @JsonSerializable(createToJson: false)
 class BandCodeDto {
   const BandCodeDto({required this.code, required this.name});

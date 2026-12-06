@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_icon.dart';
 import 'package:highfive/shared/widgets/app_tag.dart';
 import 'package:highfive/shared/widgets/message/chat_top_bar.dart';
 
@@ -13,6 +15,34 @@ Future<void> _pump(WidgetTester tester, PreferredSizeWidget bar) =>
     );
 
 void main() {
+  testWidgets('채팅 상단 아이콘은 현재 표면의 전경색을 따른다', (tester) async {
+    for (final theme in [AppTheme.light, AppTheme.concertDark]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            appBar: ChatTopBar(
+              type: ChatTopBarType.chat,
+              title: '',
+              subtitles: const [],
+              backTooltip: 'back',
+              onBack: () {},
+              moreTooltip: 'more',
+              onMore: null,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final icons = tester.widgetList<AppIcon>(find.byType(AppIcon));
+      expect(icons, hasLength(2));
+      expect(
+        icons.map((icon) => icon.color),
+        everyElement(theme.extension<AppColors>()!.iconNormal),
+      );
+    }
+  });
+
   testWidgets('뒤로·더보기 버튼이 각자의 콜백을 부른다', (tester) async {
     var backs = 0;
     var mores = 0;

@@ -20,11 +20,11 @@ class _Participants implements ConcertParticipantsRepository {
   var calls = 0;
 
   @override
-  Future<List<ConcertParticipant>> fetchParticipants(int concertId) async {
+  Future<ConcertRoster> fetchParticipants(int concertId) async {
     calls++;
     final error = this.error;
     if (error != null) throw error;
-    return teams;
+    return ConcertRoster(teams);
   }
 }
 

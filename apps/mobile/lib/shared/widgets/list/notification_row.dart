@@ -85,7 +85,7 @@ class NotificationRow extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: textStyles.body1Medium.copyWith(
-                                  color: colors.gray800,
+                                  color: colors.infoForeground,
                                 ),
                               ),
                             ),
@@ -97,7 +97,7 @@ class NotificationRow extends StatelessWidget {
                                 width: _unreadDotSize,
                                 height: _unreadDotSize,
                                 decoration: BoxDecoration(
-                                  color: colors.pink600,
+                                  color: colors.accentStrong,
                                   shape: BoxShape.circle,
                                 ),
                               ),
@@ -224,7 +224,7 @@ class NotificationSettingRow extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: textStyles.title2SemiBold.copyWith(
-                  color: colors.gray800,
+                  color: colors.infoForeground,
                 ),
               ),
             ),

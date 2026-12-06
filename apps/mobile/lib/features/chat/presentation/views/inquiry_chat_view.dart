@@ -20,6 +20,7 @@ class InquiryChatView extends ConsumerWidget {
     required this.onBrowseRecruitments,
     this.onViewPost,
     this.onMore,
+    this.onLeft,
     this.demoControls,
     this.onOpenConcert,
   });
@@ -29,6 +30,7 @@ class InquiryChatView extends ConsumerWidget {
   final VoidCallback onBrowseRecruitments;
   final ValueChanged<InquiryTarget>? onViewPost;
   final VoidCallback? onMore;
+  final VoidCallback? onLeft;
   final Widget? demoControls;
 
   /// 합동 공연 페이지로 가는 경계. 주입되지 않으면 바로가기를 비활성으로 둔다.
@@ -41,14 +43,16 @@ class InquiryChatView extends ConsumerWidget {
     final command = ref.watch(inquiryDecisionProvider(roomId));
 
     Widget panel(BuildContext roomContext, ChatRoom room) {
+      final decision = room.decision;
+      if (decision == null) return const SizedBox.shrink();
       final revision = room.access.roleRevision;
       return Padding(
-        padding: room.decision == InquiryDecision.pending
+        padding: decision == InquiryDecision.pending
             ? const EdgeInsets.all(AppSpacing.x5)
             : const EdgeInsets.only(top: AppSpacing.x6),
         child: InquiryDecisionPanel(
           key: ValueKey((repository, room.id)),
-          decision: room.decision,
+          decision: decision,
           applicantName: room.target.applicant.name,
           canDecide: room.access.canDecide,
           busy: command.isLoading,
@@ -105,6 +109,7 @@ class InquiryChatView extends ConsumerWidget {
       onBack: onBack,
       onViewPost: onViewPost,
       onMore: onMore,
+      onLeft: onLeft,
       demoControls: demoControls,
       commandStatus: command.hasError
           ? ChatStatus(error: command.error!)
