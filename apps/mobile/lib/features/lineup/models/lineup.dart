@@ -16,7 +16,7 @@ abstract class Lineup with _$Lineup {
 abstract class LineupTeam with _$LineupTeam {
   const factory LineupTeam({
     required int concertTeamId,
-    required int lineupOrder,
+    required int? lineupOrder,
     required bool isHost,
     required LineupBand band,
     required List<String> setlistPreview,

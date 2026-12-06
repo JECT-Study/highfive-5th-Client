@@ -38,19 +38,19 @@ class CalendarDayCell extends StatelessWidget {
 
     final colors = context.colors;
     final textStyles = context.textStyles;
-    // Figma: 고른 날은 원을 깔고 굵게, 오늘은 분홍 글자. 오늘이면서 고른 날은 진한 분홍 원에 흰 글자.
+    // 오늘은 글자를 강조하고, 선택한 날짜는 원으로 구분한다.
     final (circle, text) = switch ((today, selected)) {
       (true, true) => (
-        colors.pink600,
-        textStyles.title1Bold.copyWith(color: colors.staticWhite),
+        colors.accentStrong,
+        textStyles.title1Bold.copyWith(color: colors.selectionForeground),
       ),
       (false, true) => (
-        colors.pink50,
-        textStyles.title1Bold.copyWith(color: colors.pink700),
+        colors.accentSubtle,
+        textStyles.title1Bold.copyWith(color: colors.accentText),
       ),
       (true, false) => (
         null,
-        textStyles.title1Regular.copyWith(color: colors.pink700),
+        textStyles.title1Regular.copyWith(color: colors.accentText),
       ),
       (false, false) => (
         null,

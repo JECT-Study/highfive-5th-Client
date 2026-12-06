@@ -81,6 +81,8 @@ Future<void> _pump(
   VoidCallback? onSearch,
   VoidCallback? onOpenFavorites,
   ValueChanged<int>? onOpenPost,
+  Widget Function(int)? bandInquiryAction,
+  ValueChanged<int>? onOpenBand,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -94,6 +96,8 @@ Future<void> _pump(
           onSearch: onSearch,
           onOpenFavorites: onOpenFavorites,
           onOpenPost: onOpenPost,
+          bandInquiryAction: bandInquiryAction,
+          onOpenBand: onOpenBand,
         ),
       ),
     ),
@@ -261,7 +265,9 @@ void main() {
     expect(searched, 1);
   });
 
-  testWidgets('팀 탭은 팀 수와 팀 줄을 보인다', (tester) async {
+  testWidgets('팀 탭은 팀 정보와 문의 동작을 보이고, 팀을 누르면 밴드 프로필을 연다', (tester) async {
+    int? target;
+    int? opened;
     await _pump(
       tester,
       FakeRecruitPostListRepository(
@@ -279,8 +285,15 @@ void main() {
         ],
         regions: const [RecruitRegion(code: 'SEOUL', name: '서울')],
       ),
+      bandInquiryAction: (id) => IconButton(
+        key: ValueKey('inquire_$id'),
+        icon: const Icon(Icons.chat),
+        onPressed: () => target = id,
+      ),
+      onOpenBand: (id) => opened = id,
     );
 
+    expect(find.byKey(const ValueKey('inquire_9')), findsNothing);
     expect(find.text('팀 1'), findsOneWidget);
     await tester.tap(find.text('팀 1'));
     await tester.pumpAndSettle();
@@ -290,6 +303,11 @@ void main() {
     expect(row.details, ['서울', '연주 3년 이상', '팀원 4명']);
     expect(row.tags, ['펑크']);
     expect(row.showBookmark, isFalse);
+    await tester.tap(find.byKey(const ValueKey('inquire_9')));
+    expect(target, 9);
+    expect(opened, isNull);
+    await tester.tap(find.byType(ShowListItem));
+    expect(opened, 9);
   });
 
   testWidgets('필터 시트 개수는 칩을 빠르게 눌러도 마지막 조건만 묻는다', (tester) async {

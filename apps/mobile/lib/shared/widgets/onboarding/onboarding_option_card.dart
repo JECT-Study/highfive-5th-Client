@@ -42,11 +42,11 @@ class OnboardingOptionCard extends StatelessWidget {
     final (Color boxColor, Widget icon) = switch (type) {
       OnboardingOptionType.create => (
         colors.labelNormal,
-        AppIcon(AppIcons.add, size: _plusIconSize, color: colors.staticWhite),
+        AppIcon(AppIcons.add, size: _plusIconSize, color: colors.onEmphasis),
       ),
       OnboardingOptionType.code => (
         colors.fillStrong,
-        AppIcon(AppIcons.lock, size: _lockIconSize, color: colors.gray800),
+        AppIcon(AppIcons.lock, size: _lockIconSize, color: colors.iconNormal),
       ),
     };
 

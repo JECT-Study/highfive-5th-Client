@@ -38,7 +38,7 @@ class AppNotice extends StatelessWidget {
     final (background, text) = switch (type) {
       AppNoticeType.info => (
         colors.backgroundAlternative,
-        textStyles.body1Regular.copyWith(color: colors.gray800),
+        textStyles.body1Regular.copyWith(color: colors.infoForeground),
       ),
       AppNoticeType.warning => (
         colors.backgroundWarning,

@@ -8,6 +8,7 @@ RecruitPostDetail recruitPostDetailSample({
   bool favorite = false,
   bool mine = false,
   bool? canInquire,
+  bool isFixture = false,
   String deadline = '2026-12-31',
 }) => RecruitPostDetail(
   recruitPostId: recruitPostId,
@@ -41,4 +42,5 @@ RecruitPostDetail recruitPostDetailSample({
   favorite: favorite,
   mine: mine,
   canInquire: canInquire ?? !closed,
+  isFixture: isFixture,
 );

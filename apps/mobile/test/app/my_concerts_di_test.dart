@@ -97,17 +97,17 @@ void main() {
 
         expect(detail.title, concert.title);
         expect(
-          participants.singleWhere((band) => band.isHost).bandId,
+          participants.teams.singleWhere((band) => band.isHost).bandId,
           detail.hostBandId,
           reason: '$id',
         );
         expect(
-          participants.map((band) => band.bandId),
+          participants.teams.map((band) => band.bandId),
           containsAll(detail.myBandIds),
           reason: '$id',
         );
         expect(
-          participants.where((band) => !band.isHost).length,
+          participants.teams.where((band) => !band.isHost).length,
           detail.recruitment!.joinedTeamCount,
           reason: '$id',
         );

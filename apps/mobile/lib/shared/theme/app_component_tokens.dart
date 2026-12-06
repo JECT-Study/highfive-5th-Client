@@ -8,6 +8,7 @@ import 'app_radius.dart';
 /// Button (Figma `Btn`). 크기 이름은 Figma Property: XL → large, XS → medium, Mini → small.
 abstract final class AppButtonTokens {
   static const largeHeight = 52.0;
+  static const compactLargeHeight = 50.0;
   static const mediumHeight = 42.0;
   static const smallHeight = 32.0;
 
@@ -42,8 +43,16 @@ abstract final class AppButtonTokens {
 /// Input (Figma `Input`).
 abstract final class AppInputTokens {
   static const height = 47.0;
+
+  /// `Fill/서브텍스트`(1959:20282): 전체 높이 56, 값·보조행 줄상자 17.
+  /// 두 행 사이 4는 M3 InputDecorator 기본(subtextGap)과 같아 따로 두지 않는다.
+  static const subtextHeight = 56.0;
+  static const subtextLineHeight = 17.0;
   static const paddingX = 14.0;
   static const gap = 10.0;
+
+  /// `2Fill`(1701:13048): 검색 아이콘·지우기와 값 사이 간격.
+  static const searchGap = 8.0;
   static const radius = AppRadius.md;
 }
 
@@ -182,6 +191,7 @@ abstract final class AppProgressTokens {
   static const barPaddingBottom = 18.0;
   static const segmentHeight = 4.0;
   static const segmentGap = 4.0;
+  static const compactSegmentGap = 6.0;
   static const segmentRadius = 2.0;
 }
 

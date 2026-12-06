@@ -17,6 +17,7 @@ Map<String, dynamic> _$BandCreateRequestDtoToJson(
   'careerLevel': instance.careerLevel,
   'memberCount': instance.memberCount,
   'regionCode': instance.regionCode,
+  'districtCodes': instance.districtCodes,
   'introduction': instance.introduction,
   'profileImageUrl': instance.profileImageUrl,
 };

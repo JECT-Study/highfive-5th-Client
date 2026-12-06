@@ -27,7 +27,7 @@ class AppBadge extends StatelessWidget {
         fit: BoxFit.scaleDown,
         child: Text(
           count > 99 ? '99+' : '$count',
-          style: context.textStyles.tag1.copyWith(color: colors.staticWhite),
+          style: context.textStyles.tag1.copyWith(color: colors.onEmphasis),
         ),
       ),
     );

@@ -8,7 +8,6 @@ import '../features/chat/data/repositories/chat_demo_fixture.dart';
 import '../features/chat/data/repositories/chat_repository.dart';
 import '../features/chat/data/repositories/fake_chat_store.dart';
 import '../features/chat/models/chat_room.dart';
-import '../features/chat/models/inquiry_decision.dart';
 import '../features/chat/presentation/providers/chat_providers.dart';
 import '../shared/theme/app_spacing.dart';
 import '../shared/widgets/app_icon.dart';
@@ -18,13 +17,6 @@ import 'providers.dart';
 /// 공고 상세가 연결되기 전에는 null로 두며 가짜 경로를 만들지 않는다.
 final chatPostNavigationProvider =
     Provider<void Function(BuildContext, InquiryTarget)?>((ref) => null);
-
-/// 수락된 문의의 '합동 공연 페이지 가기'. 공연 페이지 경로가 연결되기 전에는 null이며
-/// 바로가기는 비활성이다.
-final chatConcertNavigationProvider =
-    Provider<void Function(BuildContext, ConcertMembershipGrant)?>(
-      (ref) => null,
-    );
 
 /// 로그아웃 명령 시작부터 차단한다. 새 로그인 세션에서만 다시 활성화된다.
 final chatSessionGateProvider = NotifierProvider<ChatSessionGate, bool>(

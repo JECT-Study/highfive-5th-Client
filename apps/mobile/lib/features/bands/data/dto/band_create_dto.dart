@@ -17,6 +17,7 @@ class BandCreateRequestDto {
     required this.careerLevel,
     required this.memberCount,
     required this.regionCode,
+    required this.districtCodes,
     required this.introduction,
     required this.profileImageUrl,
   });
@@ -34,11 +35,14 @@ class BandCreateRequestDto {
   /// `CAREER_LEVEL` 코드.
   final String careerLevel;
 
-  /// 1~20.
+  /// 생성 시 팀원 수. 서버 허용 범위는 1~99.
   final int memberCount;
 
   /// `REGION` 코드 (시·도).
   final String regionCode;
+
+  /// 선택한 시·군·구 코드 목록. 시·도 전체를 선택하면 `ALL` 하나를 보낸다.
+  final List<String> districtCodes;
 
   /// 최대 200자. 비우면 `null`.
   final String? introduction;

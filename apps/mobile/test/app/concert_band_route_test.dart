@@ -45,8 +45,8 @@ class _HeldParticipants implements ConcertParticipantsRepository {
   final response = Completer<List<ConcertParticipant>>();
 
   @override
-  Future<List<ConcertParticipant>> fetchParticipants(int concertId) =>
-      response.future;
+  Future<ConcertRoster> fetchParticipants(int concertId) =>
+      response.future.then(ConcertRoster.new);
 }
 
 class _RetryParticipants implements ConcertParticipantsRepository {
@@ -56,10 +56,12 @@ class _RetryParticipants implements ConcertParticipantsRepository {
   var calls = 0;
 
   @override
-  Future<List<ConcertParticipant>> fetchParticipants(int concertId) {
+  Future<ConcertRoster> fetchParticipants(int concertId) {
     calls++;
     if (calls == 2) secondRequested.complete();
-    return calls == 1 ? first.future : response.future;
+    return (calls == 1 ? first.future : response.future).then(
+      ConcertRoster.new,
+    );
   }
 }
 
@@ -89,7 +91,7 @@ class _ControlledReads extends FakeConcertManagementRepository {
       details.fetchDetail(concertId);
 
   @override
-  Future<List<ConcertParticipant>> fetchParticipants(int concertId) =>
+  Future<ConcertRoster> fetchParticipants(int concertId) =>
       participants.fetchParticipants(concertId);
 }
 

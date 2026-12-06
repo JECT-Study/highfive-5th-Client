@@ -27,6 +27,6 @@ class RecruitBandSummary {
   /// 활동 지역 코드 (예: `SEOUL`). 화면이 지역 코드 목록으로 이름을 찾는다.
   final String? regionCode;
 
-  /// 밴드를 만들 때 입력한 팀원 수.
+  /// 서버가 팀 목록에 내려준 팀원 수.
   final int memberCount;
 }

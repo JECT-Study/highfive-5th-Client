@@ -39,6 +39,37 @@ void main() {
     expect(tester.widget<ProfileBadge>(find.byType(ProfileBadge)).count, 1);
   });
 
+  for (final (unread, expected) in <(int?, int)>[(null, 0), (0, 0), (3, 3)]) {
+    testWidgets('안 읽은 수 $unread는 배지 개수 $expected로 그린다', (tester) async {
+      final room = ChatInboxItem(
+        roomId: 'room-a',
+        name: item.name,
+        subtitle: item.subtitle,
+        message: item.message,
+        updatedAt: item.updatedAt,
+        tab: item.tab,
+        unreadCount: unread,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: ChatInboxList(items: [room], onOpenRoom: (_) {}),
+          ),
+        ),
+      );
+
+      expect(
+        find.byKey(const ValueKey('chat_inbox_room_room-a')),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<ProfileBadge>(find.byType(ProfileBadge)).count,
+        expected,
+      );
+    });
+  }
+
   testWidgets('빈 목록에는 방 진입 컨트롤이 없다', (tester) async {
     await tester.pumpWidget(
       MaterialApp(

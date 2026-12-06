@@ -16,7 +16,7 @@ LineupDto _$LineupDtoFromJson(Map<String, dynamic> json) => LineupDto(
 LineupTeamDto _$LineupTeamDtoFromJson(Map<String, dynamic> json) =>
     LineupTeamDto(
       concertTeamId: (json['concertTeamId'] as num).toInt(),
-      lineupOrder: (json['lineupOrder'] as num).toInt(),
+      lineupOrder: (json['lineupOrder'] as num?)?.toInt(),
       isHost: json['isHost'] as bool,
       band: LineupBandDto.fromJson(json['band'] as Map<String, dynamic>),
       setlistPreview: (json['setlistPreview'] as List<dynamic>)

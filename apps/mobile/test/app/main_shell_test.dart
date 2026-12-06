@@ -14,7 +14,6 @@ import 'package:highfive/features/auth/presentation/providers/session_providers.
 import 'package:highfive/features/chat/presentation/views/chat_list_view.dart';
 import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart';
 import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
-import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/home/presentation/views/home_view.dart';
 import 'package:highfive/features/my_page/presentation/views/my_page_view.dart';
 import 'package:highfive/features/recruitments/presentation/views/recruitment_list_view.dart';
@@ -107,16 +106,17 @@ void main() {
     }
   });
 
-  testWidgets('선택된 탭만 진한 글자색이다', (tester) async {
+  testWidgets('선택된 탭과 나머지 탭은 현재 테마의 서로 다른 글자색을 쓴다', (tester) async {
     await _open(tester, AppRoutes.chat);
     Color? colorOf(String label) =>
         tester.widget<Text>(_tab(label)).style?.color;
 
-    final colors = AppColors.light;
+    final colors = tester.element(_tab('메시지')).colors;
+    expect(colors.labelStrong, isNot(colors.navInactive));
     expect(colorOf('메시지'), colors.labelStrong);
-    expect(colorOf('홈'), colors.interactionInactive);
-    expect(colorOf('팀 모집'), colors.interactionInactive);
-    expect(colorOf('마이페이지'), colors.interactionInactive);
+    expect(colorOf('홈'), colors.navInactive);
+    expect(colorOf('팀 모집'), colors.navInactive);
+    expect(colorOf('마이페이지'), colors.navInactive);
   });
 
   testWidgets('다른 탭으로 가도 이전 탭 화면은 버리지 않는다', (tester) async {

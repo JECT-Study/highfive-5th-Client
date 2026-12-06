@@ -136,6 +136,7 @@ class DevMockRecruitPostRepository implements RecruitPostRepository {
       favorite: _favorite,
       mine: true,
       canInquire: false,
+      isFixture: true,
     );
   }
 

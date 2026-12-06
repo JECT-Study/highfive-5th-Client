@@ -11,11 +11,11 @@ import 'package:highfive/features/performances/presentation/providers/concert_pa
 class _CountingParticipantsRepository implements ConcertParticipantsRepository {
   _CountingParticipantsRepository(this.fetch);
 
-  final Future<List<ConcertParticipant>> Function(int) fetch;
+  final Future<ConcertRoster> Function(int) fetch;
   var calls = 0;
 
   @override
-  Future<List<ConcertParticipant>> fetchParticipants(int concertId) {
+  Future<ConcertRoster> fetchParticipants(int concertId) {
     calls++;
     return fetch(concertId);
   }
@@ -42,7 +42,7 @@ void main() {
         repository.fetchParticipants,
       );
       final container = _container(counted);
-      final firstError = Completer<AsyncValue<List<ConcertParticipant>>>();
+      final firstError = Completer<AsyncValue<ConcertRoster>>();
       final subscription = container.listen(
         concertParticipantsProvider(concertId),
         (_, next) {
@@ -55,7 +55,7 @@ void main() {
 
       final state = await firstError.future.timeout(const Duration(seconds: 5));
 
-      expect(state, isA<AsyncError<List<ConcertParticipant>>>());
+      expect(state, isA<AsyncError<ConcertRoster>>());
       expect(state.retrying, isFalse, reason: '$concertId');
       expect(counted.calls, 1);
     }
@@ -66,7 +66,7 @@ void main() {
       (_) => Future.error(const NetworkException()),
     );
     final container = _container(counted);
-    final firstError = Completer<AsyncValue<List<ConcertParticipant>>>();
+    final firstError = Completer<AsyncValue<ConcertRoster>>();
     final subscription = container.listen(concertParticipantsProvider(12), (
       _,
       next,
