@@ -107,6 +107,19 @@ import 'package:highfive/features/recruitments/presentation/views/recruit_search
 
 const _session = Session(accessToken: 'a');
 
+/// 주최 밴드 목록을 비운 횟수를 센다.
+class _CountingHostBands extends RemoteHostBandRepository {
+  _CountingHostBands() : super(HostBandService(Dio()));
+
+  int clears = 0;
+
+  @override
+  void clearSession() {
+    clears++;
+    super.clearSession();
+  }
+}
+
 /// 탈퇴 API 대신 바로 성공한다. 확인 결과는 [check] (기본: 대표자인 밴드 없음).
 class _FakeAccountRepository implements AccountRepository {
   _FakeAccountRepository([this.check = const WithdrawalCheck()]);
@@ -745,6 +758,22 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await _start(tester, stored);
     expect(find.byType(LoginView), findsOneWidget);
+  });
+
+  testWidgets('대표자 위임·내보내기 뒤에는 공연 만들기의 주최 밴드 목록을 다시 받는다', (tester) async {
+    final hostBands = _CountingHostBands();
+    await _start(tester, {
+      SecureStore.accessTokenKey: 'a',
+    }, hostBands: hostBands);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(HomeView)),
+    );
+    final before = hostBands.clears;
+
+    container.read(bandMembersRevisionProvider.notifier).bump();
+    await tester.pump();
+
+    expect(hostBands.clears, before + 1);
   });
 
   testWidgets('위임 제한 팝업의 위임하러 가기는 그 밴드 프로필을 연다', (tester) async {
