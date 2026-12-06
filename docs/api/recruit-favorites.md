@@ -3,13 +3,14 @@
 - dev 서버: `https://dev-api.highfive-app.link` (Swagger `/swagger-ui/index.html`, 태그 `모집 공고`). 2026-12-06 Swagger 기준. 찜 버튼은 [recruit-post-list.md](./recruit-post-list.md), 공고 상세는 [recruit-post-detail.md](./recruit-post-detail.md).
 - 기능명세서 18 (JECT-195): 공고 카드의 찜 버튼으로 저장한 공고를 모아 보고, 바로 공고 상세로 들어간다.
 
-## 상태: 목록 API 대기 (입구는 숨겨서 합친다)
+## 상태: 목록 API 대기 (dev는 예시 공고, prod는 입구 숨김)
 
 **찜 목록 API가 없다.** Swagger에는 찜 걸기·풀기(`PUT|DELETE /api/v1/recruit-posts/{recruitPostId}/favorite`)만 있고,
 `GET /api/v1/recruit-posts`에도 찜만 거르는 조건이 없다. 그래서 화면은 `RecruitFavoriteRepository` 뒤에 두고:
 
-- 기본(dev·prod): `UnavailableRecruitFavoriteRepository`. 늘 실패하는 화면을 열지 않도록 라우터가 **팀 모집 탭의 저장 아이콘과 마이페이지 `저장한 공고` 탭을 숨긴다** (`/my?tab=saved`로 바로 열어도 내 활동만 보인다). 찜 걸기·풀기(목록 카드·공고 상세)는 실제 API라 그대로 쓴다.
-- dev + `--dart-define=MOCK_CONCERT=true`: `FakeRecruitFavoriteRepository` → Figma 예시 공고 3개를 메모리로. 합성 ID가 서버로 나가지 않게 기본 앱에는 등록하지 않고, ID는 음수다(#56 목업 규칙). 목업 세션에는 이 공고가 없어 상세를 열면 `공고를 찾을 수 없어요`가 보인다.
+- dev: `FakeRecruitFavoriteRepository` → 팀 모집 탭 저장 아이콘·마이페이지 `저장한 공고` 탭에 Figma 예시 공고 3개를 메모리로 보인다. ID는 음수라(#56 목업 규칙) 공고 상세가 서버로 보내지 않고 `공고를 찾을 수 없어요`를 보인다. 실제로 찜한 공고는 이 목록에 들어오지 않는다.
+- prod: `UnavailableRecruitFavoriteRepository`. 늘 실패하는 화면을 열지 않도록 라우터가 **저장 아이콘과 `저장한 공고` 탭을 숨긴다** (`/my?tab=saved`로 바로 열어도 내 활동만 보인다).
+- 찜 걸기·풀기(목록 카드·공고 상세)는 dev·prod 모두 실제 API다.
 
 API가 생기면 Remote 구현 하나를 더하고 `app/di.dart`를 바꾼 뒤 `app/router.dart`의 `showsFavorites`를 지운다. 찜 걸기·풀기는 이미 있는 `RecruitPostService.addFavorite/removeFavorite`를 쓴다.
 

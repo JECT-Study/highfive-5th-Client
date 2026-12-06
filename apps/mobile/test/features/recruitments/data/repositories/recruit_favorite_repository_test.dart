@@ -61,32 +61,21 @@ void main() {
     });
     tearDown(() => getIt.reset());
 
-    for (final flavor in Flavor.values) {
-      test('${flavor.name} 기본은 찜 목록 API가 없어 읽기 실패다 (예시 ID를 보이지 않는다)', () async {
-        setupDi(AppEnv.forFlavorName(flavor.name));
-
-        await expectLater(
-          getIt<RecruitFavoriteRepository>().fetchFavorites(),
-          throwsA(isA<RecruitPostFailure>()),
-        );
-      });
-    }
-
-    test('dev MOCK_CONCERT에서는 예시 공고를 보인다', () async {
-      setupDi(
-        const AppEnv(
-          flavor: Flavor.dev,
-          apiBaseUrl: 'https://example.invalid',
-          kakaoNativeAppKey: '',
-          googleIosClientId: '',
-          googleServerClientId: '',
-          concertMockEnabled: true,
-        ),
-      );
+    test('dev는 예시 공고를 보인다', () {
+      setupDi(AppEnv.forFlavorName(Flavor.dev.name));
 
       expect(
         getIt<RecruitFavoriteRepository>(),
         isA<FakeRecruitFavoriteRepository>(),
+      );
+    });
+
+    test('prod는 찜 목록 API가 없어 읽기 실패다 (예시 공고를 보이지 않는다)', () async {
+      setupDi(AppEnv.forFlavorName(Flavor.prod.name));
+
+      await expectLater(
+        getIt<RecruitFavoriteRepository>().fetchFavorites(),
+        throwsA(isA<RecruitPostFailure>()),
       );
     });
   });

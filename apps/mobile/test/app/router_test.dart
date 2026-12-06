@@ -190,14 +190,13 @@ const _prodEnv = AppEnv(
   googleServerClientId: 'test',
 );
 
-/// dev + `MOCK_CONCERT`. 찜 목록 API가 없어 저장한 공고 아이콘·탭은 이때만 보인다.
-const _mockConcertEnv = AppEnv(
+/// 찜 목록 API가 없어 저장한 공고 아이콘·탭은 dev에서만 (예시 공고로) 보인다.
+const _devEnv = AppEnv(
   flavor: Flavor.dev,
   apiBaseUrl: 'http://localhost',
   kakaoNativeAppKey: 'test',
   googleIosClientId: 'test',
   googleServerClientId: 'test',
-  concertMockEnabled: true,
 );
 
 Future<void> _start(
@@ -1122,7 +1121,7 @@ void main() {
     expect(find.byType(RecruitmentListView), findsOneWidget);
   });
 
-  testWidgets('찜 목록 API가 없는 기본 앱은 저장 아이콘과 저장한 공고 탭을 숨긴다', (tester) async {
+  testWidgets('찜 목록 API가 없어 prod는 저장 아이콘과 저장한 공고 탭을 숨긴다', (tester) async {
     await _start(tester, {SecureStore.accessTokenKey: 'a'});
     final router = ProviderScope.containerOf(
       tester.element(find.byType(HighfiveApp)),
@@ -1140,9 +1139,7 @@ void main() {
   });
 
   testWidgets('팀 모집 탭의 저장 아이콘은 마이페이지 저장한 공고 탭을 연다', (tester) async {
-    await _start(tester, {
-      SecureStore.accessTokenKey: 'a',
-    }, env: _mockConcertEnv);
+    await _start(tester, {SecureStore.accessTokenKey: 'a'}, env: _devEnv);
     final router = ProviderScope.containerOf(
       tester.element(find.byType(HighfiveApp)),
     ).read(routerProvider)..go(AppRoutes.recruit);
@@ -1163,9 +1160,7 @@ void main() {
   });
 
   testWidgets('저장한 공고가 없으면 공고 둘러보기로 팀 모집 탭에 간다', (tester) async {
-    await _start(tester, {
-      SecureStore.accessTokenKey: 'a',
-    }, env: _mockConcertEnv);
+    await _start(tester, {SecureStore.accessTokenKey: 'a'}, env: _devEnv);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(HighfiveApp)),
     );

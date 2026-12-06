@@ -438,9 +438,9 @@ final routerProvider = Provider<GoRouter>(
   (ref) {
     // flavor는 앱 실행 중 바뀌지 않으므로 read로 한 번만 읽는다.
     final env = ref.read(appEnvProvider);
-    // 찜 목록 API가 아직 없다. 예시 목록이 있는 MOCK_CONCERT에서만 저장한 공고 아이콘·탭을 보이고,
-    // 그 밖에는 숨겨 늘 실패하는 화면을 열지 않는다 (docs/api/recruit-favorites.md). 찜·해제는 어디서나 실제 API다.
-    final showsFavorites = env.usesConcertMock;
+    // 찜 목록 API가 아직 없다. 예시 목록이 있는 dev에서만 저장한 공고 아이콘·탭을 보이고,
+    // prod는 숨겨 늘 실패하는 화면을 열지 않는다 (docs/api/recruit-favorites.md). 찜·해제는 어디서나 실제 API다.
+    final showsFavorites = env.isDev;
     Widget Function(int)? bandInquiryFromList(BuildContext context) =>
         env.isDev && env.chatFakeEnabled
         ? null

@@ -25,8 +25,7 @@ class UnavailableRecruitFavoriteRepository
       throw const RecruitPostFailure(RecruitPostFailureReason.failed);
 }
 
-/// dev + `--dart-define=MOCK_CONCERT=true` 전용 메모리 구현 (Figma 1439:10778 예시 공고).
-/// 합성 ID가 실제 서버로 나가지 않도록 기본 앱에는 등록하지 않는다 (`app/di.dart`).
+/// dev 전용 메모리 구현 (Figma 1439:10778 예시 공고). prod에는 등록하지 않는다 (`app/di.dart`).
 class FakeRecruitFavoriteRepository implements RecruitFavoriteRepository {
   FakeRecruitFavoriteRepository({List<RecruitPostSummary>? posts})
     : _posts = [...posts ?? samples()];
