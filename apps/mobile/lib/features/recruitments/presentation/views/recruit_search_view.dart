@@ -20,6 +20,7 @@ class RecruitSearchView extends ConsumerStatefulWidget {
     required this.onBack,
     this.onOpenPost,
     this.bandInquiryAction,
+    this.onOpenBand,
   });
 
   final VoidCallback onBack;
@@ -27,6 +28,9 @@ class RecruitSearchView extends ConsumerStatefulWidget {
   /// 공고 카드를 누르면 공고 ID를 넘긴다. null이면 카드를 눌러도 아무것도 하지 않는다.
   final ValueChanged<int>? onOpenPost;
   final Widget Function(int bandId)? bandInquiryAction;
+
+  /// 팀을 누르면 그 밴드의 프로필을 연다. null이면 눌리지 않는다.
+  final ValueChanged<int>? onOpenBand;
 
   @override
   ConsumerState<RecruitSearchView> createState() => _RecruitSearchViewState();
@@ -111,6 +115,7 @@ class _RecruitSearchViewState extends ConsumerState<RecruitSearchView> {
               onSearchAgain: _searchAgain,
               onOpenPost: widget.onOpenPost,
               bandInquiryAction: widget.bandInquiryAction,
+              onOpenBand: widget.onOpenBand,
             ),
     );
   }

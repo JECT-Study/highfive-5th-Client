@@ -403,6 +403,7 @@ GoRoute recruitPostDetailRoute({bool usesConcertMock = false}) => GoRoute(
         onBack: back,
         onOpenRoom: (roomId) =>
             context.push<void>(AppRoutes.chatRoomOf(roomId)),
+        onOpenBand: (bandId) => context.push<void>(AppRoutes.bandOf('$bandId')),
         onEdit: (concertId, postId) => context.push<void>(
           AppRoutes.showRecruitEditOf('$concertId', '$postId'),
         ),
@@ -723,6 +724,8 @@ final routerProvider = Provider<GoRouter>(
                   builder: (context, state) => RecruitmentListView(
                     onSearch: () => context.push(AppRoutes.recruitSearch),
                     bandInquiryAction: bandInquiryFromList(context),
+                    onOpenBand: (bandId) =>
+                        context.push<void>(AppRoutes.bandOf('$bandId')),
                     onOpenPost: (postId) =>
                         context.push(AppRoutes.recruitDetailOf('$postId')),
                   ),
@@ -734,6 +737,8 @@ final routerProvider = Provider<GoRouter>(
                       parentNavigatorKey: rootNavigator,
                       builder: (context, state) => RecruitSearchView(
                         bandInquiryAction: bandInquiryFromList(context),
+                        onOpenBand: (bandId) =>
+                            context.push<void>(AppRoutes.bandOf('$bandId')),
                         onBack: () => context.pop(),
                         onOpenPost: (postId) =>
                             context.push(AppRoutes.recruitDetailOf('$postId')),
