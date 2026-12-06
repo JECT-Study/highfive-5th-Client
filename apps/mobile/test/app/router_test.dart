@@ -28,15 +28,19 @@ import 'package:highfive/features/auth/presentation/view_models/session_view_mod
 import 'package:highfive/features/auth/presentation/views/login_view.dart';
 import 'package:highfive/features/auth/presentation/views/terms_agreement_sheet.dart';
 import 'package:highfive/features/bands/data/repositories/band_repository.dart';
+import 'package:highfive/features/bands/data/repositories/band_join_repository.dart';
 import 'package:highfive/features/bands/data/services/band_service.dart';
 import 'package:highfive/features/bands/models/band_draft.dart';
 import 'package:highfive/features/bands/models/band_options.dart';
 import 'package:highfive/features/bands/models/created_band.dart';
+import 'package:highfive/features/bands/models/joined_band.dart';
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
 import 'package:highfive/features/bands/presentation/views/band_basics_view.dart';
 import 'package:highfive/features/bands/presentation/views/band_details_view.dart';
 import 'package:highfive/features/bands/presentation/views/band_photo_view.dart';
 import 'package:highfive/features/bands/presentation/views/band_start_view.dart';
+import 'package:highfive/features/bands/presentation/widgets/band_invite_sheet.dart';
+import 'package:highfive/features/bands/presentation/widgets/band_joined_dialog.dart';
 import 'package:highfive/features/home/presentation/views/home_view.dart';
 import 'package:highfive/features/lineup/data/repositories/fake_lineup_repository.dart';
 import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
@@ -111,6 +115,12 @@ class _HeldDeletionRepository extends FakeConcertManagementRepository {
 }
 
 /// 서버 대신 바로 로그인 응답을 돌려준다.
+/// 서버 대신 어떤 코드든 합류시킨다.
+class _FakeBandJoinRepository implements BandJoinRepository {
+  @override
+  Future<JoinedBand> join(String inviteCode) async => (id: 1, name: '소음공장');
+}
+
 class _FakeAuthService extends AuthService {
   _FakeAuthService() : super(Dio());
 
@@ -259,6 +269,7 @@ Future<void> _start(
         recruitPostListRepositoryProvider.overrideWithValue(
           FakeRecruitPostListRepository(),
         ),
+        bandJoinRepositoryProvider.overrideWithValue(_FakeBandJoinRepository()),
       ],
       child: capturable(const HighfiveApp()),
     ),
@@ -470,6 +481,29 @@ void main() {
     expect(find.text('K7QX'), findsOneWidget);
 
     await tester.tap(find.text('다음'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomeView), findsOneWidget);
+    expect(
+      await const FlutterSecureStorage().read(key: SecureStore.nextStepKey),
+      NextStep.home.name,
+    );
+  });
+
+  testWidgets('밴드가 없으면 코드로 합류하고 완료 팝업을 닫으면 홈이다', (tester) async {
+    await _start(tester, {
+      SecureStore.accessTokenKey: 'a',
+      SecureStore.nextStepKey: NextStep.bandStart.name,
+    });
+    expect(find.byType(BandStartView), findsOneWidget);
+
+    await tester.enterText(find.byKey(BandStartView.codeFieldKey), 'K7QX');
+    await tester.pump();
+    await tester.tap(find.byKey(BandStartView.nextButtonKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(BandInviteSheet.joinButtonKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(BandJoinedPopup.homeButtonKey));
     await tester.pumpAndSettle();
 
     expect(find.byType(HomeView), findsOneWidget);

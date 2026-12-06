@@ -168,7 +168,10 @@ class BandPhotoView extends ConsumerWidget {
         '밴드를 만들지 못했어요',
         '네트워크 상태를 확인하고 다시 시도해 주세요.',
       ),
-      BandFailureReason.unknown => ('밴드를 만들지 못했어요', '잠시 후 다시 시도해 주세요.'),
+      // 합류 실패 이유는 생성에서 오지 않는다.
+      BandFailureReason.unknown ||
+      BandFailureReason.inviteNotFound ||
+      BandFailureReason.alreadyMember => ('밴드를 만들지 못했어요', '잠시 후 다시 시도해 주세요.'),
       BandFailureReason.userNotFound => (null, null),
     };
     if (title == null) return;
