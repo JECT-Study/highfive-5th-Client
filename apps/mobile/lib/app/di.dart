@@ -52,6 +52,8 @@ import '../features/recruitments/data/repositories/recruit_favorite_repository.d
 import '../features/recruitments/data/repositories/recruit_post_list_repository.dart';
 import '../features/recruitments/data/repositories/recruit_post_repository.dart';
 import '../features/recruitments/data/services/recruit_post_service.dart';
+import '../features/schedules/data/repositories/schedule_repository.dart';
+import '../features/schedules/data/services/schedule_service.dart';
 import '../features/uploads/data/repositories/upload_repository.dart';
 import '../features/uploads/data/services/upload_service.dart';
 import 'concert_lineup_session.dart';
@@ -153,6 +155,10 @@ void setupDi(AppEnv env) {
       () => RemoteRecruitPostRepository(getIt<RecruitPostService>()),
     )
     ..registerLazySingleton(DevMockRecruitPostIds.new)
+    ..registerLazySingleton(() => ScheduleService(getIt<Dio>()))
+    ..registerLazySingleton<ScheduleRepository>(
+      () => RemoteScheduleRepository(getIt<ScheduleService>()),
+    )
     // 삭제 기록과 명시적 dev 목업의 공연·공고는 로그인 세션 단위로 만든다.
     ..registerFactory<ConcertManagementRepository>(
       () => env.usesConcertMock

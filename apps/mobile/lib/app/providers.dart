@@ -5,6 +5,7 @@ import '../features/auth/models/session.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
 import '../features/chat/data/repositories/chat_repository.dart';
 import '../features/performances/data/repositories/concert_management_repository.dart';
+import '../features/schedules/data/repositories/schedule_repository.dart';
 import 'env.dart';
 
 /// 앱 전역에서 쓰는 연결 Provider. 기능별 연결 Provider는
@@ -37,4 +38,15 @@ final sessionConcertRepositoryProvider = Provider<ConcertManagementRepository>((
   });
   ref.onDispose(repository.endSession);
   return repository;
+});
+
+/// 일정 저장소. 로그인 세션이 바뀌면 다시 만들어 이전 계정의 일정 화면 상태를 함께 버린다.
+final sessionScheduleRepositoryProvider = Provider<ScheduleRepository>((ref) {
+  ref.watch(
+    sessionProvider.select(
+      (state) =>
+          state.isLoading || state.hasError ? null : state.value?.accessToken,
+    ),
+  );
+  return getIt<ScheduleRepository>();
 });

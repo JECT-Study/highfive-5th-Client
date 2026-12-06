@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/error/app_exception.dart';
 import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_tab_list.dart';
@@ -52,6 +53,8 @@ class ConcertDetailView extends ConsumerStatefulWidget {
     this.onCreateRecruitPost,
     this.onEditRecruitPost,
     this.onViewRecruitPost,
+    this.scheduleTabBuilder,
+    this.onAddSchedule,
     this.clock,
   });
 
@@ -78,12 +81,20 @@ class ConcertDetailView extends ConsumerStatefulWidget {
   /// 공고 상세 화면을 열고, 닫힐 때 끝나는 Future를 돌려준다. null이면 공고 보기 버튼을 보이지 않는다.
   final Future<void> Function(int recruitPostId)? onViewRecruitPost;
 
+  /// 일정 탭 내용(sliver). 일정 기능이 채운다 (공연 기능은 일정을 import하지 않는다).
+  /// null이면 "일정은 준비 중이에요"를 보인다.
+  final Widget Function(ConcertDetail concert)? scheduleTabBuilder;
+
+  /// 일정 등록 화면을 연다. null이면 일정 탭에 일정 등록 버튼을 보이지 않는다.
+  final VoidCallback? onAddSchedule;
+
   /// 지금 시각(D-day 기준). 없으면 기기 시각이다. 테스트·골든에서 날짜를 정할 때만 넘긴다.
   final DateTime Function()? clock;
 
   static const forbiddenKey = ValueKey('concertDetail_forbidden');
   static const notFoundKey = ValueKey('concertDetail_notFound');
   static const failureKey = ValueKey('concertDetail_failure');
+  static const addScheduleKey = ValueKey('concertDetail_addSchedule');
 
   @override
   ConsumerState<ConcertDetailView> createState() => _ConcertDetailViewState();
@@ -121,6 +132,17 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
         onPressed: widget.onBack,
       ),
     ),
+    // Figma 1372:5818 오른쪽 아래 "일정 등록". 일정 탭에서만 보인다.
+    floatingActionButton:
+        _tab == ConcertPageTab.schedule && widget.onAddSchedule != null
+        ? AppButton(
+            key: ConcertDetailView.addScheduleKey,
+            label: '일정 등록',
+            size: AppButtonSize.floating,
+            icon: const AppIcon(AppIcons.add),
+            onPressed: widget.onAddSchedule,
+          )
+        : null,
     body: body,
   );
 
@@ -355,13 +377,15 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
               ),
             ),
           ],
-          ConcertPageTab.schedule => const [
+          ConcertPageTab.schedule => [
             SliverSafeArea(
               top: false,
-              sliver: SliverFillRemaining(
-                hasScrollBody: false,
-                child: EmptyView(message: '일정은 준비 중이에요'),
-              ),
+              sliver:
+                  widget.scheduleTabBuilder?.call(concert) ??
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: EmptyView(message: '일정은 준비 중이에요'),
+                  ),
             ),
           ],
         },
