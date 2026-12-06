@@ -11,18 +11,13 @@ void main() {
 
   setUp(() => repository = FakeBandJoinRepository());
 
-  test('있는 코드는 밴드 요약을 돌려준다', () async {
-    final invite = await repository.findByCode('K7QX');
+  test('있는 코드는 합류한 밴드를 돌려준다', () async {
+    final joined = await repository.join('K7QX');
 
-    expect(invite.id, 1);
-    expect(invite.name, isNotEmpty);
+    expect(joined, (id: 1, name: '소음공장'));
   });
 
   test('없는 코드는 inviteNotFound', () {
-    expect(
-      repository.findByCode('ZZZZ'),
-      _failsWith(BandFailureReason.inviteNotFound),
-    );
     expect(
       repository.join('ZZZZ'),
       _failsWith(BandFailureReason.inviteNotFound),
@@ -31,19 +26,14 @@ void main() {
 
   test('이미 속한 밴드는 alreadyMember', () {
     expect(
-      repository.findByCode('AB12'),
+      repository.join('AB12'),
       _failsWith(BandFailureReason.alreadyMember),
     );
   });
 
-  test('합류하면 같은 코드로 다시 찾을 때 alreadyMember', () async {
-    final joined = await repository.join('K7QX');
+  test('합류한 코드로 다시 합류하면 alreadyMember', () async {
+    await repository.join('K7QX');
 
-    expect(joined.id, 1);
-    expect(
-      repository.findByCode('K7QX'),
-      _failsWith(BandFailureReason.alreadyMember),
-    );
     expect(
       repository.join('K7QX'),
       _failsWith(BandFailureReason.alreadyMember),
@@ -51,11 +41,8 @@ void main() {
   });
 
   test('밴드 목록이 비면 모든 코드가 inviteNotFound (prod)', () {
-    final empty = FakeBandJoinRepository(invites: const {});
+    final empty = FakeBandJoinRepository(bands: const {});
 
-    expect(
-      empty.findByCode('K7QX'),
-      _failsWith(BandFailureReason.inviteNotFound),
-    );
+    expect(empty.join('K7QX'), _failsWith(BandFailureReason.inviteNotFound));
   });
 }

@@ -6,11 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/bands/data/repositories/band_join_repository.dart';
 import 'package:highfive/features/bands/data/repositories/fake_band_join_repository.dart';
 import 'package:highfive/features/bands/models/band_failure.dart';
-import 'package:highfive/features/bands/models/band_invite.dart';
+import 'package:highfive/features/bands/models/joined_band.dart';
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
 import 'package:highfive/features/bands/presentation/views/band_start_view.dart';
 import 'package:highfive/features/bands/presentation/widgets/band_invite_sheet.dart';
-import 'package:highfive/features/bands/presentation/widgets/band_invite_summary.dart';
 import 'package:highfive/features/bands/presentation/widgets/band_joined_dialog.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
@@ -45,17 +44,13 @@ Future<List<String>> _pump(
   return calls;
 }
 
-/// 찾기는 늘 dev `K7QX` 밴드를 돌려주고, 합류는 [joinResult]가 끝날 때까지 기다리거나 [joinError]로 실패한다.
+/// 합류는 [joinResult]가 끝날 때까지 기다리거나 [joinError]로 실패한다.
 class _ScriptedRepository implements BandJoinRepository {
   _ScriptedRepository({this.joinResult, this.joinError});
 
   final Completer<JoinedBand>? joinResult;
   final Object? joinError;
   int joinCount = 0;
-
-  @override
-  Future<BandInvite> findByCode(String inviteCode) async =>
-      FakeBandJoinRepository.devInvites['K7QX']!;
 
   @override
   Future<JoinedBand> join(String inviteCode) {
@@ -66,7 +61,7 @@ class _ScriptedRepository implements BandJoinRepository {
 }
 
 /// 코드를 넣고 "다음"을 눌러 시트가 다 열릴 때까지 기다린다.
-Future<void> _find(WidgetTester tester, String code) async {
+Future<void> _openSheet(WidgetTester tester, String code) async {
   await tester.enterText(find.byKey(BandStartView.codeFieldKey), code);
   await tester.pump();
   await tester.tap(find.byKey(BandStartView.nextButtonKey));
@@ -111,14 +106,14 @@ void main() {
   });
 
   for (final code in ['ZZZZ', 'AB12']) {
-    testWidgets('$code: 입력칸 아래 안내를 보이고 코드를 고치면 지운다', (tester) async {
+    testWidgets('$code: 합류하면 시트를 닫고 입력칸 아래 안내, 코드를 고치면 지운다', (tester) async {
       await _pump(tester);
-      await tester.enterText(find.byKey(BandStartView.codeFieldKey), code);
-      await tester.pump();
+      await _openSheet(tester, code);
 
-      await tester.tap(find.byKey(BandStartView.nextButtonKey));
-      await tester.pump();
+      await tester.tap(find.byKey(BandInviteSheet.joinButtonKey));
+      await tester.pumpAndSettle();
 
+      expect(find.byType(BandInviteSheet), findsNothing);
       expect(find.byKey(BandStartView.codeMessageKey), findsOneWidget);
       expect(_next(tester).onPressed, isNull);
 
@@ -129,12 +124,15 @@ void main() {
     });
   }
 
-  testWidgets('있는 코드는 확인 시트를 열고, 다시 입력하기는 닫고 코드를 남긴다', (tester) async {
+  testWidgets('다음은 입력한 코드로 확인 시트를 열고, 다시 입력하기는 닫고 코드를 남긴다', (tester) async {
     await _pump(tester);
-    await _find(tester, 'K7QX');
+    await _openSheet(tester, 'K7QX');
 
     expect(find.byType(BandInviteSheet), findsOneWidget);
-    expect(find.byType(BandInviteSummary), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(BandInviteSheet.codeKey)).data,
+      'K7QX',
+    );
 
     await tester.tap(find.byKey(BandInviteSheet.retryButtonKey));
     await tester.pumpAndSettle();
@@ -148,7 +146,7 @@ void main() {
     final join = Completer<JoinedBand>();
     final repository = _ScriptedRepository(joinResult: join);
     await _pump(tester, repository);
-    await _find(tester, 'K7QX');
+    await _openSheet(tester, 'K7QX');
 
     await tester.tap(find.byKey(BandInviteSheet.joinButtonKey));
     await tester.pump();
@@ -167,7 +165,7 @@ void main() {
 
   testWidgets('합류하면 시트를 닫고 완료 팝업을 띄우고, 홈으로 가기를 누르면 알린다', (tester) async {
     final calls = await _pump(tester);
-    await _find(tester, 'K7QX');
+    await _openSheet(tester, 'K7QX');
 
     await tester.tap(find.byKey(BandInviteSheet.joinButtonKey));
     await tester.pumpAndSettle();
@@ -196,7 +194,7 @@ void main() {
         joinError: const BandFailure(BandFailureReason.alreadyMember),
       ),
     );
-    await _find(tester, 'K7QX');
+    await _openSheet(tester, 'K7QX');
 
     await tester.tap(find.byKey(BandInviteSheet.joinButtonKey));
     await tester.pumpAndSettle();
@@ -212,7 +210,7 @@ void main() {
         joinError: const BandFailure(BandFailureReason.network),
       ),
     );
-    await _find(tester, 'K7QX');
+    await _openSheet(tester, 'K7QX');
 
     await tester.tap(find.byKey(BandInviteSheet.joinButtonKey));
     await tester.pumpAndSettle();

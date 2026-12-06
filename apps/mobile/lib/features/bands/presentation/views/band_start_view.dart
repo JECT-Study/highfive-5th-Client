@@ -17,7 +17,7 @@ import '../widgets/band_joined_dialog.dart';
 /// (Figma `온보딩-계정생성-새밴드만들기`, node `2216:140356`; 잘못된 코드 `2216:140335`).
 ///
 /// "새 밴드 만들기"를 누르면 밴드 정보 1로 간다.
-/// 코드 4자리를 넣고 "다음"을 누르면 밴드를 찾고, 찾으면 "이 밴드가 맞나요?" 시트를 연다
+/// 코드 4자리를 넣고 "다음"을 누르면 "이 코드로 합류할까요?" 시트를 연다
 /// (기능명세서 5, docs/api/band-join.md).
 class BandStartView extends ConsumerStatefulWidget {
   const BandStartView({
@@ -74,7 +74,7 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
     );
   }
 
-  /// 밴드를 찾으면 확인 시트를 연다. 어떻게 닫히든(다시 입력하기·바깥 누르기·뒤로 가기)
+  /// 4자리를 넣고 "다음"을 누르면 확인 시트를 연다. 어떻게 닫히든(다시 입력하기·바깥 누르기·뒤로 가기)
   /// 입력칸으로 돌아간다. 합류해서 닫혔으면 완료 팝업을 띄우고, "홈으로 가기"로 닫히면
   /// [BandStartView.onJoined]를 부른다.
   /// Figma는 팝업을 홈 위에 그렸지만 홈(다른 기능)이 밴드 팝업을 열 수 없어 여기서 띄운다 (밴드 생성과 같다).
@@ -83,7 +83,7 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
     if (!mounted) return;
     final joined = ref.read(bandJoinViewModelProvider).joined;
     if (joined == null) {
-      ref.read(bandJoinViewModelProvider.notifier).dismissInvite();
+      ref.read(bandJoinViewModelProvider.notifier).cancelConfirm();
       return;
     }
     await showBandJoinedDialog(context, band: joined);
@@ -92,7 +92,7 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(bandJoinViewModelProvider.select((s) => s.invite != null), (
+    ref.listen(bandJoinViewModelProvider.select((s) => s.confirming), (
       wasOpen,
       isOpen,
     ) {
@@ -168,7 +168,7 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
                               keyboardType: TextInputType.visiblePassword,
                               textInputAction: TextInputAction.done,
                               onChanged: _changeCode,
-                              onSubmitted: (_) => viewModel.findBand(),
+                              onSubmitted: (_) => viewModel.confirmCode(),
                             ),
                             if (codeMessage != null)
                               Text(
@@ -203,8 +203,9 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
                       child: AppButton(
                         key: BandStartView.nextButtonKey,
                         label: '다음',
-                        loading: state.finding,
-                        onPressed: state.canFind ? viewModel.findBand : null,
+                        onPressed: state.canConfirm
+                            ? viewModel.confirmCode
+                            : null,
                       ),
                     ),
                   ],

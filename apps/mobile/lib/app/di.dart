@@ -110,7 +110,7 @@ void setupDi(AppEnv env) {
     // prod에서는 가짜 밴드를 노출하지 않아 모든 코드가 "없는 코드"다.
     ..registerLazySingleton<BandJoinRepository>(
       () => FakeBandJoinRepository(
-        invites: env.isDev ? FakeBandJoinRepository.devInvites : const {},
+        bands: env.isDev ? FakeBandJoinRepository.devBands : const {},
       ),
     )
     ..registerLazySingleton(() => PhotoPicker(ImagePicker()))

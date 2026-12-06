@@ -6,14 +6,13 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_icon.dart';
-import '../../models/band_invite.dart';
-import 'band_invite_summary.dart';
+import '../../models/joined_band.dart';
 
 /// 코드로 합류한 뒤 띄우는 팝업 (Figma `popup` `2216:139605`, 기능명세서 5 "결과").
 /// 바깥 누르기·뒤로 가기로 닫히지 않고 "홈으로 가기"로만 닫힌다 (닫히면 홈으로 간다).
 Future<void> showBandJoinedDialog(
   BuildContext context, {
-  required BandInvite band,
+  required JoinedBand band,
 }) => showDialog<void>(
   context: context,
   barrierDismissible: false,
@@ -31,11 +30,12 @@ Future<void> showBandJoinedDialog(
   ),
 );
 
-/// 합류 완료 팝업 본문: 체크 아이콘·"○○에 합류했어요!"·밴드 요약·[홈으로 가기]·[밴드 프로필 보기].
+/// 합류 완료 팝업 본문: 체크 아이콘·"○○에 합류했어요!"·[홈으로 가기]·[밴드 프로필 보기].
+/// Figma의 밴드 요약은 합류 응답에 이름만 있어 뺐다 (docs/api/band-join.md "확인 필요").
 class BandJoinedPopup extends StatelessWidget {
   const BandJoinedPopup({super.key, required this.band, required this.onHome});
 
-  final BandInvite band;
+  final JoinedBand band;
   final VoidCallback onHome;
 
   static const homeButtonKey = ValueKey('band_joined_home');
@@ -86,7 +86,6 @@ class BandJoinedPopup extends StatelessWidget {
                 ),
               ],
             ),
-            BandInviteSummary(invite: band, showIntroduction: false),
             Row(
               spacing: AppSpacing.x2_5,
               children: [
