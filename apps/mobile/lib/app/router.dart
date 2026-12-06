@@ -25,6 +25,7 @@ import '../features/chat/presentation/views/inquiry_chat_view.dart';
 import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import '../features/entry/presentation/views/entry_demo_view.dart';
 import '../features/home/presentation/views/home_view.dart';
+import '../features/home/presentation/widgets/home_recruiting_section.dart';
 import '../features/lineup/presentation/providers/lineup_providers.dart';
 import '../features/lineup/presentation/views/lineup_view.dart';
 import '../features/lineup/presentation/views/setlist_view.dart';
@@ -710,6 +711,19 @@ final routerProvider = Provider<GoRouter>(
                       onCreateConcert: () => context.push(AppRoutes.showNew),
                       onFindRecruitments: () => context.go(AppRoutes.recruit),
                       operations: operations,
+                      // 홈 탭은 다른 탭에 가도 남아 있어, 돌아올 때 섹션이 공고를 다시 읽도록 지금 경로를 넘긴다.
+                      recruiting: ValueListenableBuilder(
+                        valueListenable: GoRouter.of(context)
+                            .routeInformationProvider,
+                        builder: (context, route, _) => HomeRecruitingSection(
+                          isActive: route.uri.path == AppRoutes.home,
+                          onSeeAll: () => context.go(AppRoutes.recruit),
+                          // 상세에서 돌아오면 경로가 홈으로 바뀌어 섹션이 다시 읽는다(마감·삭제 반영).
+                          onOpenPost: (postId) => context.push(
+                            AppRoutes.recruitDetailOf('$postId'),
+                          ),
+                        ),
+                      ),
                     );
                     return isDev
                         ? DevHomeDemo(

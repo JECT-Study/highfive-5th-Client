@@ -15,6 +15,7 @@ class HomeView extends StatelessWidget {
     required this.onCreateConcert,
     required this.onFindRecruitments,
     this.operations,
+    this.recruiting,
   });
 
   /// "공연 열고 팀 모집하기". 라우터가 주최 밴드 선택 → 공연 만들기로 연결한다.
@@ -24,6 +25,10 @@ class HomeView extends StatelessWidget {
   final VoidCallback onFindRecruitments;
   final Widget? operations;
 
+  /// `지금 팀을 모집 중인 공연`(HomeRecruitingSection). 카드가 화면 끝까지 넘어가도록 좌우 여백 없이 맨 아래에 둔다.
+  /// 라우터가 이동 콜백을 채워 넣는다.
+  final Widget? recruiting;
+
   static const createConcertKey = ValueKey('home_createConcert');
   static const findRecruitmentsKey = ValueKey('home_findRecruitments');
 
@@ -32,43 +37,50 @@ class HomeView extends StatelessWidget {
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.x5,
-            AppSpacing.x3_5,
-            AppSpacing.x5,
-            AppSpacing.x5,
+          padding: const EdgeInsets.only(
+            top: AppSpacing.x3_5,
+            bottom: AppSpacing.x5,
           ),
           children: [
-            Text(
-              '함께 무대에 오를 밴드를 찾고,\n티켓까지 한 번에 팔아요',
-              style: context.textStyles.headBold.copyWith(
-                fontSize: _Draft.headlineSize,
-                height: _Draft.headlineHeight,
-                color: context.colors.labelNormal,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '함께 무대에 오를 밴드를 찾고,\n티켓까지 한 번에 팔아요',
+                    style: context.textStyles.headBold.copyWith(
+                      fontSize: _Draft.headlineSize,
+                      height: _Draft.headlineHeight,
+                      color: context.colors.labelNormal,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.x4),
+                  Row(
+                    spacing: AppSpacing.x2,
+                    children: [
+                      Expanded(
+                        child: HomeActionButton(
+                          key: createConcertKey,
+                          label: '공연 열고\n팀 모집하기',
+                          onPressed: onCreateConcert,
+                        ),
+                      ),
+                      Expanded(
+                        child: HomeActionButton(
+                          key: findRecruitmentsKey,
+                          label: '모집 중인\n공연 찾기',
+                          type: HomeActionButtonType.search,
+                          onPressed: onFindRecruitments,
+                        ),
+                      ),
+                    ],
+                  ),
+                  ?operations,
+                ],
               ),
             ),
-            const SizedBox(height: AppSpacing.x4),
-            Row(
-              spacing: AppSpacing.x2,
-              children: [
-                Expanded(
-                  child: HomeActionButton(
-                    key: createConcertKey,
-                    label: '공연 열고\n팀 모집하기',
-                    onPressed: onCreateConcert,
-                  ),
-                ),
-                Expanded(
-                  child: HomeActionButton(
-                    key: findRecruitmentsKey,
-                    label: '모집 중인\n공연 찾기',
-                    type: HomeActionButtonType.search,
-                    onPressed: onFindRecruitments,
-                  ),
-                ),
-              ],
-            ),
-            ?operations,
+            ?recruiting,
           ],
         ),
       ),
