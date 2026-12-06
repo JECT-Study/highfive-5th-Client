@@ -7,6 +7,7 @@ import '../core/di/locator.dart';
 import '../core/network/auth_interceptor.dart';
 import '../core/network/dio_client.dart';
 import '../core/network/session_expiry.dart';
+import '../core/sdk/link_opener.dart';
 import '../core/sdk/photo_picker.dart';
 import '../core/sdk/share_sheet.dart';
 import '../core/storage/secure_store.dart';
@@ -19,7 +20,11 @@ import '../features/auth/data/services/google_auth_service.dart';
 import '../features/auth/data/services/kakao_auth_service.dart';
 import '../features/auth/data/services/profile_service.dart';
 import '../features/auth/data/services/terms_service.dart';
+import '../features/bands/data/repositories/band_join_repository.dart';
+import '../features/bands/data/repositories/band_profile_repository.dart';
 import '../features/bands/data/repositories/band_repository.dart';
+import '../features/bands/data/repositories/remote_band_profile_repository.dart';
+import '../features/bands/data/services/band_profile_service.dart';
 import '../features/bands/data/services/band_service.dart';
 import '../features/chat/data/repositories/chat_repository.dart';
 import '../features/chat/data/repositories/remote_chat_repository.dart';
@@ -43,6 +48,7 @@ import '../features/performances/data/services/concert_creation_service.dart';
 import '../features/performances/data/services/host_band_service.dart';
 import '../features/performances/data/services/concert_edit_service.dart';
 import '../features/recruitments/data/repositories/dev_mock_recruit_post_repository.dart';
+import '../features/recruitments/data/repositories/recruit_favorite_repository.dart';
 import '../features/recruitments/data/repositories/recruit_post_list_repository.dart';
 import '../features/recruitments/data/repositories/recruit_post_repository.dart';
 import '../features/recruitments/data/services/recruit_post_service.dart';
@@ -106,6 +112,7 @@ void setupDi(AppEnv env) {
     ..registerLazySingleton(() => ProfileRepository(getIt<ProfileService>()))
     ..registerLazySingleton(() => BandService(getIt<Dio>()))
     ..registerLazySingleton(() => BandRepository(getIt<BandService>()))
+    ..registerLazySingleton(() => BandJoinRepository(getIt<BandService>()))
     ..registerLazySingleton(() => PhotoPicker(ImagePicker()))
     ..registerLazySingleton(ShareSheet.new)
     ..registerLazySingleton(
@@ -118,8 +125,9 @@ void setupDi(AppEnv env) {
     )
     ..registerFactory(() => ChatService(getIt<Dio>()))
     // 요청 취소 토큰·캐시·소켓은 로그인 세션마다 새로 만들고 함께 폐기한다.
-    ..registerFactory<ChatRepository>(
-      () => RemoteChatRepository(
+    ..registerFactoryParam<ChatRepository, String?, void>(
+      (viewerUserId, _) => RemoteChatRepository(
+        viewerUserId: viewerUserId,
         service: getIt<ChatService>(),
         myBands: MyBandMembershipRepository(getIt<HostBandService>()),
         socket: StompChatSocket(url: env.chatSocketUrl),
@@ -177,6 +185,13 @@ void setupDi(AppEnv env) {
     ..registerLazySingleton<RecruitPostListRepository>(
       () => RemoteRecruitPostListRepository(getIt<RecruitPostService>()),
     )
+    // 찜 목록 API가 없다. dev는 예시 공고를 메모리로 보이고, prod는 읽기 실패다(라우터가 입구를 숨긴다).
+    // 예시 공고 ID는 음수라 공고 상세가 서버로 보내지 않는다.
+    ..registerLazySingleton<RecruitFavoriteRepository>(
+      () => env.isDev
+          ? FakeRecruitFavoriteRepository()
+          : UnavailableRecruitFavoriteRepository(),
+    )
     ..registerLazySingleton(() => HostBandService(getIt<Dio>()))
     ..registerLazySingleton(
       () => RemoteHostBandRepository(getIt<HostBandService>()),
@@ -197,7 +212,16 @@ void setupDi(AppEnv env) {
               getIt<ConcertCreationService>(),
               getIt<RemoteHostBandRepository>(),
             ),
-    );
+    )
+    // 밴드 프로필·내 밴드 목록 (docs/api/band-profile.md). 코드 표시 이름은 BandRepository의 선택지를 같이 쓴다.
+    ..registerLazySingleton(() => BandProfileService(getIt<Dio>()))
+    ..registerLazySingleton<BandProfileRepository>(
+      () => RemoteBandProfileRepository(
+        getIt<BandProfileService>(),
+        getIt<BandRepository>(),
+      ),
+    )
+    ..registerLazySingleton(LinkOpener.new);
 }
 
 /// 재설치 후 첫 실행이면 키체인에 남은 세션을 지운다. `setupDi` 다음, 화면을 띄우기 전에 부른다.

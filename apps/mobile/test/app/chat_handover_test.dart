@@ -12,7 +12,6 @@ import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart'
 import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/models/inquiry_decision.dart';
-import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/chat/presentation/views/concert_chat_room_view.dart';
 import 'package:highfive/features/chat/presentation/views/inquiry_chat_view.dart';
 import 'package:highfive/features/chat/presentation/view_models/chat_command_view_model.dart';
@@ -168,15 +167,8 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(staleInput.controller.text, isEmpty);
-          if (kind == ChatRoomKind.inquiry) {
-            expect(
-              tester.widget<TextField>(find.byType(TextField)).enabled,
-              isFalse,
-            );
-            expect(find.byTooltip('보내기'), findsNothing);
-          } else {
-            expect(find.byType(TextField), findsNothing);
-          }
+          expect(find.byType(TextField), findsNothing);
+          expect(find.byType(MessageInputBar), findsNothing);
           expect(find.byType(MessageBubble), findsOneWidget);
           expect(
             tester.widget<MessageBubble>(find.byType(MessageBubble)).message,

@@ -48,6 +48,7 @@ class ConcertDetailView extends ConsumerStatefulWidget {
     required this.onEdit,
     this.onDeleted,
     this.onBandTap,
+    this.chatAction,
     this.onViewLineup,
     this.onCreateRecruitPost,
     this.onEditRecruitPost,
@@ -65,6 +66,9 @@ class ConcertDetailView extends ConsumerStatefulWidget {
   /// 공연 정보 수정 화면으로 간다. 라우트 표에 수정 화면이 없으면 null이고, 정보 수정 버튼은 비활성이다.
   final VoidCallback? onEdit;
   final ValueChanged<int>? onBandTap;
+
+  /// 참여 권한이 확인된 공연 페이지에만 표시하는 채팅 바로가기.
+  final Widget? chatAction;
   final VoidCallback? onViewLineup;
 
   /// 모집 공고 작성 화면을 열고, 닫힐 때 끝나는 Future를 돌려준다. 라우트 표에 작성 화면이 없으면 null이고,
@@ -108,38 +112,39 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
   @override
   Widget build(BuildContext context) {
     final concertId = widget.concertId;
-    return Scaffold(
-      // Figma 오른쪽 메시지 아이콘(대표자 채팅)은 열 채팅방을 알려 주는 명세가 없어 아직 두지 않는다.
-      appBar: AppTopBar(
-        title: '합동 공연',
-        leading: AppIconButton(
-          icon: const AppIcon(AppIcons.arrowBack),
-          tooltip: '뒤로',
-          onPressed: widget.onBack,
-        ),
-      ),
-      // Figma 1372:5818 오른쪽 아래 "일정 등록". 일정 탭에서만 보인다.
-      floatingActionButton:
-          _tab == ConcertPageTab.schedule && widget.onAddSchedule != null
-          ? AppButton(
-              key: ConcertDetailView.addScheduleKey,
-              label: '일정 등록',
-              size: AppButtonSize.floating,
-              icon: const AppIcon(AppIcons.add),
-              onPressed: widget.onAddSchedule,
-            )
-          : null,
-      body: concertId == null
-          ? _notFound()
-          : ConcertManagementFeedback(
-              key: ValueKey(concertId),
-              concertId: concertId,
-              onDeleted: widget.onDeleted ?? widget.onBack,
-              onUnavailable: widget.onBack,
-              child: _body(concertId),
-            ),
+    if (concertId == null) return _scaffold(_notFound());
+    return ConcertManagementFeedback(
+      key: ValueKey(concertId),
+      concertId: concertId,
+      onDeleted: widget.onDeleted ?? widget.onBack,
+      onUnavailable: widget.onBack,
+      child: _body(concertId),
     );
   }
+
+  Widget _scaffold(Widget body, {Widget? chatAction}) => Scaffold(
+    appBar: AppTopBar(
+      title: '합동 공연',
+      trailing: chatAction,
+      leading: AppIconButton(
+        icon: const AppIcon(AppIcons.arrowBack),
+        tooltip: '뒤로',
+        onPressed: widget.onBack,
+      ),
+    ),
+    // Figma 1372:5818 오른쪽 아래 "일정 등록". 일정 탭에서만 보인다.
+    floatingActionButton:
+        _tab == ConcertPageTab.schedule && widget.onAddSchedule != null
+        ? AppButton(
+            key: ConcertDetailView.addScheduleKey,
+            label: '일정 등록',
+            size: AppButtonSize.floating,
+            icon: const AppIcon(AppIcons.add),
+            onPressed: widget.onAddSchedule,
+          )
+        : null,
+    body: body,
+  );
 
   Widget _body(int concertId) {
     final detailProvider = concertDetailProvider(concertId);
@@ -155,31 +160,35 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
     });
     final detail = ref.watch(detailProvider);
     // 없는 공연·참여하지 않은 공연은 이전 값이 있어도 더 보여 주지 않는다 (삭제·빼기 뒤 다시 불러온 경우).
-    if (_isForbidden(detail.error)) return _forbidden();
-    if (_isNotFound(detail.error)) return _notFound();
+    if (_isForbidden(detail.error)) return _scaffold(_forbidden());
+    if (_isNotFound(detail.error)) return _scaffold(_notFound());
     if (detail.hasError) {
       // 자동 재시도를 기다리는 동안과 갱신이 실패한 뒤에도 이전 값 대신 실패를 알리고 다시 시도하게 한다.
-      return ErrorView(
-        key: ConcertDetailView.failureKey,
-        message: '공연 정보를 불러오지 못했어요. 다시 시도해 주세요.',
-        actionLabel: '다시 시도',
-        loading: _retrying,
-        onAction: () {
-          setState(() => _retrying = true);
-          ref.invalidate(detailProvider);
-        },
+      return _scaffold(
+        ErrorView(
+          key: ConcertDetailView.failureKey,
+          message: '공연 정보를 불러오지 못했어요. 다시 시도해 주세요.',
+          actionLabel: '다시 시도',
+          loading: _retrying,
+          onAction: () {
+            setState(() => _retrying = true);
+            ref.invalidate(detailProvider);
+          },
+        ),
       );
     }
     final concert = detail.value;
-    if (concert == null || detail.isReloading) return const LoadingView();
-    if (concert.myBandIds.isEmpty) return _forbidden();
+    if (concert == null || detail.isReloading) {
+      return _scaffold(const LoadingView());
+    }
+    if (concert.myBandIds.isEmpty) return _scaffold(_forbidden());
     // 참여 밴드 조회도 같은 접근 규칙(참여 팀 멤버)을 따른다. 403·404면 이전 목록이 있어도 내용을 막는다.
     final participantsError = ref
         .watch(concertParticipantsProvider(concertId))
         .error;
-    if (_isForbidden(participantsError)) return _forbidden();
-    if (_isNotFound(participantsError)) return _notFound();
-    return _page(concert);
+    if (_isForbidden(participantsError)) return _scaffold(_forbidden());
+    if (_isNotFound(participantsError)) return _scaffold(_notFound());
+    return _scaffold(_page(concert), chatAction: widget.chatAction);
   }
 
   /// 공연 정보 불러오기 시트를 거쳐 공고 작성 또는 공연 정보 수정으로 간다 (Figma 1372:4560).

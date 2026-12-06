@@ -28,10 +28,7 @@ class ConcertChatParticipants extends StatelessWidget {
         color: colors.labelStrong,
         borderRadius: BorderRadius.circular(AppRadius.xs),
       ),
-      child: Text(
-        label,
-        style: styles.tag2.copyWith(color: colors.staticWhite),
-      ),
+      child: Text(label, style: styles.tag2.copyWith(color: colors.onEmphasis)),
     );
     return Drawer(
       // Figma 참여자 패널은 375 화면에서 왼쪽 dim 영역 60을 남긴다.
@@ -48,7 +45,9 @@ class ConcertChatParticipants extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      '참여자 ${room.participants.length}명',
+                      room.participants.isEmpty
+                          ? '참여 팀 ${room.teams.length}팀'
+                          : '참여자 ${room.participants.length}명',
                       style: styles.body1Bold,
                     ),
                   ),

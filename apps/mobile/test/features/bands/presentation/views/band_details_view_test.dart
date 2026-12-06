@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/features/bands/data/repositories/band_repository.dart';
 import 'package:highfive/features/bands/data/services/band_service.dart';
 import 'package:highfive/features/bands/models/band_failure.dart';
@@ -17,19 +18,40 @@ const BandOptions _options = (
   genres: [(code: 'ROCK', label: '록')],
   positions: [(code: 'VOCAL', label: '보컬'), (code: 'CUSTOM', label: '직접입력')],
   careerLevels: [(code: 'Y1_TO_3', label: '1~3년')],
-  regions: [(code: 'SEOUL', label: '서울'), (code: 'BUSAN', label: '부산')],
+  regions: [
+    (code: 'SEOUL', label: '서울'),
+    (code: 'BUSAN', label: '부산'),
+    (code: 'SEJONG', label: '세종'),
+  ],
 );
 
-/// 선택지를 돌려준다. [optionsError]가 있으면 실패한다.
 class _FakeBandRepository extends BandRepository {
   _FakeBandRepository() : super(BandService(Dio()));
 
   Object? optionsError;
+  Object? districtsError;
+  final districtRequests = <String>[];
+  final districts = <String, List<BandOption>>{
+    'SEOUL': [
+      (code: 'ALL', label: '서울 전체'),
+      (code: '11440', label: '마포구'),
+      (code: '11380', label: '은평구'),
+    ],
+    'BUSAN': [(code: '26350', label: '해운대구')],
+    'SEJONG': [(code: 'ALL', label: '세종 전체')],
+  };
 
   @override
   Future<BandOptions> fetchOptions() async {
     if (optionsError case final error?) throw error;
     return _options;
+  }
+
+  @override
+  Future<List<BandOption>> fetchDistricts(String regionCode) async {
+    districtRequests.add(regionCode);
+    if (districtsError case final error?) throw error;
+    return districts[regionCode]!;
   }
 }
 
@@ -45,6 +67,7 @@ Future<(List<String>, ProviderContainer)> _pump(
   addTearDown(tester.view.reset);
   final container = ProviderContainer(
     overrides: [
+      bandSessionExpiryProvider.overrideWithValue(SessionExpiry()),
       bandRepositoryProvider.overrideWithValue(
         repository ?? _FakeBandRepository(),
       ),
@@ -78,6 +101,15 @@ Future<void> _pickRegion(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _fillPositionAndIntroduction(WidgetTester tester) async {
+  await tester.tap(find.text('보컬'));
+  await tester.enterText(
+    find.byKey(BandDetailsView.introductionFieldKey),
+    '홍대 인디 밴드',
+  );
+  await tester.pump();
+}
+
 void main() {
   testWidgets('서버가 준 포지션을 칩으로 보이고, 처음에는 다음을 누를 수 없다', (tester) async {
     await _pump(tester);
@@ -89,39 +121,100 @@ void main() {
           .value,
       isNull,
     );
+    expect(find.byKey(BandDetailsView.districtChipsKey), findsNothing);
     expect(_next(tester).onPressed, isNull);
   });
 
-  testWidgets('지역은 시트에서 서버 목록 중 하나를 고르고 드롭다운에 이름을 보인다', (tester) async {
-    final (_, container) = await _pump(tester);
+  testWidgets('시·도를 바꾸면 이전 구 선택이 풀리고 새 시·도의 구를 고를 수 있다', (tester) async {
+    final repository = _FakeBandRepository();
+    final (_, container) = await _pump(tester, repository);
+    expect(repository.districtRequests, isEmpty);
 
+    await _fillPositionAndIntroduction(tester);
+    await _pickRegion(tester, '서울');
+    await tester.tap(find.text('마포구'));
+    await tester.tap(find.text('은평구'));
+    await tester.pump();
+    expect(
+      container.read(bandCreateViewModelProvider).districtCodes,
+      unorderedEquals(['11440', '11380']),
+    );
+    await tester.tap(find.text('마포구'));
+    await tester.pump();
+    expect(container.read(bandCreateViewModelProvider).districtCodes, [
+      '11380',
+    ]);
+    await tester.tap(find.text('서울 전체'));
+    await tester.pump();
+    expect(container.read(bandCreateViewModelProvider).districtCodes, ['ALL']);
+    await tester.tap(find.text('마포구'));
+    await tester.pump();
+    expect(container.read(bandCreateViewModelProvider).districtCodes, [
+      '11440',
+    ]);
     await _pickRegion(tester, '부산');
 
+    expect(repository.districtRequests, ['SEOUL', 'BUSAN']);
     expect(container.read(bandCreateViewModelProvider).regionCode, 'BUSAN');
+    expect(container.read(bandCreateViewModelProvider).districtCodes, isEmpty);
+    expect(find.text('은평구'), findsNothing);
     expect(
       tester
           .widget<AppDropdown>(find.byKey(BandDetailsView.regionDropdownKey))
           .value,
       '부산',
     );
+    expect(_next(tester).onPressed, isNull);
+    await tester.tap(find.text('해운대구'));
+    await tester.pump();
+    expect(_next(tester).onPressed, isNotNull);
   });
 
-  testWidgets('포지션·지역·소개를 모두 채워야 다음으로 간다', (tester) async {
-    final (calls, _) = await _pump(tester);
+  testWidgets('세종은 서버에서 받은 전체 칩을 고르면 다음으로 가고 다시 누르면 선택이 풀린다', (tester) async {
+    final (calls, container) = await _pump(tester);
 
-    await tester.tap(find.text('보컬'));
-    await _pickRegion(tester, '서울');
+    await _fillPositionAndIntroduction(tester);
+    await _pickRegion(tester, '세종');
     expect(_next(tester).onPressed, isNull);
 
-    await tester.enterText(
-      find.byKey(BandDetailsView.introductionFieldKey),
-      '홍대 인디 밴드',
-    );
+    await tester.tap(find.text('세종 전체'));
     await tester.pump();
+    expect(container.read(bandCreateViewModelProvider).districtCodes, ['ALL']);
     await tester.tap(find.byKey(BandDetailsView.nextButtonKey));
-
     expect(calls, ['next']);
+    await tester.tap(find.text('세종 전체'));
+    await tester.pump();
+    expect(_next(tester).onPressed, isNull);
   });
+
+  for (final requestFailed in [true, false]) {
+    final condition = requestFailed ? '구 목록 조회가 실패하면' : '구 목록이 비면';
+    testWidgets('$condition 다음을 막고 같은 시·도의 목록을 다시 조회할 수 있다', (tester) async {
+      final repository = _FakeBandRepository();
+      if (requestFailed) {
+        repository.districtsError = const BandFailure(
+          BandFailureReason.network,
+        );
+      } else {
+        repository.districts['SEOUL'] = [];
+      }
+      await _pump(tester, repository);
+      await _fillPositionAndIntroduction(tester);
+      await _pickRegion(tester, '서울');
+
+      expect(_next(tester).onPressed, isNull);
+      repository.districtsError = null;
+      repository.districts['SEOUL'] = [(code: '11440', label: '마포구')];
+      await tester.tap(find.byKey(BandDetailsView.districtRetryKey));
+      await tester.pumpAndSettle();
+      expect(repository.districtRequests, ['SEOUL', 'SEOUL']);
+      expect(find.byKey(BandDetailsView.districtRetryKey), findsNothing);
+      expect(_next(tester).onPressed, isNull);
+      await tester.tap(find.text('마포구'));
+      await tester.pump();
+      expect(_next(tester).onPressed, isNotNull);
+    });
+  }
 
   testWidgets('소개를 쓰면 상태에 담고 200자를 넘겨 쓸 수 없다', (tester) async {
     final (_, container) = await _pump(tester);
@@ -141,6 +234,7 @@ void main() {
   testWidgets('포지션 직접입력을 고르면 입력칸이 나오고, 값을 채워야 다음으로 갈 수 있다', (tester) async {
     await _pump(tester);
     await _pickRegion(tester, '서울');
+    await tester.tap(find.text('마포구'));
     await tester.enterText(
       find.byKey(BandDetailsView.introductionFieldKey),
       '홍대 인디 밴드',

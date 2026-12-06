@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_icon.dart';
+import 'package:highfive/shared/widgets/app_tag.dart';
 import 'package:highfive/shared/widgets/list/show_list_item.dart';
 
-final _bookmarkIcon = find.byWidgetPredicate(
-  (widget) => widget is AppIcon && widget.icon == AppIcons.bookmark,
+Finder _iconOf(AppIcons icon) => find.byWidgetPredicate(
+  (widget) => widget is AppIcon && widget.icon == icon,
 );
+
+/// 찜하지 않은 줄의 아이콘 (Figma IconBookmark Line).
+final _bookmarkIcon = _iconOf(AppIcons.bookmarkLine);
 
 Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
   MaterialApp(
@@ -83,5 +87,36 @@ void main() {
 
     expect(taps, 1);
     expect(find.byKey(_bookmark), findsNothing);
+  });
+
+  testWidgets('찜했으면 채운 아이콘, 아니면 선 아이콘이다 (Figma IconBookmark Fill·Line)', (
+    tester,
+  ) async {
+    await _pump(tester, const ShowListItem(title: '오합지졸2', bookmarked: true));
+    expect(_iconOf(AppIcons.bookmark), findsOneWidget);
+    expect(_iconOf(AppIcons.bookmarkLine), findsNothing);
+
+    await _pump(tester, const ShowListItem(title: '오합지졸2'));
+    expect(_iconOf(AppIcons.bookmarkLine), findsOneWidget);
+    expect(_iconOf(AppIcons.bookmark), findsNothing);
+  });
+
+  testWidgets('상태 태그는 네모 태그로 모양을 따른다 (Figma TagSquare)', (tester) async {
+    await _pump(
+      tester,
+      const ShowListItem(
+        title: '오합지졸2',
+        statusTags: [
+          (label: '마감', style: AppTagStyle.neutral),
+          (label: 'D-10', style: AppTagStyle.outlined),
+        ],
+      ),
+    );
+
+    final tags = tester.widgetList<AppTag>(find.byType(AppTag)).toList();
+    expect(tags.map((tag) => (tag.label, tag.style)), [
+      ('마감', AppTagStyle.neutral),
+      ('D-10', AppTagStyle.outlined),
+    ]);
   });
 }

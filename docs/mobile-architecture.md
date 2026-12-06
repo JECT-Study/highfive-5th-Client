@@ -327,7 +327,7 @@ dev와 prod는 네이티브 flavor로 나눈다. 앱 ID가 달라서 두 앱이 
 Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까지` 기준으로 정한 지도다. 경로 상수는 `app/routes.dart`의 `AppRoutes`에 미리 두고, `GoRoute`는 그 화면을 만드는 PR에서 `app/router.dart`에 등록한다(빈 화면을 미리 만들지 않는다). 바꿀 때는 이 표와 `AppRoutes`를 같은 PR에서 고친다.
 
 - 하단 탭 4개: 홈 · 팀 모집 · 메시지 · 마이페이지 (`app/main_shell.dart`). `StatefulShellRoute.indexedStack`이라 탭을 바꿔도 각 탭의 스택·스크롤이 남는다. 지금 탭을 다시 누르면 그 탭 첫 화면으로 간다. 탭 안에서 이어지는 화면은 해당 branch 아래에 등록한다.
-- 하단 탭 라벨·아이콘: Figma 화면마다 라벨이 달라(채팅/메세지/티켓 관리, 내 프로필/마이페이지) 기능명세(기능 53) 기준으로 정했다. 아이콘은 Figma Icon 컴포넌트(Icon: home, search, message, Icon:my). 크기·간격·색은 Figma NavEX 그대로(아이콘 24, 라벨 선택 Caption-1(SB)/아니면 Caption-1(R), 아이콘-라벨 간격 2, 눌림 효과 없음). 크기·간격은 컴포넌트 토큰 `AppBottomNavTokens`, 그리는 위젯은 `AppBottomNavBar`(shared), 탭 목록은 `MainShell.tabs`. 색은 토큰: 선택 아이콘 `gray800`(Figma 아이콘 기본색)·라벨 `labelStrong`, 선택 안 됨 `interactionInactive`, 구분선 `lineNeutral`. 글꼴은 Pretendard.
+- 하단 탭 라벨·아이콘: Figma 화면마다 라벨이 달라(채팅/메세지/티켓 관리, 내 프로필/마이페이지) 기능명세(기능 53) 기준으로 정했다. 아이콘은 Figma Icon 컴포넌트(Icon: home, search, message, Icon:my). 크기·간격·색은 Figma NavEX 그대로(아이콘 24, 라벨 선택 Caption-1(SB)/아니면 Caption-1(R), 아이콘-라벨 간격 2, 눌림 효과 없음). 크기·간격은 컴포넌트 토큰 `AppBottomNavTokens`, 그리는 위젯은 `AppBottomNavBar`(shared), 탭 목록은 `MainShell.tabs`. 색은 토큰: 선택 아이콘 `navSelectedIcon`·라벨 `labelStrong`, 선택 안 됨 `navInactive`, 구분선 `lineNeutral`. 글꼴은 Pretendard.
 - 화면 안의 탭(공연 페이지의 정보·피드·일정·티켓 관리, 메시지함의 전체·받은 문의·보낸 문의·공연 채팅, 마이의 내 공연·찜한 공연)은 경로를 나누지 않고 화면 상태로 둔다.
 - 팝업·바텀시트·토스트·확인창은 경로가 아니다. 띄운 화면의 ViewModel이 연다.
 - 고정 하위 경로(`/recruit/new`, `/recruit/search`, `/shows/new`)는 `:id` 경로보다 먼저 등록한다. 아니면 `new`가 id로 잡힌다.
@@ -347,8 +347,8 @@ Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까�
 | `/onboarding/profile` | 프로필 정보 입력 (닉네임·장르·포지션). `nextStep` profile인 동안 이 화면과 사진 화면만 열린다 | 온보딩-프로필정보 입력1 (2216:139626) |
 | `/onboarding/profile/photo` | 프로필 사진 (건너뛰기 가능). 정보 입력 위에 push, 여기서 한 번에 저장 | 온보딩-프로필정보 입력1 (2216:139829) |
 | `/onboarding/band` | 밴드 시작 (새 밴드 만들기·코드로 합류하기 고르기). `nextStep` bandStart인 동안 이 화면과 새 밴드 화면만 열린다. 코드로 합류하기는 합류 작업 전까지 꺼 둔다 | 온보딩-계정생성-새밴드만들기 (2216:140356) |
-| `/onboarding/band/new` | 새 밴드 만들기 1 (이름 중복 확인·장르·연주 기간·팀원 수). 밴드 시작 위에 push | 온보딩-밴드정보 입력1 (2216:140161) |
-| `/onboarding/band/new/details` | 새 밴드 만들기 2 (포지션·활동 지역(시·도)·소개). 1 위에 push | 온보딩-밴드정보 입력2 (2216:139667) |
+| `/onboarding/band/new` | 새 밴드 만들기 1 (이름 형식 확인·장르·연주 기간). 밴드 시작 위에 push | 온보딩-밴드정보 입력1 (2216:140161) |
+| `/onboarding/band/new/details` | 새 밴드 만들기 2 (포지션·활동 시·도와 시·군·구·소개). 1 위에 push | 온보딩-밴드정보 입력2 (2216:139667) |
 | `/onboarding/band/new/details/photo` | 밴드 사진. 2 위에 push, 여기서 만든다. 업로드 용도가 없어 건너뛰기만 된다. 만들면 방 코드 팝업(복사·공유) → "다음"으로 `nextStep` home이 되어 홈으로 | 온보딩 `popup` |
 | `/onboarding/band/join` | 코드로 밴드 합류 | 온보딩-계정생성-코드로합류, 온보딩-코드합류-밴드확인 |
 

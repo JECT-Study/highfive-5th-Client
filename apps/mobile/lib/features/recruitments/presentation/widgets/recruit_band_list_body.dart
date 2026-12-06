@@ -20,9 +20,13 @@ class RecruitBandListBody extends ConsumerWidget {
     required this.mode,
     this.onSearchAgain,
     this.bandInquiryAction,
+    this.onOpenBand,
   });
 
   final Widget Function(int bandId)? bandInquiryAction;
+
+  /// 팀을 누르면 그 밴드의 프로필을 연다. null이면 눌리지 않는다.
+  final ValueChanged<int>? onOpenBand;
 
   final RecruitPostListMode mode;
 
@@ -105,7 +109,7 @@ class RecruitBandListBody extends ConsumerWidget {
                 key: ValueKey('recruitBand_${band.bandId}'),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _BandRow(band: band),
+                  _BandRow(band: band, onOpen: onOpenBand),
                   if (bandInquiryAction case final action?) action(band.bandId),
                 ],
               );
@@ -148,9 +152,10 @@ class _Footer extends StatelessWidget {
 
 /// 팀 한 줄: 프로필 사진 · 이름 · 지역·연주 기간·팀원 수 · 장르.
 class _BandRow extends ConsumerWidget {
-  const _BandRow({required this.band});
+  const _BandRow({required this.band, this.onOpen});
 
   final RecruitBandSummary band;
+  final ValueChanged<int>? onOpen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -173,6 +178,10 @@ class _BandRow extends ConsumerWidget {
       ],
       tags: [for (final genre in band.genres) genre.label],
       showBookmark: false,
+      onTap: switch (onOpen) {
+        final open? => () => open(band.bandId),
+        null => null,
+      },
     );
   }
 }

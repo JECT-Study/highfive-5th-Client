@@ -3,12 +3,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/di/locator.dart';
 import '../../../../core/network/session_expiry.dart';
 import '../../../../core/sdk/share_sheet.dart';
+import '../../data/repositories/band_join_repository.dart';
 import '../../data/repositories/band_repository.dart';
 import '../../models/band_options.dart';
 
 /// 밴드 저장소 연결 Provider. 테스트는 overrides로 바꿔 끼운다.
 final bandRepositoryProvider = Provider<BandRepository>(
   (ref) => getIt<BandRepository>(),
+);
+
+/// 코드 합류 저장소 연결 Provider. 지금은 가짜 구현이다 (docs/api/band-join.md).
+/// 테스트는 overrides로 바꿔 끼운다.
+final bandJoinRepositoryProvider = Provider<BandJoinRepository>(
+  (ref) => getIt<BandJoinRepository>(),
 );
 
 /// 서버가 회원이 없다고 할 때(`USER_005`) 세션을 끝내라고 알리는 통로.

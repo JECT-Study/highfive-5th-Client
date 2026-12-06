@@ -33,7 +33,7 @@ class AppTag extends StatelessWidget {
     final textStyles = context.textStyles;
     final (background, foreground, border) = switch (style) {
       AppTagStyle.neutral => (colors.fillStrong, colors.labelNormal, null),
-      AppTagStyle.filled => (colors.labelNormal, colors.staticWhite, null),
+      AppTagStyle.filled => (colors.labelNormal, colors.onEmphasis, null),
       AppTagStyle.outlined => (
         colors.backgroundNormal,
         colors.labelNormal,
