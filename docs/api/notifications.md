@@ -1,6 +1,6 @@
 # 알림·푸시 (JECT-205)
 
-2026-12-03 dev Swagger(`https://dev-api.highfive-app.link/swagger-ui/index.html`)에는 알림 목록·읽음·푸시 토큰·알림 설정 API가 없다. 앱은 아래처럼 서버 없이 먼저 만들고, API가 생기면 Repository 구현만 바꾼다.
+2026-12-03·2026-12-06 dev Swagger(`https://dev-api.highfive-app.link/swagger-ui/index.html`)에는 알림 목록·읽음·푸시 토큰·알림 설정 API가 없다. 앱은 아래처럼 서버 없이 먼저 만들고, API가 생기면 Repository 구현만 바꾼다.
 
 ## 앱이 하는 일
 
