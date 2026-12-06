@@ -57,4 +57,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(result, isFalse);
   });
+
+  testWidgets('안내 띠와 빨간 글자는 가운데 정렬로 보인다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const Scaffold(
+          body: AppDialog(
+            title: 'title',
+            message: 'message',
+            warning: 'warning',
+            notice: 'notice',
+            confirmLabel: 'ok',
+          ),
+        ),
+      ),
+    );
+
+    for (final text in ['warning', 'notice']) {
+      expect(
+        tester.widget<Text>(find.text(text)).textAlign,
+        TextAlign.center,
+        reason: text,
+      );
+    }
+  });
+
+  testWidgets('안내 띠가 없으면 띠를 그리지 않는다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const Scaffold(
+          body: AppDialog(title: 'title', confirmLabel: 'ok'),
+        ),
+      ),
+    );
+
+    expect(find.byType(Container), findsNothing);
+  });
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/account/presentation/views/withdrawal_row.dart';
 import '../features/auth/models/next_step.dart';
 import '../features/auth/models/session.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
@@ -9,6 +10,7 @@ import '../features/auth/presentation/views/login_view.dart';
 import '../features/auth/presentation/views/profile_info_view.dart';
 import '../features/auth/presentation/views/profile_photo_view.dart';
 import '../features/auth/presentation/views/splash_view.dart';
+import '../features/auth/presentation/views/term_document_view.dart';
 import '../features/auth/presentation/views/terms_detail_view.dart';
 import '../features/bands/presentation/providers/band_profile_providers.dart';
 import '../features/bands/presentation/views/band_basics_view.dart';
@@ -821,17 +823,55 @@ final routerProvider = Provider<GoRouter>(
         GoRoute(
           path: AppRoutes.settings,
           builder: (context, state) => Consumer(
-            builder: (context, ref, _) => SettingsView(
-              onBack: () =>
-                  context.canPop() ? context.pop() : context.go(AppRoutes.home),
-              onSignOut: () async {
-                ref.read(chatSessionGateProvider.notifier).close();
-                await ref.read(sessionProvider.notifier).logout();
-              },
-              notifications: const NotificationSettingsSection(),
-              appVersion: ref.watch(appVersionProvider).value,
-            ),
+            builder: (context, ref, _) {
+              // 탈퇴는 설정 화면이 닫힌 뒤에 끝날 수 있어 화면 ref 대신 앱 container로 세션을 지운다.
+              final container = ProviderScope.containerOf(
+                context,
+                listen: false,
+              );
+              return SettingsView(
+                onBack: () => context.canPop()
+                    ? context.pop()
+                    : context.go(AppRoutes.home),
+                onSignOut: () async {
+                  ref.read(chatSessionGateProvider.notifier).close();
+                  await ref.read(sessionProvider.notifier).logout();
+                },
+                onOpenTerms: () => context.push(
+                  AppRoutes.settingsTermOf(TermDocumentView.serviceCode),
+                ),
+                onOpenPrivacy: () => context.push(
+                  AppRoutes.settingsTermOf(TermDocumentView.privacyCode),
+                ),
+                notifications: const NotificationSettingsSection(),
+                withdrawal: WithdrawalRow(
+                  onWithdrawn: () async {
+                    container.read(chatSessionGateProvider.notifier).close();
+                    await container.read(sessionProvider.notifier).signOut();
+                  },
+                  // 위임하러 가기 → 위임이 필요한 밴드의 프로필.
+                  onOpenBand: (bandId) =>
+                      context.push<void>(AppRoutes.bandOf('$bandId')),
+                ),
+                loginProvider: ref.watch(sessionProvider).value?.provider,
+                appVersion: ref.watch(appVersionProvider).value,
+              );
+            },
           ),
+          routes: [
+            GoRoute(
+              path: AppRoutes.settingsTermSegment,
+              builder: (context, state) {
+                final code = state.pathParameters['code']!;
+                return TermDocumentView(
+                  code: code,
+                  title: code == TermDocumentView.privacyCode
+                      ? '개인정보 처리방침'
+                      : '이용약관',
+                );
+              },
+            ),
+          ],
         ),
         // 홈 상단 종과 푸시 알림이 여는 알림 화면. 하단 탭 없이 전체 화면이다.
         GoRoute(

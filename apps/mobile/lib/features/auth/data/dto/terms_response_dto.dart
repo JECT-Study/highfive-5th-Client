@@ -34,7 +34,7 @@ class TermDto {
 
   final int id;
 
-  /// 약관 종류 코드. 앱은 아직 쓰지 않는다.
+  /// 약관 종류 코드. 설정 화면이 이용약관·개인정보 처리방침을 찾는 데 쓴다.
   final String code;
   final String title;
 
@@ -48,6 +48,7 @@ class TermDto {
 
   Term toModel() => Term(
     id: id,
+    code: code,
     title: title,
     required: required,
     contentUrl: switch (contentUrl) {

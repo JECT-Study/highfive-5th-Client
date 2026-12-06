@@ -26,8 +26,8 @@ void main() {
     });
 
     expect(dto.toModel(), const [
-      Term(id: 1, title: '서비스 이용약관', required: true),
-      Term(id: 3, title: '만 14세 이상입니다', required: true),
+      Term(id: 1, code: 'SERVICE', title: '서비스 이용약관', required: true),
+      Term(id: 3, code: 'AGE_OVER_14', title: '만 14세 이상입니다', required: true),
     ]);
   });
 

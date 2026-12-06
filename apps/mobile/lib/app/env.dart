@@ -19,6 +19,7 @@ class AppEnv {
     this.chatFakeEnabled = false,
     this.concertMockEnabled = false,
     this.notificationMockEnabled = false,
+    this.accountMock = '',
   });
 
   /// `FLUTTER_APP_FLAVOR` → `FLAVOR` 순서로 읽고, 둘 다 없으면 dev.
@@ -38,6 +39,7 @@ class AppEnv {
         chatFakeEnabled: bool.fromEnvironment('CHAT_FAKE'),
         concertMockEnabled: bool.fromEnvironment('MOCK_CONCERT'),
         notificationMockEnabled: bool.fromEnvironment('MOCK_NOTIFICATIONS'),
+        accountMock: String.fromEnvironment('MOCK_ACCOUNT'),
         // dev 서버. DB는 개발 중 초기화될 수 있다.
         apiBaseUrl: 'https://dev-api.highfive-app.link',
         kakaoNativeAppKey: '8f7351ffe7f85cf74698761a2029c90e', // Dev 키
@@ -69,6 +71,10 @@ class AppEnv {
   /// 알림 화면에 종류별 합성 알림을 보인다. 알림 목록 API가 없어 칩·날짜 묶음을 확인할 때 쓴다.
   /// `--dart-define=MOCK_NOTIFICATIONS=true`로만 켜고, prod에서는 이 값과 무관하게 빈 목록이다.
   final bool notificationMockEnabled;
+
+  /// 탈퇴 API가 없어 탈퇴 흐름을 흉내 낼 때의 경우 이름 (`blocked`·`solo`·`member`·`live`).
+  /// 비어 있으면 끈다. `--dart-define=MOCK_ACCOUNT=solo`처럼 켜고, prod에서는 이 값과 무관하게 끈다.
+  final String accountMock;
   final String apiBaseUrl;
 
   /// 카카오 네이티브 앱 키. 같은 값이 네이티브 설정에도 있다 (iOS 빌드 설정
@@ -92,6 +98,9 @@ class AppEnv {
 
   /// dev이고 [notificationMockEnabled]일 때만 예시 알림을 쓴다.
   bool get usesNotificationMock => isDev && notificationMockEnabled;
+
+  /// dev이고 [accountMock]이 있을 때만 탈퇴를 흉내 낸다.
+  bool get usesAccountMock => isDev && accountMock.isNotEmpty;
 
   /// 채팅 WebSocket(STOMP) 주소. API와 같은 호스트의 `/ws` (docs/api/chat.md).
   String get chatSocketUrl {

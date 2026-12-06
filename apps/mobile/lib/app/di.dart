@@ -13,6 +13,9 @@ import '../core/sdk/link_opener.dart';
 import '../core/sdk/photo_picker.dart';
 import '../core/sdk/share_sheet.dart';
 import '../core/storage/secure_store.dart';
+import '../features/account/data/repositories/account_repository.dart';
+import '../features/account/data/repositories/dev_mock_account_repository.dart';
+import '../features/account/data/services/account_service.dart';
 import '../features/auth/data/repositories/auth_repository.dart';
 import '../features/auth/data/repositories/session_repository.dart';
 import '../features/auth/data/repositories/profile_repository.dart';
@@ -74,6 +77,10 @@ import 'env.dart';
 ///
 /// [pushReady]는 Firebase를 시작했는지다. 아니면 푸시 없이 앱 안 알림만 쓴다.
 void setupDi(AppEnv env, {bool pushReady = false}) {
+  // 탈퇴 API 미배포: dev MOCK_ACCOUNT면 탈퇴를 흉내 낸다. 모르는 이름이면 여기서 바로 실패한다.
+  final accountScenario = env.usesAccountMock
+      ? DevAccountScenario.values.byName(env.accountMock)
+      : null;
   getIt
     ..registerSingleton<AppEnv>(env)
     ..registerLazySingleton<PushService>(
@@ -121,6 +128,13 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
     )
     ..registerLazySingleton(() => TermsService(getIt<Dio>()))
     ..registerLazySingleton(() => TermsRepository(getIt<TermsService>()))
+    ..registerLazySingleton(() => AccountService(getIt<Dio>()))
+    ..registerLazySingleton<AccountRepository>(() {
+      final remote = RemoteAccountRepository(getIt<AccountService>());
+      return accountScenario == null
+          ? remote
+          : DevMockAccountRepository(accountScenario, remote);
+    })
     ..registerLazySingleton(() => ProfileService(getIt<Dio>()))
     ..registerLazySingleton(() => ProfileRepository(getIt<ProfileService>()))
     ..registerLazySingleton(() => BandService(getIt<Dio>()))

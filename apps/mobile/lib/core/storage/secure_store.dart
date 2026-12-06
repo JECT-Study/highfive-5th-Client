@@ -37,6 +37,9 @@ class SecureStore {
   /// 로그인 뒤 거쳐야 할 화면 (`TERMS` 등). 토큰과 같이 저장하고 같이 지운다.
   static const nextStepKey = 'auth.nextStep';
 
+  /// 로그인한 소셜 계정 종류 (`kakao` 등). 토큰과 같이 저장하고 같이 지운다.
+  static const providerKey = 'auth.provider';
+
   Future<String?> read(String key) async {
     if (!_sessionReadable) return null;
     final generation = _sessionGeneration;

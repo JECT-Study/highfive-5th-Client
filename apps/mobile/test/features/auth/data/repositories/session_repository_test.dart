@@ -4,6 +4,7 @@ import 'package:highfive/core/storage/secure_store.dart';
 import 'package:highfive/features/auth/data/repositories/session_repository.dart';
 import 'package:highfive/features/auth/models/next_step.dart';
 import 'package:highfive/features/auth/models/session.dart';
+import 'package:highfive/features/auth/models/social_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -72,6 +73,40 @@ void main() {
 
     expect(
       await const FlutterSecureStorage().read(key: SecureStore.nextStepKey),
+      isNull,
+    );
+  });
+
+  test('로그인한 계정 종류도 저장하고 복원한다. 없거나 모르는 값이면 null이다', () async {
+    final repo = _repo();
+
+    await repo.save(
+      const Session(accessToken: 'a', provider: SocialProvider.kakao),
+    );
+    expect((await repo.restore())!.provider, SocialProvider.kakao);
+
+    await repo.save(const Session(accessToken: 'b'));
+    expect((await repo.restore())!.provider, isNull);
+
+    expect(
+      (await _repo({
+        SecureStore.accessTokenKey: 'a',
+        SecureStore.providerKey: 'naver',
+      }).restore())!.provider,
+      isNull,
+    );
+  });
+
+  test('지우면 계정 종류도 지운다', () async {
+    final repo = _repo();
+    await repo.save(
+      const Session(accessToken: 'a', provider: SocialProvider.apple),
+    );
+
+    await repo.clear();
+
+    expect(
+      await const FlutterSecureStorage().read(key: SecureStore.providerKey),
       isNull,
     );
   });

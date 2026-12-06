@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'next_step.dart';
+import 'social_provider.dart';
 
 part 'session.freezed.dart';
 
@@ -16,6 +17,10 @@ abstract class Session with _$Session {
     /// 로그인 뒤 거쳐야 할 화면 (서버 `nextStep`). 라우터가 이것으로 약관 동의 등을 고른다.
     /// 로그인·약관 동의 응답에서만 받는다. 모르면 홈.
     @Default(NextStep.home) NextStep nextStep,
+
+    /// 어떤 소셜 계정으로 로그인했는지. 설정의 "로그인 계정" 줄에 보인다.
+    /// 서버(`/users/me`)가 알려 주지 않아 로그인할 때 앱이 기억한다. 예전 버전에서 저장된 세션이면 null.
+    SocialProvider? provider,
   }) = _Session;
 }
 
