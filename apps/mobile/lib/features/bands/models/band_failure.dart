@@ -3,10 +3,10 @@ enum BandFailureReason {
   /// 서버에 닿지 못했다.
   network,
 
-  /// 없는 방 코드 (가칭 `BAND_INVITE_001`, docs/api/band-join.md).
+  /// 없는 방 코드이거나 삭제된 밴드 (`BAND_002`, docs/api/band-join.md).
   inviteNotFound,
 
-  /// 이미 속한 밴드의 방 코드 (가칭 `BAND_INVITE_002`).
+  /// 이미 속한 밴드의 방 코드 (`BAND_003`).
   alreadyMember,
 
   /// 서버 검증에 걸렸다 (`COMMON_004`). 앱이 같은 규칙으로 막으므로 정상이면 안 온다.

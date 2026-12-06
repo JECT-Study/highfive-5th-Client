@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/error/app_exception.dart';
 import 'package:highfive/features/bands/data/dto/band_create_dto.dart';
+import 'package:highfive/features/bands/data/dto/band_join_dto.dart';
 import 'package:highfive/features/bands/data/services/band_service.dart';
 
 /// 네트워크 대신 정해진 응답을 돌려주고 받은 요청을 기록한다.
@@ -174,6 +175,41 @@ void main() {
           isA<ApiException>()
               .having((error) => error.statusCode, 'statusCode', 400)
               .having((error) => error.code, 'code', 'COMMON_004'),
+        ),
+      );
+    });
+  });
+
+  group('join', () {
+    test('POST bands/join에 방 코드를 보내고 밴드 ID·이름을 읽는다', () async {
+      final (service, adapter) = _service(
+        200,
+        _ok(200, {'bandId': 12, 'name': '소음공장'}),
+      );
+
+      final response = await service.join(
+        const BandJoinRequestDto(inviteCode: 'K7QX'),
+      );
+
+      expect(adapter.request?.method, 'POST');
+      expect(adapter.request?.path, '/api/v1/bands/join');
+      expect(adapter.request?.data, {'inviteCode': 'K7QX'});
+      expect(response.toModel(), (id: 12, name: '소음공장'));
+    });
+
+    test('없는 코드면 ApiException으로 던진다', () async {
+      final (service, _) = _service(404, {
+        'status': 404,
+        'code': 'BAND_002',
+        'message': '밴드를 찾을 수 없습니다.',
+      });
+
+      await expectLater(
+        service.join(const BandJoinRequestDto(inviteCode: 'ZZZZ')),
+        throwsA(
+          isA<ApiException>()
+              .having((error) => error.statusCode, 'statusCode', 404)
+              .having((error) => error.code, 'code', 'BAND_002'),
         ),
       );
     });

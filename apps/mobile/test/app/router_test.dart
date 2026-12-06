@@ -28,11 +28,12 @@ import 'package:highfive/features/auth/presentation/view_models/session_view_mod
 import 'package:highfive/features/auth/presentation/views/login_view.dart';
 import 'package:highfive/features/auth/presentation/views/terms_agreement_sheet.dart';
 import 'package:highfive/features/bands/data/repositories/band_repository.dart';
-import 'package:highfive/features/bands/data/repositories/fake_band_join_repository.dart';
+import 'package:highfive/features/bands/data/repositories/band_join_repository.dart';
 import 'package:highfive/features/bands/data/services/band_service.dart';
 import 'package:highfive/features/bands/models/band_draft.dart';
 import 'package:highfive/features/bands/models/band_options.dart';
 import 'package:highfive/features/bands/models/created_band.dart';
+import 'package:highfive/features/bands/models/joined_band.dart';
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
 import 'package:highfive/features/bands/presentation/views/band_basics_view.dart';
 import 'package:highfive/features/bands/presentation/views/band_details_view.dart';
@@ -114,6 +115,12 @@ class _HeldDeletionRepository extends FakeConcertManagementRepository {
 }
 
 /// 서버 대신 바로 로그인 응답을 돌려준다.
+/// 서버 대신 어떤 코드든 합류시킨다.
+class _FakeBandJoinRepository implements BandJoinRepository {
+  @override
+  Future<JoinedBand> join(String inviteCode) async => (id: 1, name: '소음공장');
+}
+
 class _FakeAuthService extends AuthService {
   _FakeAuthService() : super(Dio());
 
@@ -262,7 +269,7 @@ Future<void> _start(
         recruitPostListRepositoryProvider.overrideWithValue(
           FakeRecruitPostListRepository(),
         ),
-        bandJoinRepositoryProvider.overrideWithValue(FakeBandJoinRepository()),
+        bandJoinRepositoryProvider.overrideWithValue(_FakeBandJoinRepository()),
       ],
       child: capturable(const HighfiveApp()),
     ),

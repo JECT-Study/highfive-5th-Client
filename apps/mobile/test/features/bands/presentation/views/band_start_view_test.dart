@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/bands/data/repositories/band_join_repository.dart';
-import 'package:highfive/features/bands/data/repositories/fake_band_join_repository.dart';
 import 'package:highfive/features/bands/models/band_failure.dart';
 import 'package:highfive/features/bands/models/joined_band.dart';
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
@@ -16,7 +15,7 @@ import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
 
 /// 화면을 띄우고 "새 밴드 만들기"·합류 완료가 알려진 기록을 돌려받는다.
-/// 저장소는 dev 가짜 목록(`K7QX` 합류 가능, `AB12` 이미 합류)을 쓴다.
+/// 저장소를 주지 않으면 [_CodeRepository]를 쓴다.
 Future<List<String>> _pump(
   WidgetTester tester, [
   BandJoinRepository? repository,
@@ -29,7 +28,7 @@ Future<List<String>> _pump(
     ProviderScope(
       overrides: [
         bandJoinRepositoryProvider.overrideWithValue(
-          repository ?? FakeBandJoinRepository(),
+          repository ?? _CodeRepository(),
         ),
       ],
       child: MaterialApp(
@@ -42,6 +41,16 @@ Future<List<String>> _pump(
     ),
   );
   return calls;
+}
+
+/// 서버 대신 `K7QX`는 합류시키고, `AB12`는 이미 합류한 밴드, 그 밖은 없는 코드로 답한다.
+class _CodeRepository implements BandJoinRepository {
+  @override
+  Future<JoinedBand> join(String inviteCode) async => switch (inviteCode) {
+    'K7QX' => (id: 1, name: '소음공장'),
+    'AB12' => throw const BandFailure(BandFailureReason.alreadyMember),
+    _ => throw const BandFailure(BandFailureReason.inviteNotFound),
+  };
 }
 
 /// 합류는 [joinResult]가 끝날 때까지 기다리거나 [joinError]로 실패한다.
