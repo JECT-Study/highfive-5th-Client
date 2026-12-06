@@ -10,10 +10,13 @@ import '../features/auth/presentation/views/profile_info_view.dart';
 import '../features/auth/presentation/views/profile_photo_view.dart';
 import '../features/auth/presentation/views/splash_view.dart';
 import '../features/auth/presentation/views/terms_detail_view.dart';
+import '../features/bands/presentation/providers/band_profile_providers.dart';
 import '../features/bands/presentation/views/band_basics_view.dart';
 import '../features/bands/presentation/views/band_details_view.dart';
 import '../features/bands/presentation/views/band_photo_view.dart';
+import '../features/bands/presentation/views/band_profile_view.dart';
 import '../features/bands/presentation/views/band_start_view.dart';
+import '../features/bands/presentation/widgets/my_bands_section.dart';
 import '../features/chat/models/chat_room.dart';
 import '../features/chat/presentation/providers/chat_providers.dart';
 import '../features/chat/presentation/views/chat_list_view.dart';
@@ -22,6 +25,7 @@ import '../features/chat/presentation/views/inquiry_chat_view.dart';
 import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import '../features/entry/presentation/views/entry_demo_view.dart';
 import '../features/home/presentation/views/home_view.dart';
+import '../features/home/presentation/widgets/home_recruiting_section.dart';
 import '../features/lineup/presentation/providers/lineup_providers.dart';
 import '../features/lineup/presentation/views/lineup_view.dart';
 import '../features/lineup/presentation/views/setlist_view.dart';
@@ -39,19 +43,25 @@ import '../features/performances/presentation/providers/my_concerts_providers.da
 import '../features/performances/presentation/view_models/my_concerts_view_model.dart';
 import '../features/performances/presentation/views/concert_band_profile_view.dart';
 import '../features/performances/presentation/views/concert_detail_view.dart';
+import '../features/schedules/presentation/views/schedule_detail_view.dart';
+import '../features/schedules/presentation/views/schedule_write_view.dart';
+import '../features/schedules/presentation/widgets/schedule_tab.dart';
 import '../features/performances/presentation/views/concert_edit_view.dart';
 import '../features/performances/presentation/views/my_concerts_section.dart';
 import '../features/recruitments/presentation/views/recruit_post_create_view.dart';
 import '../features/recruitments/presentation/views/recruit_post_edit_view.dart';
 import '../features/recruitments/presentation/views/recruit_search_view.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
+import '../features/recruitments/presentation/widgets/recruit_favorite_list_body.dart';
 import '../features/recruitments/presentation/widgets/recruit_post_created_sheet.dart';
 import '../features/ticketing/presentation/providers/ticket_page_providers.dart';
 import '../features/ticketing/presentation/providers/ticket_settings_providers.dart';
 import '../features/ticketing/presentation/views/ticket_management_preview.dart';
 import '../shared/theme/app_colors.dart';
+import '../shared/theme/app_spacing.dart';
 import 'band_profile_inquiry_button.dart';
 import 'chat_composition.dart';
+import 'concert_chat_entry.dart';
 import 'concert_creation_entry.dart';
 import 'dev_home_demo.dart';
 import 'dev_mock_concert_session.dart';
@@ -163,7 +173,10 @@ int? _positiveIdFrom(String showId) =>
 /// 공연 페이지(`/shows/:showId`). 하단 탭 밖에 등록해 탭 바 없이 전체 화면으로 연다 (Figma 정보탭).
 /// 정보 수정은 수정 화면(`AppRoutes.showEdit`)이 같은 라우트 표에 있을 때만 그 화면으로 push한다.
 /// 스택에 이전 화면이 없으면(`go`로 바로 연 경우 등) 상단 버튼과 시스템 뒤로 가기 모두 홈으로 간다.
-GoRoute concertShowRoute() => GoRoute(
+GoRoute concertShowRoute({
+  bool usesConcertMock = false,
+  bool usesChatFake = false,
+}) => GoRoute(
   path: AppRoutes.show,
   builder: (context, state) {
     final showId = state.pathParameters['showId']!;
@@ -180,6 +193,21 @@ GoRoute concertShowRoute() => GoRoute(
       },
       child: ConcertDetailView(
         concertId: concertId,
+        chatAction:
+            concertId != null &&
+                !usesChatFake &&
+                !(usesConcertMock &&
+                    concertId == DevMockConcertRepository.mockConcertId) &&
+                hasRoutePath(
+                  GoRouter.of(context).configuration,
+                  AppRoutes.chatRoom,
+                )
+            ? ConcertChatEntry(
+                key: ValueKey(concertId),
+                concertId: concertId,
+                onOpen: (id) => context.push<void>(AppRoutes.chatRoomOf(id)),
+              )
+            : null,
         onViewLineup:
             concertId != null &&
                 hasRoutePath(
@@ -220,6 +248,101 @@ GoRoute concertShowRoute() => GoRoute(
             )
             ? (postId) =>
                   context.push<void>(AppRoutes.recruitDetailOf('$postId'))
+            : null,
+        scheduleTabBuilder: (concert) => ScheduleTab(
+          concertId: concert.concertId,
+          onOpenSchedule:
+              hasRoutePath(
+                GoRouter.of(context).configuration,
+                AppRoutes.showSchedule,
+              )
+              ? (scheduleId) => context.push<void>(
+                  AppRoutes.showScheduleOf(showId, '$scheduleId'),
+                )
+              : null,
+        ),
+        onAddSchedule:
+            hasRoutePath(
+              GoRouter.of(context).configuration,
+              AppRoutes.showScheduleNew,
+            )
+            ? () => context.push<void>(AppRoutes.showScheduleNewOf(showId))
+            : null,
+      ),
+    );
+  },
+);
+
+/// 공연 페이지 일정 탭에서 push하는 일정 등록(`scheduleId` 없음)과 일정 상세에서 push하는 수정.
+/// 닫거나 저장하면 이전 화면으로 돌아간다. 직접 연 주소도 닫으면 공연 페이지로 간다.
+GoRoute scheduleWriteRoute({required bool editing}) => GoRoute(
+  path: editing ? AppRoutes.showScheduleEdit : AppRoutes.showScheduleNew,
+  builder: (context, state) {
+    final showId = state.pathParameters['showId']!;
+    final concertId = _positiveIdFrom(showId);
+    final scheduleId = editing
+        ? _positiveIdFrom(state.pathParameters['scheduleId']!)
+        : null;
+    void close() {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(
+          concertId == null ? AppRoutes.home : AppRoutes.showOf(showId),
+        );
+      }
+    }
+
+    return PopScope(
+      canPop: context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) close();
+      },
+      child: ScheduleWriteView(
+        // 수정 주소의 일정 ID가 잘못됐으면 없는 공연과 같이 안내한다.
+        concertId: editing && scheduleId == null ? null : concertId,
+        scheduleId: scheduleId,
+        onClose: close,
+      ),
+    );
+  },
+);
+
+/// 공연 페이지 일정 탭에서 push하는 일정 상세. 삭제하거나 닫으면 이전 화면으로 돌아간다.
+/// 직접 연 주소도 닫으면 공연 페이지로 간다.
+GoRoute scheduleDetailRoute() => GoRoute(
+  path: AppRoutes.showSchedule,
+  builder: (context, state) {
+    final showId = state.pathParameters['showId']!;
+    final concertId = _positiveIdFrom(showId);
+    final scheduleId = _positiveIdFrom(state.pathParameters['scheduleId']!);
+    void back() {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(
+          concertId == null ? AppRoutes.home : AppRoutes.showOf(showId),
+        );
+      }
+    }
+
+    return PopScope(
+      canPop: context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) back();
+      },
+      child: ScheduleDetailView(
+        concertId: concertId,
+        scheduleId: scheduleId,
+        onBack: back,
+        onEdit:
+            hasRoutePath(
+              GoRouter.of(context).configuration,
+              AppRoutes.showScheduleEdit,
+            )
+            ? (id) => context.push<void>(
+                AppRoutes.showScheduleEditOf(showId, '$id'),
+              )
             : null,
       ),
     );
@@ -311,6 +434,24 @@ GoRoute concertBandRoute({
   },
 );
 
+/// 밴드 프로필(`/bands/:bandId`, 기능명세서 6). 하단 탭 밖에 등록해 어느 화면에서든 push로 연다.
+/// 공연 카드를 누르면 공연 페이지를 그 위에 쌓는다.
+/// 스택에 이전 화면이 없으면(`go`로 바로 연 경우 등) 닫기와 시스템 뒤로 가기 모두 홈으로 간다.
+GoRoute bandProfileRoute() => GoRoute(
+  path: AppRoutes.band,
+  builder: (context, state) => PopScope(
+    canPop: context.canPop(),
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) context.go(AppRoutes.home);
+    },
+    child: BandProfileView(
+      bandId: _positiveIdFrom(state.pathParameters['bandId']!),
+      onClose: () => _leave(context),
+      onConcertTap: (concertId) => context.push(AppRoutes.showOf('$concertId')),
+    ),
+  ),
+);
+
 /// 공연 페이지의 공고 관리에서 push하는 모집 공고 수정. 닫거나 저장하면 공연 페이지로 돌아간다.
 GoRoute recruitPostEditRoute({bool usesConcertMock = false}) => GoRoute(
   path: AppRoutes.showRecruitEdit,
@@ -371,6 +512,7 @@ GoRoute recruitPostDetailRoute({bool usesConcertMock = false}) => GoRoute(
         onBack: back,
         onOpenRoom: (roomId) =>
             context.push<void>(AppRoutes.chatRoomOf(roomId)),
+        onOpenBand: (bandId) => context.push<void>(AppRoutes.bandOf('$bandId')),
         onEdit: (concertId, postId) => context.push<void>(
           AppRoutes.showRecruitEditOf('$concertId', '$postId'),
         ),
@@ -404,6 +546,9 @@ final routerProvider = Provider<GoRouter>(
   (ref) {
     // flavor는 앱 실행 중 바뀌지 않으므로 read로 한 번만 읽는다.
     final env = ref.read(appEnvProvider);
+    // 찜 목록 API가 아직 없다. 예시 목록이 있는 dev에서만 저장한 공고 아이콘·탭을 보이고,
+    // prod는 숨겨 늘 실패하는 화면을 열지 않는다 (docs/api/recruit-favorites.md). 찜·해제는 어디서나 실제 API다.
+    final showsFavorites = env.isDev;
     Widget Function(int)? bandInquiryFromList(BuildContext context) =>
         env.isDev && env.chatFakeEnabled
         ? null
@@ -470,6 +615,8 @@ final routerProvider = Provider<GoRouter>(
       if (previousToken != nextToken) {
         ref.invalidate(myConcertsViewModelProvider);
         ref.invalidate(myConcertsRepositoryProvider);
+        // 이전 계정의 내 밴드 목록을 남기지 않는다.
+        ref.invalidate(myBandsProvider);
       }
       session.value = next;
       if (previousToken != null && nextToken == null) {
@@ -601,6 +748,11 @@ final routerProvider = Provider<GoRouter>(
           // push: 새 밴드 화면들을 차례로 쌓아 모두 같은 입력(BandCreateViewModel)을 본다.
           builder: (context, state) => BandStartView(
             onCreate: () => context.push(AppRoutes.onboardingBandNew),
+            // 밴드에 합류했다: 생성과 같이 다음은 홈이다 (docs/api/band-join.md).
+            // 세션이 바뀌면 redirect가 홈으로 옮긴다.
+            onJoined: () => ref
+                .read(sessionProvider.notifier)
+                .updateNextStep(NextStep.home),
           ),
           routes: [
             GoRoute(
@@ -622,9 +774,6 @@ final routerProvider = Provider<GoRouter>(
                       path: 'photo',
                       builder: (context, state) => BandPhotoView(
                         onBack: () => context.pop(),
-                        // 사진·정보 2를 닫고 정보 1로 돌아가 이름을 다시 확인한다.
-                        onNameTaken: () =>
-                            context.go(AppRoutes.onboardingBandNew),
                         // 밴드가 생겼다: 서버 규칙상 다음은 홈이다 (docs/api/band-create.md).
                         // 세션이 바뀌면 redirect가 홈으로 옮긴다.
                         onCreated: (_) => ref
@@ -714,6 +863,19 @@ final routerProvider = Provider<GoRouter>(
                           context.push(AppRoutes.notifications),
                       onOpenSettings: () => context.push(AppRoutes.settings),
                       operations: operations,
+                      // 홈 탭은 다른 탭에 가도 남아 있어, 돌아올 때 섹션이 공고를 다시 읽도록 지금 경로를 넘긴다.
+                      recruiting: ValueListenableBuilder(
+                        valueListenable: GoRouter.of(context)
+                            .routeInformationProvider,
+                        builder: (context, route, _) => HomeRecruitingSection(
+                          isActive: route.uri.path == AppRoutes.home,
+                          onSeeAll: () => context.go(AppRoutes.recruit),
+                          // 상세에서 돌아오면 경로가 홈으로 바뀌어 섹션이 다시 읽는다(마감·삭제 반영).
+                          onOpenPost: (postId) => context.push(
+                            AppRoutes.recruitDetailOf('$postId'),
+                          ),
+                        ),
+                      ),
                     );
                     return isDev
                         ? DevHomeDemo(
@@ -731,7 +893,12 @@ final routerProvider = Provider<GoRouter>(
                   path: AppRoutes.recruit,
                   builder: (context, state) => RecruitmentListView(
                     onSearch: () => context.push(AppRoutes.recruitSearch),
+                    onOpenFavorites: showsFavorites
+                        ? () => context.go(AppRoutes.mySavedPosts)
+                        : null,
                     bandInquiryAction: bandInquiryFromList(context),
+                    onOpenBand: (bandId) =>
+                        context.push<void>(AppRoutes.bandOf('$bandId')),
                     onOpenPost: (postId) =>
                         context.push(AppRoutes.recruitDetailOf('$postId')),
                   ),
@@ -743,6 +910,8 @@ final routerProvider = Provider<GoRouter>(
                       parentNavigatorKey: rootNavigator,
                       builder: (context, state) => RecruitSearchView(
                         bandInquiryAction: bandInquiryFromList(context),
+                        onOpenBand: (bandId) =>
+                            context.push<void>(AppRoutes.bandOf('$bandId')),
                         onBack: () => context.pop(),
                         onOpenPost: (postId) =>
                             context.push(AppRoutes.recruitDetailOf('$postId')),
@@ -786,7 +955,10 @@ final routerProvider = Provider<GoRouter>(
                                 return ConcertChatRoomView(
                                   roomId: roomId,
                                   demoControls: controls,
-                                  onBack: () => context.go(AppRoutes.chat),
+                                  onBack: () => context.canPop()
+                                      ? context.pop()
+                                      : context.go(AppRoutes.chat),
+                                  onLeft: () => context.go(AppRoutes.chat),
                                   onMembers: () => context.push(
                                     AppRoutes.chatMembersOf(roomId),
                                   ),
@@ -794,6 +966,7 @@ final routerProvider = Provider<GoRouter>(
                               }
                               return InquiryChatView(
                                 roomId: roomId,
+                                onLeft: () => context.go(AppRoutes.chat),
                                 demoControls: controls,
                                 onBack: () => context.canPop()
                                     ? context.pop()
@@ -853,17 +1026,48 @@ final routerProvider = Provider<GoRouter>(
                 GoRoute(
                   path: AppRoutes.my,
                   builder: (context, state) => MyPageView(
+                    initialTab:
+                        state.uri.queryParameters[AppRoutes.myTabQuery] ==
+                            AppRoutes.mySavedPostsTab
+                        ? MyPageTab.savedPosts
+                        : MyPageTab.activity,
+                    savedPosts: !showsFavorites
+                        ? null
+                        : RecruitFavoriteListBody(
+                            // 공고 상세 화면(JECT-192)이 라우트 표에 있을 때만 카드를 누를 수 있다.
+                            onOpenPost:
+                                hasRoutePath(
+                                  GoRouter.of(context).configuration,
+                                  AppRoutes.recruitDetail,
+                                )
+                                ? (postId) => context.push<void>(
+                                    AppRoutes.recruitDetailOf('$postId'),
+                                  )
+                                : null,
+                            onBrowse: () => context.go(AppRoutes.recruit),
+                          ),
                     onSignOut: () async {
                       ref.read(chatSessionGateProvider.notifier).close();
                       await ref.read(sessionProvider.notifier).logout();
                     },
-                    activity: MyConcertsSection(
-                      onOpenConcert: (id) async {
-                        await context.push<void>(AppRoutes.showOf('$id'));
-                      },
-                      onAddConcert: () async {
-                        await context.push<int>(AppRoutes.showNew);
-                      },
+                    // Figma 내 활동 탭: 내 밴드 아래 24에 내 공연.
+                    activity: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: AppSpacing.x6,
+                      children: [
+                        MyBandsSection(
+                          onOpenBand: (id) =>
+                              context.push(AppRoutes.bandOf('$id')),
+                        ),
+                        MyConcertsSection(
+                          onOpenConcert: (id) async {
+                            await context.push<void>(AppRoutes.showOf('$id'));
+                          },
+                          onAddConcert: () async {
+                            await context.push<int>(AppRoutes.showNew);
+                          },
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -929,12 +1133,20 @@ final routerProvider = Provider<GoRouter>(
             );
           },
         ),
-        concertShowRoute(),
+        concertShowRoute(
+          usesConcertMock: env.usesConcertMock,
+          usesChatFake: env.isDev && env.chatFakeEnabled,
+        ),
         concertBandRoute(
           usesConcertMock: env.usesConcertMock,
           usesChatFake: env.isDev && env.chatFakeEnabled,
         ),
+        bandProfileRoute(),
         recruitPostCreateRoute(),
+        // 등록(`/schedule/new`)을 상세(`/schedule/:scheduleId`)보다 먼저 맞춘다.
+        scheduleWriteRoute(editing: false),
+        scheduleWriteRoute(editing: true),
+        scheduleDetailRoute(),
         recruitPostEditRoute(usesConcertMock: env.usesConcertMock),
         recruitPostDetailRoute(usesConcertMock: env.usesConcertMock),
       ],

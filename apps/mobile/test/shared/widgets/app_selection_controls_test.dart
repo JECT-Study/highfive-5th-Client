@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_component_tokens.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_icon.dart';
 import 'package:highfive/shared/widgets/app_selection_controls.dart';
 
 Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
@@ -77,4 +78,47 @@ void main() {
 
     expect(next, isFalse);
   });
+
+  for (final theme in [AppTheme.light, AppTheme.concertDark]) {
+    testWidgets('${theme.brightness}에서 선택된 체크·라디오·토글의 표시가 구분된다', (
+      tester,
+    ) async {
+      final colors = theme.extension<AppColors>()!;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: Row(
+              children: [
+                AppCheckbox(checked: true, onChanged: (_) {}),
+                AppRadio(selected: true, onTap: () {}),
+                AppToggle(checked: true, onChanged: (_) {}),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final check = tester.widget<AppIcon>(find.byType(AppIcon));
+      expect(check.color, colors.selectionForeground);
+
+      Iterable<Color?> paintedFills(Type control) => tester
+          .widgetList<DecoratedBox>(
+            find.descendant(
+              of: find.byType(control),
+              matching: find.byType(DecoratedBox),
+            ),
+          )
+          .map((box) => (box.decoration as BoxDecoration).color);
+      expect(paintedFills(AppCheckbox), [colors.checkboxSelectedFill]);
+      expect(paintedFills(AppRadio), [
+        colors.selectionBackground,
+        colors.selectionForeground,
+      ]);
+      expect(paintedFills(AppToggle), [
+        colors.actionFill,
+        colors.actionForeground,
+      ]);
+    });
+  }
 }

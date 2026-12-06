@@ -147,7 +147,7 @@ class ShowConfirmPopup extends StatelessWidget {
                               title,
                               textAlign: TextAlign.center,
                               style: textStyles.title1Bold.copyWith(
-                                color: colors.gray800,
+                                color: colors.infoForeground,
                               ),
                             ),
                             if (message != null)

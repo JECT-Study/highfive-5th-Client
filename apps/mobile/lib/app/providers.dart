@@ -2,9 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../core/di/locator.dart';
+import '../features/auth/models/session.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
 import '../features/notifications/data/repositories/notification_repository.dart';
+import '../features/chat/data/repositories/chat_repository.dart';
 import '../features/performances/data/repositories/concert_management_repository.dart';
+import '../features/schedules/data/repositories/schedule_repository.dart';
 import 'env.dart';
 
 /// 앱 전역에서 쓰는 연결 Provider. 기능별 연결 Provider는
@@ -18,6 +21,14 @@ final appEnvProvider = Provider<AppEnv>((ref) => getIt<AppEnv>());
 final appVersionProvider = FutureProvider<String>(
   (ref) async => (await PackageInfo.fromPlatform()).version,
 );
+
+/// 현재 로그인 세션의 사용자 ID를 채팅 저장소에 한 번 전달한다.
+final chatRepositoryFactoryProvider = Provider<ChatRepository Function()>((
+  ref,
+) {
+  final viewerUserId = ref.watch(sessionProvider).asData?.value?.userId;
+  return () => getIt<ChatRepository>(param1: viewerUserId);
+});
 
 /// 인증 기능을 수정하지 않고 기존 세션 수명을 구독한다. 토큰은 저장·로그하지 않는다.
 final sessionConcertRepositoryProvider = Provider<ConcertManagementRepository>((
@@ -47,4 +58,15 @@ final sessionNotificationRepositoryProvider = Provider<NotificationRepository>((
     ),
   );
   return getIt<NotificationRepository>();
+});
+
+/// 일정 저장소. 로그인 세션이 바뀌면 다시 만들어 이전 계정의 일정 화면 상태를 함께 버린다.
+final sessionScheduleRepositoryProvider = Provider<ScheduleRepository>((ref) {
+  ref.watch(
+    sessionProvider.select(
+      (state) =>
+          state.isLoading || state.hasError ? null : state.value?.accessToken,
+    ),
+  );
+  return getIt<ScheduleRepository>();
 });

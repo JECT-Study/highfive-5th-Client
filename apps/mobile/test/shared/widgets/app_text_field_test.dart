@@ -16,6 +16,26 @@ InputDecoration _decoration(WidgetTester tester) =>
     tester.widget<TextField>(find.byType(TextField)).decoration!;
 
 void main() {
+  testWidgets('다크 테마의 기본 입력은 카드 표면에 그려지고 잘못된 값에는 오류 테두리가 생긴다', (tester) async {
+    final theme = AppTheme.concertDark;
+    final colors = theme.extension<AppColors>()!;
+    for (final invalid in [false, true]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(body: AppTextField(invalid: invalid)),
+        ),
+      );
+      final decoration = _decoration(tester);
+      final outline = decoration.enabledBorder! as OutlineInputBorder;
+      expect(decoration.fillColor, colors.raisedSurface);
+      expect(
+        outline.borderSide.color,
+        invalid ? colors.statusDestructive : colors.controlBorder,
+      );
+    }
+  });
+
   testWidgets('입력하면 onChanged로 값을 넘긴다', (tester) async {
     String? value;
     await _pump(tester, AppTextField(onChanged: (v) => value = v));

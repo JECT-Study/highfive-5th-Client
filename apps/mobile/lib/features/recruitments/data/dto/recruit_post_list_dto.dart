@@ -42,6 +42,7 @@ class RecruitPostSummaryDto {
     this.posterImageUrl,
     this.genres = const [],
     this.region,
+    this.performDate,
     required this.status,
     this.deadline,
     this.wantedCareerLevel,
@@ -58,6 +59,9 @@ class RecruitPostSummaryDto {
   final String? posterImageUrl;
   final List<String> genres;
   final String? region;
+
+  /// `yyyy-MM-dd`. 화면이 형식을 확인한다.
+  final String? performDate;
 
   /// `RECRUITING` / `CLOSED`.
   final String status;
@@ -87,6 +91,7 @@ class RecruitPostSummaryDto {
     joinedTeamCount: joinedTeamCount,
     recruitTeamCount: recruitTeamCount,
     favorite: isFavorite,
+    performDate: performDate,
   );
 
   static DateTime? _date(String? value) =>

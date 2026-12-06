@@ -1,57 +1,6 @@
+@import './colors.generated.css';
+
 :root {
-  /* primitive — Figma 디자인 시스템 Primitive (v4 색상변경V3 반영). use only inside this file */
-  --gray-800: #0b0b0c;
-  --pink-50: #ffd6e9;
-  --pink-300: #ff5fa6;
-  --pink-500: #ff2f8c;
-  --pink-600: #dc136c;
-  --pink-700: #8e0341;
-  --blue-50: #e9f4ff;
-  --blue-500: #2f97ff;
-  --blue-600: #2887e6;
-  --blue-700: #1a6ec2;
-  --white: #ffffff;
-  --black: #000000;
-
-  /* semantic — Figma Semantic 이름. components use only these */
-  --color-label-normal: #171719;
-  --color-label-strong: var(--black);
-  --color-label-neutral: #47484c;
-  --color-label-alternative: #6e6e73;
-  --color-label-assistive: #b9b9b9;
-  --color-label-disable: #dfdfe0;
-  --color-background-normal: var(--white);
-  --color-background-alternative: #f7f7f8;
-  --color-background-warning: #ffe7e7;
-  --color-interaction-inactive: #989ba2;
-  --color-interaction-disable: #f4f4f5;
-  --color-line-normal: #e0e0e2;
-  --color-line-neutral: #e8e8ea;
-  --color-line-alternative: #f4f4f5;
-  --color-line-strong: #d9d9d9;
-  --color-status-positive: #00bf40;
-  --color-status-cautionary: #ff9200;
-  --color-status-destructive: #db1f25;
-  --color-inverse-primary: #3385ff;
-  --color-inverse-background: #1b1c1e;
-  --color-inverse-label: #f7f7f8;
-  --color-static-white: var(--white);
-  --color-static-black: var(--black);
-  --color-fill-normal: #f4f4f5;
-  --color-fill-strong: #e8e8ea;
-  --color-fill-alternative: rgb(112 115 124 / 0.05);
-  --color-material-dimmer: rgb(23 23 25 / 0.52);
-  --color-pink-50: var(--pink-50);
-  --color-pink-300: var(--pink-300);
-  --color-pink-500: var(--pink-500);
-  --color-pink-600: var(--pink-600);
-  --color-pink-700: var(--pink-700);
-  --color-blue-50: var(--blue-50);
-  --color-blue-500: var(--blue-500);
-  --color-blue-600: var(--blue-600);
-  --color-blue-700: var(--blue-700);
-  --color-gray-800: var(--gray-800);
-
   --space-0-5: 2px;
   --space-1: 4px;
   --space-1-5: 6px;
@@ -83,6 +32,7 @@
 
   /* component — Figma 공통 컴포넌트 크기·여백. shared/ui 컴포넌트 안에서만 쓴다. 색은 의미 토큰을 고른다 */
   --button-large-height: 52px;
+  --button-compact-large-height: 50px;
   --button-medium-height: 42px;
   --button-small-height: 32px;
   --button-large-padding-x: 30px;
@@ -101,6 +51,7 @@
   --button-floating-radius: var(--radius-full);
   --button-loader-dot-size: 6px;
   --button-loader-dot-gap: 8px;
+  --progress-compact-segment-gap: var(--space-1-5);
   --input-height: 47px;
   --input-subtext-height: 56px;
   --input-subtext-line-height: 17px;

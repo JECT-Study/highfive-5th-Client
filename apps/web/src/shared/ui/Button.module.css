@@ -86,14 +86,14 @@
 }
 
 .fill {
-  background: var(--color-label-strong);
-  color: var(--color-static-white);
+  background: var(--color-action-fill);
+  color: var(--color-action-foreground);
 }
 
 .weak {
-  background: var(--color-background-normal);
-  border-color: var(--color-line-neutral);
-  color: var(--color-label-neutral);
+  background: var(--color-raised-surface);
+  border-color: var(--color-weak-action-border);
+  color: var(--color-weak-action-foreground);
 }
 
 /* Figma: 떠 있는 Weak만 본문색 */
@@ -118,8 +118,8 @@
 .fill:disabled:not([aria-busy]),
 .large.danger:disabled:not([aria-busy]),
 .floating.danger:disabled:not([aria-busy]) {
-  background: var(--color-interaction-inactive);
-  color: var(--color-static-white);
+  background: var(--color-disabled-action-fill);
+  color: var(--color-disabled-action-foreground);
 }
 
 .weak:disabled:not([aria-busy]),
