@@ -6,6 +6,9 @@ import '../../theme/app_typography.dart';
 import '../app_icon.dart';
 import '../app_tag.dart';
 
+/// [ShowListItem] 제목 위 상태 태그 하나 (Figma TagSquare XS: `마감` Default, `D-10` Outline).
+typedef ShowListItemTag = ({String label, AppTagStyle style});
+
 /// Figma `List` (목록). 팀 모집 공고·찜 목록에서 합동공연 공고 하나를 포스터·태그·정보로 보여 주는 줄.
 class ShowListItem extends StatelessWidget {
   const ShowListItem({
@@ -25,8 +28,8 @@ class ShowListItem extends StatelessWidget {
 
   final String title;
 
-  /// 제목 위 둥근 태그 (Figma TagRound L: `마감`, `D-10`).
-  final List<String> statusTags;
+  /// 제목 위 네모 태그 (Figma TagSquare XS: `마감`, `D-10`).
+  final List<ShowListItemTag> statusTags;
 
   /// 제목 아래 정보. 구분 점으로 나눠 한 줄에 보인다 (예: `서울 마포구`, `장소 미정`, `연주 1~3년`).
   final List<String> details;
@@ -40,7 +43,7 @@ class ShowListItem extends StatelessWidget {
   /// 포스터. null이면 회색 자리를 그린다.
   final ImageProvider? poster;
 
-  /// 찜했는지 (Figma IconBookmark `bookmark`).
+  /// 찜했는지 (Figma IconBookmark: 찜함 Fill, 안 함 Line).
   final bool bookmarked;
 
   /// 찜 아이콘을 보일지. 찜할 수 없는 줄(예: 팀 목록)은 false.
@@ -86,17 +89,19 @@ class ShowListItem extends StatelessWidget {
                       runSpacing: AppSpacing.x1,
                       children: [
                         for (final tag in statusTags)
-                          AppRoundTag(label: tag, size: AppRoundTagSize.medium),
+                          AppTag(
+                            label: tag.label,
+                            style: tag.style,
+                            size: AppTagSize.medium,
+                          ),
                       ],
                     ),
                   ),
                   if (showBookmark)
                     AppIcon(
-                      AppIcons.bookmark,
+                      bookmarked ? AppIcons.bookmark : AppIcons.bookmarkLine,
                       size: _bookmarkSize,
-                      color: bookmarked
-                          ? colors.labelNormal
-                          : colors.labelAssistive,
+                      color: colors.labelNormal,
                     ),
                 ],
               ),
