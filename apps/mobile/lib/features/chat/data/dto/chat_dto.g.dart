@@ -8,7 +8,7 @@ part of 'chat_dto.dart';
 
 ChatBandDto _$ChatBandDtoFromJson(Map<String, dynamic> json) => ChatBandDto(
   bandId: (json['bandId'] as num).toInt(),
-  name: json['name'] as String,
+  name: json['name'] as String?,
   profileImageUrl: json['profileImageUrl'] as String?,
 );
 
@@ -23,6 +23,9 @@ ChatMessageDto _$ChatMessageDtoFromJson(Map<String, dynamic> json) =>
       senderBandId: (json['senderBandId'] as num?)?.toInt(),
       senderNickname: json['senderNickname'] as String?,
       senderProfileImageUrl: json['senderProfileImageUrl'] as String?,
+      subjectUserId: (json['subjectUserId'] as num?)?.toInt(),
+      subjectBandId: (json['subjectBandId'] as num?)?.toInt(),
+      subjectNickname: json['subjectNickname'] as String?,
       content: json['content'] as String?,
     );
 
@@ -38,18 +41,25 @@ ChatMessagePageDto _$ChatMessagePageDtoFromJson(Map<String, dynamic> json) =>
 ChatRoomDetailDto _$ChatRoomDetailDtoFromJson(Map<String, dynamic> json) =>
     ChatRoomDetailDto(
       chatRoomId: (json['chatRoomId'] as num).toInt(),
+      type: json['type'] as String? ?? 'INQUIRY',
       inquiryStatus: json['inquiryStatus'] as String?,
-      targetBand: ChatBandDto.fromJson(
-        json['targetBand'] as Map<String, dynamic>,
-      ),
-      inquirerBand: ChatBandDto.fromJson(
-        json['inquirerBand'] as Map<String, dynamic>,
-      ),
+      targetBand: json['targetBand'] == null
+          ? null
+          : ChatBandDto.fromJson(json['targetBand'] as Map<String, dynamic>),
+      inquirerBand: json['inquirerBand'] == null
+          ? null
+          : ChatBandDto.fromJson(json['inquirerBand'] as Map<String, dynamic>),
+      participantBands:
+          (json['participantBands'] as List<dynamic>?)
+              ?.map((e) => ChatBandDto.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const [],
       myBandIds: (json['myBandIds'] as List<dynamic>)
           .map((e) => (e as num).toInt())
           .toList(),
       canWrite: json['canWrite'] as bool,
       canAnswer: json['canAnswer'] as bool,
+      canLeave: json['canLeave'] as bool?,
       recruitPostId: (json['recruitPostId'] as num?)?.toInt(),
       concertId: (json['concertId'] as num?)?.toInt(),
       concertTitle: json['concertTitle'] as String? ?? '',
@@ -66,11 +76,14 @@ ChatLastMessageDto _$ChatLastMessageDtoFromJson(Map<String, dynamic> json) =>
 ChatRoomSummaryDto _$ChatRoomSummaryDtoFromJson(Map<String, dynamic> json) =>
     ChatRoomSummaryDto(
       chatRoomId: (json['chatRoomId'] as num).toInt(),
-      direction: json['direction'] as String,
+      type: json['type'] as String? ?? 'INQUIRY',
+      direction: json['direction'] as String?,
       inquiryStatus: json['inquiryStatus'] as String?,
-      counterpartBand: ChatBandDto.fromJson(
-        json['counterpartBand'] as Map<String, dynamic>,
-      ),
+      counterpartBand: json['counterpartBand'] == null
+          ? null
+          : ChatBandDto.fromJson(
+              json['counterpartBand'] as Map<String, dynamic>,
+            ),
       lastActivityAt: DateTime.parse(json['lastActivityAt'] as String),
       concertTitle: json['concertTitle'] as String? ?? '',
       lastMessage: json['lastMessage'] == null
@@ -79,6 +92,7 @@ ChatRoomSummaryDto _$ChatRoomSummaryDtoFromJson(Map<String, dynamic> json) =>
               json['lastMessage'] as Map<String, dynamic>,
             ),
       unreadCount: _nonNegativeInt(json['unreadCount']),
+      canLeave: json['canLeave'] as bool?,
     );
 
 ChatRoomPageDto _$ChatRoomPageDtoFromJson(Map<String, dynamic> json) =>

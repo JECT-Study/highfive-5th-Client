@@ -72,6 +72,14 @@ class ChatService {
     ChatRoomDetailDto.fromJson,
   );
 
+  Future<ChatRoomDetailDto> fetchConcertRoom(int concertId) => _call(
+    () => _dio.get<Map<String, dynamic>>(
+      '$_rooms/concerts/$concertId',
+      cancelToken: _cancelToken,
+    ),
+    ChatRoomDetailDto.fromJson,
+  );
+
   /// 메시지를 최신순으로 받는다. [before]는 앞 응답의 `nextCursor`.
   Future<ChatMessagePageDto> fetchMessages(
     int roomId, {

@@ -26,7 +26,7 @@ class HighfiveApp extends ConsumerWidget {
     final pushAvailable = ref.watch(pushAvailableProvider);
     return MaterialApp.router(
       title: 'highfive',
-      theme: AppTheme.light,
+      theme: AppTheme.appDefault,
       routerConfig: router,
       builder: (context, child) {
         // 기기의 글자 크기 설정을 따르지 않는다. 디자인 토큰 크기 그대로 보인다 (docs/design-tokens.md 글자).

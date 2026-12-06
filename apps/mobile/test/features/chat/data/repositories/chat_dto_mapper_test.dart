@@ -1,8 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/core/error/app_exception.dart';
 import 'package:highfive/features/chat/data/dto/chat_dto.dart';
 import 'package:highfive/features/chat/data/repositories/chat_dto_mapper.dart';
+import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/models/chat_room_summary.dart';
 import 'package:highfive/features/chat/models/inquiry_decision.dart';
+
+import '../chat_api_stub.dart';
 
 Map<String, Object?> _room(Map<String, Object?> extra) => {
   'chatRoomId': 3,
@@ -14,6 +18,129 @@ Map<String, Object?> _room(Map<String, Object?> extra) => {
 };
 
 void main() {
+  test('공연방은 문의 밴드 없이도 서버의 라인업 순서로 참여 팀을 읽는다', () {
+    final detail = ChatRoomDetailDto.fromJson({
+      ...chatDetailJson(),
+      'type': 'CONCERT',
+      'inquiryStatus': null,
+      'targetBand': null,
+      'inquirerBand': null,
+      'recruitPostId': null,
+      'canLeave': false,
+      'participantBands': [
+        {'bandId': 9, 'name': '아홉'},
+        {'bandId': 4, 'name': null},
+        {'bandId': 7, 'name': '일곱'},
+      ],
+    });
+    expect(chatRoomKindOf(detail.type), ChatRoomKind.performance);
+    final teams = chatTeamsOf(detail);
+    expect(teams.map((team) => team.id), ['9', '4', '7']);
+    expect(teams[1].name, isNotEmpty);
+    expect(chatCanLeave(detail.type, detail.canLeave), isFalse);
+  });
+
+  test('공연방 이름은 공연 제목이고 나가기는 서버가 허용해야 가능하다', () {
+    for (final permitted in [null, false, true]) {
+      final room = chatRoomSummaryOf(
+        ChatRoomSummaryDto.fromJson(
+          _room({
+            'type': 'CONCERT',
+            'direction': null,
+            'counterpartBand': null,
+            'inquiryStatus': null,
+            'concertTitle': '연말 공연',
+            'canLeave': ?permitted,
+            'lastMessage': {'type': 'SYSTEM', 'systemType': 'LEADER_CHANGED'},
+          }),
+        ),
+      );
+      expect(room.kind, ChatRoomKind.performance);
+      expect(room.name, '연말 공연');
+      expect(room.direction, isNull);
+      expect(room.decision, isNull);
+      expect(room.canLeave, permitted == true);
+      expect(room.lastMessage, isNotEmpty);
+    }
+  });
+
+  test('이전 문의 응답은 양쪽 밴드로 명단을 구성하고 나가기를 유지한다', () {
+    final oldDetail = chatDetailJson()..remove('type');
+    final detail = ChatRoomDetailDto.fromJson(oldDetail);
+    expect(chatRoomKindOf(detail.type), ChatRoomKind.inquiry);
+    expect(chatTeamsOf(detail).map((team) => team.id), ['3', '2']);
+    expect(chatCanLeave(detail.type, detail.canLeave), isTrue);
+    expect(
+      chatRoomSummaryOf(ChatRoomSummaryDto.fromJson(_room({}))).canLeave,
+      isTrue,
+    );
+  });
+
+  test('공연 대표자 변경은 대상 팀과 새 대표자 닉네임을 표시한다', () {
+    final dto = ChatMessageDto.fromJson({
+      ...chatMessageJson(12, systemType: 'LEADER_CHANGED'),
+      'senderBandId': null,
+      'subjectUserId': 7,
+      'subjectBandId': 4,
+      'subjectNickname': '새리더',
+    });
+    const teams = [
+      InquiryTeam(id: '9', name: '아홉'),
+      InquiryTeam(id: '4', name: '넷'),
+    ];
+    expect(dto.subjectUserId, 7);
+    expect(dto.subjectBandId, 4);
+    expect(dto.subjectNickname, '새리더');
+    final message = chatMessageOf(dto, concertTeams: teams);
+    expect(message.kind, ChatMessageKind.handover);
+    expect(message.text, allOf(contains('넷'), contains('새리더')));
+    expect(message.text, isNot(contains('아홉')));
+    final inquiryMessage = chatMessageOf(dto);
+    expect(inquiryMessage.text, contains('새리더'));
+    expect(inquiryMessage.text, isNot(contains('넷')));
+  });
+
+  test('문의에 필수인 양측 팀·상대 팀·방향이 누락되면 형식 오류다', () {
+    for (final field in ['targetBand', 'inquirerBand']) {
+      final detail = ChatRoomDetailDto.fromJson({
+        ...chatDetailJson(),
+        field: null,
+      });
+      expect(() => inquiryTargetOf(detail), throwsFormatException);
+    }
+    for (final field in ['direction', 'counterpartBand']) {
+      final summary = ChatRoomSummaryDto.fromJson(_room({field: null}));
+      expect(() => chatRoomSummaryOf(summary), throwsFormatException);
+    }
+  });
+
+  test('대표자 이름 누락과 알 수 없는 시스템 알림도 표시할 수 있다', () {
+    final handover = chatMessageOf(
+      ChatMessageDto.fromJson(
+        chatMessageJson(12, systemType: 'LEADER_CHANGED'),
+      ),
+    );
+    expect(handover.kind, ChatMessageKind.handover);
+    expect(handover.text, isNotEmpty);
+    expect(handover.text, isNot(contains('null')));
+
+    final unknown = chatMessageOf(
+      ChatMessageDto.fromJson(chatMessageJson(13, systemType: 'FUTURE_EVENT')),
+    );
+    expect(unknown.kind, ChatMessageKind.system);
+    expect(unknown.text, isNotEmpty);
+  });
+
+  test('읽음 위치·참가 결정·나가기 오류는 원인에 맞는 실패 상태로 변환한다', () {
+    for (final (code, failure) in [
+      ('CHAT_007', ChatFailure.invalidReadPosition),
+      ('CHAT_008', ChatFailure.notAnswerable),
+      ('CHAT_009', ChatFailure.concertNotEnded),
+    ]) {
+      expect(chatFailureOf(ApiException(statusCode: 400, code: code)), failure);
+    }
+  });
+
   test('프로필 문의와 공고 문의가 한 응답에 있어도 각 방의 방향과 참가 상태를 유지한다', () {
     final page = ChatRoomPageDto.fromJson({
       'hasNext': false,

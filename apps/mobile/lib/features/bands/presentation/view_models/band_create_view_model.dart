@@ -6,7 +6,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../models/band_draft.dart';
 import '../../models/band_failure.dart';
-import '../../models/band_name_check_result.dart';
+import '../../models/band_options.dart';
 import '../../models/band_rules.dart';
 import '../../models/created_band.dart';
 import '../providers/band_providers.dart';
@@ -26,16 +26,8 @@ abstract class BandCreateState with _$BandCreateState {
   const factory BandCreateState({
     @Default('') String name,
 
-    /// [name]의 확인 결과. 형식 오류는 입력이 멈추면 검사기가,
-    /// 중복 여부는 "중복 확인" 버튼으로 서버가 정한다. 이름을 고치면 null.
-    BandNameCheckResult? nameCheck,
-
-    /// "중복 확인"으로 [name]을 서버에 묻는 중. 버튼은 로딩으로 보이고 다시 눌리지 않는다.
-    @Default(false) bool checkingName,
-
-    /// "중복 확인"이 실패한 이유 (연결 실패 등). 화면은 입력칸 아래에 보이고, 버튼을 다시 누를 수 있다.
-    /// 생성 실패([failure])와 따로 둔다.
-    BandFailureReason? nameCheckFailure,
+    /// 입력이 멈춘 뒤 표시할 이름 형식 오류.
+    BandNameProblem? nameProblem,
 
     /// 고른 순서대로.
     @Default(<String>[]) List<String> genreCodes,
@@ -44,14 +36,18 @@ abstract class BandCreateState with _$BandCreateState {
     /// 하나만 고른다.
     String? careerLevel,
 
-    @Default(memberCountMin) int memberCount,
-
     /// 고른 순서대로.
     @Default(<String>[]) List<String> positionCodes,
     @Default('') String positionCustomName,
 
     /// 시·도 하나.
     String? regionCode,
+
+    @Default(AsyncData<List<BandOption>>([]))
+    AsyncValue<List<BandOption>> districtOptions,
+
+    /// 시·군·구를 고른 순서. 시·도 전체는 ALL 하나만 담는다.
+    @Default(<String>[]) List<String> districtCodes,
 
     /// 필수. 최대 200자.
     @Default('') String introduction,
@@ -68,36 +64,27 @@ abstract class BandCreateState with _$BandCreateState {
 
   const BandCreateState._();
 
-  /// "중복 확인"을 누를 수 있다: 형식이 맞고, 아직 서버 결과가 없고, 묻는 중도 아니다.
-  bool get canCheckName =>
-      validateBandName(name) == null && nameCheck == null && !checkingName;
-
-  bool get nameAvailable => nameCheck == BandNameCheckResult.available;
-
   bool get genreCustomSelected =>
       genreCodes.contains(BandDraft.genreCustomCode);
 
   bool get positionCustomSelected =>
       positionCodes.contains(BandDraft.positionCustomCode);
 
-  bool get canDecreaseMemberCount => memberCount > memberCountMin;
-
-  bool get canIncreaseMemberCount => memberCount < memberCountMax;
-
-  /// 밴드 정보 1의 "다음". 이름 확인 통과, 장르 1개 이상(직접입력이면 그 값도 규칙에 맞게),
-  /// 연주 기간 선택. 팀원 수는 늘 범위 안이다.
+  /// 밴드 정보 1의 "다음". 유효한 이름, 장르 1개 이상(직접입력이면 그 값도 규칙에 맞게),
+  /// 연주 기간 선택.
   bool get canProceedBasics =>
-      nameAvailable &&
+      validateBandName(name) == null &&
       genreCodes.isNotEmpty &&
       (!genreCustomSelected || isValidCustomName(genreCustomName)) &&
       careerLevel != null;
 
-  /// 밴드 정보 2의 "다음". 포지션 1개 이상(직접입력이면 그 값도 규칙에 맞게), 지역 선택,
-  /// 소개는 1~200자 (기능명세서 4 필수. 서버는 선택으로 받는다, docs/api/band-create.md "확인 필요").
+  /// 밴드 정보 2의 "다음". 포지션 1개 이상(직접입력이면 그 값도 규칙에 맞게), 시·도와 시·군·구 선택,
+  /// 소개는 1~200자.
   bool get canProceedDetails =>
       positionCodes.isNotEmpty &&
       (!positionCustomSelected || isValidCustomName(positionCustomName)) &&
       regionCode != null &&
+      districtCodes.isNotEmpty &&
       introduction.trim().isNotEmpty &&
       introduction.length <= introductionMaxLength;
 
@@ -114,56 +101,28 @@ class BandCreateViewModel extends Notifier<BandCreateState> {
   static const nameValidationDelay = Duration(milliseconds: 500);
 
   Timer? _nameValidationTimer;
+  int _districtRequest = 0;
 
   @override
   BandCreateState build() {
-    ref.onDispose(() => _nameValidationTimer?.cancel());
+    ref.onDispose(() {
+      _nameValidationTimer?.cancel();
+      _districtRequest++;
+    });
     return const BandCreateState();
   }
 
-  /// 이름을 고치면 이전 결과는 버리고, 입력이 [nameValidationDelay]만큼 멈추면
-  /// 형식(글자·길이)을 검사한다. 서버에는 묻지 않는다 ("중복 확인" 버튼이 [checkName]).
   void changeName(String value) {
     if (state.locked || value == state.name) return;
     _nameValidationTimer?.cancel();
-    state = state.copyWith(
-      name: value,
-      nameCheck: null,
-      checkingName: false,
-      nameCheckFailure: null,
-    );
+    state = state.copyWith(name: value, nameProblem: null);
     if (value.isEmpty) return;
-    _nameValidationTimer = Timer(nameValidationDelay, _validateName);
-  }
-
-  /// 형식이 틀렸으면 이유를 담는다. 맞으면 그대로 둔다 ("중복 확인"을 누를 수 있다).
-  void _validateName() {
-    if (!ref.mounted || state.nameCheck != null) return;
-    final problem = validateBandName(state.name);
-    if (problem != null) state = state.copyWith(nameCheck: problem);
-  }
-
-  /// "중복 확인". 형식이 맞을 때만 서버에 묻는다.
-  /// 확인하는 사이 이름을 고쳤으면 늦게 온 결과는 버린다.
-  Future<void> checkName() async {
-    if (!state.canCheckName || state.locked) return;
-    _nameValidationTimer?.cancel();
-    final name = state.name;
-    state = state.copyWith(checkingName: true, nameCheckFailure: null);
-    BandNameCheckResult? result;
-    BandFailureReason? failure;
-    try {
-      result = await ref.read(bandRepositoryProvider).checkName(name);
-    } on BandFailure catch (error) {
-      failure = error.reason;
+    final problem = validateBandName(value);
+    if (problem != null) {
+      _nameValidationTimer = Timer(nameValidationDelay, () {
+        state = state.copyWith(nameProblem: problem);
+      });
     }
-    // 그 사이 이름을 고쳤다: 이 결과는 옛 이름 것이다.
-    if (!ref.mounted || state.name != name) return;
-    state = state.copyWith(
-      checkingName: false,
-      nameCheck: result,
-      nameCheckFailure: failure,
-    );
   }
 
   /// 장르 칩을 누르면 고르고, 다시 누르면 푼다.
@@ -183,16 +142,6 @@ class BandCreateViewModel extends Notifier<BandCreateState> {
     state = state.copyWith(careerLevel: code);
   }
 
-  void decreaseMemberCount() {
-    if (state.locked || !state.canDecreaseMemberCount) return;
-    state = state.copyWith(memberCount: state.memberCount - 1);
-  }
-
-  void increaseMemberCount() {
-    if (state.locked || !state.canIncreaseMemberCount) return;
-    state = state.copyWith(memberCount: state.memberCount + 1);
-  }
-
   void togglePosition(String code) {
     if (state.locked) return;
     state = state.copyWith(positionCodes: _toggle(state.positionCodes, code));
@@ -203,10 +152,56 @@ class BandCreateViewModel extends Notifier<BandCreateState> {
     state = state.copyWith(positionCustomName: value);
   }
 
-  /// 활동 지역(시·도)은 하나만.
-  void selectRegion(String code) {
-    if (state.locked) return;
-    state = state.copyWith(regionCode: code);
+  Future<void> selectRegion(String code) async {
+    if (state.locked || code == state.regionCode) return;
+    await _loadDistricts(code);
+  }
+
+  Future<void> retryDistricts() async {
+    final code = state.regionCode;
+    final options = state.districtOptions;
+    if (state.locked || code == null || options.isLoading) return;
+    if (options.asData?.value.isNotEmpty ?? false) return;
+    await _loadDistricts(code);
+  }
+
+  Future<void> _loadDistricts(String regionCode) async {
+    final request = ++_districtRequest;
+    final expiry = ref.read(bandSessionExpiryProvider);
+    final generation = expiry.sessionGeneration;
+    state = state.copyWith(
+      regionCode: regionCode,
+      districtCodes: const [],
+      districtOptions: const AsyncLoading(),
+    );
+    final options = await AsyncValue.guard(
+      () => ref.read(bandRepositoryProvider).fetchDistricts(regionCode),
+    );
+    // 같은 시·도를 다시 선택한 경우도 이전 조회 응답은 버린다.
+    if (!ref.mounted || request != _districtRequest) return;
+    if (generation != expiry.sessionGeneration) {
+      _nameValidationTimer?.cancel();
+      state = const BandCreateState();
+      return;
+    }
+    state = state.copyWith(districtOptions: options);
+  }
+
+  void toggleDistrict(String code) {
+    final options = state.districtOptions.asData?.value;
+    if (state.locked ||
+        options == null ||
+        !options.any((option) => option.code == code)) {
+      return;
+    }
+    final selected = state.districtCodes;
+    if (code == 'ALL' || selected.contains('ALL')) {
+      state = state.copyWith(
+        districtCodes: selected.contains(code) ? [] : [code],
+      );
+    } else {
+      state = state.copyWith(districtCodes: _toggle(selected, code));
+    }
   }
 
   void changeIntroduction(String value) {
@@ -242,8 +237,8 @@ class BandCreateViewModel extends Notifier<BandCreateState> {
               positionCodes: current.positionCodes,
               positionCustomName: current.positionCustomName,
               careerLevel: careerLevel,
-              memberCount: current.memberCount,
               regionCode: regionCode,
+              districtCodes: current.districtCodes,
               introduction: current.introduction,
             ),
           );
@@ -263,15 +258,7 @@ class BandCreateViewModel extends Notifier<BandCreateState> {
       state = const BandCreateState();
       return;
     }
-    state = state.copyWith(
-      creating: false,
-      created: created,
-      failure: failure,
-      // 그 사이 다른 밴드가 가져갔다: 밴드 정보 1에서 다시 확인해야 한다.
-      nameCheck: failure == BandFailureReason.nameTaken
-          ? BandNameCheckResult.duplicated
-          : state.nameCheck,
-    );
+    state = state.copyWith(creating: false, created: created, failure: failure);
   }
 
   static List<String> _toggle(List<String> codes, String code) =>

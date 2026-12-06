@@ -19,6 +19,7 @@ class BandOptionSection extends StatelessWidget {
     super.key,
     required this.title,
     required this.hint,
+    this.showRequired = true,
     required this.options,
     required this.selectedCodes,
     required this.onToggle,
@@ -32,6 +33,7 @@ class BandOptionSection extends StatelessWidget {
 
   final String title;
   final String hint;
+  final bool showRequired;
   final List<BandOption> options;
   final List<String> selectedCodes;
   final ValueChanged<String>? onToggle;
@@ -57,7 +59,7 @@ class BandOptionSection extends StatelessWidget {
     final customMessage = customSelected ? _customMessage : null;
     return AppFormSection(
       title: title,
-      required: true,
+      required: showRequired,
       hint: hint,
       children: [
         AppChipGroup(
@@ -95,10 +97,12 @@ class BandOptionsError extends StatelessWidget {
     super.key,
     required this.retryKey,
     required this.onRetry,
+    this.message = '선택 목록을 불러오지 못했어요.',
   });
 
   final Key retryKey;
   final VoidCallback onRetry;
+  final String message;
 
   @override
   Widget build(BuildContext context) {
@@ -106,7 +110,7 @@ class BandOptionsError extends StatelessWidget {
       spacing: AppSpacing.x3,
       children: [
         Text(
-          '선택 목록을 불러오지 못했어요.',
+          message,
           style: context.textStyles.body1Medium.copyWith(
             color: context.colors.labelAlternative,
           ),

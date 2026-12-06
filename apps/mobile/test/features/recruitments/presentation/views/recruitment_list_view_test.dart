@@ -12,6 +12,7 @@ import 'package:highfive/features/recruitments/presentation/views/recruitment_li
 import 'package:highfive/features/recruitments/presentation/widgets/recruit_empty_state.dart';
 import 'package:highfive/features/recruitments/presentation/widgets/recruit_post_filter_sheet.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_tag.dart';
 import 'package:highfive/shared/widgets/list/show_list_item.dart';
 
 import '../../fake_recruit_post_list_repository.dart';
@@ -78,8 +79,10 @@ Future<void> _pump(
   WidgetTester tester,
   RecruitPostListRepository repository, {
   VoidCallback? onSearch,
+  VoidCallback? onOpenFavorites,
   ValueChanged<int>? onOpenPost,
   Widget Function(int)? bandInquiryAction,
+  ValueChanged<int>? onOpenBand,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -91,8 +94,10 @@ Future<void> _pump(
         theme: AppTheme.light,
         home: RecruitmentListView(
           onSearch: onSearch,
+          onOpenFavorites: onOpenFavorites,
           onOpenPost: onOpenPost,
           bandInquiryAction: bandInquiryAction,
+          onOpenBand: onOpenBand,
         ),
       ),
     ),
@@ -117,12 +122,12 @@ void main() {
         .widgetList<ShowListItem>(find.byType(ShowListItem))
         .toList();
     expect(cards, hasLength(2));
-    expect(cards[0].statusTags, ['D-10']);
+    expect(cards[0].statusTags, [(label: 'D-10', style: AppTagStyle.outlined)]);
     expect(cards[0].details, ['서울 마포구', '연주 1~3년']);
     expect(cards[0].summary, '2팀 더 모집');
     expect(cards[0].tags, ['록', '인디']);
     expect(cards[0].bookmarked, isFalse);
-    expect(cards[1].statusTags, ['마감']);
+    expect(cards[1].statusTags, [(label: '마감', style: AppTagStyle.neutral)]);
     expect(cards[1].bookmarked, isTrue);
   });
 
@@ -219,6 +224,21 @@ void main() {
     );
   });
 
+  testWidgets('저장 아이콘은 onOpenFavorites를 부르고, 없으면 아이콘도 없다', (tester) async {
+    var opened = 0;
+    await _pump(
+      tester,
+      FakeRecruitPostListRepository(),
+      onOpenFavorites: () => opened++,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('recruitList_favorites')));
+    expect(opened, 1);
+
+    await _pump(tester, FakeRecruitPostListRepository());
+    expect(find.byKey(const ValueKey('recruitList_favorites')), findsNothing);
+  });
+
   testWidgets('공고 카드를 누르면 그 공고 ID로 onOpenPost를 부른다', (tester) async {
     final opened = <int>[];
     await _pump(
@@ -245,8 +265,9 @@ void main() {
     expect(searched, 1);
   });
 
-  testWidgets('팀 탭은 팀 정보와 해당 밴드의 문의 동작을 보인다', (tester) async {
+  testWidgets('팀 탭은 팀 정보와 문의 동작을 보이고, 팀을 누르면 밴드 프로필을 연다', (tester) async {
     int? target;
+    int? opened;
     await _pump(
       tester,
       FakeRecruitPostListRepository(
@@ -269,6 +290,7 @@ void main() {
         icon: const Icon(Icons.chat),
         onPressed: () => target = id,
       ),
+      onOpenBand: (id) => opened = id,
     );
 
     expect(find.byKey(const ValueKey('inquire_9')), findsNothing);
@@ -283,6 +305,9 @@ void main() {
     expect(row.showBookmark, isFalse);
     await tester.tap(find.byKey(const ValueKey('inquire_9')));
     expect(target, 9);
+    expect(opened, isNull);
+    await tester.tap(find.byType(ShowListItem));
+    expect(opened, 9);
   });
 
   testWidgets('필터 시트 개수는 칩을 빠르게 눌러도 마지막 조건만 묻는다', (tester) async {

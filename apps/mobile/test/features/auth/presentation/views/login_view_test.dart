@@ -17,6 +17,7 @@ import 'package:highfive/features/auth/models/social_provider.dart';
 import 'package:highfive/features/auth/presentation/providers/auth_providers.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/views/login_view.dart';
+import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
@@ -61,9 +62,10 @@ class _FakeGoogleAuthService extends GoogleAuthService {
 
 Future<void> _pump(
   WidgetTester tester,
-  AuthService service, [
+  AuthService service, {
   KakaoAuthService? kakao,
-]) async {
+  ThemeData? theme,
+}) async {
   FlutterSecureStorage.setMockInitialValues({});
   await tester.pumpWidget(
     ProviderScope(
@@ -81,7 +83,7 @@ Future<void> _pump(
         ),
       ],
       child: MaterialApp(
-        theme: AppTheme.light,
+        theme: theme ?? AppTheme.light,
         home: LoginView(onViewTerm: (_) {}),
       ),
     ),
@@ -108,6 +110,41 @@ const _response = LoginResponseDto(
 );
 
 void main() {
+  for (final theme in [AppTheme.light, AppTheme.concertDark]) {
+    testWidgets('로그인 버튼과 안내 글자가 ${theme.brightness.name} 테마의 역할 색을 쓴다', (
+      tester,
+    ) async {
+      await _pump(tester, _FakeAuthService(), theme: theme);
+
+      final colors = theme.extension<AppColors>()!;
+      for (final provider in SocialProvider.values) {
+        final button = _buttonFinder(provider);
+        final material = tester.widget<Material>(
+          find.descendant(of: button, matching: find.byType(Material)),
+        );
+        final label = tester.widget<Text>(
+          find.descendant(of: button, matching: find.byType(Text)),
+        );
+        if (provider == SocialProvider.kakao) {
+          expect(material.color, colors.brandedActionFill);
+          expect(label.style!.color, colors.brandedActionForeground);
+        } else {
+          expect(material.color, colors.raisedSurface);
+          expect(label.style!.color, colors.outlinedActionText);
+          final shape = material.shape! as RoundedRectangleBorder;
+          expect(shape.side.color, colors.outlinedActionBorder);
+        }
+      }
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Text && widget.style?.color == colors.mutedCaption,
+        ),
+        findsNWidgets(2),
+      );
+    });
+  }
+
   testWidgets('카카오·Apple·Google 버튼을 순서대로 보여준다', (tester) async {
     await _pump(tester, _FakeAuthService());
 
@@ -187,7 +224,7 @@ void main() {
   }
 
   testWidgets('카카오 로그인을 취소하면 오류 안내 없이 버튼 로딩이 풀린다', (tester) async {
-    await _pump(tester, _FakeAuthService(), _FakeKakaoAuthService(null));
+    await _pump(tester, _FakeAuthService(), kakao: _FakeKakaoAuthService(null));
 
     await tester.tap(_buttonFinder(SocialProvider.kakao));
     await tester.pumpAndSettle();

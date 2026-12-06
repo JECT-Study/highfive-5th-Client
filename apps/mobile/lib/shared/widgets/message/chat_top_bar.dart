@@ -78,7 +78,7 @@ class ChatTopBar extends StatelessWidget implements PreferredSizeWidget {
       String tooltip,
       VoidCallback? onPressed,
     ) => AppIconButton(
-      icon: AppIcon(icon, color: colors.gray800),
+      icon: AppIcon(icon, color: colors.iconNormal),
       tooltip: tooltip,
       onPressed: onPressed,
     );

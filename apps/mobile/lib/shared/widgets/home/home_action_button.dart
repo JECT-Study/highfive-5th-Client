@@ -6,7 +6,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../app_icon.dart';
 
-/// Figma 홈 섹션 `Btn`의 `Property 1`: addBtn → add(진한 바탕 + 더하기), searchBtn → search(테두리 + 검색).
+/// Figma 홈 섹션 `Btn`의 더하기·검색 바로가기.
 enum HomeActionButtonType { add, search }
 
 /// Figma `Btn` (홈). 홈 위쪽에 둘씩 나란히 놓는 큰 바로가기 버튼 (공연 열기·공연 찾기).
@@ -31,15 +31,15 @@ class HomeActionButton extends StatelessWidget {
     final colors = context.colors;
     final (background, foreground, border, icon) = switch (type) {
       HomeActionButtonType.add => (
-        colors.labelNormal,
-        colors.staticWhite,
+        colors.shortcutFill,
+        colors.shortcutForeground,
         BorderSide.none,
         AppIcons.add,
       ),
       HomeActionButtonType.search => (
-        colors.backgroundNormal,
+        colors.raisedSurface,
         colors.labelNormal,
-        BorderSide(color: colors.labelNormal),
+        BorderSide(color: colors.shortcutOutline),
         AppIcons.search,
       ),
     };

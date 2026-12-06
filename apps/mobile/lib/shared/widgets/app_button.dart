@@ -10,8 +10,8 @@ enum AppButtonVariant { fill, weak, danger }
 
 /// 버튼 크기 (Figma Btn `Property`).
 /// large(XL) = 화면·시트 하단, medium(XS) = 나란히 두는 버튼, small(Mini) = 메시지 안,
-/// floating = 화면 위에 떠 있는 대표 행동 (예: + 글쓰기).
-enum AppButtonSize { large, medium, small, floating }
+/// compactLarge = 가로로 나란히 두는 50px 하단 버튼, floating = 화면 위에 떠 있는 대표 행동.
+enum AppButtonSize { large, compactLarge, medium, small, floating }
 
 /// Figma `Btn` 공통 버튼.
 ///
@@ -59,7 +59,7 @@ class AppButton extends StatelessWidget {
       size: size,
       enabled: _enabled,
     );
-    final metrics = _ButtonMetrics.of(size);
+    final metrics = _ButtonMetrics.of(size, variant);
 
     final Widget content = loading
         ? _LoadingDots(color: style.foreground)
@@ -114,7 +114,13 @@ class AppButton extends StatelessWidget {
               height: metrics.height,
               child: Padding(
                 padding: metrics.padding,
-                child: Center(widthFactor: 1, child: content),
+                // 높이가 정해지지 않은 크기(floating)는 내용 높이만큼만 차지한다.
+                // 아니면 Scaffold의 floatingActionButton 자리처럼 느슨한 제약에서 세로로 늘어난다.
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: metrics.height == null ? 1 : null,
+                  child: content,
+                ),
               ),
             ),
           ),
@@ -141,12 +147,22 @@ class _ButtonMetrics {
   final double radius;
   final double iconSize;
 
-  static _ButtonMetrics of(AppButtonSize size) => switch (size) {
-    AppButtonSize.large => const _ButtonMetrics(
-      height: AppButtonTokens.largeHeight,
-      padding: EdgeInsets.symmetric(horizontal: AppButtonTokens.largePaddingX),
+  static _ButtonMetrics of(
+    AppButtonSize size,
+    AppButtonVariant variant,
+  ) => switch (size) {
+    AppButtonSize.large || AppButtonSize.compactLarge => _ButtonMetrics(
+      height: size == AppButtonSize.compactLarge
+          ? AppButtonTokens.compactLargeHeight
+          : AppButtonTokens.largeHeight,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppButtonTokens.largePaddingX,
+      ),
       gap: AppButtonTokens.largeGap,
-      radius: AppButtonTokens.largeRadius,
+      radius:
+          size == AppButtonSize.compactLarge && variant == AppButtonVariant.weak
+          ? AppButtonTokens.mediumRadius
+          : AppButtonTokens.largeRadius,
       iconSize: AppButtonTokens.iconSize,
     ),
     AppButtonSize.medium => const _ButtonMetrics(
@@ -201,7 +217,9 @@ class _ButtonStyle {
   }) {
     // Figma: danger는 XL만 빨간 바탕이고, XS·Mini는 빨간 테두리 + 빨간 글자다.
     final outlinedDanger =
-        variant == AppButtonVariant.danger && size != AppButtonSize.large;
+        variant == AppButtonVariant.danger &&
+        size != AppButtonSize.large &&
+        size != AppButtonSize.compactLarge;
     final filled =
         variant == AppButtonVariant.fill ||
         (variant == AppButtonVariant.danger && !outlinedDanger);
@@ -211,8 +229,8 @@ class _ButtonStyle {
     if (!enabled) {
       return filled
           ? _ButtonStyle(
-              background: colors.interactionInactive,
-              foreground: colors.staticWhite,
+              background: colors.disabledActionFill,
+              foreground: colors.disabledActionForeground,
               text: text,
             )
           : _ButtonStyle(
@@ -232,8 +250,8 @@ class _ButtonStyle {
     }
     return switch (variant) {
       AppButtonVariant.fill => _ButtonStyle(
-        background: colors.labelStrong,
-        foreground: colors.staticWhite,
+        background: colors.actionFill,
+        foreground: colors.actionForeground,
         text: text,
       ),
       AppButtonVariant.danger => _ButtonStyle(
@@ -242,12 +260,12 @@ class _ButtonStyle {
         text: text,
       ),
       AppButtonVariant.weak => _ButtonStyle(
-        background: colors.backgroundNormal,
+        background: colors.raisedSurface,
         // Figma: 떠 있는 Weak만 본문색, 나머지 Weak는 보조 본문색.
         foreground: size == AppButtonSize.floating
             ? colors.labelNormal
-            : colors.labelNeutral,
-        border: colors.lineNeutral,
+            : colors.weakActionForeground,
+        border: colors.weakActionBorder,
         text: text,
       ),
     };
@@ -261,6 +279,7 @@ class _ButtonStyle {
   }) => switch (size) {
     AppButtonSize.large ||
     AppButtonSize.floating => emphasized ? s.title2Bold : s.title2Regular,
+    AppButtonSize.compactLarge => emphasized ? s.title2Bold : s.body1Medium,
     AppButtonSize.medium => emphasized ? s.body1Bold : s.body1Medium,
     AppButtonSize.small => emphasized ? s.body1SemiBold : s.body1Medium,
   };

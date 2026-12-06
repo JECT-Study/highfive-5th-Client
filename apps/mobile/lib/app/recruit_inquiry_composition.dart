@@ -22,12 +22,14 @@ class RecruitInquiryComposition extends ConsumerWidget {
     required this.onBack,
     required this.onEdit,
     required this.onOpenRoom,
+    this.onOpenBand,
   });
 
   final int? recruitPostId;
   final VoidCallback onBack;
   final Future<void> Function(int concertId, int postId) onEdit;
   final ValueChanged<String> onOpenRoom;
+  final ValueChanged<int>? onOpenBand;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,6 +37,7 @@ class RecruitInquiryComposition extends ConsumerWidget {
       recruitPostId: recruitPostId,
       onBack: onBack,
       onEdit: onEdit,
+      onOpenBand: onOpenBand,
       onInquire: (post) async {
         final repository = ref.read(chatRemoteRepositoryProvider);
         final room = await showAppBottomSheet<String>(

@@ -16,6 +16,7 @@ class RecruitPostSummary {
     required this.joinedTeamCount,
     required this.recruitTeamCount,
     required this.favorite,
+    this.performDate,
   });
 
   final int recruitPostId;
@@ -50,6 +51,9 @@ class RecruitPostSummary {
   /// 내가 찜했다.
   final bool favorite;
 
+  /// 공연 날짜 (서버 `LocalDate`, 예: `2026-12-20`). 홈 카드가 `12.20(일)`로 보인다. null이면 미정.
+  final String? performDate;
+
   /// `N팀 더 모집`의 N. 다 찼으면 0.
   int get remainingTeamCount => recruitTeamCount > joinedTeamCount
       ? recruitTeamCount - joinedTeamCount
@@ -81,5 +85,6 @@ class RecruitPostSummary {
         joinedTeamCount: joinedTeamCount,
         recruitTeamCount: recruitTeamCount,
         favorite: favorite ?? this.favorite,
+        performDate: performDate,
       );
 }

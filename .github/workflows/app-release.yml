@@ -10,6 +10,11 @@ on:
     paths:
       - 'apps/mobile/**'
   workflow_dispatch:
+    inputs:
+      testflight_only:
+        description: 'iOS TestFlight만 업로드'
+        type: boolean
+        default: false
 
 concurrency:
   group: app-release-${{ github.ref }}
@@ -22,6 +27,7 @@ env:
 
 jobs:
   android:
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.testflight_only }}
     runs-on: ubuntu-latest
     defaults:
       run:

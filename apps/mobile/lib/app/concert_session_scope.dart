@@ -12,6 +12,7 @@ import '../features/performances/presentation/providers/concert_participants_pro
 import '../features/performances/presentation/providers/concert_recruit_post_providers.dart';
 import '../features/performances/presentation/providers/my_concerts_providers.dart';
 import '../features/recruitments/presentation/providers/recruit_post_providers.dart';
+import '../features/schedules/presentation/providers/schedule_providers.dart';
 import 'concert_lineup_session.dart';
 import 'dev_mock_concert_session.dart';
 import 'providers.dart';
@@ -41,6 +42,12 @@ class ConcertSessionScope extends ConsumerWidget {
         // 알림 화면을 열 때만 만든다.
         notificationRepositoryProvider.overrideWith(
           (ref) => ref.watch(sessionNotificationRepositoryProvider),
+        ),
+        scheduleConcertRepositoryProvider.overrideWithValue(repository),
+        scheduleParticipantsRepositoryProvider.overrideWithValue(repository),
+        // 로그인 세션이 바뀌면 일정 화면 상태를 버린다. 일정 탭을 열 때만 만든다.
+        scheduleRepositoryProvider.overrideWith(
+          (ref) => ref.watch(sessionScheduleRepositoryProvider),
         ),
         if (repository is ConcertLineupSession)
           lineupRepositoryProvider.overrideWithValue(repository.lineup),

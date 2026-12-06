@@ -8,6 +8,7 @@ import 'app_radius.dart';
 /// Button (Figma `Btn`). 크기 이름은 Figma Property: XL → large, XS → medium, Mini → small.
 abstract final class AppButtonTokens {
   static const largeHeight = 52.0;
+  static const compactLargeHeight = 50.0;
   static const mediumHeight = 42.0;
   static const smallHeight = 32.0;
 
@@ -194,6 +195,7 @@ abstract final class AppProgressTokens {
   static const barPaddingBottom = 18.0;
   static const segmentHeight = 4.0;
   static const segmentGap = 4.0;
+  static const compactSegmentGap = 6.0;
   static const segmentRadius = 2.0;
 }
 

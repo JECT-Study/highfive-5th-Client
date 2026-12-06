@@ -11,7 +11,7 @@ import '../../../../shared/widgets/message/post_link_bar.dart';
 import '../../../../shared/widgets/message/system_message.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_chip_group.dart';
-import '../../../../shared/widgets/app_dialog.dart';
+import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/chat_room.dart';
@@ -19,6 +19,7 @@ import '../providers/chat_providers.dart';
 import '../view_models/chat_command_view_model.dart';
 import '../view_models/chat_leave_view_model.dart';
 import '../widgets/chat_read_boundary.dart';
+import '../widgets/chat_leave_confirmation.dart';
 import '../widgets/chat_status.dart';
 
 /// Layout: 상단 바/공고 띠, 메시지 ListView 하나, SafeArea 안의 입력창.
@@ -31,6 +32,7 @@ class ChatRoomView extends ConsumerStatefulWidget {
     required this.onBack,
     this.onViewPost,
     this.onMore,
+    this.onLeft,
     this.demoControls,
     this.decisionBuilder,
     this.resultBuilder,
@@ -40,6 +42,7 @@ class ChatRoomView extends ConsumerStatefulWidget {
   final VoidCallback onBack;
   final ValueChanged<InquiryTarget>? onViewPost;
   final VoidCallback? onMore;
+  final VoidCallback? onLeft;
   final Widget? demoControls;
   final Widget Function(BuildContext, ChatRoom)? decisionBuilder;
   final Widget Function(BuildContext, ChatRoom)? resultBuilder;
@@ -106,31 +109,6 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
     ),
   );
 
-  Future<void> _confirmLeave(
-    String roomId,
-    bool Function() isCurrentSession,
-  ) async {
-    final route = ModalRoute.of(context);
-    bool isCurrentRoom() =>
-        mounted &&
-        route?.isCurrent == true &&
-        widget.roomId == roomId &&
-        isCurrentSession();
-    if (!isCurrentRoom() || ref.read(chatLeaveProvider(roomId)).isLoading) {
-      return;
-    }
-    final confirmed = await showAppDialog(
-      context,
-      title: '채팅방에서 나갈까요?',
-      message: '내 메시지함에서 이 대화를 숨겨요. 새 메시지가 오면 다시 표시돼요.',
-      confirmLabel: '나가기',
-      cancelLabel: '취소',
-    );
-    if (!confirmed || !isCurrentRoom()) return;
-    final left = await ref.read(chatLeaveProvider(roomId).notifier).leave();
-    if (left && isCurrentRoom()) widget.onBack();
-  }
-
   @override
   Widget build(BuildContext context) {
     ref.listen(chatRepositoryProvider, (_, _) => _clearDraft());
@@ -145,8 +123,6 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
       }
     });
     final repository = ref.watch(chatRepositoryProvider);
-    bool isCurrentSession() =>
-        identical(repository, ref.read(chatRepositoryProvider));
     final roomState = ref.watch(chatRoomProvider(widget.roomId));
     final command = ref.watch(chatCommandProvider);
     final commandError = command.error;
@@ -171,6 +147,16 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
         final messageIds = room.messages.map((message) => message.id).toSet();
         _messageRows.removeWhere((id, _) => !messageIds.contains(id));
         final host = room.isHostSide;
+        final canLeave = room.access.canLeave && repository != null;
+        void confirmLeave() => confirmChatRoomLeave(
+          context,
+          ref,
+          roomId: room.id,
+          isCurrentRoom: () =>
+              widget.roomId == room.id &&
+              identical(repository, ref.read(chatRepositoryProvider)),
+          onLeft: widget.onLeft ?? widget.onBack,
+        );
         final chooseBand =
             room.access.canSend && room.access.senderBandRequired;
         final teams = [room.target.host, room.target.applicant];
@@ -194,12 +180,10 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
             backTooltip: '뒤로',
             onBack: widget.onBack,
             moreTooltip: widget.onMore == null ? '채팅방 나가기' : '더보기',
-            onMore:
-                widget.onMore ??
-                (repository == null || leave.isLoading
-                    ? null
-                    : () => _confirmLeave(room.id, isCurrentSession)),
-            showMore: widget.onMore != null || repository != null,
+            onMore: canLeave && !leave.isLoading
+                ? widget.onMore ?? confirmLeave
+                : null,
+            showMore: canLeave,
           ),
           body: SafeArea(
             top: false,
@@ -321,73 +305,73 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                             }),
                     ),
                   ),
-                if (leave.hasError && repository != null)
+                if (leave.hasError)
                   ChatStatus(
                     error: leave.error!,
                     fallbackMessage: '채팅방에서 나가지 못했어요. 다시 시도해 주세요.',
-                    onRetry: () => _confirmLeave(room.id, isCurrentSession),
+                    onRetry: canLeave ? confirmLeave : null,
                   ),
                 if (widget.commandStatus != null) widget.commandStatus!,
                 Padding(
                   padding: const EdgeInsets.all(AppSpacing.x5),
-                  child: Semantics(
-                    label: '메시지 입력',
-                    child: MessageInputBar(
-                      key: const ValueKey('chat_input'),
-                      controller: _input,
-                      hintText: room.access.canSend
-                          ? '궁금한 점을 입력해 주세요.'
-                          : '대표자만 메시지를 보낼 수 있어요.',
-                      sendLabel: '보내기',
-                      enabled: room.access.canSend && !command.isLoading,
-                      disabledIndicator: room.access.canSend
-                          ? null
-                          : const AppIcon(AppIcons.lock),
-                      onSend:
-                          command.isLoading || !room.access.canSend || needsBand
-                          ? null
-                          : () async {
-                              if (!mounted ||
-                                  widget.roomId != room.id ||
-                                  (chooseBand &&
-                                      _senderBandId != senderBandId) ||
-                                  !identical(
-                                    repository,
-                                    ref.read(chatRepositoryProvider),
-                                  )) {
-                                return;
-                              }
-                              final text = _input.text;
-                              final sent = await ref
-                                  .read(chatCommandProvider.notifier)
-                                  .send(
-                                    room.id,
-                                    text,
-                                    expectedRevision: room.access.roleRevision,
-                                    bandId: senderBandId,
-                                  );
-                              if (sent &&
-                                  mounted &&
-                                  widget.roomId == room.id &&
-                                  identical(
-                                    repository,
-                                    ref.read(chatRepositoryProvider),
-                                  ) &&
-                                  repository!.roleRevision ==
-                                      room.access.roleRevision &&
-                                  _input.text == text) {
-                                _input.clear();
-                                WidgetsBinding.instance.addPostFrameCallback((
-                                  _,
-                                ) {
-                                  if (mounted && _scroll.hasClients) {
-                                    _scroll.jumpTo(0);
-                                  }
-                                });
-                              }
-                            },
-                    ),
-                  ),
+                  child: !room.access.canSend
+                      ? const AppNotice(
+                          key: ValueKey('inquiry_chat_read_only'),
+                          message: '대표자만 메시지를 보낼 수 있어요.',
+                          icon: AppIcon(AppIcons.lock),
+                        )
+                      : Semantics(
+                          label: '메시지 입력',
+                          child: MessageInputBar(
+                            key: const ValueKey('chat_input'),
+                            controller: _input,
+                            hintText: '궁금한 점을 입력해 주세요.',
+                            sendLabel: '보내기',
+                            enabled: !command.isLoading,
+                            onSend: command.isLoading || needsBand
+                                ? null
+                                : () async {
+                                    if (!mounted ||
+                                        widget.roomId != room.id ||
+                                        (chooseBand &&
+                                            _senderBandId != senderBandId) ||
+                                        !identical(
+                                          repository,
+                                          ref.read(chatRepositoryProvider),
+                                        )) {
+                                      return;
+                                    }
+                                    final text = _input.text;
+                                    final sent = await ref
+                                        .read(chatCommandProvider.notifier)
+                                        .send(
+                                          room.id,
+                                          text,
+                                          expectedRevision:
+                                              room.access.roleRevision,
+                                          bandId: senderBandId,
+                                        );
+                                    if (sent &&
+                                        mounted &&
+                                        widget.roomId == room.id &&
+                                        identical(
+                                          repository,
+                                          ref.read(chatRepositoryProvider),
+                                        ) &&
+                                        repository!.roleRevision ==
+                                            room.access.roleRevision &&
+                                        _input.text == text) {
+                                      _input.clear();
+                                      WidgetsBinding.instance
+                                          .addPostFrameCallback((_) {
+                                            if (mounted && _scroll.hasClients) {
+                                              _scroll.jumpTo(0);
+                                            }
+                                          });
+                                    }
+                                  },
+                          ),
+                        ),
                 ),
               ],
             ),

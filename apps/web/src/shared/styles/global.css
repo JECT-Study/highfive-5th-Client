@@ -15,10 +15,14 @@
   margin: 0;
 }
 
-body {
-  font: var(--text-body1-regular);
+body,
+[data-theme='concert-dark'] {
   color: var(--color-label-normal);
   background: var(--color-background-normal);
+}
+
+body {
+  font: var(--text-body1-regular);
 }
 
 #root {
