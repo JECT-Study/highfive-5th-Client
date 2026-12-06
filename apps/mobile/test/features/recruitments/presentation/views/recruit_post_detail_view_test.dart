@@ -88,6 +88,7 @@ Future<List<String>> _pump(
             onBack: () => events.add('back'),
             onEdit: (concertId, postId) async =>
                 events.add('edit $concertId $postId'),
+            onOpenBand: (bandId) => events.add('band $bandId'),
           ),
         ),
       ),
@@ -121,6 +122,14 @@ void main() {
     expect(find.byKey(RecruitPostDetailView.favoriteKey), findsOneWidget);
     expect(find.byKey(RecruitPostDetailView.manageKey), findsNothing);
     expect(find.text('문의하기'), findsOneWidget);
+  });
+
+  testWidgets('참여 밴드를 누르면 그 밴드의 프로필을 연다', (tester) async {
+    final events = await _pump(tester, _Posts(recruitPostDetailSample()));
+
+    await tester.tap(find.byKey(const ValueKey('recruitPostDetail_band_2')));
+
+    expect(events, ['band 2']);
   });
 
   testWidgets('마감 공고: 마감 태그와 꺼진 버튼을 보인다 (1959:19283)', (tester) async {

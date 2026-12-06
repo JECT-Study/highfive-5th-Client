@@ -27,6 +27,7 @@ enum AppIcons {
   ticket('assets/icons/ticket.svg'), // ticket
   add('assets/icons/add.svg'), // add24
   share('assets/icons/share.svg'), // share
+  play('assets/icons/play.svg'), // play (Weight=Fill, 영상 썸네일)
   closeCircle(
     'assets/icons/close_circle.svg',
     keepsOwnColors: true,

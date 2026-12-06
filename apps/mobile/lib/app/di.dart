@@ -7,6 +7,7 @@ import '../core/di/locator.dart';
 import '../core/network/auth_interceptor.dart';
 import '../core/network/dio_client.dart';
 import '../core/network/session_expiry.dart';
+import '../core/sdk/link_opener.dart';
 import '../core/sdk/photo_picker.dart';
 import '../core/sdk/share_sheet.dart';
 import '../core/storage/secure_store.dart';
@@ -20,7 +21,10 @@ import '../features/auth/data/services/kakao_auth_service.dart';
 import '../features/auth/data/services/profile_service.dart';
 import '../features/auth/data/services/terms_service.dart';
 import '../features/bands/data/repositories/band_join_repository.dart';
+import '../features/bands/data/repositories/band_profile_repository.dart';
 import '../features/bands/data/repositories/band_repository.dart';
+import '../features/bands/data/repositories/remote_band_profile_repository.dart';
+import '../features/bands/data/services/band_profile_service.dart';
 import '../features/bands/data/services/band_service.dart';
 import '../features/chat/data/repositories/chat_repository.dart';
 import '../features/chat/data/repositories/remote_chat_repository.dart';
@@ -190,7 +194,16 @@ void setupDi(AppEnv env) {
               getIt<ConcertCreationService>(),
               getIt<RemoteHostBandRepository>(),
             ),
-    );
+    )
+    // 밴드 프로필·내 밴드 목록 (docs/api/band-profile.md). 코드 표시 이름은 BandRepository의 선택지를 같이 쓴다.
+    ..registerLazySingleton(() => BandProfileService(getIt<Dio>()))
+    ..registerLazySingleton<BandProfileRepository>(
+      () => RemoteBandProfileRepository(
+        getIt<BandProfileService>(),
+        getIt<BandRepository>(),
+      ),
+    )
+    ..registerLazySingleton(LinkOpener.new);
 }
 
 /// 재설치 후 첫 실행이면 키체인에 남은 세션을 지운다. `setupDi` 다음, 화면을 띄우기 전에 부른다.
