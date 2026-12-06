@@ -66,7 +66,7 @@ lib/
     └── <feature>/                   auth · bands · performances · recruitments · venues
         │                            · ticketing · payments · settlements · chat
         │                            · uploads (사진을 저장소에 올리기. 개인·밴드 프로필이 repositories를 같이 쓴다)
-        │                            · schedules (공연 일정. API가 없어 로그인 세션 동안 앱이 기억한다, docs/api/concert-schedule.md)
+        │                            · schedules (공연 일정, docs/api/concert-schedule.md)
         ├── models/                  도메인 모델. 화면이 쓰는 모양
         │   ├── performance.dart           freezed 클래스
         │   └── performance_status.dart    enum

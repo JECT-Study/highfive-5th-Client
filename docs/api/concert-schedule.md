@@ -1,10 +1,8 @@
 # 공연 일정 (달력·일정 등록·수정·삭제)
 
 - 기능명세서 28 (JECT-204): 공연 날짜와 준비·합주·리허설·회의 일정을 날짜를 골라 등록하고, 월별로 본다.
-- **일정 API가 아직 없다** (2026-12-03 dev Swagger `https://dev-api.highfive-app.link/v3/api-docs` 확인, 일정·캘린더 경로 없음).
-  그래서 앱은 등록한 일정을 **로그인 세션 동안만** 기억한다 (`SessionScheduleRepository`). 앱을 다시 켜거나 계정을 바꾸면 사라지고,
-  다른 사람이 등록한 일정은 보이지 않는다. 개발 빌드는 공연마다 다른 사람 예시 일정 2개(`[예시]`)를 넣어 "남의 일정" 화면을 볼 수 있게 한다.
-- 서버 API가 생기면 `SessionScheduleRepository`만 서버 호출로 바꾼다. 화면·ViewModel은 `ScheduleRepository` 계약만 본다.
+- dev 서버: `https://dev-api.highfive-app.link` (Swagger `/swagger-ui/index.html`). 2026-12-06 Swagger 기준으로 연결했다.
+- `RemoteScheduleRepository` → `ScheduleService`. 화면·ViewModel은 `ScheduleRepository` 계약만 본다. 캐시는 없고, 등록·수정·삭제가 끝나면 `changes`로 알려 열린 일정 탭·상세가 다시 읽는다.
 
 ## 명세 요약
 
@@ -26,52 +24,72 @@
 
 1. 일정 탭: 칩 → `‹ 10월 ›` 달 이동 → 그 달 카드. 공연 날(공연 상세의 `performDate`)은 진한 카드로 전체 칩에만 보이고 누르지 않는다.
    오늘 일정도 진한 테두리(`ShowDateCard` today). 오른쪽 아래 **+ 일정 등록**은 일정 탭에서만 보인다.
-2. 카드를 누르면 상세. 상세는 날짜·시간·장소(이름 + 주소)·메모·등록한 사람(닉네임·팀·등록 날짜).
+2. 카드를 누르면 상세. 상세는 날짜·시간·장소·메모·등록한 사람(닉네임·팀).
 3. 내 일정: **삭제하기**(확인 시트) · **수정하기**(같은 폼을 일정 값으로 채운 화면, 버튼 **수정 완료**). 남의 일정: **닫기**.
 4. 등록·수정·삭제하면 열려 있는 일정 탭과 상세가 저장소 알림(`changes`)으로 다시 읽는다. 폼을 닫은 뒤 끝난 저장도 목록에 반영된다.
 
-## 서버에 기대하는 API (제안, BE와 맞출 것)
+## API
 
-공연 피드(`/concerts/{id}/feeds`)와 같은 모양으로 가정했다. 앱 모델은 아래 필드를 쓴다.
-
-| 메서드 | 경로 | 설명 |
+| 메서드 | 경로 | 앱에서 부르는 때 |
 | --- | --- | --- |
-| GET | `/api/v1/concerts/{concertId}/schedules?yearMonth=2026-10` | 그 달 일정 (볼 수 있는 것만: 전체 공개 + 내 팀 공개) |
-| GET | `/api/v1/schedules/{scheduleId}` | 상세 |
-| POST | `/api/v1/concerts/{concertId}/schedules` | 등록 → 201 `{scheduleId}` |
-| PUT | `/api/v1/schedules/{scheduleId}` | 수정 (전체 교체, 본인만) |
-| DELETE | `/api/v1/schedules/{scheduleId}` | 삭제 (본인만) |
+| GET | `/api/v1/concerts/{concertId}/schedules?yearMonth=2026-12&scope=ALL` | 일정 탭을 열 때, 달을 옮길 때, 등록·수정·삭제 뒤 |
+| GET | `/api/v1/schedules/{scheduleId}` | 상세·수정 화면 |
+| POST | `/api/v1/concerts/{concertId}/schedules` | 등록하기 → 201 `{scheduleId}` |
+| PUT | `/api/v1/schedules/{scheduleId}` | 수정 완료 (전체 교체: 안 보낸 시간·장소·메모는 지워진다) |
+| DELETE | `/api/v1/schedules/{scheduleId}` | 삭제 확인 시트의 삭제 |
 
-요청 본문 (등록·수정):
+- 목록은 달마다 `scope=ALL`(전체 공개 + 우리 팀 일정)로 한 번 읽는다. **우리 팀** 칩은 그 결과에서 `visibility=TEAM`만 고른다 (서버 `scope=TEAM`과 같은 결과라 요청을 더 보내지 않는다).
+- 정렬은 서버 순서(날짜 → 시작 시간(없으면 맨 앞) → 등록 순)를 그대로 쓴다. 응답의 `performDate`·`startTime`(공연 날)은 쓰지 않고, 공연 날 카드는 공연 상세 값으로 그린다.
 
-| 필드 | 타입 | 필수 | 앱 검증 |
+요청 본문 (등록·수정, `ScheduleWriteRequestDto`):
+
+| 필드 | 타입 | 필수 | 앱 |
 | --- | --- | --- | --- |
-| title | String | O | 1~50자 |
-| type | String | O | `JAM`(합주) / `REHEARSAL`(리허설) / `MEETING`(회의) / `ETC`(기타) — 코드는 가정 |
-| date | LocalDate | O | 제한 없음 (지난 날짜도 기록) |
-| startTime / endTime | LocalTime? | | 끝만 있을 수 없고, 끝 > 시작. 30분 단위로 고른다 |
+| title | String | O | 1~50자 (서버 100). 앞뒤 공백은 빼고 보낸다 |
+| kind | String | O | `PRACTICE` 합주 / `REHEARSAL` 리허설 / `MEETING` 회의 / `ETC` 기타 |
+| date | LocalDate | O | `2026-12-05`. 등록은 오늘부터만 고를 수 있다(서버 `CONCERT_015`). 수정은 지난 날짜도 된다 |
 | visibility | String | O | `ALL` / `TEAM` |
-| bandIds | Long[] | TEAM이면 O | 내 팀 중에서 1개 이상 |
-| place | String? | | 100자 |
-| address | String? | | 200자 (주소 또는 온라인 링크) |
-| memo | String? | | 200자 (Figma `1/200`) |
+| bandIds | Long[] | TEAM이면 O | 고른 내 팀. `ALL`이면 보내지 않는다(서버가 내 참여 밴드 전부로 채운다) |
+| startTime / endTime | LocalTime? | | `14:00:00`. 30분 단위로 고른다. 끝만 있을 수 없고 끝 > 시작 |
+| place | String? | | 200자. 비면 null |
+| description | String? | | 메모 200자 (Figma `1/200`). 비면 null |
 
-응답에 더 필요한 것: `isMine`(수정·삭제 버튼), `author { nickname, profileImageUrl }`, `authorBands[]`, `bands[] {bandId, name}`, `createdAt`.
-오류는 피드처럼 일정 없음(404), 본인 아님(403), 공연 참여자 아님(403 `AUTH_005`), 입력 오류(`COMMON_004`)를 가정했다.
-지금 등록한 사람 이름은 `GET /api/v1/users/me`의 `nickname`을 세션에 한 번 읽어 쓴다.
+응답(`ScheduleResponse`) → 앱 모델:
+
+| 응답 | 앱 |
+| --- | --- |
+| kind | 모르는 값은 기타 |
+| visibility | 모르는 값은 전체 |
+| bands `{bandId, bandName}` | 우리 팀 공개면 카드·상세의 공개 팀. 상세의 등록한 사람 팀 태그 (전체 공개면 서버가 채운 그 사람의 참여 밴드) |
+| author.nickname | 등록한 사람 이름 |
+| isMine | 삭제하기·수정하기 / 닫기 |
+| startTime·endTime | 시작이 없으면 끝도 버린다 |
+
+에러:
+
+| code | 상황 | 앱 |
+| --- | --- | --- |
+| CONCERT_006 | 일정 없음 | "이미 삭제된 일정" 안내 뒤 닫는다 |
+| CONCERT_001 | 공연 없음·삭제됨 | 일정 없음과 같다 |
+| AUTH_005 | 참여 팀 멤버 아님·본인 아님·TEAM 공개 대상 아님 | "등록한 사람만 …" 안내 |
+| CONCERT_015 | 등록 날짜가 오늘 이전 | 날짜 시트가 막는다. 오면 "잠시 후 다시 시도" (입력은 남긴다) |
+| COMMON_004 · 그 밖 · 연결 실패 | | "잠시 후 다시 시도" (목록은 다시 시도 버튼) |
 
 ## PR에 적을 확인 요청
 
 - **명세 "월간 캘린더" vs Figma**: Figma는 달력 칸 없이 `‹ 10월 ›` + 목록이라 Figma를 따랐다.
 - **팀 고르기 위치**: Figma 1742:17703은 "전체 참여 팀"을 고른 상태에서 "어느팀 일정인가요?"가 보이지만, 명세대로 "우리 팀만"일 때 보인다.
 - **시간 필수 여부**: Figma 제목은 `날짜 / 시간*`이지만 명세는 시간이 선택이라 `날짜*`와 `시간 (선택)`으로 나눴다.
-- **지도·장소 검색 없음**: 앱 어디에도 지도·장소 검색이 없어(공연 정보도 장소 이름 + 주소 글자) Figma 지도·"지도 앱에서 보기"·검색 아이콘은 넣지 않았다. 장소 = 이름 칸 + 주소 칸.
+- **지도·장소 검색 없음**: 앱 어디에도 지도·장소 검색이 없어 Figma 지도·"지도 앱에서 보기"·검색 아이콘은 넣지 않았다.
+- **장소 한 칸**: Figma는 장소 이름 + 주소 두 칸이지만 서버에 `place` 하나뿐이라 한 칸("장소 이름이나 주소")으로 합쳤다. 상세도 장소 한 줄.
+- **등록 날짜 뺌**: Figma 상세의 "2026년 10월 2일 등록"은 응답에 등록 시각이 없어 보이지 않는다.
+- **지난 날짜**: 서버가 오늘 이전 날짜 등록을 막아(`CONCERT_015`) 등록 날짜 시트에서 지난 날을 누를 수 없다. 수정은 서버가 막지 않아 고를 수 있다.
 - **공연 날 카드**: 전체 칩에만 보인다. Figma 우리 팀 화면(1742:17971)은 공연 날 카드에도 팀 태그가 있어 확인 필요.
 - **카드 날짜 상자 글자**: Figma는 숫자 아래 "일"이 고정인데 요일(월·화…)을 보인다. 상세 머리의 "12"(날짜는 10.28)는 Figma 복사 실수로 보고 일정 날짜를 보인다.
 - **알림 문구 뺌**: Figma 1959:19602 "등록하면 공개 범위의 팀원 모두에게 알림이 가요."는 알림 기능이 없어 넣지 않았다.
 - **Figma에 없어 만든 것**: 날짜 선택 시트(공고 마감일 시트와 같은 모양, 1372:11438은 배경뿐), 시간 선택 시트(30분 단위 목록 + 선택 안 함), 저장·삭제 실패 팝업, 우리 팀 삭제 문구("우리 팀 일정에서 사라져요").
 - **수정 화면 제목**: Figma는 수정도 "일정등록"이지만 "일정 수정"으로 했다.
-- **등록한 사람 사진**: 일정 API가 없어 회색 원만 둔다.
+- **등록한 사람 사진**: 응답에 `author.profileImageUrl`이 있지만 아직 회색 원만 둔다 (후속).
 - **닫기 전 확인 없음**: 입력 중 ✕를 눌러도 묻지 않고 닫는다 (피드 글쓰기와 같다).
-- **공용 변경 (팀원 알림)**: `ConcertDetailView.scheduleTabBuilder`·`onAddSchedule`, `AppButton` floating 높이 고정(피드 브랜치와 같은 수정), 라우트 3개(`schedule/new`·`:scheduleId`·`:scheduleId/edit`), DI(`ScheduleService`·`ScheduleRepository`), `sessionScheduleRepositoryProvider`, `ConcertSessionScope` override.
+- **공용 변경 (팀원 알림)**: `ConcertDetailView.scheduleTabBuilder`·`onAddSchedule`, `AppButton` floating 높이 고정(피드 브랜치와 같은 수정), 라우트 3개(`schedule/new`·`:scheduleId`·`:scheduleId/edit`), DI(`ScheduleService`·`RemoteScheduleRepository`), `sessionScheduleRepositoryProvider`, `ConcertSessionScope` override.
 - **후속**: 날짜 시트가 공연 생성·공고 마감일·일정 세 군데에 복사돼 있다 (기능 간 import 금지). 공용 달력으로 합치기.
