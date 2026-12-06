@@ -1,12 +1,9 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:highfive/app/router.dart';
 import 'package:highfive/app/routes.dart';
-import 'package:highfive/features/schedules/data/repositories/schedule_repository.dart';
-import 'package:highfive/features/schedules/data/services/schedule_service.dart';
 import 'package:highfive/features/schedules/models/concert_schedule.dart';
 import 'package:highfive/features/schedules/models/schedule_draft.dart';
 import 'package:highfive/features/schedules/presentation/providers/schedule_providers.dart';
@@ -15,22 +12,17 @@ import 'package:highfive/features/schedules/presentation/views/schedule_write_vi
 import 'package:highfive/features/schedules/presentation/widgets/schedule_form.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 
-class _Service extends ScheduleService {
-  _Service() : super(Dio());
-
-  @override
-  Future<String?> fetchMyNickname() async => '조하은';
-}
+import '../features/schedules/fake_schedule_repository.dart';
 
 const _showKey = ValueKey('show');
 const _bands = [ScheduleBand(bandId: 7, name: '소음공장')];
 
-Future<({GoRouter router, SessionScheduleRepository repository})> _pump(
+Future<({GoRouter router, FakeScheduleRepository repository})> _pump(
   WidgetTester tester,
   String location, {
-  SessionScheduleRepository? repository,
+  FakeScheduleRepository? repository,
 }) async {
-  final schedules = repository ?? SessionScheduleRepository(_Service());
+  final schedules = repository ?? FakeScheduleRepository();
   final router = GoRouter(
     initialLocation: location,
     routes: [
@@ -59,7 +51,7 @@ Future<({GoRouter router, SessionScheduleRepository repository})> _pump(
   return (router: router, repository: schedules);
 }
 
-Future<int> _create(SessionScheduleRepository repository) => repository.create(
+Future<int> _create(FakeScheduleRepository repository) => repository.create(
   5,
   ScheduleDraft(
     title: '합동 리허설',
@@ -87,7 +79,7 @@ void main() {
     AppRoutes.showScheduleEditOf('5', '1'),
   ]) {
     testWidgets('$location 를 바로 열면 시스템 뒤로 가기도 공연 페이지로 간다', (tester) async {
-      final repository = SessionScheduleRepository(_Service());
+      final repository = FakeScheduleRepository();
       await _create(repository);
       await _pump(tester, location, repository: repository);
       expect(find.byKey(_showKey), findsNothing);
@@ -106,7 +98,7 @@ void main() {
   });
 
   testWidgets('상세에서 수정하면 수정 화면을 거쳐 바뀐 상세로 돌아온다', (tester) async {
-    final repository = SessionScheduleRepository(_Service());
+    final repository = FakeScheduleRepository();
     final id = await _create(repository);
     final pumped = await _pump(
       tester,

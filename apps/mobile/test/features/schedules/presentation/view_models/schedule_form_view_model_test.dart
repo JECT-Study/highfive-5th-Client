@@ -1,10 +1,8 @@
 import 'dart:async';
 
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/schedules/data/repositories/schedule_repository.dart';
-import 'package:highfive/features/schedules/data/services/schedule_service.dart';
 import 'package:highfive/features/schedules/models/concert_schedule.dart';
 import 'package:highfive/features/schedules/models/schedule_draft.dart';
 import 'package:highfive/features/schedules/models/schedule_failure.dart';
@@ -12,41 +10,38 @@ import 'package:highfive/features/schedules/presentation/providers/schedule_prov
 import 'package:highfive/features/schedules/presentation/view_models/schedule_form_view_model.dart';
 import 'package:highfive/features/schedules/presentation/view_models/schedule_list_view_model.dart';
 
+import '../../fake_schedule_repository.dart';
+
 /// 저장 요청. [respond]가 저장과 응답을 흉내 낸다.
 class _Schedules implements ScheduleRepository {
   _Schedules({this.existing});
 
   Future<int> Function() respond = () async => 41;
   final ConcertSchedule? existing;
-  final created = <(int, ScheduleDraft, List<ScheduleBand>)>[];
+  final created = <(int, ScheduleDraft)>[];
   final updated = <(ConcertSchedule, ScheduleDraft)>[];
 
   @override
   Stream<int> get changes => const Stream.empty();
 
   @override
-  Future<List<ConcertSchedule>> fetchSchedules(int concertId) async => [];
+  Future<List<ConcertSchedule>> fetchSchedules(
+    int concertId,
+    DateTime month,
+  ) async => [];
 
   @override
   Future<ConcertSchedule> fetchSchedule(int concertId, int scheduleId) async =>
       existing!;
 
   @override
-  Future<int> create(
-    int concertId,
-    ScheduleDraft draft, {
-    required List<ScheduleBand> myBands,
-  }) {
-    created.add((concertId, draft, myBands));
+  Future<int> create(int concertId, ScheduleDraft draft) {
+    created.add((concertId, draft));
     return respond();
   }
 
   @override
-  Future<void> update(
-    ConcertSchedule schedule,
-    ScheduleDraft draft, {
-    required List<ScheduleBand> myBands,
-  }) async {
+  Future<void> update(ConcertSchedule schedule, ScheduleDraft draft) async {
     updated.add((schedule, draft));
     await respond();
   }
@@ -121,7 +116,6 @@ void main() {
 
     final state = container.read(scheduleCreateProvider(5));
     expect(schedules.created, hasLength(1));
-    expect(schedules.created.single.$3, [_soeum, _offbeat]);
     expect(state.scheduleId, 41);
     expect(state.draft.title, '합동 리허설');
     await viewModel.submit();
@@ -201,7 +195,6 @@ void main() {
       visibility: ScheduleVisibility.all,
       authorName: '조하은',
       isMine: true,
-      createdAt: DateTime(2026, 10, 2),
     );
     final schedules = _Schedules(existing: original);
     final container = await _container(schedules);
@@ -237,8 +230,8 @@ void main() {
   });
 
   test('등록 중 폼을 닫아도 저장된 일정은 열린 목록에 보인다', () async {
-    final nickname = Completer<String?>();
-    final repository = SessionScheduleRepository(_SlowService(nickname));
+    final saving = Completer<void>();
+    final repository = _SlowRepository(saving.future);
     final container = ProviderContainer(
       overrides: [
         scheduleRepositoryProvider.overrideWithValue(repository),
@@ -258,7 +251,7 @@ void main() {
     final submitting = viewModel.submit();
     form.close();
     await pumpEventQueue();
-    nickname.complete('조하은');
+    saving.complete();
     await submitting;
     await pumpEventQueue();
 
@@ -266,11 +259,19 @@ void main() {
   });
 }
 
-class _SlowService extends ScheduleService {
-  _SlowService(this.nickname) : super(Dio());
+/// 서버 응답이 늦는 저장소. [saving]이 끝나야 등록한다.
+class _SlowRepository extends FakeScheduleRepository {
+  _SlowRepository(this.saving);
 
-  final Completer<String?> nickname;
+  final Future<void> saving;
 
   @override
-  Future<String?> fetchMyNickname() => nickname.future;
+  Future<int> create(
+    int concertId,
+    ScheduleDraft draft, {
+    List<ScheduleBand>? myBands,
+  }) async {
+    await saving;
+    return super.create(concertId, draft, myBands: myBands);
+  }
 }

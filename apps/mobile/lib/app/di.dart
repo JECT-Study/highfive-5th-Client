@@ -156,12 +156,8 @@ void setupDi(AppEnv env) {
     )
     ..registerLazySingleton(DevMockRecruitPostIds.new)
     ..registerLazySingleton(() => ScheduleService(getIt<Dio>()))
-    // 일정 API가 없어 앱이 기억하는 일정은 로그인 세션마다 새로 만들고 함께 버린다.
-    ..registerFactory<ScheduleRepository>(
-      () => SessionScheduleRepository(
-        getIt<ScheduleService>(),
-        seedSamples: env.isDev,
-      ),
+    ..registerLazySingleton<ScheduleRepository>(
+      () => RemoteScheduleRepository(getIt<ScheduleService>()),
     )
     // 삭제 기록과 명시적 dev 목업의 공연·공고는 로그인 세션 단위로 만든다.
     ..registerFactory<ConcertManagementRepository>(

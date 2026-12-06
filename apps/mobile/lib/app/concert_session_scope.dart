@@ -40,7 +40,7 @@ class ConcertSessionScope extends ConsumerWidget {
         concertManagementRepositoryProvider.overrideWithValue(repository),
         scheduleConcertRepositoryProvider.overrideWithValue(repository),
         scheduleParticipantsRepositoryProvider.overrideWithValue(repository),
-        // 일정은 세션 동안만 기억한다. 일정 탭을 열 때만 만든다.
+        // 로그인 세션이 바뀌면 일정 화면 상태를 버린다. 일정 탭을 열 때만 만든다.
         scheduleRepositoryProvider.overrideWith(
           (ref) => ref.watch(sessionScheduleRepositoryProvider),
         ),

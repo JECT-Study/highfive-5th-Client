@@ -1,36 +1,25 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:highfive/features/schedules/data/repositories/schedule_repository.dart';
-import 'package:highfive/features/schedules/data/services/schedule_service.dart';
 import 'package:highfive/features/schedules/models/concert_schedule.dart';
 import 'package:highfive/features/schedules/models/schedule_draft.dart';
 import 'package:highfive/features/schedules/presentation/providers/schedule_providers.dart';
 import 'package:highfive/features/schedules/presentation/widgets/schedule_tab.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 
-class _Service extends ScheduleService {
-  _Service() : super(Dio());
-
-  @override
-  Future<String?> fetchMyNickname() async => '조하은';
-}
+import '../../fake_schedule_repository.dart';
 
 const _bands = [
   ScheduleBand(bandId: 7, name: '소음공장'),
   ScheduleBand(bandId: 8, name: '오프비트'),
 ];
 
-Future<SessionScheduleRepository> _pump(
+Future<FakeScheduleRepository> _pump(
   WidgetTester tester, {
   ScheduleMember member = const ScheduleMember(bands: _bands),
   List<int>? opened,
 }) async {
-  final repository = SessionScheduleRepository(
-    _Service(),
-    clock: () => DateTime(2026, 10, 2),
-  );
+  final repository = FakeScheduleRepository(clock: () => DateTime(2026, 10, 2));
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -58,7 +47,7 @@ ScheduleDraft _draft(
   DateTime? date,
 }) => ScheduleDraft(
   title: title,
-  type: ScheduleType.jam,
+  type: ScheduleType.practice,
   date: date ?? DateTime(2026, 10, 28),
   startTime: const ScheduleTime(14, 0),
   visibility: visibility,

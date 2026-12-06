@@ -42,7 +42,7 @@ abstract class ScheduleFormViewModel extends Notifier<ScheduleFormState> {
 
   /// 검증을 통과한 [draft]를 저장하고 일정 ID를 돌려준다.
   @protected
-  Future<int> send(ScheduleDraft draft, List<ScheduleBand> myBands);
+  Future<int> send(ScheduleDraft draft);
 
   /// 이 공연의 내 팀. 화면은 [scheduleMemberProvider]를 읽은 뒤에만 폼을 보인다.
   List<ScheduleBand> get _myBands =>
@@ -98,9 +98,6 @@ abstract class ScheduleFormViewModel extends Notifier<ScheduleFormState> {
 
   void setPlace(String place) => _edit((draft) => draft.copyWith(place: place));
 
-  void setAddress(String address) =>
-      _edit((draft) => draft.copyWith(address: address));
-
   void setMemo(String memo) => _edit((draft) => draft.copyWith(memo: memo));
 
   /// 저장한다. 필수 항목이 비었거나 보내는 중이면 무시한다.
@@ -110,7 +107,7 @@ abstract class ScheduleFormViewModel extends Notifier<ScheduleFormState> {
     state = ScheduleFormState(draft: draft, submitting: true);
     final operation = ref;
     try {
-      final scheduleId = await send(draft, _myBands);
+      final scheduleId = await send(draft);
       // 화면을 닫았으면(로그아웃 포함) 늦은 응답은 버린다.
       if (!operation.mounted) return;
       state = ScheduleFormState(draft: draft, scheduleId: scheduleId);
@@ -149,9 +146,8 @@ class ScheduleCreateViewModel extends ScheduleFormViewModel {
   ScheduleFormState build() => const ScheduleFormState();
 
   @override
-  Future<int> send(ScheduleDraft draft, List<ScheduleBand> myBands) => ref
-      .read(scheduleRepositoryProvider)
-      .create(concertId, draft, myBands: myBands);
+  Future<int> send(ScheduleDraft draft) =>
+      ref.read(scheduleRepositoryProvider).create(concertId, draft);
 }
 
 /// 일정별 수정. 처음 값은 [scheduleDetailProvider]가 읽은 일정이다.
@@ -181,10 +177,8 @@ class ScheduleEditViewModel extends ScheduleFormViewModel {
   }
 
   @override
-  Future<int> send(ScheduleDraft draft, List<ScheduleBand> myBands) async {
-    await ref
-        .read(scheduleRepositoryProvider)
-        .update(_original, draft, myBands: myBands);
+  Future<int> send(ScheduleDraft draft) async {
+    await ref.read(scheduleRepositoryProvider).update(_original, draft);
     return _original.scheduleId;
   }
 }

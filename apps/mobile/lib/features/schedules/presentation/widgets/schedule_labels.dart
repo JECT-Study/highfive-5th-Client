@@ -17,10 +17,6 @@ String dateLabel(DateTime date) =>
 String monthDayLabel(DateTime date) =>
     '${_two(date.month)}.${_two(date.day)}(${weekdayLabel(date)})';
 
-/// `2026년 10월 2일` (Figma 상세의 등록 날짜).
-String longDateLabel(DateTime date) =>
-    '${date.year}년 ${date.month}월 ${date.day}일';
-
 /// `14:00 ~ 17:00`, 끝이 없으면 `14:00`. 시간이 없으면 null.
 String? timeRangeLabel(ScheduleTime? start, ScheduleTime? end) =>
     switch ((start, end)) {

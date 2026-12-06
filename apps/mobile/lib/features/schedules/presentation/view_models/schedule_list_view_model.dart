@@ -48,7 +48,7 @@ class ScheduleListState {
   final DateTime month;
   final ScheduleScope scope;
 
-  /// 공연의 일정 전부. 처음 읽기 전에는 null.
+  /// [month]의 일정. 그 달을 읽기 전에는 null.
   final List<ConcertSchedule>? schedules;
 
   /// 읽지 못했다. 화면은 다시 시도를 보인다.
@@ -80,14 +80,14 @@ class ScheduleListState {
   ScheduleListState copyWith({
     DateTime? month,
     ScheduleScope? scope,
-    List<ConcertSchedule>? schedules,
+    List<ConcertSchedule>? Function()? schedules,
     bool? loadFailed,
     ConcertDay? Function()? concertDay,
     int? bandCount,
   }) => ScheduleListState(
     month: month ?? this.month,
     scope: scope ?? this.scope,
-    schedules: schedules ?? this.schedules,
+    schedules: schedules == null ? this.schedules : schedules(),
     loadFailed: loadFailed ?? this.loadFailed,
     concertDay: concertDay == null ? this.concertDay : concertDay(),
     bandCount: bandCount ?? this.bandCount,
@@ -116,7 +116,8 @@ final scheduleListProvider = NotifierProvider.autoDispose
       ],
     );
 
-/// 일정 탭의 칩·달 이동과 목록 읽기. 저장소가 바뀌었다고 알리면(등록·수정·삭제) 다시 읽는다.
+/// 일정 탭의 칩·달 이동과 목록 읽기. 달마다 서버에서 읽고, 저장소가 바뀌었다고 알리면(등록·수정·삭제) 다시 읽는다.
+/// 우리 팀 칩은 같은 목록에서 우리 팀 공개 일정만 고른다 (서버 `scope=TEAM`과 같은 결과라 요청을 더 보내지 않는다).
 class ScheduleListViewModel extends Notifier<ScheduleListState> {
   ScheduleListViewModel(this.concertId);
 
@@ -160,9 +161,15 @@ class ScheduleListViewModel extends Notifier<ScheduleListState> {
 
   void nextMonth() => _moveMonth(1);
 
-  void _moveMonth(int delta) => state = state.copyWith(
-    month: DateTime(state.month.year, state.month.month + delta),
-  );
+  /// 달을 옮기고 그 달 일정을 읽는다. 읽는 동안은 이전 달 일정을 보이지 않는다.
+  void _moveMonth(int delta) {
+    state = state.copyWith(
+      month: DateTime(state.month.year, state.month.month + delta),
+      schedules: () => null,
+      loadFailed: false,
+    );
+    _load();
+  }
 
   /// 읽기 실패 뒤 다시 시도.
   Future<void> reload() {
@@ -176,9 +183,9 @@ class ScheduleListViewModel extends Notifier<ScheduleListState> {
     try {
       final schedules = await ref
           .read(scheduleRepositoryProvider)
-          .fetchSchedules(concertId);
+          .fetchSchedules(concertId, state.month);
       if (!operation.mounted || request != _request) return;
-      state = state.copyWith(schedules: schedules, loadFailed: false);
+      state = state.copyWith(schedules: () => schedules, loadFailed: false);
     } catch (error) {
       if (!operation.mounted || request != _request) return;
       if (kDebugMode) debugPrint('[ScheduleList] 읽기 실패: $error');

@@ -11,24 +11,35 @@ import '../../../../shared/widgets/show/calendar_week_row.dart';
 /// 일정 날짜를 고르는 달력 시트. 고른 날짜(시각 없음)를 돌려주고, 그냥 닫으면 null.
 ///
 /// 명세 없음: Figma에 날짜 선택 시안이 없어(1372:11438은 어두운 배경뿐) 공고 마감일 시트와 같은 모양으로 만들었다.
-/// 지난 회의도 기록할 수 있게 고를 수 있는 날짜에 제한을 두지 않는다.
+/// [allowsPastDates]가 false면(등록) 오늘 이전 날짜를 누를 수 없다. 수정은 지난 일정도 고칠 수 있게 제한을 두지 않는다.
 /// 다른 기능의 날짜 시트는 import할 수 없어 따로 둔다. 공용 달력으로 합치는 것은 후속 작업이다.
 Future<DateTime?> showScheduleDateSheet(
   BuildContext context, {
   required DateTime today,
   DateTime? initialDate,
+  bool allowsPastDates = true,
 }) => showAppBottomSheet<DateTime>(
   context,
   horizontalPadding: AppSpacing.x1,
   scrollable: true,
-  builder: (_) => ScheduleDateSheet(today: today, initialDate: initialDate),
+  builder: (_) => ScheduleDateSheet(
+    today: today,
+    initialDate: initialDate,
+    allowsPastDates: allowsPastDates,
+  ),
 );
 
 class ScheduleDateSheet extends StatefulWidget {
-  const ScheduleDateSheet({super.key, required this.today, this.initialDate});
+  const ScheduleDateSheet({
+    super.key,
+    required this.today,
+    this.initialDate,
+    this.allowsPastDates = true,
+  });
 
   final DateTime today;
   final DateTime? initialDate;
+  final bool allowsPastDates;
 
   static const previousMonthKey = ValueKey('scheduleDate_previousMonth');
   static const nextMonthKey = ValueKey('scheduleDate_nextMonth');
@@ -166,7 +177,9 @@ class _ScheduleDateSheetState extends State<ScheduleDateSheet> {
                         date: '${date.day}',
                         today: date == _today,
                         selected: date == selected,
-                        onTap: () => setState(() => _selected = date),
+                        onTap: !widget.allowsPastDates && date.isBefore(_today)
+                            ? null
+                            : () => setState(() => _selected = date),
                       ),
                 ],
               ),

@@ -40,7 +40,7 @@ final sessionConcertRepositoryProvider = Provider<ConcertManagementRepository>((
   return repository;
 });
 
-/// 로그인 세션마다 새 일정 저장소. 일정 API가 없어 앱이 기억하는 일정을 다른 계정에 보이지 않게 한다.
+/// 일정 저장소. 로그인 세션이 바뀌면 다시 만들어 이전 계정의 일정 화면 상태를 함께 버린다.
 final sessionScheduleRepositoryProvider = Provider<ScheduleRepository>((ref) {
   ref.watch(
     sessionProvider.select(
@@ -48,7 +48,5 @@ final sessionScheduleRepositoryProvider = Provider<ScheduleRepository>((ref) {
           state.isLoading || state.hasError ? null : state.value?.accessToken,
     ),
   );
-  final repository = getIt<ScheduleRepository>();
-  if (repository is SessionScheduleRepository) ref.onDispose(repository.close);
-  return repository;
+  return getIt<ScheduleRepository>();
 });

@@ -47,10 +47,6 @@ class ScheduleDetailView extends ConsumerStatefulWidget {
   static const deleteKey = ValueKey('scheduleDetail_delete');
   static const closeKey = ValueKey('scheduleDetail_close');
   static const memoKey = ValueKey('scheduleDetail_memo');
-  static const addressKey = ValueKey('scheduleDetail_address');
-
-  /// Figma: 주소는 장소 값과 같은 줄에서 시작한다 (이름 칸 40 + 간격 12).
-  static const _valueInset = 40.0 + AppSpacing.x3;
 
   @override
   ConsumerState<ScheduleDetailView> createState() => _ScheduleDetailViewState();
@@ -176,7 +172,6 @@ class _ScheduleDetailViewState extends ConsumerState<ScheduleDetailView> {
     final textStyles = context.textStyles;
     final time = timeRangeLabel(schedule.startTime, schedule.endTime);
     final memo = schedule.memo;
-    final address = schedule.address;
     return Column(
       children: [
         Expanded(
@@ -209,24 +204,8 @@ class _ScheduleDetailViewState extends ConsumerState<ScheduleDetailView> {
                       ),
                       if (time != null)
                         ShowHeaderInfoRow(label: '시간', value: time),
-                      if (schedule.place != null || address != null)
-                        ShowHeaderInfoRow(
-                          label: '장소',
-                          value: schedule.place ?? address!,
-                        ),
-                      if (schedule.place != null && address != null)
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            left: ScheduleDetailView._valueInset,
-                          ),
-                          child: Text(
-                            address,
-                            key: ScheduleDetailView.addressKey,
-                            style: textStyles.body1Regular.copyWith(
-                              color: colors.labelNeutral,
-                            ),
-                          ),
-                        ),
+                      if (schedule.place case final place?)
+                        ShowHeaderInfoRow(label: '장소', value: place),
                       if (memo != null) ...[
                         const SizedBox(height: AppSpacing.x3),
                         Text(
@@ -318,7 +297,7 @@ class _ScheduleDetailViewState extends ConsumerState<ScheduleDetailView> {
 }
 
 /// Figma 상세 아래 "등록": 프로필 자리, 닉네임과 팀 태그, 등록 날짜.
-/// 프로필 사진은 일정 API가 없어 아직 읽지 않고 회색 원만 둔다.
+/// 프로필 사진(`author.profileImageUrl`)은 아직 그리지 않고 회색 원만 둔다.
 class _Author extends StatelessWidget {
   const _Author({required this.schedule});
 
@@ -374,12 +353,7 @@ class _Author extends StatelessWidget {
                 ],
               ),
             ),
-            Text(
-              '${longDateLabel(schedule.createdAt)} 등록',
-              style: textStyles.caption1Regular.copyWith(
-                color: colors.labelAlternative,
-              ),
-            ),
+            // Figma 오른쪽 등록 날짜는 서버 응답에 없어 보이지 않는다.
           ],
         ),
       ],

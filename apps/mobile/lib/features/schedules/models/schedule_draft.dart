@@ -4,7 +4,7 @@ import 'concert_schedule.dart';
 ///
 /// 필수: 이름·유형·날짜·공개 범위, 우리 팀 공개면 팀 하나 이상. 선택: 시간·장소·메모.
 /// 필수 항목이 비면 [canSubmit]이 false라 저장 버튼이 눌리지 않는다 (명세: 필수 누락 시 저장 불가).
-/// 서버 API가 아직 없어 길이 제한은 Figma·공연 정보 입력과 같게 정했다 (docs/api/concert-schedule.md).
+/// 길이 제한: 이름은 Figma·공연 정보 입력과 같은 50(서버 100), 장소·메모는 서버와 같은 200 (docs/api/concert-schedule.md).
 class ScheduleDraft {
   const ScheduleDraft({
     this.title = '',
@@ -15,7 +15,6 @@ class ScheduleDraft {
     this.visibility,
     this.bandIds = const {},
     this.place = '',
-    this.address = '',
     this.memo = '',
   });
 
@@ -29,13 +28,11 @@ class ScheduleDraft {
     visibility: schedule.visibility,
     bandIds: {for (final band in schedule.bands) band.bandId},
     place: schedule.place ?? '',
-    address: schedule.address ?? '',
     memo: schedule.memo ?? '',
   );
 
   static const titleMaxLength = 50;
-  static const placeMaxLength = 100;
-  static const addressMaxLength = 200;
+  static const placeMaxLength = 200;
 
   /// Figma 메모 글자 수 `1/200`.
   static const memoMaxLength = 200;
@@ -50,7 +47,6 @@ class ScheduleDraft {
   /// 우리 팀 공개일 때 보일 내 팀. 두 팀에 속하면 둘 다 고를 수 있다.
   final Set<int> bandIds;
   final String place;
-  final String address;
   final String memo;
 
   /// 끝 시각이 시작 시각보다 늦지 않다. 둘 중 하나라도 없으면 문제없다.
@@ -76,7 +72,6 @@ class ScheduleDraft {
       !hasTimeOrderIssue &&
       !hasEndWithoutStart &&
       place.trim().length <= placeMaxLength &&
-      address.trim().length <= addressMaxLength &&
       memo.trim().length <= memoMaxLength;
 
   ScheduleDraft copyWith({
@@ -88,7 +83,6 @@ class ScheduleDraft {
     ScheduleVisibility? visibility,
     Set<int>? bandIds,
     String? place,
-    String? address,
     String? memo,
   }) => ScheduleDraft(
     title: title ?? this.title,
@@ -99,7 +93,6 @@ class ScheduleDraft {
     visibility: visibility ?? this.visibility,
     bandIds: bandIds ?? this.bandIds,
     place: place ?? this.place,
-    address: address ?? this.address,
     memo: memo ?? this.memo,
   );
 }

@@ -72,6 +72,8 @@ class ScheduleWriteView extends ConsumerWidget {
                           provider: scheduleCreateProvider(concertId),
                           bands: member.bands,
                           submitLabel: '등록하기',
+                          // 서버가 오늘 이전 날짜의 등록을 받지 않는다 (CONCERT_015). 수정은 받는다.
+                          allowsPastDates: false,
                           onClose: onClose,
                           onSaved: (_) => onClose(),
                         ),

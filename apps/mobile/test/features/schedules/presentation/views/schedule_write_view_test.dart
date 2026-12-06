@@ -1,9 +1,6 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:highfive/features/schedules/data/repositories/schedule_repository.dart';
-import 'package:highfive/features/schedules/data/services/schedule_service.dart';
 import 'package:highfive/features/schedules/models/concert_schedule.dart';
 import 'package:highfive/features/schedules/models/schedule_draft.dart';
 import 'package:highfive/features/schedules/presentation/providers/schedule_providers.dart';
@@ -13,28 +10,23 @@ import 'package:highfive/features/schedules/presentation/widgets/schedule_form.d
 import 'package:highfive/features/schedules/presentation/widgets/schedule_time_sheet.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/show/calendar_day_cell.dart';
 
-class _Service extends ScheduleService {
-  _Service() : super(Dio());
-
-  @override
-  Future<String?> fetchMyNickname() async => '조하은';
-}
+import '../../fake_schedule_repository.dart';
 
 const _bands = [
   ScheduleBand(bandId: 7, name: '소음공장'),
   ScheduleBand(bandId: 8, name: '오프비트'),
 ];
 
-Future<({SessionScheduleRepository repository, List<String> events})> _pump(
+Future<({FakeScheduleRepository repository, List<String> events})> _pump(
   WidgetTester tester, {
   int? scheduleId,
   List<ScheduleBand> bands = _bands,
-  SessionScheduleRepository? repository,
+  FakeScheduleRepository? repository,
 }) async {
   final schedules =
-      repository ??
-      SessionScheduleRepository(_Service(), clock: () => DateTime(2026, 10, 2));
+      repository ?? FakeScheduleRepository(clock: () => DateTime(2026, 10, 2));
   final events = <String>[];
   tester.view.physicalSize = const Size(1170, 2532);
   tester.view.devicePixelRatio = 3;
@@ -84,6 +76,9 @@ Future<void> _fillRequired(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+CalendarDayCell _day(WidgetTester tester, DateTime date) =>
+    tester.widget<CalendarDayCell>(find.byKey(ScheduleDateSheet.dayKey(date)));
+
 void main() {
   testWidgets('필수 항목을 다 채워야 등록하기가 눌리고, 등록하면 닫는다', (tester) async {
     final result = await _pump(tester);
@@ -99,7 +94,10 @@ void main() {
 
     await _tap(tester, find.byKey(ScheduleForm.submitKey));
     expect(result.events, ['close']);
-    final saved = (await result.repository.fetchSchedules(5)).single;
+    final saved = (await result.repository.fetchSchedules(
+      5,
+      DateTime(2026, 10),
+    )).single;
     expect(saved.title, '합동 리허설');
     expect(saved.type, ScheduleType.rehearsal);
     expect(saved.date, DateTime(2026, 10, 28));
@@ -178,8 +176,7 @@ void main() {
   });
 
   testWidgets('내 일정은 원래 값으로 채운 폼에서 고치고 닫는다', (tester) async {
-    final repository = SessionScheduleRepository(
-      _Service(),
+    final repository = FakeScheduleRepository(
       clock: () => DateTime(2026, 10, 2),
     );
     final id = await repository.create(
@@ -202,13 +199,42 @@ void main() {
     expect((await repository.fetchSchedule(5, id)).title, '최종 리허설');
   });
 
+  testWidgets('등록은 오늘 이전 날짜를 고를 수 없다 (서버가 받지 않는다)', (tester) async {
+    await _pump(tester);
+    await _tap(tester, find.byKey(ScheduleForm.dateKey));
+
+    expect(_day(tester, DateTime(2026, 10, 1)).onTap, isNull);
+    expect(_day(tester, DateTime(2026, 10, 2)).onTap, isNotNull);
+  });
+
+  testWidgets('수정은 지난 날짜도 고를 수 있다', (tester) async {
+    final repository = FakeScheduleRepository(
+      clock: () => DateTime(2026, 10, 2),
+    );
+    final id = await repository.create(
+      5,
+      ScheduleDraft(
+        title: '합동 리허설',
+        type: ScheduleType.rehearsal,
+        date: DateTime(2026, 10, 28),
+        visibility: ScheduleVisibility.all,
+      ),
+    );
+    await _pump(tester, scheduleId: id, repository: repository);
+    await _tap(tester, find.byKey(ScheduleForm.dateKey));
+
+    expect(_day(tester, DateTime(2026, 10, 1)).onTap, isNotNull);
+  });
+
   testWidgets('남의 일정·없는 일정은 고칠 수 없다고 안내한다', (tester) async {
-    final repository = SessionScheduleRepository(
-      _Service(),
+    final repository = FakeScheduleRepository(
       seedSamples: true,
       clock: () => DateTime(2026, 10, 2),
     );
-    final sample = (await repository.fetchSchedules(5)).first;
+    final sample = (await repository.fetchSchedules(
+      5,
+      DateTime(2026, 10),
+    )).first;
     await _pump(tester, scheduleId: sample.scheduleId, repository: repository);
     expect(find.byKey(ScheduleWriteView.unavailableKey), findsOneWidget);
     expect(find.byKey(ScheduleWriteView.formKey), findsNothing);

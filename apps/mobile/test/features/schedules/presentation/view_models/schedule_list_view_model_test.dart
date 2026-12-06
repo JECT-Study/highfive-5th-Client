@@ -15,6 +15,7 @@ class _Schedules implements ScheduleRepository {
   Future<List<ConcertSchedule>> Function() respond;
   final _changes = StreamController<int>.broadcast();
   var fetches = 0;
+  final months = <DateTime>[];
 
   void changed(int concertId) => _changes.add(concertId);
 
@@ -22,8 +23,9 @@ class _Schedules implements ScheduleRepository {
   Stream<int> get changes => _changes.stream;
 
   @override
-  Future<List<ConcertSchedule>> fetchSchedules(int concertId) {
+  Future<List<ConcertSchedule>> fetchSchedules(int concertId, DateTime month) {
     fetches++;
+    months.add(month);
     return respond();
   }
 
@@ -32,18 +34,12 @@ class _Schedules implements ScheduleRepository {
       throw UnimplementedError();
 
   @override
-  Future<int> create(
-    int concertId,
-    ScheduleDraft draft, {
-    required List<ScheduleBand> myBands,
-  }) => throw UnimplementedError();
+  Future<int> create(int concertId, ScheduleDraft draft) =>
+      throw UnimplementedError();
 
   @override
-  Future<void> update(
-    ConcertSchedule schedule,
-    ScheduleDraft draft, {
-    required List<ScheduleBand> myBands,
-  }) => throw UnimplementedError();
+  Future<void> update(ConcertSchedule schedule, ScheduleDraft draft) =>
+      throw UnimplementedError();
 
   @override
   Future<void> delete(ConcertSchedule schedule) => throw UnimplementedError();
@@ -58,7 +54,7 @@ ConcertSchedule _schedule(
   scheduleId: id,
   concertId: 5,
   title: '일정 $id',
-  type: ScheduleType.jam,
+  type: ScheduleType.practice,
   date: date,
   startTime: start,
   visibility: visibility,
@@ -67,7 +63,6 @@ ConcertSchedule _schedule(
       : const [],
   authorName: '조하은',
   isMine: true,
-  createdAt: DateTime(2026, 10, 1),
 );
 
 final _concertDay = ConcertDay(
@@ -96,7 +91,7 @@ List<int?> _ids(ScheduleListState state) => [
 ];
 
 void main() {
-  test('지금 달부터 보이고, 공연 날을 날짜·시각 순으로 끼운다', () async {
+  test('지금 달부터 읽고, 공연 날을 날짜·시각 순으로 끼우며 달을 옮기면 그 달을 읽는다', () async {
     final schedules = _Schedules(
       () async => [
         _schedule(1, DateTime(2026, 10, 12), start: const ScheduleTime(19, 0)),
@@ -123,13 +118,23 @@ void main() {
     expect(state.bandCount, 1);
 
     container.read(scheduleListProvider(5).notifier).nextMonth();
+    // 읽는 동안 이전 달 일정을 보이지 않는다.
+    expect(container.read(scheduleListProvider(5)).schedules, isNull);
+    await pumpEventQueue();
     expect(_ids(container.read(scheduleListProvider(5))), [4]);
     container.read(scheduleListProvider(5).notifier)
       ..previousMonth()
       ..previousMonth();
+    await pumpEventQueue();
     final september = container.read(scheduleListProvider(5));
     expect(september.month, DateTime(2026, 9));
     expect(september.entries, isEmpty);
+    expect(schedules.months, [
+      DateTime(2026, 10),
+      DateTime(2026, 11),
+      DateTime(2026, 10),
+      DateTime(2026, 9),
+    ]);
   });
 
   test('우리 팀 칩은 우리 팀 공개 일정만 보이고 공연 날은 뺀다', () async {

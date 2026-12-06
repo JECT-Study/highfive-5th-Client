@@ -50,19 +50,6 @@ class ScheduleTab extends ConsumerWidget {
     final now = ref.watch(scheduleClockProvider)();
     final today = DateTime(now.year, now.month, now.day);
 
-    if (state.schedules == null) {
-      return SliverFillRemaining(
-        hasScrollBody: false,
-        child: state.loadFailed
-            ? ErrorView(
-                message: '일정을 불러오지 못했어요. 다시 시도해 주세요.',
-                actionLabel: '다시 시도',
-                onAction: notifier.reload,
-              )
-            : const LoadingView(),
-      );
-    }
-
     final entries = state.entries;
     final month = state.month;
     return SliverPadding(
@@ -135,7 +122,21 @@ class ScheduleTab extends ConsumerWidget {
               ],
             ),
           ),
-          if (entries.isEmpty)
+          // 달마다 읽는다. 읽는 동안·실패해도 칩과 달 이동은 남긴다.
+          if (state.schedules == null)
+            SliverPadding(
+              padding: const EdgeInsets.only(top: AppSpacing.x8),
+              sliver: SliverToBoxAdapter(
+                child: state.loadFailed
+                    ? ErrorView(
+                        message: '일정을 불러오지 못했어요. 다시 시도해 주세요.',
+                        actionLabel: '다시 시도',
+                        onAction: notifier.reload,
+                      )
+                    : const LoadingView(),
+              ),
+            )
+          else if (entries.isEmpty)
             const SliverPadding(
               padding: EdgeInsets.only(top: AppSpacing.x4),
               sliver: SliverToBoxAdapter(

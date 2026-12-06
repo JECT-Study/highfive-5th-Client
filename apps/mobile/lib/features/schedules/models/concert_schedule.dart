@@ -1,6 +1,6 @@
-/// 일정 유형 (Figma `일정등록` 유형 칩). [code]는 서버 API가 나오면 맞춘다 (docs/api/concert-schedule.md).
+/// 일정 유형 (Figma `일정등록` 유형 칩). [code]는 서버 `kind` 값이다 (docs/api/concert-schedule.md).
 enum ScheduleType {
-  jam('JAM', '합주'),
+  practice('PRACTICE', '합주'),
   rehearsal('REHEARSAL', '리허설'),
   meeting('MEETING', '회의'),
   etc('ETC', '기타');
@@ -84,13 +84,11 @@ class ConcertSchedule {
     required this.visibility,
     required this.authorName,
     required this.isMine,
-    required this.createdAt,
     this.startTime,
     this.endTime,
     this.bands = const [],
     this.authorBands = const [],
     this.place,
-    this.address,
     this.memo,
   });
 
@@ -116,11 +114,9 @@ class ConcertSchedule {
 
   /// 내가 등록한 일정. 수정·삭제는 등록한 본인만 한다.
   final bool isMine;
-  final DateTime createdAt;
 
-  /// 장소 이름 (예: 홍대 합주실 A룸)과 주소. 둘 다 선택 항목이다.
+  /// 장소 (예: 홍대 합주실 A룸). 선택 항목이다. 서버에 주소 칸이 따로 없다.
   final String? place;
-  final String? address;
   final String? memo;
 
   ConcertSchedule copyWith({
@@ -132,7 +128,6 @@ class ConcertSchedule {
     ScheduleVisibility? visibility,
     List<ScheduleBand>? bands,
     String? Function()? place,
-    String? Function()? address,
     String? Function()? memo,
   }) => ConcertSchedule(
     scheduleId: scheduleId,
@@ -147,9 +142,7 @@ class ConcertSchedule {
     authorName: authorName,
     authorBands: authorBands,
     isMine: isMine,
-    createdAt: createdAt,
     place: place == null ? this.place : place(),
-    address: address == null ? this.address : address(),
     memo: memo == null ? this.memo : memo(),
   );
 }

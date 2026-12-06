@@ -28,7 +28,7 @@ void main() {
     expect(
       const ScheduleDraft(
         title: '합주',
-        type: ScheduleType.jam,
+        type: ScheduleType.practice,
         visibility: ScheduleVisibility.all,
       ).canSubmit,
       isFalse,
@@ -36,7 +36,7 @@ void main() {
     expect(
       ScheduleDraft(
         title: '합주',
-        type: ScheduleType.jam,
+        type: ScheduleType.practice,
         date: DateTime(2026, 10, 28),
       ).canSubmit,
       isFalse,
@@ -100,14 +100,12 @@ void main() {
       bands: const [ScheduleBand(bandId: 7, name: '소음공장')],
       authorName: '조하은',
       isMine: true,
-      createdAt: DateTime(2026, 10, 2),
       place: '홍대 합주실 A룸',
     );
     final draft = ScheduleDraft.of(schedule);
     expect(draft.title, '합동 리허설');
     expect(draft.bandIds, {7});
     expect(draft.place, '홍대 합주실 A룸');
-    expect(draft.address, '');
     expect(draft.canSubmit, isTrue);
   });
 }

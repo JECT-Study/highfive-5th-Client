@@ -31,6 +31,7 @@ class ScheduleForm extends ConsumerStatefulWidget {
     required this.provider,
     required this.bands,
     required this.submitLabel,
+    this.allowsPastDates = true,
     required this.onClose,
     required this.onSaved,
   });
@@ -42,6 +43,9 @@ class ScheduleForm extends ConsumerStatefulWidget {
 
   /// 아래 버튼 글자 (등록하기 · 수정 완료).
   final String submitLabel;
+
+  /// 날짜 시트에서 오늘 이전 날짜를 고를 수 있다. 등록은 false (서버가 받지 않는다).
+  final bool allowsPastDates;
   final VoidCallback onClose;
   final ValueChanged<int> onSaved;
 
@@ -52,7 +56,6 @@ class ScheduleForm extends ConsumerStatefulWidget {
   static const timeErrorKey = ValueKey('scheduleForm_timeError');
   static const teamPickerKey = ValueKey('scheduleForm_teamPicker');
   static const placeKey = ValueKey('scheduleForm_place');
-  static const addressKey = ValueKey('scheduleForm_address');
   static const memoKey = ValueKey('scheduleForm_memo');
   static const submitKey = ValueKey('scheduleForm_submit');
   static ValueKey<String> typeKey(ScheduleType type) =>
@@ -70,7 +73,6 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
   late final ScheduleDraft _initial = ref.read(widget.provider).draft;
   late final _title = TextEditingController(text: _initial.title);
   late final _place = TextEditingController(text: _initial.place);
-  late final _address = TextEditingController(text: _initial.address);
   late final _memo = TextEditingController(text: _initial.memo);
 
   /// 날짜·시각 시트를 여는 중. 연타로 시트가 두 개 뜨지 않게 한다.
@@ -80,7 +82,6 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
   void dispose() {
     _title.dispose();
     _place.dispose();
-    _address.dispose();
     _memo.dispose();
     super.dispose();
   }
@@ -92,6 +93,7 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
       context,
       today: ref.read(scheduleClockProvider)(),
       initialDate: ref.read(widget.provider).draft.date,
+      allowsPastDates: widget.allowsPastDates,
     );
     _picking = false;
     if (picked == null || !mounted) return;
@@ -310,20 +312,10 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
                       invalid:
                           draft.place.trim().length >
                           ScheduleDraft.placeMaxLength,
-                      hintText: '장소 이름 (ex. 홍대 합주실 A룸)',
+                      // 서버에 주소 칸이 따로 없어 Figma의 장소·주소 두 칸을 한 칸으로 둔다.
+                      hintText: '장소 이름이나 주소 (ex. 홍대 합주실 A룸)',
                       textInputAction: TextInputAction.next,
                       onChanged: viewModel.setPlace,
-                    ),
-                    AppTextField(
-                      key: ScheduleForm.addressKey,
-                      controller: _address,
-                      enabled: !locked,
-                      invalid:
-                          draft.address.trim().length >
-                          ScheduleDraft.addressMaxLength,
-                      hintText: '주소 또는 온라인 링크',
-                      textInputAction: TextInputAction.next,
-                      onChanged: viewModel.setAddress,
                     ),
                   ],
                 ),

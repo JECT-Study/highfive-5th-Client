@@ -17,25 +17,22 @@ class _Schedules implements ScheduleRepository {
   Stream<int> get changes => const Stream.empty();
 
   @override
-  Future<List<ConcertSchedule>> fetchSchedules(int concertId) async => [];
+  Future<List<ConcertSchedule>> fetchSchedules(
+    int concertId,
+    DateTime month,
+  ) async => [];
 
   @override
   Future<ConcertSchedule> fetchSchedule(int concertId, int scheduleId) =>
       throw UnimplementedError();
 
   @override
-  Future<int> create(
-    int concertId,
-    ScheduleDraft draft, {
-    required List<ScheduleBand> myBands,
-  }) => throw UnimplementedError();
+  Future<int> create(int concertId, ScheduleDraft draft) =>
+      throw UnimplementedError();
 
   @override
-  Future<void> update(
-    ConcertSchedule schedule,
-    ScheduleDraft draft, {
-    required List<ScheduleBand> myBands,
-  }) => throw UnimplementedError();
+  Future<void> update(ConcertSchedule schedule, ScheduleDraft draft) =>
+      throw UnimplementedError();
 
   @override
   Future<void> delete(ConcertSchedule schedule) {
@@ -53,7 +50,6 @@ final _schedule = ConcertSchedule(
   visibility: ScheduleVisibility.all,
   authorName: '조하은',
   isMine: true,
-  createdAt: DateTime(2026, 10, 2),
 );
 
 const _key = (concertId: 5, scheduleId: 3);
