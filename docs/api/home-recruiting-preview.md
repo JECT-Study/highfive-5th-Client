@@ -1,6 +1,6 @@
 # 홈 · 지금 팀을 모집 중인 공연
 
-- dev 서버: `https://dev-api.highfive-app.link` (Swagger `/swagger-ui/index.html`, 태그 `모집 공고`). 2026-12-03 Swagger 기준. 목록 API 자체는 [recruit-post-list.md](./recruit-post-list.md).
+- dev 서버: `https://dev-api.highfive-app.link` (Swagger `/swagger-ui/index.html`, 태그 `모집 공고`). 2026-12-06 Swagger 기준 (대관비 여전히 목록 응답에 없음). 목록 API 자체는 [recruit-post-list.md](./recruit-post-list.md).
 - JECT-196: 모집 중인 공고를 홈에서 가로 카드로 보여준다. 공고를 고르면 공고 상세, 전체 보기는 팀 모집 탭. 공고가 없으면 섹션을 숨긴다.
 
 ## 앱 흐름 (Figma 1371:7201 `진행 중/공연있음`)
