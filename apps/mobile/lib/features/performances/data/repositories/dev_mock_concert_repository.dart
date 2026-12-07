@@ -9,8 +9,7 @@ import 'fake_concert_repository.dart';
 /// dev flavor + `--dart-define=MOCK_CONCERT=true`에서 [mock] 공연 하나를 메모리로 조회·수정한다.
 /// 다른 공연 ID의 조회·수정은 서버 저장소로 보낸다.
 ///
-/// 앱에서 만든 공연은 아직 서버로 가지 않고(로컬 생성) 내 공연 목록 API도 없어, 모집 공고 흐름을
-/// 눌러 볼 공연이 없다. 이 공연은 내가 주최 대표자이고 공고가 없는 상태로 시작한다.
+/// 개발용 예시 공연은 내가 주최 대표자이고 공고가 없는 상태로 시작한다.
 /// 공고 작성·마감·삭제는 `DevMockRecruitPostRepository`가 [setRecruitment]로 반영한다.
 /// 기본 dev·prod에는 등록하지 않는다 (`app/di.dart`).
 class DevMockConcertRepository

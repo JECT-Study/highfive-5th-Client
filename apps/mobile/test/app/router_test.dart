@@ -331,10 +331,11 @@ Future<void> _start(
             // 루트 override는 자동 scope되지 않는다. 상세 scope에 주입하는
             // 동일한 세션 저장소를 직접 구독해 숨김 기록과 세션 수명을 공유한다.
             ref.watch(sessionConcertRepositoryProvider),
+            clock: ref.watch(myConcertsClockProvider),
           ),
         ),
         myConcertsClockProvider.overrideWithValue(
-          () => DateTime(2026, 11, 28, 12),
+          () => DateTime.utc(2026, 11, 28, 3),
         ),
         hostBandRepositoryProvider.overrideWithValue(
           hostBands ?? const FakeHostBandRepository(),

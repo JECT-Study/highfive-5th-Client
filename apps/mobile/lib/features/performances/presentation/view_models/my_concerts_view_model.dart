@@ -1,92 +1,77 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../shared/utils/date_format.dart';
+import '../../data/repositories/my_concerts_repository.dart';
 import '../../models/my_concert.dart';
 import '../providers/my_concerts_providers.dart';
 
-/// 마이페이지 내 공연 섹션의 상태. 목록을 읽어 진행 중·지난 공연으로 나눈다 (쓰기 명령 없음).
-///
-/// Riverpod 자동 재시도는 끈다. 실패하면 바로 안내하고 사용자가 "다시 시도"를 누른다.
-final myConcertsViewModelProvider =
-    AsyncNotifierProvider.autoDispose<MyConcertsViewModel, MyConcertsState>(
+/// 진행 중·지난 공연은 서버가 나눈 순서대로 각각 페이지를 읽는다.
+final myConcertsViewModelProvider = AsyncNotifierProvider.autoDispose
+    .family<MyConcertsViewModel, MyConcertsState, MyConcertType>(
       MyConcertsViewModel.new,
       retry: (_, _) => null,
-      dependencies: [myConcertsRepositoryProvider, myConcertsClockProvider],
+      dependencies: [myConcertsRepositoryProvider],
     );
 
-/// 진행 중(`내 공연`)과 지난 공연(`공연 이력`)으로 나눈 내 공연.
-///
-/// 명세 없음: 나누는 기준과 순서는 추정이다. 상세 헤더처럼 기기 날짜 기준 오늘보다 앞이면 지난 공연이고,
-/// 오늘 공연과 날짜 미정은 진행 중이다. 진행 중은 가까운 날짜부터(미정은 맨 뒤), 지난 공연은 최근부터 둔다.
 class MyConcertsState {
-  factory MyConcertsState.split(
-    Iterable<MyConcert> concerts, {
-    required DateTime now,
-  }) {
-    final today = DateTime.utc(now.year, now.month, now.day);
-    final current = <_Dated>[];
-    final past = <_Dated>[];
-    for (final (order, concert) in concerts.indexed) {
-      final days = daysUntilLocalDate(concert.performDate, today);
-      (days != null && days < 0 ? past : current).add((
-        order: order,
-        concert: concert,
-        days: days,
-      ));
-    }
-    return MyConcertsState._(
-      today: today,
-      current: _byDate(current, latestFirst: false),
-      past: _byDate(past, latestFirst: true),
-    );
-  }
-
-  const MyConcertsState._({
-    required this.today,
-    required this.current,
-    required this.past,
+  const MyConcertsState({
+    this.items = const [],
+    this.page = 0,
+    this.hasNext = false,
+    this.more = const AsyncData(null),
   });
 
-  /// 기기 날짜 기준 오늘. 날짜 연산에 시각·서머타임이 끼지 않도록 UTC 자정으로 표현한다.
-  final DateTime today;
+  final List<MyConcert> items;
+  final int page;
+  final bool hasNext;
+  final AsyncValue<void> more;
 
-  /// 진행 중 공연 (`내 공연` 카드).
-  final List<MyConcert> current;
+  MyConcertsState withMore(AsyncValue<void> more) =>
+      MyConcertsState(items: items, page: page, hasNext: hasNext, more: more);
 
-  /// 지난 공연 (`공연 이력` 줄).
-  final List<MyConcert> past;
-
-  /// 공연까지 남은 날 수. 오늘이면 0, 지난 공연이면 음수, 날짜 미정이면 null.
-  int? daysUntil(MyConcert concert) =>
-      daysUntilLocalDate(concert.performDate, today);
+  MyConcertsState append(MyConcertPage result) {
+    final ids = {for (final concert in items) concert.concertId};
+    return MyConcertsState(
+      items: List.unmodifiable([
+        ...items,
+        for (final concert in result.items)
+          if (ids.add(concert.concertId)) concert,
+      ]),
+      page: page + 1,
+      hasNext: result.hasNext,
+    );
+  }
 }
 
 class MyConcertsViewModel extends AsyncNotifier<MyConcertsState> {
+  MyConcertsViewModel(this.type);
+
+  final MyConcertType type;
+
   @override
   Future<MyConcertsState> build() async {
     final repository = ref.watch(myConcertsRepositoryProvider);
-    final now = ref.watch(myConcertsClockProvider);
-    final concerts = await repository.fetchMyConcerts();
-    return MyConcertsState.split(concerts, now: now());
+    final result = await repository.fetchPage(type, page: 1);
+    return const MyConcertsState().append(result);
   }
 
-  /// "다시 시도"와, 공연 페이지에서 돌아왔을 때 다시 읽기.
-  void refresh() => ref.invalidateSelf();
-}
-
-typedef _Dated = ({int order, MyConcert concert, int? days});
-
-/// 남은 날 수 순서로 정렬한 새 목록. 같으면 받은 순서를 지키고, 미정은 맨 뒤에 둔다.
-List<MyConcert> _byDate(List<_Dated> items, {required bool latestFirst}) {
-  final sorted = [...items]
-    ..sort((a, b) {
-      final byDate = switch ((a.days, b.days)) {
-        (null, null) => 0,
-        (null, _) => 1,
-        (_, null) => -1,
-        (final x?, final y?) => latestFirst ? y.compareTo(x) : x.compareTo(y),
-      };
-      return byDate != 0 ? byDate : a.order.compareTo(b.order);
-    });
-  return List.unmodifiable([for (final item in sorted) item.concert]);
+  Future<void> loadMore() async {
+    final current = state.asData?.value;
+    if (state.isLoading ||
+        current == null ||
+        !current.hasNext ||
+        current.more.isLoading) {
+      return;
+    }
+    final request = ref;
+    final repository = request.read(myConcertsRepositoryProvider);
+    state = AsyncData(current.withMore(const AsyncLoading()));
+    try {
+      final result = await repository.fetchPage(type, page: current.page + 1);
+      if (request.mounted) state = AsyncData(current.append(result));
+    } catch (error, stack) {
+      if (request.mounted) {
+        state = AsyncData(current.withMore(AsyncError(error, stack)));
+      }
+    }
+  }
 }

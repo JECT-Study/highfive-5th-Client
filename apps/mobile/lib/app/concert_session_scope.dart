@@ -49,11 +49,18 @@ class ConcertSessionScope extends ConsumerWidget {
         scheduleRepositoryProvider.overrideWith(
           (ref) => ref.watch(sessionScheduleRepositoryProvider),
         ),
-        if (repository is ConcertLineupSession)
+        if (repository is ConcertLineupSession) ...[
           lineupRepositoryProvider.overrideWithValue(repository.lineup),
+          myConcertsRepositoryProvider.overrideWith(
+            (_) => repository is DevMockConcertSession
+                ? repository.myConcerts
+                : repository.scopeMyConcerts(
+                    ref.read(myConcertsRepositoryProvider),
+                  ),
+          ),
+        ],
         if (repository is DevMockConcertSession) ...[
           concertEditRepositoryProvider.overrideWithValue(repository),
-          myConcertsRepositoryProvider.overrideWithValue(repository.myConcerts),
           recruitPostConcertRepositoryProvider.overrideWithValue(repository),
           recruitPostRepositoryProvider.overrideWithValue(repository.posts),
           concertRecruitPostRepositoryProvider.overrideWithValue(
