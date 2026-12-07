@@ -96,10 +96,18 @@ class RecruitFavoriteListViewModel extends Notifier<RecruitFavoriteListState>
   }
 
   /// 목록 끝에 닿았다. 읽는 중이거나 더 없으면 무시한다.
-  ///
+  /// 실패한 뒤에는 스크롤마다 다시 보내지 않고 [retryLoadMore](`더 불러오기`)를 기다린다.
+  Future<void> loadMore() async {
+    if (state.loadMoreFailed) return;
+    await _loadMore();
+  }
+
+  /// `더 불러오기`: 읽지 못한 다음 페이지를 다시 읽는다.
+  Future<void> retryLoadMore() => _loadMore();
+
   /// 찜을 풀면 서버 목록이 앞으로 당겨져 `지금 페이지 + 1`을 읽으면 공고를 건너뛴다.
   /// 그래서 서버에 찜으로 남은 카드 수로 다음 페이지를 정하고, 이미 있는 공고는 뺀다.
-  Future<void> loadMore() async {
+  Future<void> _loadMore() async {
     final current = state;
     if (current.status != RecruitFavoriteListStatus.ready ||
         !current.hasNext ||

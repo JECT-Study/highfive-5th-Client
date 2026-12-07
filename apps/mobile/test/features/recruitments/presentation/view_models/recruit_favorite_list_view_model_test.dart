@@ -251,7 +251,7 @@ void main() {
       expect(_state(container).loadingMore, isFalse);
     });
 
-    test('실패하면 더 불러오기를 알리고, 다시 부르면 다시 읽는다', () async {
+    test('실패하면 더 불러오기를 알리고, 스크롤로는 다시 묻지 않고 더 불러오기로 다시 읽는다', () async {
       var failNext = true;
       final favorites = _Favorites()
         ..list = (page) async {
@@ -268,6 +268,10 @@ void main() {
 
       failNext = false;
       await viewModel.loadMore();
+      expect(favorites.calls, ['fetch 1', 'fetch 2']);
+
+      await viewModel.retryLoadMore();
+      expect(favorites.calls, ['fetch 1', 'fetch 2', 'fetch 2']);
       expect(_state(container).loadMoreFailed, isFalse);
       expect(_state(container).items.last.recruitPostId, 21);
     });
