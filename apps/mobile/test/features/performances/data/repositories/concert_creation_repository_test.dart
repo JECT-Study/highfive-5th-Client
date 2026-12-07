@@ -73,15 +73,20 @@ const _band = HostBand.authenticated(
   memberCount: 4,
 );
 
-ConcertDraft _draft({bool rentalFeeUndecided = true, String rentalFee = ''}) =>
-    ConcertDraft(
-      title: ' 겨울 합동공연 ',
-      genres: const {ConcertGenre.indie, ConcertGenre.rock},
-      recruitTeamCount: 2,
-      performDate: DateTime(2026, 12, 5, 18),
-      rentalFeeUndecided: rentalFeeUndecided,
-      rentalFeeText: rentalFee,
-    );
+ConcertDraft _draft({
+  Set<ConcertGenre> genres = const {ConcertGenre.indie, ConcertGenre.rock},
+  String? genreCustomName,
+  bool rentalFeeUndecided = true,
+  String rentalFee = '',
+}) => ConcertDraft(
+  title: ' 겨울 합동공연 ',
+  genres: genres,
+  genreCustomName: genreCustomName,
+  recruitTeamCount: 2,
+  performDate: DateTime(2026, 12, 5, 18),
+  rentalFeeUndecided: rentalFeeUndecided,
+  rentalFeeText: rentalFee,
+);
 
 void main() {
   for (final switchAccount in [true, false]) {
@@ -163,17 +168,34 @@ void main() {
   test('고른 밴드를 주최 팀으로 정리한 요청을 보내고 서버가 만든 공연 ID를 돌려준다', () async {
     final service = _FakeService();
 
-    final concertId = await _remote(service).create(_band, _draft());
+    final concertId = await _remote(service)
+        .create(_band, _draft(genreCustomName: '이전입력'));
 
     expect(concertId, 12);
     expect(service.request?.toJson(), {
       'bandId': 3,
       'title': '겨울 합동공연',
       'genres': ['ROCK', 'INDIE'],
+      'genreCustomName': null,
       'recruitTeamCount': 2,
       'performDate': '2026-12-05',
       'rentalFee': null,
     });
+  });
+
+  test('직접입력을 고르면 장르 코드와 공백을 제거한 이름을 한 본문에 보낸다', () async {
+    final service = _FakeService();
+    await _remote(service).create(
+      _band,
+      _draft(
+        genres: const {ConcertGenre.etc, ConcertGenre.rock},
+        genreCustomName: ' 퓨전Jazz2 ',
+      ),
+    );
+
+    final body = service.request!.toJson();
+    expect(body['genres'], ['ROCK', 'ETC']);
+    expect(body['genreCustomName'], '퓨전Jazz2');
   });
 
   test('화면이 닫힘을 알리는 신호를 Service까지 그대로 넘긴다', () async {

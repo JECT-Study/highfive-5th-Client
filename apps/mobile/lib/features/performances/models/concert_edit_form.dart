@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
+import '../../bands/models/band_rules.dart' show isValidCustomName;
 import 'concert_detail.dart';
+import 'concert_genre.dart';
 import 'concert_update.dart';
 import 'recruitment_status.dart';
 
@@ -9,6 +11,7 @@ import 'recruitment_status.dart';
 enum ConcertEditField {
   title,
   genres,
+  genreCustomName,
   performDate,
   time,
   place,
@@ -24,6 +27,9 @@ enum ConcertEditIssue {
 
   /// 길이를 넘었다 (제목 30자, 장소 100자, 주소 200자).
   tooLong,
+
+  /// 직접 입력한 장르명이 한글·영문·숫자 1~10자 형식에 맞지 않는다.
+  customNameFormat,
 
   /// 오늘보다 이전 날짜로 바꿨다 (`CONCERT_002`).
   pastDate,
@@ -62,6 +68,9 @@ class ConcertEditForm {
   ConcertEditForm(this.source)
     : title = source.title,
       genres = {...source.genres},
+      genreCustomName = source.genres.contains(ConcertGenre.etc.code)
+          ? source.genreCustomName ?? ''
+          : '',
       recruitTeamCount = source.recruitTeamCount,
       performDate = source.performDate,
       timeUndecided = source.startTime == null && source.endTime == null,
@@ -87,6 +96,9 @@ class ConcertEditForm {
 
   /// 고른 장르 코드. 기존 장르가 앞, 새로 고른 장르가 뒤에 고른 순서로 온다.
   final Set<String> genres;
+  String genreCustomName;
+  bool get customGenreSelected => genres.contains(ConcertGenre.etc.code);
+
   int recruitTeamCount;
 
   /// `yyyy-MM-dd`. 상세가 미정(null)이면 날짜를 고르기 전까지 null이다.
@@ -134,6 +146,8 @@ class ConcertEditForm {
   bool get isDirty =>
       _titleChanged ||
       _genresChanged ||
+      (customGenreSelected &&
+          genreCustomName != (source.genreCustomName ?? '')) ||
       _dateChanged ||
       _timeChanged ||
       _placeChanged ||
@@ -143,8 +157,8 @@ class ConcertEditForm {
 
   /// 입력칸별 문제. 비어 있으면 [toUpdate]를 부를 수 있다.
   ///
-  /// 바꾼 항목만 형식을 검사한다. 공고 마감일·합류 팀 수는 서버가 바꾸지 않은 값도 검사하므로
-  /// 늘 같이 본다. 지난 날짜는 날짜를 바꿨을 때만 막는다 (기존 날짜는 지났어도 그대로 둘 수 있다).
+  /// 기타 장르명·공고 마감일·합류 팀 수는 전체 교체 시 함께 전송하므로 항상 검사한다.
+  /// 기존 공연 날짜가 지났다면 날짜를 바꿀 때만 막는다.
   Map<ConcertEditField, ConcertEditIssue> validate({required DateTime today}) {
     final issues = <ConcertEditField, ConcertEditIssue>{};
     if (_titleChanged) {
@@ -157,6 +171,10 @@ class ConcertEditForm {
     }
     if (genres.isEmpty) {
       issues[ConcertEditField.genres] = ConcertEditIssue.empty;
+    }
+    if (customGenreSelected && !isValidCustomName(genreCustomName)) {
+      issues[ConcertEditField.genreCustomName] =
+          ConcertEditIssue.customNameFormat;
     }
     final date = performDate;
     final recruitment = source.recruitment;
@@ -211,6 +229,7 @@ class ConcertEditForm {
     return original.copyWith(
       title: _titleChanged ? title.trim() : original.title,
       genres: _genresChanged ? genres.toList() : original.genres,
+      genreCustomName: customGenreSelected ? genreCustomName.trim() : null,
       recruitTeamCount: recruitTeamCount,
       performDate: performDate,
       startTime: _timeChanged
@@ -238,7 +257,9 @@ class ConcertEditForm {
     final after = toUpdate();
     return [
       if (after.title != before.title) ConcertEditField.title,
-      if (!sameGenres(after.genres, before.genres)) ConcertEditField.genres,
+      if (!sameGenres(after.genres, before.genres) ||
+          after.selectedGenreCustomName != before.selectedGenreCustomName)
+        ConcertEditField.genres,
       if (after.performDate != before.performDate) ConcertEditField.performDate,
       if (!sameConcertTime(after.startTime, before.startTime) ||
           !sameConcertTime(after.endTime, before.endTime))

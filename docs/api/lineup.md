@@ -10,6 +10,8 @@
 | 팀 셋리스트 저장 | 같은 경로 `PUT {"songs":[...]}` → `data: {}` | 완료할 때만 전체 목록을 보낸다. 빈 목록은 모든 곡 삭제, 같은 곡을 두 번 넣는 것도 허용한다. 저장용 곡에는 `externalUrl`이 없다. |
 | 곡 검색 | `GET /api/v1/songs?keyword=oasis` → `songs` | 공백 제거 후 1~50자, 최대 20곡. `503 CONCERT_013`일 때도 자작곡을 직접 입력할 수 있다. |
 
+라인업 카드와 순서 편집 화면은 `teams[].band.genres`의 순서를 유지한다. 각 밴드의 `ETC` 자리에는 같은 `band`의 `genreCustomName`에서 앞뒤 공백을 뺀 이름을 표시한다. 이름이 누락되거나 null·공백이면 `기타`로 표시한다.
+
 검색 곡(`SEARCHED`)은 `trackId`, `songTitle`, `artist`, `durationSeconds`와 선택적인 `albumImageUrl`을 보낸다. 자작곡(`ORIGINAL`)은 제목과 선택적인 길이만 보낸다. 제목·아티스트는 최대 100자, 길이를 입력하면 1초 이상이다. 검색 곡의 재생 주소는 조회 응답 전용이다.
 
 ### 연결 경계

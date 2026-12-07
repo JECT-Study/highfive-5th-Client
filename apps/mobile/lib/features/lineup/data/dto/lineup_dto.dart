@@ -58,6 +58,7 @@ class LineupBandDto {
     required this.name,
     this.profileImageUrl,
     required this.genres,
+    this.genreCustomName,
     required this.memberCount,
   });
 
@@ -68,6 +69,7 @@ class LineupBandDto {
   final String name;
   final String? profileImageUrl;
   final List<String> genres;
+  final String? genreCustomName;
   final int memberCount;
 
   LineupBand toModel() => LineupBand(
@@ -75,6 +77,7 @@ class LineupBandDto {
     name: name,
     profileImageUrl: profileImageUrl,
     genres: genres,
+    genreCustomName: genreCustomName,
     memberCount: memberCount,
   );
 }

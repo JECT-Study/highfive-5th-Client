@@ -74,6 +74,7 @@ void main() {
       expect(adapter.bodies[1], {
         'title': '수정 공연',
         'genres': ['ROCK', 'INDIE'],
+        'genreCustomName': null,
         'recruitTeamCount': 4,
         'performDate': null,
         'startTime': null,
@@ -93,6 +94,27 @@ void main() {
     });
   }
 
+  test('상세에서 기타 장르명만 변경한 PUT은 기존 장르와 version을 보존한다', () async {
+    final source = {
+      ...concertData(),
+      'genres': ['INDIE', 'ETC'],
+      'genreCustomName': '퓨전',
+    };
+    adapter = ConcertHttpAdapter(
+      (request) => concertResponse(request.method == 'GET' ? source : {}),
+    );
+    dio.httpClientAdapter = adapter;
+    final details = RemoteConcertRepository(ConcertDetailService(dio));
+    final form = ConcertEditForm(await details.fetchDetail(84));
+    expect(form.genreCustomName, '퓨전');
+    form.genreCustomName = '  시티팝  ';
+    await edits.update(84, form.toUpdate());
+    final body = adapter.bodies.last! as Map<String, dynamic>;
+    expect(body['genres'], ['INDIE', 'ETC']);
+    expect(body['genreCustomName'], '시티팝');
+    expect(body['version'], source['version']);
+  });
+
   test('PUT은 확정된 날짜·자정 이후 시각·장소와 0원 대관비도 보존한다', () async {
     await edits.update(
       84,
@@ -111,6 +133,7 @@ void main() {
     expect(adapter.bodies.single, {
       'title': '수정 공연',
       'genres': ['ROCK', 'INDIE'],
+      'genreCustomName': null,
       'recruitTeamCount': 4,
       'performDate': '2026-12-20',
       'startTime': '23:30:15',

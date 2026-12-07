@@ -85,6 +85,7 @@ void main() {
     expect(request.body, {
       'title': '바뀐 제목',
       'genres': ['ROCK', 'INDIE'],
+      'genreCustomName': null,
       'recruitTeamCount': 3,
       'performDate': '2026-12-20',
       'startTime': '19:00:00',
@@ -102,6 +103,7 @@ void main() {
     await _repository(server).update(
       12,
       _update.copyWith(
+        genreCustomName: '남은 입력',
         performDate: null,
         startTime: null,
         endTime: null,
@@ -114,8 +116,9 @@ void main() {
     );
 
     final body = server.requests.single.body! as Map<String, dynamic>;
-    expect(body, hasLength(12));
+    expect(body, hasLength(13));
     for (final field in [
+      'genreCustomName',
       'performDate',
       'startTime',
       'endTime',
@@ -197,6 +200,7 @@ void main() {
       ..body = _error('COMMON_004', [
         {'field': 'title', 'reason': '제목 사유'},
         {'field': 'genres[0]', 'reason': '장르 사유'},
+        {'field': 'genreCustomName', 'reason': '이름 사유'},
         {'field': 'place', 'reason': '장소 사유'},
         {'field': 'address', 'reason': '주소 사유'},
         {'field': 'version', 'reason': '필수'},
@@ -209,12 +213,14 @@ void main() {
             .having((e) => e.issues, 'issues', {
               ConcertEditField.title: ConcertEditIssue.rejected,
               ConcertEditField.genres: ConcertEditIssue.rejected,
+              ConcertEditField.genreCustomName: ConcertEditIssue.rejected,
               ConcertEditField.place: ConcertEditIssue.rejected,
               ConcertEditField.address: ConcertEditIssue.rejected,
             })
             .having((e) => e.serverReasons, 'serverReasons', {
               ConcertEditField.title: '제목 사유',
               ConcertEditField.genres: '장르 사유',
+              ConcertEditField.genreCustomName: '이름 사유',
               ConcertEditField.place: '장소 사유',
               ConcertEditField.address: '주소 사유',
             }),

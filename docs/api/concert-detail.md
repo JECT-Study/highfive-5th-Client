@@ -29,6 +29,7 @@ DTO는 envelope가 아닌 `data`를 받는다.
 | concertId, hostBandId, version | int | 불가 |
 | title, updatedAt | String | 불가 |
 | genres / myBandIds | List\<String\> / List\<int\> | 불가 |
+| genreCustomName | String? | 누락·null 허용 |
 | recruitTeamCount | int | 불가 |
 | performDate, startTime, endTime | String? | 미정이면 null |
 | place, address, region, posterImageUrl | String? | 가능 |
@@ -36,6 +37,8 @@ DTO는 envelope가 아닌 `data`를 받는다.
 | status | ConcertStatus | 불가 |
 | myPermissions | ConcertPermissions | 불가 |
 | recruitment | ConcertRecruitment? | 공고 없으면 null |
+
+공연 상세 헤더는 `data.genres`의 `ETC` 자리에 `data.genreCustomName`의 앞뒤 공백을 뺀 이름을 표시한다. 이름이 누락되거나 null·공백이면 `기타`로 표시한다.
 
 배포된 공연 상태는 PREPARING / SELLING / ENDED이며 모두 지원한다.
 BEFORE_RECRUIT / RECRUITING / SALE_PAUSED / SALE_CLOSED는 이전 초안 응답과의

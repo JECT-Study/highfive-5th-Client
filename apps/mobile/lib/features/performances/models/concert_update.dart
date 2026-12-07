@@ -1,6 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'concert_detail.dart';
+import 'concert_genre.dart';
 
 part 'concert_update.freezed.dart';
 
@@ -16,6 +17,7 @@ abstract class ConcertUpdate with _$ConcertUpdate {
   const factory ConcertUpdate({
     required String title,
     required List<String> genres,
+    String? genreCustomName,
     required int recruitTeamCount,
     required String? performDate,
     required String? startTime,
@@ -32,6 +34,7 @@ abstract class ConcertUpdate with _$ConcertUpdate {
   factory ConcertUpdate.fromDetail(ConcertDetail detail) => ConcertUpdate(
     title: detail.title,
     genres: detail.genres,
+    genreCustomName: detail.genreCustomName,
     recruitTeamCount: detail.recruitTeamCount,
     performDate: detail.performDate,
     startTime: detail.startTime,
@@ -44,11 +47,16 @@ abstract class ConcertUpdate with _$ConcertUpdate {
     version: detail.version,
   );
 
+  /// 전체 교체 요청에서는 기타를 해제하면 이전 직접 입력값도 지운다.
+  String? get selectedGenreCustomName =>
+      genres.contains(ConcertGenre.etc.code) ? genreCustomName?.trim() : null;
+
   /// [version]을 빼고 같은 내용인지. 서버는 장르 중복을 하나로 합치고 시간을 `19:00`처럼
   /// 초 없이 돌려줄 수 있어, 장르는 집합으로·시간은 초까지 채워 비교한다.
   bool sameContentAs(ConcertUpdate other) =>
       title == other.title &&
       sameGenres(genres, other.genres) &&
+      selectedGenreCustomName == other.selectedGenreCustomName &&
       recruitTeamCount == other.recruitTeamCount &&
       performDate == other.performDate &&
       sameConcertTime(startTime, other.startTime) &&

@@ -20,7 +20,8 @@
 | --- | --- | --- | --- | --- |
 | bandId | Long | O | | 현재 세션의 대표 밴드 목록에서 고른 ID |
 | title | String | O | 공백 불가, 최대 30자 | 앞뒤 공백을 빼고 보낸다 |
-| genres | String[] | O | 1개 이상, `ROCK`·`INDIE`·`METAL`·`PUNK`·`POP`·`JAZZ`·`ETC` | Figma 칩 7개. "직접입력"은 `ETC` (직접 입력 값은 서버가 아직 받지 않는다) |
+| genres | String[] | O | 1개 이상, `ROCK`·`INDIE`·`METAL`·`PUNK`·`POP`·`JAZZ`·`ETC` | 직접입력을 고르면 `ETC`를 포함한다 |
+| genreCustomName | String | `ETC` 선택 시 | 한글·영문·숫자, 최대 10자. `ETC` 미선택 시 null | 앞뒤 공백을 뺀 뒤 1~10자인지 확인해 보낸다 |
 | recruitTeamCount | Integer | O | 1 이상 | 주최 팀 제외, 1부터 |
 | performDate | LocalDate | - | 오늘보다 이전이면 거절, null = 미정 | 생성 시안에서 필수 정보라 꼭 고르게 한다 |
 | startTime · endTime | LocalTime | - | 함께 보내거나 함께 null | 생성 시안에 없어 보내지 않는다 |
@@ -33,7 +34,8 @@
 {
   "bandId": 1,
   "title": "겨울 합동공연",
-  "genres": ["ROCK", "INDIE"],
+  "genres": ["ROCK", "ETC"],
+  "genreCustomName": "슈게이즈",
   "recruitTeamCount": 3,
   "performDate": "2026-12-20",
   "rentalFee": null
@@ -67,4 +69,4 @@
 ## 아직 없는 것
 
 - 밴드 프로필의 "공연 추가하기" 연결: 실제 프로필 화면이 아직 없어 이번 범위에서 추가하지 않는다.
-- 포스터 업로드 용도, 장소 검색(Figma `합동공연생성-장소검색` 2217:123484), 지역 코드 형식, 장르 직접 입력·최대 개수 [합의 필요].
+- 포스터 업로드 용도, 장소 검색(Figma `합동공연생성-장소검색` 2217:123484), 지역 코드 형식, 선택할 수 있는 장르의 최대 개수 [합의 필요].

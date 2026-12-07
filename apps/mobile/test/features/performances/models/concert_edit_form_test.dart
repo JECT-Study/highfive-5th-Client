@@ -40,6 +40,44 @@ void main() {
     ]);
   });
 
+  test('기존 기타 장르명만 고쳐도 장르 변경이며 최초 version으로 저장한다', () {
+    final source = _sample.copyWith(
+      genres: ['INDIE', 'ETC', 'NEW_CODE'],
+      genreCustomName: '퓨전',
+    );
+    final form = ConcertEditForm(source);
+    expect(form.genreCustomName, '퓨전');
+    expect(form.isDirty, isFalse);
+    expect(form.changedFields(), isEmpty);
+
+    form.genreCustomName = '  퓨전Rock2  ';
+    expect(form.validate(today: _today), isEmpty);
+    expect(form.isDirty, isTrue);
+    expect(form.changedFields(), [ConcertEditField.genres]);
+    final update = form.toUpdate();
+    expect(update.genreCustomName, '퓨전Rock2');
+    expect(update.version, source.version);
+    expect(update.genres, source.genres);
+  });
+
+  test('이름 없는 기존 ETC는 이름을 채우거나 ETC를 해제해야 저장할 수 있다', () {
+    final form = ConcertEditForm(_sample.copyWith(genres: ['ROCK', 'ETC']))
+      ..title = '다른 공연';
+    for (final invalid in ['', '   ', '퓨전 재즈', 'JAZZ!', '가' * 11]) {
+      form.genreCustomName = invalid;
+      expect(
+        form.validate(today: _today),
+        contains(ConcertEditField.genreCustomName),
+      );
+    }
+    form.genreCustomName = '가' * 10;
+    expect(form.validate(today: _today), isEmpty);
+
+    form.genres.remove('ETC');
+    expect(form.validate(today: _today), isEmpty);
+    expect(form.toUpdate().genreCustomName, isNull);
+  });
+
   test('공백만 고치면 입력은 바뀌었지만 보낼 변경은 없다', () {
     final form = ConcertEditForm(_sample)..title = '${_sample.title} ';
 

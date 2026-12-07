@@ -24,6 +24,7 @@
 | `teams[].isHost` | `isHost` | 불가 |
 | `teams[].band.profileImageUrl` | `profileImageUrl` | 허용 (응답 키는 필수) |
 | `teams[].band.genres` | `genres` (불변 목록) | 불가 |
+| `teams[].band.genreCustomName` | `genreCustomName` | 누락·null 허용 |
 | `teams[].band.memberCount` | `memberCount` (JSON 정수만) | 불가 |
 
 필수 값이 없거나 null이면 파싱 실패다(사진 값의 null은 허용).
@@ -35,6 +36,7 @@
 요약에는 정확한 수를 보이고 빈자리 아바타는 최대 5개만 만든다.
 실제로 모집 중인 공고와 공연에서만 모집 안내를 보인다.
 공고가 없거나 마감·판매 단계면 남은 수는 빈자리로 표시한다.
+밴드 프로필은 선택한 팀의 `ETC` 자리에 그 팀의 `genreCustomName`을 앞뒤 공백 없이 표시한다. 이름이 누락되거나 null·공백이면 `기타`로 표시한다.
 밴드 프로필은 같은 두 canonical 조회를 조합하며 별도 roster나 프로필 요청을 만들지 않는다.
 
 ## 오류

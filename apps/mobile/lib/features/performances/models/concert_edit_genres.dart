@@ -13,11 +13,3 @@ const concertGenres = <({String code, String name})>[
   (code: 'JAZZ', name: '재즈'),
   (code: 'ETC', name: '기타'),
 ];
-
-/// 목록에 없는 코드(서버에 새로 생긴 장르)는 코드를 그대로 보인다.
-String concertGenreName(String code) {
-  for (final genre in concertGenres) {
-    if (genre.code == code) return genre.name;
-  }
-  return code;
-}

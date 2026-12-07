@@ -11,6 +11,7 @@ class ConcertCreateRequestDto {
     required this.bandId,
     required this.title,
     required this.genres,
+    required this.genreCustomName,
     required this.recruitTeamCount,
     required this.performDate,
     required this.rentalFee,
@@ -22,6 +23,9 @@ class ConcertCreateRequestDto {
 
   /// 장르 코드 (`ROCK` 등).
   final List<String> genres;
+
+  /// 직접입력(ETC)으로 적은 장르. ETC를 고르지 않으면 null을 보낸다.
+  final String? genreCustomName;
 
   /// 모집할 팀 수 (주최 팀 제외).
   final int recruitTeamCount;

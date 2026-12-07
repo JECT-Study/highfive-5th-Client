@@ -249,6 +249,57 @@ void main() {
     expect(draft.rentalFee, 500000);
   });
 
+  testWidgets('직접입력 오류가 있으면 전송을 막고 고친 이름으로 생성한다', (tester) async {
+    final repository = _FakeRepository();
+    await _open(tester, repository);
+    await _fillRequired(tester);
+    final chip = find.byType(AppChip).at(ConcertGenre.etc.index);
+    final field = find.byKey(ConcertCreationView.genreCustomNameKey);
+    expect(field, findsNothing);
+    await tester.ensureVisible(chip);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+
+    for (final name in ['', 'R&B']) {
+      await tester.enterText(field, name);
+      await _submit(tester);
+      expect(repository.drafts, isEmpty);
+      expect(tester.widget<AppTextField>(field).invalid, isTrue);
+    }
+
+    await tester.enterText(field, ' 시티팝 ');
+    await _submit(tester);
+    final draft = repository.drafts.single;
+    expect(draft.genres, {ConcertGenre.rock, ConcertGenre.etc});
+    expect(draft.genreCustomName, '시티팝');
+  });
+
+  testWidgets('직접입력 선택을 해제하면 이름을 지우고 나머지 장르만 보낸다', (tester) async {
+    final repository = _FakeRepository();
+    await _open(tester, repository);
+    await _fillRequired(tester);
+    final chip = find.byType(AppChip).at(ConcertGenre.etc.index);
+    final field = find.byKey(ConcertCreationView.genreCustomNameKey);
+    await tester.ensureVisible(chip);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    await tester.enterText(field, '포크록');
+    await tester.ensureVisible(chip);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(field, findsNothing);
+
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppTextField>(field).controller!.text, isEmpty);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    await _submit(tester);
+    final draft = repository.drafts.single;
+    expect(draft.genres, {ConcertGenre.rock});
+    expect(draft.genreCustomName, isNull);
+  });
+
   testWidgets('권한이 없다는 응답이면 안내한 뒤 화면을 닫는다', (tester) async {
     final repository = _FakeRepository(
       error: const ConcertCreationFailure(

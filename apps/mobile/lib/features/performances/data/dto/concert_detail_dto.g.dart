@@ -12,6 +12,7 @@ ConcertDetailDto _$ConcertDetailDtoFromJson(
   concertId: const _IntegerConverter().fromJson(json['concertId'] as Object),
   title: json['title'] as String,
   genres: (json['genres'] as List<dynamic>).map((e) => e as String).toList(),
+  genreCustomName: json['genreCustomName'] as String?,
   recruitTeamCount: const _IntegerConverter().fromJson(
     json['recruitTeamCount'] as Object,
   ),

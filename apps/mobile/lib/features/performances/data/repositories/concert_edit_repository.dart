@@ -116,6 +116,7 @@ class RemoteConcertEditRepository implements ConcertEditRepository {
       switch (name.split(RegExp(r'[.\[]')).first) {
         'title' => ConcertEditField.title,
         'genres' => ConcertEditField.genres,
+        'genreCustomName' => ConcertEditField.genreCustomName,
         'performDate' => ConcertEditField.performDate,
         'startTime' || 'endTime' => ConcertEditField.time,
         'place' => ConcertEditField.place,

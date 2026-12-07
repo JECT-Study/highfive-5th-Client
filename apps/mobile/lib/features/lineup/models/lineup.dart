@@ -31,6 +31,7 @@ abstract class LineupBand with _$LineupBand {
     required String name,
     String? profileImageUrl,
     required List<String> genres,
+    String? genreCustomName,
     required int memberCount,
   }) = _LineupBand;
 }

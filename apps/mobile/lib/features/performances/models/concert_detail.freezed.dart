@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$ConcertDetail {
 
- int get concertId; String get title; List<String> get genres; int get recruitTeamCount; String? get performDate; String? get startTime; String? get endTime; String? get place; String? get address; String? get region; int? get rentalFee; String? get posterImageUrl; ConcertStatus get status; int get hostBandId; List<int> get myBandIds; ConcertPermissions get myPermissions; ConcertRecruitment? get recruitment;/// 수정 요청에 그대로 돌려보낼 낙관적 잠금 버전.
+ int get concertId; String get title; List<String> get genres; String? get genreCustomName; int get recruitTeamCount; String? get performDate; String? get startTime; String? get endTime; String? get place; String? get address; String? get region; int? get rentalFee; String? get posterImageUrl; ConcertStatus get status; int get hostBandId; List<int> get myBandIds; ConcertPermissions get myPermissions; ConcertRecruitment? get recruitment;/// 수정 요청에 그대로 돌려보낼 낙관적 잠금 버전.
  int get version; String get updatedAt;
 /// Create a copy of ConcertDetail
 /// with the given fields replaced by the non-null parameter values.
@@ -28,20 +28,20 @@ $ConcertDetailCopyWith<ConcertDetail> get copyWith => _$ConcertDetailCopyWithImp
 @override
 bool operator ==(Object other) {
   final _this = this as ConcertDetail;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ConcertDetail&&(identical(other.concertId, _this.concertId) || other.concertId == _this.concertId)&&(identical(other.title, _this.title) || other.title == _this.title)&&const DeepCollectionEquality().equals(other.genres, _this.genres)&&(identical(other.recruitTeamCount, _this.recruitTeamCount) || other.recruitTeamCount == _this.recruitTeamCount)&&(identical(other.performDate, _this.performDate) || other.performDate == _this.performDate)&&(identical(other.startTime, _this.startTime) || other.startTime == _this.startTime)&&(identical(other.endTime, _this.endTime) || other.endTime == _this.endTime)&&(identical(other.place, _this.place) || other.place == _this.place)&&(identical(other.address, _this.address) || other.address == _this.address)&&(identical(other.region, _this.region) || other.region == _this.region)&&(identical(other.rentalFee, _this.rentalFee) || other.rentalFee == _this.rentalFee)&&(identical(other.posterImageUrl, _this.posterImageUrl) || other.posterImageUrl == _this.posterImageUrl)&&(identical(other.status, _this.status) || other.status == _this.status)&&(identical(other.hostBandId, _this.hostBandId) || other.hostBandId == _this.hostBandId)&&const DeepCollectionEquality().equals(other.myBandIds, _this.myBandIds)&&(identical(other.myPermissions, _this.myPermissions) || other.myPermissions == _this.myPermissions)&&(identical(other.recruitment, _this.recruitment) || other.recruitment == _this.recruitment)&&(identical(other.version, _this.version) || other.version == _this.version)&&(identical(other.updatedAt, _this.updatedAt) || other.updatedAt == _this.updatedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ConcertDetail&&(identical(other.concertId, _this.concertId) || other.concertId == _this.concertId)&&(identical(other.title, _this.title) || other.title == _this.title)&&const DeepCollectionEquality().equals(other.genres, _this.genres)&&(identical(other.genreCustomName, _this.genreCustomName) || other.genreCustomName == _this.genreCustomName)&&(identical(other.recruitTeamCount, _this.recruitTeamCount) || other.recruitTeamCount == _this.recruitTeamCount)&&(identical(other.performDate, _this.performDate) || other.performDate == _this.performDate)&&(identical(other.startTime, _this.startTime) || other.startTime == _this.startTime)&&(identical(other.endTime, _this.endTime) || other.endTime == _this.endTime)&&(identical(other.place, _this.place) || other.place == _this.place)&&(identical(other.address, _this.address) || other.address == _this.address)&&(identical(other.region, _this.region) || other.region == _this.region)&&(identical(other.rentalFee, _this.rentalFee) || other.rentalFee == _this.rentalFee)&&(identical(other.posterImageUrl, _this.posterImageUrl) || other.posterImageUrl == _this.posterImageUrl)&&(identical(other.status, _this.status) || other.status == _this.status)&&(identical(other.hostBandId, _this.hostBandId) || other.hostBandId == _this.hostBandId)&&const DeepCollectionEquality().equals(other.myBandIds, _this.myBandIds)&&(identical(other.myPermissions, _this.myPermissions) || other.myPermissions == _this.myPermissions)&&(identical(other.recruitment, _this.recruitment) || other.recruitment == _this.recruitment)&&(identical(other.version, _this.version) || other.version == _this.version)&&(identical(other.updatedAt, _this.updatedAt) || other.updatedAt == _this.updatedAt));
 }
 
 
 @override
 int get hashCode {
   final _this = this as ConcertDetail;
-  return Object.hashAll([runtimeType,_this.concertId,_this.title,const DeepCollectionEquality().hash(_this.genres),_this.recruitTeamCount,_this.performDate,_this.startTime,_this.endTime,_this.place,_this.address,_this.region,_this.rentalFee,_this.posterImageUrl,_this.status,_this.hostBandId,const DeepCollectionEquality().hash(_this.myBandIds),_this.myPermissions,_this.recruitment,_this.version,_this.updatedAt]);
+  return Object.hashAll([runtimeType,_this.concertId,_this.title,const DeepCollectionEquality().hash(_this.genres),_this.genreCustomName,_this.recruitTeamCount,_this.performDate,_this.startTime,_this.endTime,_this.place,_this.address,_this.region,_this.rentalFee,_this.posterImageUrl,_this.status,_this.hostBandId,const DeepCollectionEquality().hash(_this.myBandIds),_this.myPermissions,_this.recruitment,_this.version,_this.updatedAt]);
 }
 
 @override
 String toString() {
   final _this = this as ConcertDetail;
-  return 'ConcertDetail(concertId: ${_this.concertId}, title: ${_this.title}, genres: ${_this.genres}, recruitTeamCount: ${_this.recruitTeamCount}, performDate: ${_this.performDate}, startTime: ${_this.startTime}, endTime: ${_this.endTime}, place: ${_this.place}, address: ${_this.address}, region: ${_this.region}, rentalFee: ${_this.rentalFee}, posterImageUrl: ${_this.posterImageUrl}, status: ${_this.status}, hostBandId: ${_this.hostBandId}, myBandIds: ${_this.myBandIds}, myPermissions: ${_this.myPermissions}, recruitment: ${_this.recruitment}, version: ${_this.version}, updatedAt: ${_this.updatedAt})';
+  return 'ConcertDetail(concertId: ${_this.concertId}, title: ${_this.title}, genres: ${_this.genres}, genreCustomName: ${_this.genreCustomName}, recruitTeamCount: ${_this.recruitTeamCount}, performDate: ${_this.performDate}, startTime: ${_this.startTime}, endTime: ${_this.endTime}, place: ${_this.place}, address: ${_this.address}, region: ${_this.region}, rentalFee: ${_this.rentalFee}, posterImageUrl: ${_this.posterImageUrl}, status: ${_this.status}, hostBandId: ${_this.hostBandId}, myBandIds: ${_this.myBandIds}, myPermissions: ${_this.myPermissions}, recruitment: ${_this.recruitment}, version: ${_this.version}, updatedAt: ${_this.updatedAt})';
 }
 
 
@@ -52,7 +52,7 @@ abstract mixin class $ConcertDetailCopyWith<$Res>  {
   factory $ConcertDetailCopyWith(ConcertDetail value, $Res Function(ConcertDetail) _then) = _$ConcertDetailCopyWithImpl;
 @useResult
 $Res call({
- int concertId, String title, List<String> genres, int recruitTeamCount, String? performDate, String? startTime, String? endTime, String? place, String? address, String? region, int? rentalFee, String? posterImageUrl, ConcertStatus status, int hostBandId, List<int> myBandIds, ConcertPermissions myPermissions, ConcertRecruitment? recruitment, int version, String updatedAt
+ int concertId, String title, List<String> genres, String? genreCustomName, int recruitTeamCount, String? performDate, String? startTime, String? endTime, String? place, String? address, String? region, int? rentalFee, String? posterImageUrl, ConcertStatus status, int hostBandId, List<int> myBandIds, ConcertPermissions myPermissions, ConcertRecruitment? recruitment, int version, String updatedAt
 });
 
 
@@ -69,12 +69,13 @@ class _$ConcertDetailCopyWithImpl<$Res>
 
 /// Create a copy of ConcertDetail
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? concertId = null,Object? title = null,Object? genres = null,Object? recruitTeamCount = null,Object? performDate = freezed,Object? startTime = freezed,Object? endTime = freezed,Object? place = freezed,Object? address = freezed,Object? region = freezed,Object? rentalFee = freezed,Object? posterImageUrl = freezed,Object? status = null,Object? hostBandId = null,Object? myBandIds = null,Object? myPermissions = null,Object? recruitment = freezed,Object? version = null,Object? updatedAt = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? concertId = null,Object? title = null,Object? genres = null,Object? genreCustomName = freezed,Object? recruitTeamCount = null,Object? performDate = freezed,Object? startTime = freezed,Object? endTime = freezed,Object? place = freezed,Object? address = freezed,Object? region = freezed,Object? rentalFee = freezed,Object? posterImageUrl = freezed,Object? status = null,Object? hostBandId = null,Object? myBandIds = null,Object? myPermissions = null,Object? recruitment = freezed,Object? version = null,Object? updatedAt = null,}) {
   return _then(ConcertDetail(
 concertId: null == concertId ? _self.concertId : concertId // ignore: cast_nullable_to_non_nullable
 as int,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String,genres: null == genres ? _self.genres : genres // ignore: cast_nullable_to_non_nullable
-as List<String>,recruitTeamCount: null == recruitTeamCount ? _self.recruitTeamCount : recruitTeamCount // ignore: cast_nullable_to_non_nullable
+as List<String>,genreCustomName: freezed == genreCustomName ? _self.genreCustomName : genreCustomName // ignore: cast_nullable_to_non_nullable
+as String?,recruitTeamCount: null == recruitTeamCount ? _self.recruitTeamCount : recruitTeamCount // ignore: cast_nullable_to_non_nullable
 as int,performDate: freezed == performDate ? _self.performDate : performDate // ignore: cast_nullable_to_non_nullable
 as String?,startTime: freezed == startTime ? _self.startTime : startTime // ignore: cast_nullable_to_non_nullable
 as String?,endTime: freezed == endTime ? _self.endTime : endTime // ignore: cast_nullable_to_non_nullable
@@ -196,10 +197,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int concertId,  String title,  List<String> genres,  int recruitTeamCount,  String? performDate,  String? startTime,  String? endTime,  String? place,  String? address,  String? region,  int? rentalFee,  String? posterImageUrl,  ConcertStatus status,  int hostBandId,  List<int> myBandIds,  ConcertPermissions myPermissions,  ConcertRecruitment? recruitment,  int version,  String updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int concertId,  String title,  List<String> genres,  String? genreCustomName,  int recruitTeamCount,  String? performDate,  String? startTime,  String? endTime,  String? place,  String? address,  String? region,  int? rentalFee,  String? posterImageUrl,  ConcertStatus status,  int hostBandId,  List<int> myBandIds,  ConcertPermissions myPermissions,  ConcertRecruitment? recruitment,  int version,  String updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ConcertDetail() when $default != null:
-return $default(_that.concertId,_that.title,_that.genres,_that.recruitTeamCount,_that.performDate,_that.startTime,_that.endTime,_that.place,_that.address,_that.region,_that.rentalFee,_that.posterImageUrl,_that.status,_that.hostBandId,_that.myBandIds,_that.myPermissions,_that.recruitment,_that.version,_that.updatedAt);case _:
+return $default(_that.concertId,_that.title,_that.genres,_that.genreCustomName,_that.recruitTeamCount,_that.performDate,_that.startTime,_that.endTime,_that.place,_that.address,_that.region,_that.rentalFee,_that.posterImageUrl,_that.status,_that.hostBandId,_that.myBandIds,_that.myPermissions,_that.recruitment,_that.version,_that.updatedAt);case _:
   return orElse();
 
 }
@@ -217,10 +218,10 @@ return $default(_that.concertId,_that.title,_that.genres,_that.recruitTeamCount,
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int concertId,  String title,  List<String> genres,  int recruitTeamCount,  String? performDate,  String? startTime,  String? endTime,  String? place,  String? address,  String? region,  int? rentalFee,  String? posterImageUrl,  ConcertStatus status,  int hostBandId,  List<int> myBandIds,  ConcertPermissions myPermissions,  ConcertRecruitment? recruitment,  int version,  String updatedAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int concertId,  String title,  List<String> genres,  String? genreCustomName,  int recruitTeamCount,  String? performDate,  String? startTime,  String? endTime,  String? place,  String? address,  String? region,  int? rentalFee,  String? posterImageUrl,  ConcertStatus status,  int hostBandId,  List<int> myBandIds,  ConcertPermissions myPermissions,  ConcertRecruitment? recruitment,  int version,  String updatedAt)  $default,) {final _that = this;
 switch (_that) {
 case _ConcertDetail():
-return $default(_that.concertId,_that.title,_that.genres,_that.recruitTeamCount,_that.performDate,_that.startTime,_that.endTime,_that.place,_that.address,_that.region,_that.rentalFee,_that.posterImageUrl,_that.status,_that.hostBandId,_that.myBandIds,_that.myPermissions,_that.recruitment,_that.version,_that.updatedAt);case _:
+return $default(_that.concertId,_that.title,_that.genres,_that.genreCustomName,_that.recruitTeamCount,_that.performDate,_that.startTime,_that.endTime,_that.place,_that.address,_that.region,_that.rentalFee,_that.posterImageUrl,_that.status,_that.hostBandId,_that.myBandIds,_that.myPermissions,_that.recruitment,_that.version,_that.updatedAt);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -237,10 +238,10 @@ return $default(_that.concertId,_that.title,_that.genres,_that.recruitTeamCount,
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int concertId,  String title,  List<String> genres,  int recruitTeamCount,  String? performDate,  String? startTime,  String? endTime,  String? place,  String? address,  String? region,  int? rentalFee,  String? posterImageUrl,  ConcertStatus status,  int hostBandId,  List<int> myBandIds,  ConcertPermissions myPermissions,  ConcertRecruitment? recruitment,  int version,  String updatedAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int concertId,  String title,  List<String> genres,  String? genreCustomName,  int recruitTeamCount,  String? performDate,  String? startTime,  String? endTime,  String? place,  String? address,  String? region,  int? rentalFee,  String? posterImageUrl,  ConcertStatus status,  int hostBandId,  List<int> myBandIds,  ConcertPermissions myPermissions,  ConcertRecruitment? recruitment,  int version,  String updatedAt)?  $default,) {final _that = this;
 switch (_that) {
 case _ConcertDetail() when $default != null:
-return $default(_that.concertId,_that.title,_that.genres,_that.recruitTeamCount,_that.performDate,_that.startTime,_that.endTime,_that.place,_that.address,_that.region,_that.rentalFee,_that.posterImageUrl,_that.status,_that.hostBandId,_that.myBandIds,_that.myPermissions,_that.recruitment,_that.version,_that.updatedAt);case _:
+return $default(_that.concertId,_that.title,_that.genres,_that.genreCustomName,_that.recruitTeamCount,_that.performDate,_that.startTime,_that.endTime,_that.place,_that.address,_that.region,_that.rentalFee,_that.posterImageUrl,_that.status,_that.hostBandId,_that.myBandIds,_that.myPermissions,_that.recruitment,_that.version,_that.updatedAt);case _:
   return null;
 
 }
@@ -251,8 +252,8 @@ return $default(_that.concertId,_that.title,_that.genres,_that.recruitTeamCount,
 /// @nodoc
 
 
-class _ConcertDetail implements ConcertDetail {
-  const _ConcertDetail({required this.concertId, required this.title, required  List<String> genres, required this.recruitTeamCount, required this.performDate, required this.startTime, required this.endTime, required this.place, required this.address, required this.region, required this.rentalFee, required this.posterImageUrl, required this.status, required this.hostBandId, required  List<int> myBandIds, required this.myPermissions, required this.recruitment, required this.version, required this.updatedAt}): _genres = genres,_myBandIds = myBandIds;
+class _ConcertDetail extends ConcertDetail {
+  const _ConcertDetail({required this.concertId, required this.title, required  List<String> genres, this.genreCustomName, required this.recruitTeamCount, required this.performDate, required this.startTime, required this.endTime, required this.place, required this.address, required this.region, required this.rentalFee, required this.posterImageUrl, required this.status, required this.hostBandId, required  List<int> myBandIds, required this.myPermissions, required this.recruitment, required this.version, required this.updatedAt}): _genres = genres,_myBandIds = myBandIds,super._();
   
 
 @override final  int concertId;
@@ -264,6 +265,7 @@ class _ConcertDetail implements ConcertDetail {
   return EqualUnmodifiableListView(_genres);
 }
 
+@override final  String? genreCustomName;
 @override final  int recruitTeamCount;
 @override final  String? performDate;
 @override final  String? startTime;
@@ -298,18 +300,18 @@ _$ConcertDetailCopyWith<_ConcertDetail> get copyWith => __$ConcertDetailCopyWith
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ConcertDetail&&(identical(other.concertId, concertId) || other.concertId == concertId)&&(identical(other.title, title) || other.title == title)&&const DeepCollectionEquality().equals(other.genres, _genres)&&(identical(other.recruitTeamCount, recruitTeamCount) || other.recruitTeamCount == recruitTeamCount)&&(identical(other.performDate, performDate) || other.performDate == performDate)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.place, place) || other.place == place)&&(identical(other.address, address) || other.address == address)&&(identical(other.region, region) || other.region == region)&&(identical(other.rentalFee, rentalFee) || other.rentalFee == rentalFee)&&(identical(other.posterImageUrl, posterImageUrl) || other.posterImageUrl == posterImageUrl)&&(identical(other.status, status) || other.status == status)&&(identical(other.hostBandId, hostBandId) || other.hostBandId == hostBandId)&&const DeepCollectionEquality().equals(other.myBandIds, _myBandIds)&&(identical(other.myPermissions, myPermissions) || other.myPermissions == myPermissions)&&(identical(other.recruitment, recruitment) || other.recruitment == recruitment)&&(identical(other.version, version) || other.version == version)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ConcertDetail&&(identical(other.concertId, concertId) || other.concertId == concertId)&&(identical(other.title, title) || other.title == title)&&const DeepCollectionEquality().equals(other.genres, _genres)&&(identical(other.genreCustomName, genreCustomName) || other.genreCustomName == genreCustomName)&&(identical(other.recruitTeamCount, recruitTeamCount) || other.recruitTeamCount == recruitTeamCount)&&(identical(other.performDate, performDate) || other.performDate == performDate)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.place, place) || other.place == place)&&(identical(other.address, address) || other.address == address)&&(identical(other.region, region) || other.region == region)&&(identical(other.rentalFee, rentalFee) || other.rentalFee == rentalFee)&&(identical(other.posterImageUrl, posterImageUrl) || other.posterImageUrl == posterImageUrl)&&(identical(other.status, status) || other.status == status)&&(identical(other.hostBandId, hostBandId) || other.hostBandId == hostBandId)&&const DeepCollectionEquality().equals(other.myBandIds, _myBandIds)&&(identical(other.myPermissions, myPermissions) || other.myPermissions == myPermissions)&&(identical(other.recruitment, recruitment) || other.recruitment == recruitment)&&(identical(other.version, version) || other.version == version)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
 }
 
 
 @override
 int get hashCode {
-    return Object.hashAll([runtimeType,concertId,title,const DeepCollectionEquality().hash(_genres),recruitTeamCount,performDate,startTime,endTime,place,address,region,rentalFee,posterImageUrl,status,hostBandId,const DeepCollectionEquality().hash(_myBandIds),myPermissions,recruitment,version,updatedAt]);
+    return Object.hashAll([runtimeType,concertId,title,const DeepCollectionEquality().hash(_genres),genreCustomName,recruitTeamCount,performDate,startTime,endTime,place,address,region,rentalFee,posterImageUrl,status,hostBandId,const DeepCollectionEquality().hash(_myBandIds),myPermissions,recruitment,version,updatedAt]);
 }
 
 @override
 String toString() {
-    return 'ConcertDetail(concertId: $concertId, title: $title, genres: $genres, recruitTeamCount: $recruitTeamCount, performDate: $performDate, startTime: $startTime, endTime: $endTime, place: $place, address: $address, region: $region, rentalFee: $rentalFee, posterImageUrl: $posterImageUrl, status: $status, hostBandId: $hostBandId, myBandIds: $myBandIds, myPermissions: $myPermissions, recruitment: $recruitment, version: $version, updatedAt: $updatedAt)';
+    return 'ConcertDetail(concertId: $concertId, title: $title, genres: $genres, genreCustomName: $genreCustomName, recruitTeamCount: $recruitTeamCount, performDate: $performDate, startTime: $startTime, endTime: $endTime, place: $place, address: $address, region: $region, rentalFee: $rentalFee, posterImageUrl: $posterImageUrl, status: $status, hostBandId: $hostBandId, myBandIds: $myBandIds, myPermissions: $myPermissions, recruitment: $recruitment, version: $version, updatedAt: $updatedAt)';
 }
 
 
@@ -320,7 +322,7 @@ abstract mixin class _$ConcertDetailCopyWith<$Res> implements $ConcertDetailCopy
   factory _$ConcertDetailCopyWith(_ConcertDetail value, $Res Function(_ConcertDetail) _then) = __$ConcertDetailCopyWithImpl;
 @override @useResult
 $Res call({
- int concertId, String title, List<String> genres, int recruitTeamCount, String? performDate, String? startTime, String? endTime, String? place, String? address, String? region, int? rentalFee, String? posterImageUrl, ConcertStatus status, int hostBandId, List<int> myBandIds, ConcertPermissions myPermissions, ConcertRecruitment? recruitment, int version, String updatedAt
+ int concertId, String title, List<String> genres, String? genreCustomName, int recruitTeamCount, String? performDate, String? startTime, String? endTime, String? place, String? address, String? region, int? rentalFee, String? posterImageUrl, ConcertStatus status, int hostBandId, List<int> myBandIds, ConcertPermissions myPermissions, ConcertRecruitment? recruitment, int version, String updatedAt
 });
 
 
@@ -337,12 +339,13 @@ class __$ConcertDetailCopyWithImpl<$Res>
 
 /// Create a copy of ConcertDetail
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? concertId = null,Object? title = null,Object? genres = null,Object? recruitTeamCount = null,Object? performDate = freezed,Object? startTime = freezed,Object? endTime = freezed,Object? place = freezed,Object? address = freezed,Object? region = freezed,Object? rentalFee = freezed,Object? posterImageUrl = freezed,Object? status = null,Object? hostBandId = null,Object? myBandIds = null,Object? myPermissions = null,Object? recruitment = freezed,Object? version = null,Object? updatedAt = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? concertId = null,Object? title = null,Object? genres = null,Object? genreCustomName = freezed,Object? recruitTeamCount = null,Object? performDate = freezed,Object? startTime = freezed,Object? endTime = freezed,Object? place = freezed,Object? address = freezed,Object? region = freezed,Object? rentalFee = freezed,Object? posterImageUrl = freezed,Object? status = null,Object? hostBandId = null,Object? myBandIds = null,Object? myPermissions = null,Object? recruitment = freezed,Object? version = null,Object? updatedAt = null,}) {
   return _then(_ConcertDetail(
 concertId: null == concertId ? _self.concertId : concertId // ignore: cast_nullable_to_non_nullable
 as int,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String,genres: null == genres ? _self._genres : genres // ignore: cast_nullable_to_non_nullable
-as List<String>,recruitTeamCount: null == recruitTeamCount ? _self.recruitTeamCount : recruitTeamCount // ignore: cast_nullable_to_non_nullable
+as List<String>,genreCustomName: freezed == genreCustomName ? _self.genreCustomName : genreCustomName // ignore: cast_nullable_to_non_nullable
+as String?,recruitTeamCount: null == recruitTeamCount ? _self.recruitTeamCount : recruitTeamCount // ignore: cast_nullable_to_non_nullable
 as int,performDate: freezed == performDate ? _self.performDate : performDate // ignore: cast_nullable_to_non_nullable
 as String?,startTime: freezed == startTime ? _self.startTime : startTime // ignore: cast_nullable_to_non_nullable
 as String?,endTime: freezed == endTime ? _self.endTime : endTime // ignore: cast_nullable_to_non_nullable
