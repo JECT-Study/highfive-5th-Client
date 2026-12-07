@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/recruitments/data/repositories/recruit_favorite_repository.dart';
+import 'package:highfive/features/recruitments/data/repositories/recruit_post_list_repository.dart';
 import 'package:highfive/features/recruitments/data/repositories/recruit_post_repository.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_detail.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_draft.dart';
@@ -73,9 +74,9 @@ class _Favorites implements RecruitFavoriteRepository {
   final sent = <String>[];
 
   @override
-  Future<List<RecruitPostSummary>> fetchFavorites() async {
+  Future<RecruitPostPage> fetchFavorites({required int page}) async {
     fetches++;
-    return posts;
+    return (items: posts, hasNext: false, totalCount: posts.length);
   }
 
   @override

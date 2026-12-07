@@ -201,13 +201,13 @@ class RecruitFavoriteListViewModel extends Notifier<RecruitFavoriteListState>
   Future<void> _load() async {
     final loadId = ++_loadId;
     try {
-      final items = await ref
+      final result = await ref
           .read(recruitFavoriteRepositoryProvider)
-          .fetchFavorites();
+          .fetchFavorites(page: 1);
       if (!ref.mounted || loadId != _loadId) return;
       state = state.copyWith(
         status: RecruitFavoriteListStatus.ready,
-        items: items,
+        items: result.items,
       );
     } catch (error) {
       if (!ref.mounted || loadId != _loadId) return;

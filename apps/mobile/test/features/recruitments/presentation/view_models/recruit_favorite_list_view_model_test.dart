@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/recruitments/data/repositories/recruit_favorite_repository.dart';
+import 'package:highfive/features/recruitments/data/repositories/recruit_post_list_repository.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_failure.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_summary.dart';
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
 import 'package:highfive/features/recruitments/presentation/view_models/recruit_favorite_list_view_model.dart';
+
+import '../../fake_recruit_favorite_repository.dart';
 
 /// 요청을 기록한다. [list]·[write]가 서버 응답을 흉내 낸다.
 class _Favorites implements RecruitFavoriteRepository {
@@ -18,9 +21,10 @@ class _Favorites implements RecruitFavoriteRepository {
   final calls = <String>[];
 
   @override
-  Future<List<RecruitPostSummary>> fetchFavorites() {
+  Future<RecruitPostPage> fetchFavorites({required int page}) async {
     calls.add('fetch');
-    return list();
+    final items = await list();
+    return (items: items, hasNext: false, totalCount: items.length);
   }
 
   @override

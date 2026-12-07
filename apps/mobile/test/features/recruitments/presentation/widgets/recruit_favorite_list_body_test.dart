@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/recruitments/data/repositories/recruit_favorite_repository.dart';
+import 'package:highfive/features/recruitments/data/repositories/recruit_post_list_repository.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_failure.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_summary.dart';
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
@@ -12,6 +13,7 @@ import 'package:highfive/shared/widgets/app_notice.dart';
 import 'package:highfive/shared/widgets/list/show_list_item.dart';
 
 import '../../../../support/capture.dart';
+import '../../fake_recruit_favorite_repository.dart';
 
 final _today = DateTime(2026, 12, 1);
 
@@ -24,10 +26,10 @@ class _Favorites implements RecruitFavoriteRepository {
   final calls = <String>[];
 
   @override
-  Future<List<RecruitPostSummary>> fetchFavorites() async {
+  Future<RecruitPostPage> fetchFavorites({required int page}) async {
     calls.add('fetch');
     if (fetchError case final error?) throw error;
-    return posts;
+    return (items: posts, hasNext: false, totalCount: posts.length);
   }
 
   @override
