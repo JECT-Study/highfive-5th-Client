@@ -24,11 +24,11 @@ import '../widgets/concert_management_feedback.dart';
 import '../widgets/recruit_post_load_sheet.dart';
 
 /// 합동공연 페이지 안의 탭. 경로를 나누지 않고 화면 상태로 둔다 (docs/mobile-architecture.md 11절).
-/// Figma의 `티켓 관리` 탭은 티켓 기능에서 값을 더한다.
 enum ConcertPageTab {
   info('정보'),
   feed('피드'),
-  schedule('일정');
+  schedule('일정'),
+  tickets('티켓 관리');
 
   const ConcertPageTab(this.label);
 
@@ -55,6 +55,7 @@ class ConcertDetailView extends ConsumerStatefulWidget {
     this.onViewRecruitPost,
     this.scheduleTabBuilder,
     this.onAddSchedule,
+    this.ticketTabBuilder,
     this.clock,
   });
 
@@ -87,6 +88,9 @@ class ConcertDetailView extends ConsumerStatefulWidget {
 
   /// 일정 등록 화면을 연다. null이면 일정 탭에 일정 등록 버튼을 보이지 않는다.
   final VoidCallback? onAddSchedule;
+
+  /// 현재 공연의 티켓 관리 화면. 예시 공연에는 실제 티켓 요청을 연결하지 않는다.
+  final Widget Function(ConcertDetail concert)? ticketTabBuilder;
 
   /// 지금 시각(D-day 기준). 없으면 기기 시각이다. 테스트·골든에서 날짜를 정할 때만 넘긴다.
   final DateTime Function()? clock;
@@ -301,6 +305,12 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
   );
 
   Widget _page(ConcertDetail concert) {
+    final tabs = [
+      for (final tab in ConcertPageTab.values)
+        if (tab != ConcertPageTab.tickets || widget.ticketTabBuilder != null)
+          tab,
+    ];
+    final selected = tabs.contains(_tab) ? _tab : ConcertPageTab.info;
     return CustomScrollView(
       slivers: [
         SliverPadding(
@@ -321,15 +331,14 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
         ),
         SliverToBoxAdapter(
           child: AppTabList(
-            labels: [for (final tab in ConcertPageTab.values) tab.label],
-            selectedIndex: _tab.index,
-            onSelected: (index) =>
-                setState(() => _tab = ConcertPageTab.values[index]),
+            labels: [for (final tab in tabs) tab.label],
+            selectedIndex: tabs.indexOf(selected),
+            onSelected: (index) => setState(() => _tab = tabs[index]),
           ),
         ),
         // 탭 왕복 중에도 진행 중인 재시도의 비활성 상태를 보존한다.
         SliverVisibility(
-          visible: _tab == ConcertPageTab.info,
+          visible: selected == ConcertPageTab.info,
           maintainState: true,
           sliver: SliverSafeArea(
             top: false,
@@ -366,7 +375,7 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
           ),
         ),
         // 피드·일정 탭의 내용은 피드·일정 기능(리자 담당)이 채운다.
-        ...switch (_tab) {
+        ...switch (selected) {
           ConcertPageTab.info => const <Widget>[],
           ConcertPageTab.feed => const [
             SliverSafeArea(
@@ -374,6 +383,14 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
               sliver: SliverFillRemaining(
                 hasScrollBody: false,
                 child: EmptyView(message: '피드는 준비 중이에요'),
+              ),
+            ),
+          ],
+          ConcertPageTab.tickets => [
+            SliverSafeArea(
+              top: false,
+              sliver: SliverToBoxAdapter(
+                child: widget.ticketTabBuilder?.call(concert),
               ),
             ),
           ],
