@@ -63,8 +63,12 @@ import '../features/notifications/data/repositories/notification_repository.dart
 import '../features/notifications/data/repositories/push_token_repository.dart';
 import '../features/schedules/data/repositories/schedule_repository.dart';
 import '../features/schedules/data/services/schedule_service.dart';
+import '../features/ticketing/data/repositories/booking_management_repository.dart';
 import '../features/ticketing/data/repositories/live_ticket_page_repository.dart';
+import '../features/ticketing/data/repositories/live_ticket_sales_repository.dart';
+import '../features/ticketing/data/services/booking_management_service.dart';
 import '../features/ticketing/data/services/live_ticket_page_service.dart';
+import '../features/ticketing/data/services/live_ticket_sales_service.dart';
 import '../features/uploads/data/repositories/upload_repository.dart';
 import '../features/uploads/data/services/upload_service.dart';
 import 'concert_lineup_session.dart';
@@ -198,6 +202,14 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
       () => RemoteRecruitPostRepository(getIt<RecruitPostService>()),
     )
     ..registerLazySingleton(DevMockRecruitPostIds.new)
+    ..registerLazySingleton(() => BookingManagementService(getIt<Dio>()))
+    ..registerFactory(
+      () => BookingManagementRepository(getIt<BookingManagementService>()),
+    )
+    ..registerLazySingleton(() => LiveTicketSalesService(getIt<Dio>()))
+    ..registerFactory(
+      () => LiveTicketSalesRepository(getIt<LiveTicketSalesService>()),
+    )
     ..registerLazySingleton(() => LiveTicketPageService(getIt<Dio>()))
     ..registerFactory<LiveTicketPageRepository>(
       () => RemoteLiveTicketPageRepository(getIt<LiveTicketPageService>()),

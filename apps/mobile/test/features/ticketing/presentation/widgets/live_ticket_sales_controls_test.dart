@@ -1,0 +1,286 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/features/ticketing/data/repositories/live_ticket_page_repository.dart';
+import 'package:highfive/features/ticketing/data/repositories/live_ticket_sales_repository.dart';
+import 'package:highfive/features/ticketing/models/live_account_owner_candidates.dart';
+import 'package:highfive/features/ticketing/models/live_ticket_page.dart';
+import 'package:highfive/features/ticketing/models/ticket_sales_status.dart';
+import 'package:highfive/features/ticketing/presentation/providers/live_ticket_page_providers.dart';
+import 'package:highfive/features/ticketing/presentation/providers/live_ticket_sales_providers.dart';
+import 'package:highfive/features/ticketing/presentation/view_models/live_ticket_page_view_model.dart';
+import 'package:highfive/features/ticketing/presentation/widgets/concert_ticket_create_form.dart';
+import 'package:highfive/features/ticketing/presentation/widgets/live_ticket_sales_controls.dart';
+import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_list_row.dart';
+
+class _PageRepository extends Fake implements LiveTicketPageRepository {
+  LiveTicketPage page = _page();
+
+  @override
+  Future<LiveTicketPage?> fetch(int concertId) async => page;
+}
+
+class _SalesRepository extends Fake implements LiveTicketSalesRepository {
+  int fetches = 0;
+  final writes = <TicketSalesAction>[];
+  final owners = <int>[];
+  final drafts = <LiveTicketPageDraft>[];
+  Completer<void>? gate;
+
+  @override
+  Future<void> changeSales(int concertId, TicketSalesAction action) async {
+    writes.add(action);
+    await gate?.future;
+  }
+
+  @override
+  Future<void> recreate(int concertId, LiveTicketPageDraft draft) async {
+    drafts.add(draft);
+  }
+
+  @override
+  Future<void> changeOwner(int concertId, int userId) async {
+    owners.add(userId);
+  }
+
+  @override
+  Future<LiveAccountOwnerCandidates> candidates(int concertId) async {
+    fetches++;
+    return const LiveAccountOwnerCandidates(
+      currentOwnerUserId: 5,
+      bands: [
+        LiveAccountOwnerBand(
+          id: 1,
+          name: '첫 밴드',
+          members: [
+            LiveAccountOwnerMember(id: 5, nickname: '대표'),
+            LiveAccountOwnerMember(
+              id: 7,
+              nickname: '팀원',
+              otherBandNames: ['둘째 밴드'],
+            ),
+          ],
+        ),
+        LiveAccountOwnerBand(
+          id: 2,
+          name: '둘째 밴드',
+          members: [
+            LiveAccountOwnerMember(
+              id: 7,
+              nickname: '팀원',
+              otherBandNames: ['첫 밴드'],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+LiveTicketPage _page({
+  bool canManage = true,
+  TicketSalesStatus status = TicketSalesStatus.open,
+}) => LiveTicketPage(
+  ticketPageId: 4,
+  slug: 'existing',
+  status: status,
+  price: null,
+  salesLimit: 30,
+  appliedCount: 4,
+  paidCount: 2,
+  remainingCount: 26,
+  canManage: canManage,
+  autoClosesAt: DateTime.utc(2032, 6),
+  cancelDeadline: DateTime.utc(2032, 5),
+  accountOwner: const LiveTicketOwner(
+    userId: 5,
+    nickname: '대표',
+    bandNames: ['첫 밴드'],
+  ),
+);
+
+void main() {
+  late _PageRepository pages;
+  late _SalesRepository sales;
+  late ProviderContainer container;
+
+  setUp(() {
+    pages = _PageRepository();
+    sales = _SalesRepository();
+    container = ProviderContainer(
+      overrides: [
+        liveTicketPageRepositoryProvider.overrideWithValue(pages),
+        liveTicketSalesRepositoryProvider.overrideWithValue(sales),
+      ],
+    );
+    addTearDown(container.dispose);
+  });
+
+  Finder action(String id) => find.byKey(ValueKey('liveTicketSales_$id'));
+
+  Future<void> mount(WidgetTester tester, {VoidCallback? onChanged}) async {
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Consumer(
+                builder: (_, ref, _) {
+                  final state = ref.watch(liveTicketPageProvider(3));
+                  final page = state.asData?.value;
+                  if (state.isLoading || page == null) {
+                    return const SizedBox.shrink();
+                  }
+                  return LiveTicketSalesControls(
+                    concertId: 3,
+                    page: page,
+                    performDate: '2032-12-24',
+                    startTime: '20:00',
+                    onManagementChanged: onChanged,
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, String id) async {
+    final finder = action(id);
+    await tester.ensureVisible(finder);
+    await tester.tap(finder);
+    await tester.pump();
+  }
+
+  testWidgets('참여자에게 담당자만 보이고 후보 조회는 발생하지 않는다', (tester) async {
+    pages.page = _page(canManage: false);
+    await mount(tester);
+    expect(action('owners'), findsNothing);
+    expect(action('pause'), findsNothing);
+    expect(action('close'), findsNothing);
+    expect(find.textContaining('대표'), findsOneWidget);
+    expect(sales.fetches, 0);
+  });
+
+  testWidgets('판매 마감 취소와 연속 확인은 각각 0회, 1회 전송한다', (tester) async {
+    var changes = 0;
+    await mount(tester, onChanged: () => changes++);
+    await tap(tester, 'close');
+    await tap(tester, 'cancel');
+    expect(sales.writes, isEmpty);
+    expect(changes, 0);
+    await tap(tester, 'close');
+    sales.gate = Completer<void>();
+    final confirm = action('confirm');
+    await tester.ensureVisible(confirm);
+    await tester.tap(confirm);
+    await tester.tap(confirm);
+    await tester.pump();
+    expect(sales.writes, [TicketSalesAction.close]);
+    expect(changes, 1);
+    pages.page = _page(status: TicketSalesStatus.closed);
+    sales.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(changes, 2);
+    expect(action('recreate'), findsOneWidget);
+    expect(action('close'), findsNothing);
+  });
+
+  testWidgets('팀별 후보에서 현 담당자는 비활성이고 교체는 확인 후 전송한다', (tester) async {
+    await mount(tester);
+    expect(sales.fetches, 0);
+    await tap(tester, 'owners');
+    await tester.pumpAndSettle();
+    expect(sales.fetches, 1);
+    expect(tester.widget<AppListRow>(action('owner_1_5')).onTap, isNull);
+    expect(action('owner_1_7'), findsOneWidget);
+    expect(action('owner_2_7'), findsOneWidget);
+    await tap(tester, 'owner_2_7');
+    expect(sales.owners, isEmpty);
+    await tap(tester, 'confirmOwner');
+    await tester.pumpAndSettle();
+    expect(sales.owners, [7]);
+  });
+
+  testWidgets('재생성은 별도 확인을 거치며 권한 변경 시 폼과 후보를 닫는다', (tester) async {
+    pages.page = _page(status: TicketSalesStatus.closed);
+    await mount(tester);
+    await tap(tester, 'recreate');
+    expect(find.byType(ConcertTicketCreateForm), findsNothing);
+    await tap(tester, 'confirm');
+    final form = tester.widget<ConcertTicketCreateForm>(
+      find.byType(ConcertTicketCreateForm),
+    );
+    expect(form.concertStart, DateTime.utc(2032, 12, 24, 11));
+    expect(sales.drafts, isEmpty);
+    pages.page = _page(canManage: false);
+    container.invalidate(liveTicketPageProvider(3));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConcertTicketCreateForm), findsNothing);
+    expect(action('owners'), findsNothing);
+    expect(sales.drafts, isEmpty);
+  });
+
+  testWidgets('마감 페이지에서 새 판매 정보를 제출하면 다시 조회한 판매 상태를 보여 준다', (tester) async {
+    pages.page = _page(status: TicketSalesStatus.closed);
+    await mount(tester);
+    await tap(tester, 'recreate');
+    await tap(tester, 'confirm');
+
+    Finder field(String id) => find.byKey(ValueKey('ticketCreate_$id'));
+    final free = field('free');
+    await tester.ensureVisible(free);
+    await tester.tap(free);
+    await tester.pump();
+    const fields = {
+      'salesLimit': '72',
+      'bankName': '테스트 은행',
+      'accountNumber': '000-0000',
+      'accountHolder': '테스트 예금주',
+      'contactLink': 'https://example.com/contact',
+    };
+    for (final entry in fields.entries) {
+      final input = find.descendant(
+        of: field(entry.key),
+        matching: find.byType(EditableText),
+      );
+      await tester.ensureVisible(input);
+      await tester.enterText(input, entry.value);
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(field('policy'));
+    await tester.tap(field('policy'));
+    await tester.pump();
+    pages.page = _page(status: TicketSalesStatus.paused);
+    await tester.ensureVisible(field('submit'));
+    await tester.tap(field('submit'));
+    await tester.pumpAndSettle();
+    expect(sales.drafts.single.salesLimit, 72);
+    expect(sales.drafts.single.price, isNull);
+    expect(action('resume'), findsOneWidget);
+    expect(action('recreate'), findsNothing);
+  });
+
+  testWidgets('권한이 사라지면 열어 둔 계좌 주인 확인도 사라진다', (tester) async {
+    await mount(tester);
+    await tap(tester, 'owners');
+    await tester.pumpAndSettle();
+    await tap(tester, 'owner_1_7');
+    expect(action('confirmOwner'), findsOneWidget);
+    pages.page = _page(canManage: false);
+    container.invalidate(liveTicketPageProvider(3));
+    await tester.pumpAndSettle();
+    expect(action('confirmOwner'), findsNothing);
+    expect(action('owner_1_7'), findsNothing);
+    expect(sales.owners, isEmpty);
+  });
+}
