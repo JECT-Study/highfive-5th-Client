@@ -14,8 +14,10 @@ import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/show/show_lineup_item.dart';
 
 class _ControlledRepository implements LineupRepository {
+  bool editingEnabled = true;
+
   @override
-  bool supportsEditing(int concertId, {int? bandId}) => true;
+  bool supportsEditing(int concertId, {int? bandId}) => editingEnabled;
 
   final lineups = <Completer<Lineup>>[];
   final setlists = <Completer<BandSetlist>>[];
@@ -114,14 +116,13 @@ Future<void> _submitSearch(WidgetTester tester) async {
 
 void main() {
   testWidgets('조회 전용 라인업은 서버 순번과 미정 팀을 표시하고 편집 동작을 노출하지 않는다', (tester) async {
-    final repository = _ControlledRepository();
+    final repository = _ControlledRepository()..editingEnabled = false;
     var opens = 0;
     await _open(
       tester,
       repository,
       LineupView(
         concertId: 5,
-        readOnly: true,
         onOpenSetlist: (_) async {
           opens++;
         },

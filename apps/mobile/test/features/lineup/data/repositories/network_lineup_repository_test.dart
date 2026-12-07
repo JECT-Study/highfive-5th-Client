@@ -11,7 +11,7 @@ import 'package:highfive/features/lineup/models/lineup.dart';
 
 class _Adapter implements HttpClientAdapter {
   int status = 200;
-  Map<String, Object?> data = {};
+  Object? data = <String, Object?>{};
   String code = 'COMMON_000';
   late RequestOptions request;
 
@@ -127,14 +127,37 @@ void main() {
     );
   });
 
+  test('실공연에서 라인업 순서 변경을 지원한다', () {
+    expect(repository.supportsEditing(84), isTrue);
+    expect(repository.supportsEditing(84, bandId: 3), isFalse);
+    expect(repository.supportsEditing(0), isFalse);
+  });
+
   test('라인업 변경은 bandIds 전체를 PUT으로 전송한다', () async {
     await repository.saveLineup(2, [7, 3, 12]);
     expect(adapter.request.method, 'PUT');
     expect(adapter.request.path, '/api/v1/concerts/2/lineup');
+    expect(adapter.request.followRedirects, isFalse);
     expect(adapter.request.data, {
       'bandIds': [7, 3, 12],
     });
   });
+
+  for (final (status, code, data) in [
+    (202, 'COMMON_000', <String, Object?>{}),
+    (200, 'COMMON_005', <String, Object?>{}),
+    (200, 'COMMON_000', null),
+  ]) {
+    test('라인업 저장 응답의 HTTP $status · $code · data $data 조합을 거부한다', () async {
+      adapter.status = status;
+      adapter.code = code;
+      adapter.data = data;
+      await expectLater(
+        repository.saveLineup(2, [7, 3, 12]),
+        throwsA(isA<UnknownApiException>()),
+      );
+    });
+  }
 
   test('셋리스트 응답에서 자작곡 nullable 필드와 검색 곡 재생 링크를 유지한다', () async {
     adapter.data = {
