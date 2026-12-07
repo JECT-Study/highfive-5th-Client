@@ -15,7 +15,7 @@ class MainShell extends StatelessWidget {
 
   final StatefulNavigationShell navigationShell;
 
-  /// dev 홈의 내부 표면만 복귀한다. 다른 탭 선택이나 prod에는 연결하지 않는다.
+  /// 명시적으로 켠 dev 공연 데모의 내부 화면을 홈으로 되돌린다.
   final VoidCallback? onReselectHome;
 
   /// 순서 = router.dart의 branches 순서.

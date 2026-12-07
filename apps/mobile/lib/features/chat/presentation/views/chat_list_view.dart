@@ -26,6 +26,8 @@ class ChatListView extends ConsumerStatefulWidget {
     this.inquiryTarget,
     this.onBack,
     this.isActive = true,
+    this.requestedTab,
+    this.onChangeRequestedTab,
   });
 
   final ValueChanged<String> onOpenRoom;
@@ -36,12 +38,16 @@ class ChatListView extends ConsumerStatefulWidget {
   final VoidCallback? onBack;
   final bool isActive;
 
+  /// 다른 화면에서 직접 지정한 탭. 일반 메시지함 진입 시에는 마지막 선택을 유지한다.
+  final ChatInboxTab? requestedTab;
+  final VoidCallback? onChangeRequestedTab;
+
   @override
   ConsumerState<ChatListView> createState() => _ChatListViewState();
 }
 
 class _ChatListViewState extends ConsumerState<ChatListView> {
-  ChatInboxTab _tab = ChatInboxTab.all;
+  late ChatInboxTab _tab = widget.requestedTab ?? ChatInboxTab.all;
   String? _leaveRoomId;
 
   Future<void> _confirmLeave(String roomId) {
@@ -63,6 +69,11 @@ class _ChatListViewState extends ConsumerState<ChatListView> {
   @override
   void didUpdateWidget(ChatListView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final requested = widget.requestedTab;
+    if (requested != null && oldWidget.requestedTab != requested) {
+      _tab = requested;
+      _leaveRoomId = null;
+    }
     if (!oldWidget.isActive && widget.isActive) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && widget.isActive) ref.invalidate(chatRoomsProvider(_tab));
@@ -122,10 +133,17 @@ class _ChatListViewState extends ConsumerState<ChatListView> {
             AppTabList(
               labels: const ['전체', '받은 문의', '보낸 문의', '공연 채팅'],
               selectedIndex: _tab.index,
-              onSelected: (index) => setState(() {
-                _tab = ChatInboxTab.values[index];
-                _leaveRoomId = null;
-              }),
+              onSelected: (index) {
+                final selected = ChatInboxTab.values[index];
+                setState(() {
+                  _tab = selected;
+                  _leaveRoomId = null;
+                });
+                if (widget.requestedTab != null &&
+                    selected != widget.requestedTab) {
+                  widget.onChangeRequestedTab?.call();
+                }
+              },
             ),
             Expanded(
               child: inbox.when(

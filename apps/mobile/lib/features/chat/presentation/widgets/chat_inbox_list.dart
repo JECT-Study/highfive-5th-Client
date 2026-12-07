@@ -40,7 +40,8 @@ class _ChatInboxListState extends State<ChatInboxList> {
             switch (widget.tab) {
               ChatInboxTab.all => '아직 대화가 없어요.\n팀의 문의와 공연 채팅이 여기에 표시돼요.',
               ChatInboxTab.sent => '아직 보낸 문의가 없어요.\n팀에서 보낸 문의가 여기에 표시돼요.',
-              ChatInboxTab.received => '아직 받은 문의가 없어요.\n공고에 문의가 오면 여기에 표시돼요.',
+              ChatInboxTab.received =>
+                '아직 받은 문의가 없어요.\n공고나 밴드 프로필로 받은 문의가 여기에 표시돼요.',
               ChatInboxTab.concert => '아직 공연 채팅이 없어요.\n참여 중인 공연의 채팅이 여기에 표시돼요.',
             },
             textAlign: TextAlign.center,

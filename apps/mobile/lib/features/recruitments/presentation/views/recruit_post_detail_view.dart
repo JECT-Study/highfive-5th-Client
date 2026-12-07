@@ -36,6 +36,7 @@ class RecruitPostDetailView extends ConsumerStatefulWidget {
     required this.onBack,
     required this.onEdit,
     this.onInquire,
+    this.onOpenReceivedInquiries,
     this.onOpenBand,
   });
 
@@ -47,6 +48,7 @@ class RecruitPostDetailView extends ConsumerStatefulWidget {
   final Future<void> Function(int concertId, int recruitPostId) onEdit;
 
   final Future<void> Function(RecruitPostDetail)? onInquire;
+  final VoidCallback? onOpenReceivedInquiries;
 
   /// 참여 밴드를 누르면 그 밴드의 프로필을 연다. null이면 눌리지 않는다.
   final ValueChanged<int>? onOpenBand;
@@ -114,6 +116,7 @@ class _RecruitPostDetailViewState extends ConsumerState<RecruitPostDetailView> {
           ? null
           : _BottomBar(
               post: post,
+              onOpenReceivedInquiries: widget.onOpenReceivedInquiries,
               onInquire:
                   post.acceptsInquiry && widget.onInquire != null && !_inquiring
                   ? () => _inquire(post)
@@ -631,6 +634,7 @@ class _BottomBar extends StatelessWidget {
     required this.post,
     required this.favoritePending,
     required this.onInquire,
+    required this.onOpenReceivedInquiries,
     required this.onManage,
     required this.onToggleFavorite,
   });
@@ -638,6 +642,7 @@ class _BottomBar extends StatelessWidget {
   final RecruitPostDetail post;
   final bool favoritePending;
   final VoidCallback? onInquire;
+  final VoidCallback? onOpenReceivedInquiries;
   final VoidCallback onManage;
   final VoidCallback onToggleFavorite;
 
@@ -658,9 +663,8 @@ class _BottomBar extends StatelessWidget {
             Expanded(
               child: AppButton(
                 key: RecruitPostDetailView.inquiriesKey,
-                // 받은 문의 수를 주는 API가 없어 수를 빼고, 메시지함이 생기기 전까지 아무것도 하지 않는다.
-                label: '받은 문의 보기',
-                onPressed: () {},
+                label: '받은 문의 전체 보기',
+                onPressed: onOpenReceivedInquiries,
               ),
             ),
           ]

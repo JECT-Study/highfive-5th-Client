@@ -56,6 +56,7 @@ class ConcertDetailView extends ConsumerStatefulWidget {
     this.scheduleTabBuilder,
     this.onAddSchedule,
     this.ticketTabBuilder,
+    this.initialTab = ConcertPageTab.info,
     this.clock,
   });
 
@@ -92,6 +93,9 @@ class ConcertDetailView extends ConsumerStatefulWidget {
   /// 현재 공연의 티켓 관리 화면. 예시 공연에는 실제 티켓 요청을 연결하지 않는다.
   final Widget Function(ConcertDetail concert)? ticketTabBuilder;
 
+  /// 홈의 티켓 관리 바로가기에서 들어오면 티켓 탭을 먼저 연다.
+  final ConcertPageTab initialTab;
+
   /// 지금 시각(D-day 기준). 없으면 기기 시각이다. 테스트·골든에서 날짜를 정할 때만 넘긴다.
   final DateTime Function()? clock;
 
@@ -105,7 +109,7 @@ class ConcertDetailView extends ConsumerStatefulWidget {
 }
 
 class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
-  var _tab = ConcertPageTab.info;
+  late var _tab = widget.initialTab;
 
   /// 다시 시도로 보낸 요청의 결과를 기다리는 중. 자동 재시도 대기와 상태 값이 같아 화면이 따로 기억한다.
   var _retrying = false;

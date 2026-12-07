@@ -48,6 +48,9 @@ abstract final class AppRoutes {
   static String recruitDetailOf(String postId) => '/recruit/$postId';
 
   // 채팅
+  static const chatTabQuery = 'tab';
+  static const chatReceivedTab = 'received';
+  static const chatReceived = '$chat?$chatTabQuery=$chatReceivedTab';
   static const chatRoom = '/chat/:roomId';
   static const chatRoomSegment = ':roomId';
   static String chatRoomOf(String roomId) =>

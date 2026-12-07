@@ -18,6 +18,10 @@ import 'chat_dto_mapper.dart';
 import 'chat_realtime.dart';
 import 'chat_repository.dart';
 
+class _BandInquiryCancelled implements Exception {
+  const _BandInquiryCancelled();
+}
+
 /// 실서버 채팅 저장소 (docs/api/chat.md). 로그인 세션마다 하나 만들고 세션이 끝나면 [dispose]한다.
 ///
 /// - 조회·보내기·수락·거절은 REST, 새 메시지는 열려 있는 방의 WebSocket 구독으로 받는다.
@@ -58,7 +62,8 @@ class RemoteChatRepository
   final ChatService _service;
   final MyBandMembershipRepository _myBands;
   final String? _viewerUserId;
-  final _bandInquiries = <(int, int), Future<String>>{};
+  Future<List<InquiryBandMembership>>? _checkingInquiryBands;
+  final _bandInquiries = <(int, int), Future<String?>>{};
   late final ChatRealtime _realtime;
 
   /// 메시지 한 쪽 크기 (서버 기본값).
@@ -119,36 +124,53 @@ class RemoteChatRepository
       _guard(_myBands.fetch);
 
   @override
-  Future<String> createBandInquiry({
+  Future<String?> createBandInquiry({
     required int targetBandId,
     required int bandId,
+    bool requireSingleLeader = false,
+    bool Function()? canSubmit,
   }) async {
     _ensureActive();
     if (targetBandId <= 0) throw const ChatException(ChatFailure.bandMissing);
     if (bandId <= 0) throw const ChatException(ChatFailure.forbidden);
     if (bandId == targetBandId) throw const ChatException(ChatFailure.ownBand);
+    // 동시에 열린 화면은 조회만 공유하고, 각각의 선택과 취소 여부는 따로 확인한다.
+    final bands = await (_checkingInquiryBands ??= fetchInquiryBands()
+        .whenComplete(() => _checkingInquiryBands = null));
+    if (canSubmit?.call() == false) return null;
+    if (bands.any((band) => band.bandId == targetBandId)) {
+      throw const ChatException(ChatFailure.ownBand);
+    }
+    final leaders = bands.where((band) => band.isLeader);
+    if (requireSingleLeader && leaders.length > 1) {
+      throw BandInquirySelectionRequired(bands);
+    }
+    if (!leaders.any((band) => band.bandId == bandId)) {
+      throw const ChatException(ChatFailure.forbidden);
+    }
     final pair = (targetBandId, bandId);
-    return _bandInquiries[pair] ??= _openBandInquiry(targetBandId, bandId)
-        .whenComplete(() {
+    return _bandInquiries[pair] ??=
+        _sendBandInquiry(targetBandId, bandId, canSubmit).whenComplete(() {
           _bandInquiries.remove(pair);
         });
   }
 
-  Future<String> _openBandInquiry(int targetBandId, int bandId) async {
-    final bands = await fetchInquiryBands();
-    if (bands.any((band) => band.bandId == targetBandId)) {
-      throw const ChatException(ChatFailure.ownBand);
-    }
-    if (!bands.any((band) => band.bandId == bandId && band.isLeader)) {
-      throw const ChatException(ChatFailure.forbidden);
-    }
+  Future<String?> _sendBandInquiry(
+    int targetBandId,
+    int bandId,
+    bool Function()? canSubmit,
+  ) async {
     try {
-      return await _openInquiry(
-        () => _service.createBandInquiry(
+      return await _openInquiry(() {
+        // 충돌 응답 뒤의 재시도도 화면을 떠났으면 보내지 않는다.
+        if (canSubmit?.call() == false) throw const _BandInquiryCancelled();
+        return _service.createBandInquiry(
           targetBandId: targetBandId,
           bandId: bandId,
-        ),
-      );
+        );
+      });
+    } on _BandInquiryCancelled {
+      return null;
     } on ChatException catch (error) {
       if (error.reason == ChatFailure.ownPost) {
         throw const ChatException(ChatFailure.ownBand);

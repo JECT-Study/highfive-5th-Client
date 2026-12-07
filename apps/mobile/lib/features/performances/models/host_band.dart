@@ -20,6 +20,10 @@ class HostBand {
 
   /// 기본 생성자의 밴드는 명시적인 개발용 로컬 미리보기에서 사용한다.
   final bool isFixture;
+
+  /// 실서버 문의에는 인증된 대표 밴드의 양수 ID만 보낸다.
+  bool get isInquirySender => !isFixture && id > 0;
+
   final int id;
   final String name;
   final List<ConcertGenre> genres;

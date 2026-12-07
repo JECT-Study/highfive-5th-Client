@@ -101,12 +101,16 @@ class ChatCommandViewModel extends Notifier<AsyncValue<void>> {
   Future<String?> createBandInquiry({
     required int targetBandId,
     required int bandId,
-  }) => _run(() {
+    bool requireSingleLeader = false,
+    bool Function()? canSubmit,
+  }) => _run<String?>(() {
     final repository = ref.read(chatRepositoryProvider);
     if (repository case BandInquiryRepository bands) {
       return bands.createBandInquiry(
         targetBandId: targetBandId,
         bandId: bandId,
+        requireSingleLeader: requireSingleLeader,
+        canSubmit: canSubmit,
       );
     }
     throw const ChatException(ChatFailure.unavailable);

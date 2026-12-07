@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart' show MaterialPageRoute;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -77,6 +78,7 @@ import 'package:highfive/shared/widgets/show/show_confirm_popup.dart';
 import 'package:highfive/shared/widgets/show/show_team_avatar.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_page_header.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/error_view.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
 import 'package:highfive/features/performances/data/repositories/host_band_repository.dart';
 import 'package:highfive/features/performances/data/services/host_band_service.dart';
@@ -1085,6 +1087,96 @@ void main() {
     expect(find.byType(HomeView), findsOneWidget);
   });
 
+  testWidgets('다른 화면 아래에서 밴드 선택 시트가 닫혀도 돌아오면 다시 고를 수 있다', (tester) async {
+    await _start(tester, {SecureStore.accessTokenKey: 'a'});
+    await tester.tap(find.byKey(HomeView.createConcertKey));
+    await tester.pumpAndSettle();
+    final sheet = ModalRoute.of(
+      tester.element(find.byType(HostBandPickerSheet)),
+    )!;
+    final navigator = sheet.navigator!;
+    navigator.push(
+      MaterialPageRoute<void>(builder: (_) => const SizedBox.expand()),
+    );
+    await tester.pumpAndSettle();
+    navigator.removeRoute(sheet);
+    await tester.pumpAndSettle();
+
+    navigator.pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(HostBandPickerSheet.optionKey(2)));
+    await tester.pump();
+    await tester.tap(find.byKey(HostBandPickerSheet.nextKey));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ConcertCreationView>(find.byType(ConcertCreationView))
+          .hostBand
+          .id,
+      2,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('일반 멤버만 있으면 안내하고 열린 시트에서 대표 밴드가 하나로 줄면 바로 폼을 연다', (tester) async {
+    const path = 'GET /api/v1/users/me/bands';
+    const first = {'bandId': 41, 'name': '첫 팀', 'role': 'LEADER'};
+    const second = {'bandId': 42, 'name': '둘째 팀', 'role': 'LEADER'};
+    final api = ChatApiStub()
+      ..reply(path, {
+        'bands': [
+          {'bandId': 43, 'name': '셋째 팀', 'role': 'MEMBER'},
+        ],
+      })
+      ..reply(path, {
+        'bands': [first, second],
+      })
+      ..reply(path, {
+        'bands': [second],
+      });
+    final dio = chatTestDio(api);
+    final leaders = RemoteHostBandRepository(HostBandService(dio));
+    await _start(
+      tester,
+      {SecureStore.accessTokenKey: 'a'},
+      hostBands: leaders,
+      creation: ConcertCreationRepository.remote(
+        ConcertCreationService(dio),
+        leaders,
+      ),
+    );
+    await tester.tap(find.byKey(HomeView.createConcertKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(HostBandPickerSheet), findsNothing);
+    expect(find.byType(ConcertCreationView), findsNothing);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ErrorView),
+        matching: find.byType(AppButton),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(HomeView.createConcertKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(HostBandPickerSheet.optionKey(41)));
+    await tester.pump();
+    final scope = ProviderScope.containerOf(
+      tester.element(find.byType(HostBandPickerSheet)),
+    );
+    scope.invalidate(hostBandsProvider);
+    await tester.pumpAndSettle();
+    expect(find.byType(HostBandPickerSheet), findsNothing);
+    expect(
+      tester
+          .widget<ConcertCreationView>(find.byType(ConcertCreationView))
+          .hostBand
+          .id,
+      42,
+    );
+    expect(api.requestsTo(path), hasLength(3));
+    expect(api.requestsTo('POST /api/v1/concerts'), isEmpty);
+  });
+
   testWidgets('주최 밴드 없이 생성 주소를 push해도 선택 시트와 생성 폼으로 이어진다', (tester) async {
     await _start(tester, {SecureStore.accessTokenKey: 'a'});
     final container = ProviderScope.containerOf(
@@ -1111,6 +1203,121 @@ void main() {
           .id,
       1,
     );
+  });
+
+  testWidgets('대표 밴드 응답 전에 뒤로 가면 늦게 도착한 목록이 생성 폼을 열지 않는다', (tester) async {
+    const path = 'GET /api/v1/users/me/bands';
+    final api = ChatApiStub();
+    final requested = Completer<void>();
+    final pending = api.hold(path, requested: requested);
+    final leaders = RemoteHostBandRepository(HostBandService(chatTestDio(api)));
+    await _start(tester, {SecureStore.accessTokenKey: 'a'}, hostBands: leaders);
+    await tester.tap(find.byKey(HomeView.createConcertKey));
+    final timeout = tester.binding.clock.fromNowBy(chatTestTimeout);
+    while (!requested.isCompleted) {
+      expect(tester.binding.clock.now().isBefore(timeout), isTrue);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(api.requestsTo(path), hasLength(1));
+    expect(find.byType(HostBandPickerSheet), findsNothing);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    pending.complete({
+      'bands': [
+        {'bandId': 42, 'name': '대표 밴드', 'role': 'LEADER'},
+      ],
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomeView), findsOneWidget);
+    expect(find.byType(ConcertCreationView), findsNothing);
+    expect(find.byType(HostBandPickerSheet), findsNothing);
+    expect(api.requestsTo('POST /api/v1/concerts'), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('목록 조회를 재시도해 단일 밴드 폼을 연 뒤 대표가 바뀌면 생성하지 않는다', (tester) async {
+    const path = 'GET /api/v1/users/me/bands';
+    final api = ChatApiStub()
+      ..offline(path)
+      ..reply(path, {
+        'bands': [
+          {'bandId': 42, 'name': '참여 밴드', 'role': 'LEADER'},
+        ],
+      })
+      ..reply(path, {
+        'bands': [
+          {'bandId': 42, 'name': '참여 밴드', 'role': 'MEMBER'},
+        ],
+      });
+    final dio = chatTestDio(api);
+    final leaders = RemoteHostBandRepository(HostBandService(dio));
+    await _start(
+      tester,
+      {SecureStore.accessTokenKey: 'a'},
+      hostBands: leaders,
+      creation: ConcertCreationRepository.remote(
+        ConcertCreationService(dio),
+        leaders,
+      ),
+    );
+    await tester.tap(find.byKey(HomeView.createConcertKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(HostBandPickerSheet), findsNothing);
+    expect(find.byType(ConcertCreationView), findsNothing);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ErrorView),
+        matching: find.byType(AppButton),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ConcertCreationView), findsOneWidget);
+    expect(find.byType(HostBandPickerSheet), findsNothing);
+    await _submitConcert(tester, '권한 변경 확인');
+    expect(api.requestsTo(path), hasLength(3));
+    expect(api.requestsTo('POST /api/v1/concerts'), isEmpty);
+    expect(find.byType(ConcertCreationView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('대표 밴드 목록을 다시 읽는 동안 작성 중인 공연 제목을 유지한다', (tester) async {
+    const path = 'GET /api/v1/users/me/bands';
+    const bands = {
+      'bands': [
+        {'bandId': 42, 'name': '대표 밴드', 'role': 'LEADER'},
+      ],
+    };
+    final api = ChatApiStub()..reply(path, bands);
+    final pending = api.hold(path);
+    final dio = chatTestDio(api);
+    final leaders = RemoteHostBandRepository(HostBandService(dio));
+    await _start(
+      tester,
+      {SecureStore.accessTokenKey: 'a'},
+      hostBands: leaders,
+      creation: ConcertCreationRepository.remote(
+        ConcertCreationService(dio),
+        leaders,
+      ),
+    );
+    await tester.tap(find.byKey(HomeView.createConcertKey));
+    await tester.pumpAndSettle();
+    const draft = '작성 중인 제목';
+    await tester.enterText(find.byKey(ConcertCreationView.titleKey), draft);
+    final scope = ProviderScope.containerOf(
+      tester.element(find.byType(ConcertCreationView)),
+    );
+    final subscription = scope.listen(hostBandsProvider, (_, _) {});
+    addTearDown(subscription.close);
+    scope.invalidate(hostBandsProvider);
+    await tester.pump();
+    expect(find.text(draft), findsOneWidget);
+    pending.complete(bands);
+    await tester.pumpAndSettle();
+    expect(find.text(draft), findsOneWidget);
+    expect(api.requestsTo('POST /api/v1/concerts'), isEmpty);
   });
 
   testWidgets('검증된 실제 주최 밴드를 extra로 주면 선택 없이 폼을 연다', (tester) async {
@@ -1164,6 +1371,7 @@ void main() {
       ..reply(path, {
         'bands': [
           {'bandId': 41, 'name': '첫 대표 밴드', 'role': 'LEADER'},
+          {'bandId': 42, 'name': '둘째 대표 밴드', 'role': 'LEADER'},
         ],
       });
     final dio = chatTestDio(api);
@@ -1194,10 +1402,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(HomeView.createConcertKey));
     await tester.pumpAndSettle();
-    expect(find.byKey(HostBandPickerSheet.emptyKey), findsOneWidget);
+    expect(find.byType(HostBandPickerSheet), findsNothing);
+    expect(find.byType(ErrorView), findsOneWidget);
     expect(api.requestsTo(path), hasLength(1));
     expect(api.requestsTo('POST /api/v1/concerts'), isEmpty);
-    await tester.tapAt(const Offset(8, 8));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ErrorView),
+        matching: find.byType(AppButton),
+      ),
+    );
     await tester.pumpAndSettle();
 
     api.reply(path, {
@@ -1211,8 +1425,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(HomeView.createConcertKey));
     await tester.pumpAndSettle();
-    expect(find.byKey(HostBandPickerSheet.optionKey(52)), findsOneWidget);
-    expect(find.byKey(HostBandPickerSheet.optionKey(41)), findsNothing);
+    expect(find.byType(HostBandPickerSheet), findsNothing);
+    expect(
+      tester
+          .widget<ConcertCreationView>(find.byType(ConcertCreationView))
+          .hostBand
+          .id,
+      52,
+    );
     expect(api.requestsTo(path), hasLength(2));
   });
 
@@ -1224,6 +1444,7 @@ void main() {
         ..reply('GET /api/v1/users/me/bands', {
           'bands': [
             {'bandId': leaderId, 'name': '새 밴드', 'role': 'LEADER'},
+            {'bandId': 57, 'name': '참여 밴드', 'role': 'MEMBER'},
           ],
         })
         ..reply('POST /api/v1/concerts', {
@@ -1256,12 +1477,16 @@ void main() {
       await tester.ensureVisible(create);
       await tester.tap(create);
       await tester.pumpAndSettle();
+      expect(find.byType(HostBandPickerSheet), findsNothing);
       expect(
-        find.byKey(HostBandPickerSheet.optionKey(leaderId)),
-        findsOneWidget,
+        tester
+            .widget<ConcertCreationView>(find.byType(ConcertCreationView))
+            .hostBand
+            .id,
+        leaderId,
       );
-      await tester.tap(find.byKey(HostBandPickerSheet.nextKey));
-      await tester.pumpAndSettle();
+      expect(api.requestsTo('GET /api/v1/users/me/bands'), hasLength(1));
+      expect(api.requestsTo('POST /api/v1/concerts'), isEmpty);
       await _submitConcert(tester, concert.title);
 
       expect(

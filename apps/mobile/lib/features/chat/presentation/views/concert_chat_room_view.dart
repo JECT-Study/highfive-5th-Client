@@ -164,15 +164,17 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
         );
         final leaders = chooseBand ? ref.watch(leadersProvider) : null;
         final teams = [
-          for (final team in room.teams)
-            if (room.viewer.teamIds.contains(team.id) &&
-                leaders?.asData?.value.contains(team.id) == true)
-              team,
+          if (leaders case AsyncData(isLoading: false, value: final leaderIds))
+            for (final team in room.teams)
+              if (room.viewer.teamIds.contains(team.id) &&
+                  leaderIds.contains(team.id))
+                team,
         ];
-        final sender =
-            chooseBand && teams.any((team) => team.id == _senderBandId)
-            ? _senderBandId
-            : null;
+        final sender = switch (teams) {
+          [final team] => team.id,
+          _ when teams.any((team) => team.id == _senderBandId) => _senderBandId,
+          _ => null,
+        };
         final messageIds = {for (final message in room.messages) message.id};
         _bubbles.removeWhere((id, _) => !messageIds.contains(id));
         if (room.hasOlder) {
@@ -263,7 +265,7 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
                     actionLabel: '대표 권한 다시 확인',
                     onAction: () => ref.invalidate(leadersProvider),
                   )
-                else
+                else if (teams.length > 1)
                   ConstrainedBox(
                     constraints: BoxConstraints(
                       maxHeight:
@@ -298,7 +300,12 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
                     : () async {
                         if (!mounted ||
                             widget.roomId != room.id ||
-                            (chooseBand && sender != _senderBandId) ||
+                            (chooseBand &&
+                                !identical(
+                                  leaders,
+                                  ref.read(leadersProvider),
+                                )) ||
+                            (teams.length > 1 && sender != _senderBandId) ||
                             !identical(
                               repository,
                               ref.read(chatRepositoryProvider),
@@ -314,15 +321,23 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
                               expectedRevision: room.access.roleRevision,
                               bandId: sender,
                             );
-                        if (mounted &&
-                            sent &&
-                            identical(
+                        if (!mounted ||
+                            widget.roomId != room.id ||
+                            !identical(
                               repository,
                               ref.read(chatRepositoryProvider),
-                            ) &&
-                            repository.roleRevision ==
+                            )) {
+                          return;
+                        }
+                        if (!sent) {
+                          final failure = ref.read(chatCommandProvider).error;
+                          if (sender != null &&
+                              failure is ChatException &&
+                              failure.reason == ChatFailure.forbidden) {
+                            ref.invalidate(leadersProvider);
+                          }
+                        } else if (repository.roleRevision ==
                                 room.access.roleRevision &&
-                            widget.roomId == room.id &&
                             _draft.text == submitted) {
                           _draft.clear();
                         }

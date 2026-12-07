@@ -43,6 +43,15 @@ class HostBandPickerSheet extends ConsumerStatefulWidget {
 
 class _HostBandPickerSheetState extends ConsumerState<HostBandPickerSheet> {
   HostBand? _picked;
+  bool _offeredMultipleBands = false;
+
+  void _finishWithRemainingBand(HostBand band) {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    final current = ref.read(hostBandsProvider);
+    if (!current.isLoading && current.asData?.value.singleOrNull == band) {
+      Navigator.of(context).pop(band);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,12 +65,22 @@ class _HostBandPickerSheetState extends ConsumerState<HostBandPickerSheet> {
     final bands = inquiry == null
         ? allBands
         : allBands.whenData(
-            (items) =>
-                items.where((band) => !band.isFixture && band.id > 0).toList(),
+            (items) => items.where((band) => band.isInquirySender).toList(),
           );
     final list = bands is AsyncData<List<HostBand>>
         ? bands.value
         : const <HostBand>[];
+    if (inquiry == null && !bands.isLoading) {
+      if (list.length > 1) _offeredMultipleBands = true;
+      if (_offeredMultipleBands && list.length == 1) {
+        if (ModalRoute.isCurrentOf(context) == true) {
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _finishWithRemainingBand(list.single),
+          );
+        }
+        return const SizedBox.shrink();
+      }
+    }
     final selected = list.contains(_picked)
         ? _picked
         : (list.length == 1 ? list.single : null);

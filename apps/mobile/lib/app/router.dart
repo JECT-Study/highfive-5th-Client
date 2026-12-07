@@ -19,6 +19,7 @@ import '../features/bands/presentation/views/band_photo_view.dart';
 import '../features/bands/presentation/views/band_profile_view.dart';
 import '../features/bands/presentation/views/band_start_view.dart';
 import '../features/bands/presentation/widgets/my_bands_section.dart';
+import '../features/chat/models/chat_inbox_item.dart';
 import '../features/chat/models/chat_room.dart';
 import '../features/chat/presentation/providers/chat_providers.dart';
 import '../features/chat/presentation/views/chat_list_view.dart';
@@ -70,6 +71,7 @@ import 'concert_creation_entry.dart';
 import 'dev_home_demo.dart';
 import 'dev_mock_concert_session.dart';
 import 'lineup_route_scope.dart';
+import 'live_home_operations_section.dart';
 import 'main_shell.dart';
 import 'providers.dart';
 import 'recruit_inquiry_composition.dart';
@@ -199,6 +201,9 @@ GoRoute concertShowRoute({
       },
       child: ConcertDetailView(
         concertId: concertId,
+        initialTab: state.extra == ConcertPageTab.tickets.name && !isMockConcert
+            ? ConcertPageTab.tickets
+            : ConcertPageTab.info,
         chatAction:
             concertId != null &&
                 !usesChatFake &&
@@ -494,7 +499,7 @@ GoRoute concertBandRoute({
 /// 밴드 프로필(`/bands/:bandId`, 기능명세서 6). 하단 탭 밖에 등록해 어느 화면에서든 push로 연다.
 /// 공연 카드를 누르면 공연 페이지를 그 위에 쌓는다.
 /// 스택에 이전 화면이 없으면(`go`로 바로 연 경우 등) 닫기와 시스템 뒤로 가기 모두 홈으로 간다.
-GoRoute bandProfileRoute() => GoRoute(
+GoRoute bandProfileRoute({bool usesChatFake = false}) => GoRoute(
   path: AppRoutes.band,
   builder: (context, state) => PopScope(
     canPop: context.canPop(),
@@ -505,6 +510,13 @@ GoRoute bandProfileRoute() => GoRoute(
       bandId: _positiveIdFrom(state.pathParameters['bandId']!),
       onClose: () => _leave(context),
       onConcertTap: (concertId) => context.push(AppRoutes.showOf('$concertId')),
+      inquiryAction: usesChatFake
+          ? null
+          : (target) => BandProfileInquiryButton(
+              key: ValueKey(target),
+              targetBandId: target,
+              onOpenRoom: (id) => context.push<void>(AppRoutes.chatRoomOf(id)),
+            ),
     ),
   ),
 );
@@ -567,6 +579,7 @@ GoRoute recruitPostDetailRoute({bool usesConcertMock = false}) => GoRoute(
       child: RecruitInquiryComposition(
         recruitPostId: postId,
         onBack: back,
+        onOpenReceivedInquiries: () => context.go(AppRoutes.chatReceived),
         onOpenRoom: (roomId) =>
             context.push<void>(AppRoutes.chatRoomOf(roomId)),
         onOpenBand: (bandId) => context.push<void>(AppRoutes.bandOf('$bandId')),
@@ -612,7 +625,7 @@ final routerProvider = Provider<GoRouter>(
             onOpenRoom: (id) => context.push<void>(AppRoutes.chatRoomOf(id)),
           );
     final isDev = env.isDev;
-    final homeReselections = isDev ? ValueNotifier<int>(0) : null;
+    final homeReselections = env.usesConcertMock ? ValueNotifier<int>(0) : null;
     final session = ValueNotifier(ref.read(sessionProvider));
     // 알림 허용 팝업에 답하면 로그인 화면에서 다음 화면으로 보낸다.
     final permissionAsked = ValueNotifier(0);
@@ -848,7 +861,7 @@ final routerProvider = Provider<GoRouter>(
         ),
         GoRoute(
           path: AppRoutes.showNew,
-          // extra가 없으면 밴드 선택부터 연다. JECT-154도 같은 주소만 push한다.
+          // 주최 밴드가 지정되지 않았으면 진입 화면이 대표 밴드를 조회한다.
           pageBuilder: (context, state) => CustomTransitionPage<int>(
             key: state.pageKey,
             // 밴드 선택 중에는 이전 화면 위에 시트만 겹쳐 보인다.
@@ -974,12 +987,41 @@ final routerProvider = Provider<GoRouter>(
                         ),
                       ),
                     );
-                    return isDev
-                        ? DevHomeDemo(
-                            homeReselections: homeReselections,
-                            buildHome: home,
-                          )
-                        : home();
+                    if (env.usesConcertMock) {
+                      return DevHomeDemo(
+                        homeReselections: homeReselections,
+                        buildHome: home,
+                      );
+                    }
+                    final router = GoRouter.of(context);
+                    bool isActive() =>
+                        router
+                            .routerDelegate
+                            .currentConfiguration
+                            .lastOrNull
+                            ?.pageKey ==
+                        state.pageKey;
+                    void open(String path, {ConcertPageTab? tab}) {
+                      if (context.mounted && isActive()) {
+                        router.push<void>(path, extra: tab?.name);
+                      }
+                    }
+
+                    return home(
+                      ListenableBuilder(
+                        listenable: router.routerDelegate,
+                        builder: (_, _) => LiveHomeOperationsSection(
+                          isActive: isActive(),
+                          onOpenDetail: (id) => open(AppRoutes.showOf('$id')),
+                          onOpenTickets: (id) => open(
+                            AppRoutes.showOf('$id'),
+                            tab: ConcertPageTab.tickets,
+                          ),
+                          onOpenEntry: (id) =>
+                              open(AppRoutes.showEntryOf('$id')),
+                        ),
+                      ),
+                    );
                   },
                 ),
               ],
@@ -1025,6 +1067,12 @@ final routerProvider = Provider<GoRouter>(
                         .routeInformationProvider,
                     builder: (context, route, _) => ChatComposition(
                       builder: (context, controls, target) => ChatListView(
+                        requestedTab:
+                            state.uri.queryParameters[AppRoutes.chatTabQuery] ==
+                                AppRoutes.chatReceivedTab
+                            ? ChatInboxTab.received
+                            : null,
+                        onChangeRequestedTab: () => context.go(AppRoutes.chat),
                         isActive: route.uri.path == AppRoutes.chat,
                         onBack: () => context.go(AppRoutes.home),
                         demoControls: controls,
@@ -1040,13 +1088,13 @@ final routerProvider = Provider<GoRouter>(
                       parentNavigatorKey: rootNavigator,
                       builder: (context, state) => ChatComposition(
                         builder: (context, controls, _) {
-                          final onPost = ref.read(chatPostNavigationProvider);
                           final roomId = state.pathParameters['roomId']!;
                           return Consumer(
                             builder: (context, ref, _) {
-                              final room = ref.watch(chatRoomProvider(roomId));
-                              if (room.value?.kind ==
-                                  ChatRoomKind.performance) {
+                              final room = ref
+                                  .watch(chatRoomProvider(roomId))
+                                  .value;
+                              if (room?.kind == ChatRoomKind.performance) {
                                 return ConcertChatRoomView(
                                   roomId: roomId,
                                   demoControls: controls,
@@ -1059,6 +1107,9 @@ final routerProvider = Provider<GoRouter>(
                                   ),
                                 );
                               }
+                              final postId = _positiveIdFrom(
+                                room?.target.postId ?? '',
+                              );
                               return InquiryChatView(
                                 roomId: roomId,
                                 onLeft: () => context.go(AppRoutes.chat),
@@ -1068,9 +1119,11 @@ final routerProvider = Provider<GoRouter>(
                                     : context.go(AppRoutes.chat),
                                 onBrowseRecruitments: () =>
                                     context.go(AppRoutes.recruit),
-                                onViewPost: onPost == null
+                                onViewPost: controls != null || postId == null
                                     ? null
-                                    : (target) => onPost(context, target),
+                                    : (_) => context.push<void>(
+                                        AppRoutes.recruitDetailOf('$postId'),
+                                      ),
                                 onOpenConcert: controls == null
                                     ? (grant) => context.push<void>(
                                         AppRoutes.showOf(grant.concertId),
@@ -1230,7 +1283,7 @@ final routerProvider = Provider<GoRouter>(
           usesConcertMock: env.usesConcertMock,
           usesChatFake: env.isDev && env.chatFakeEnabled,
         ),
-        bandProfileRoute(),
+        bandProfileRoute(usesChatFake: env.isDev && env.chatFakeEnabled),
         recruitPostCreateRoute(),
         // 등록(`/schedule/new`)을 상세(`/schedule/:scheduleId`)보다 먼저 맞춘다.
         scheduleWriteRoute(editing: false),
