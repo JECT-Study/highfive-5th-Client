@@ -1,0 +1,245 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/error/app_exception.dart';
+import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_typography.dart';
+import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_notice.dart';
+import '../../../../shared/widgets/app_tag.dart';
+import '../../../../shared/widgets/empty_view.dart';
+import '../../../../shared/widgets/error_view.dart';
+import '../../../../shared/widgets/loading_view.dart';
+import '../../models/live_ticket_page.dart';
+import '../../models/ticket_sales_status.dart';
+import '../providers/live_ticket_page_providers.dart';
+import '../view_models/live_ticket_page_view_model.dart';
+import '../widgets/concert_ticket_create_form.dart';
+
+/// 공연에 참여하는 팀이 조회하고, 페이지가 없으면 주최 대표자가 등록한다.
+class ConcertTicketTab extends ConsumerWidget {
+  const ConcertTicketTab({
+    super.key,
+    required this.concertId,
+    required this.isHostLeader,
+    this.performDate,
+    this.startTime,
+  });
+
+  final int concertId;
+  final bool isHostLeader;
+  final String? performDate;
+  final String? startTime;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final repository = ref.watch(liveTicketPageRepositoryProvider);
+    final provider = liveTicketPageProvider(concertId);
+    final page = ref.watch(provider);
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.x5),
+      child: page.when(
+        skipLoadingOnRefresh: false,
+        loading: () =>
+            const LoadingView(key: ValueKey('concertTicket_loading')),
+        error: (error, _) => switch (error) {
+          ApiException(statusCode: 403, code: 'AUTH_005') => const AppNotice(
+            message: '공연에 참여한 팀만 티켓 정보를 볼 수 있어요.',
+          ),
+          ApiException(code: 'CONCERT_001') => const AppNotice(
+            message: '공연을 찾을 수 없어요.',
+          ),
+          _ => ErrorView(
+            message: '티켓 정보를 불러오지 못했어요. 다시 시도해 주세요.',
+            actionLabel: '다시 시도',
+            actionKey: const ValueKey('concertTicket_retry'),
+            onAction: () => ref.invalidate(provider),
+          ),
+        },
+        data: (page) {
+          if (page != null) return _PublishedTicket(page: page);
+          if (!isHostLeader) {
+            return const EmptyView.inline(message: '아직 티켓 신청 페이지가 없어요.');
+          }
+          final start = performDate == null || startTime == null
+              ? null
+              : DateTime.tryParse('${performDate}T$startTime+09:00');
+          if (start == null) {
+            return const AppNotice(
+              message: '공연 기본 정보에서 날짜와 시작 시간을 정하면 티켓을 열 수 있어요.',
+            );
+          }
+          return _CreateTicket(
+            key: ValueKey((concertId, repository)),
+            concertStart: start,
+            onSubmit: (draft) => ref
+                .read(provider.notifier)
+                .create(draft, isHostLeader: isHostLeader),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _CreateTicket extends StatefulWidget {
+  const _CreateTicket({
+    super.key,
+    required this.concertStart,
+    required this.onSubmit,
+  });
+
+  final DateTime concertStart;
+  final Future<bool> Function(LiveTicketPageDraft) onSubmit;
+
+  @override
+  State<_CreateTicket> createState() => _CreateTicketState();
+}
+
+class _CreateTicketState extends State<_CreateTicket> {
+  bool _editing = false;
+  bool _saving = false;
+  bool _forbidden = false;
+  String? _error;
+
+  Future<void> _submit(LiveTicketPageDraft draft) async {
+    if (_saving || _forbidden) return;
+    setState(() {
+      _error = null;
+      _saving = true;
+    });
+    try {
+      await widget.onSubmit(draft);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _forbidden = error is ApiException && error.code == 'AUTH_005';
+        _error = switch (error) {
+          ApiException(code: 'AUTH_005') => '주최 밴드 대표자만 티켓을 열 수 있어요.',
+          ApiException(code: 'CONCERT_001') => '공연을 찾을 수 없어요.',
+          ApiException(code: 'TICKET_002') =>
+            '공연 기본 정보에서 날짜와 시작 시간을 먼저 정해 주세요.',
+          ApiException(code: 'TICKET_003') => '이미 시작한 공연은 티켓을 열 수 없어요.',
+          ApiException(code: 'TICKET_004') => '문의 전화번호 또는 링크를 입력해 주세요.',
+          ApiException(code: 'TICKET_005' || 'TICKET_006') =>
+            '취소 마감은 지금부터 공연 시작 사이로 선택해 주세요.',
+          ApiException(code: 'COMMON_004') ||
+          FormatException() => '입력한 티켓 정보를 다시 확인해 주세요.',
+          _ => '티켓을 열지 못했어요. 잠시 후 다시 시도해 주세요.',
+        };
+      });
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: AppSpacing.x4,
+    children: [
+      if (!_forbidden)
+        if (_editing) ...[
+          ConcertTicketCreateForm(
+            concertStart: widget.concertStart,
+            submitting: _saving,
+            onSubmit: _submit,
+          ),
+        ] else ...[
+          const EmptyView.inline(message: '아직 티켓 신청 페이지가 없어요.'),
+          AppButton(
+            key: const ValueKey('concertTicket_start'),
+            label: '티켓 신청 페이지 만들기',
+            onPressed: () => setState(() => _editing = true),
+          ),
+        ],
+      if (_error case final message?)
+        Semantics(
+          liveRegion: true,
+          child: AppNotice(
+            key: const ValueKey('concertTicket_createError'),
+            message: message,
+            type: AppNoticeType.warning,
+          ),
+        ),
+      if (_editing && !_forbidden)
+        AppButton(
+          label: '작성 취소',
+          variant: AppButtonVariant.weak,
+          onPressed: _saving
+              ? null
+              : () => setState(() {
+                  _editing = false;
+                  _error = null;
+                }),
+        ),
+    ],
+  );
+}
+
+class _PublishedTicket extends StatelessWidget {
+  const _PublishedTicket({required this.page});
+  final LiveTicketPage page;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.textStyles;
+    final price = page.price;
+    return Column(
+      key: const ValueKey('concertTicket_published'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: AppSpacing.x3,
+      children: [
+        Wrap(
+          spacing: AppSpacing.x2,
+          runSpacing: AppSpacing.x1,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('티켓 신청 현황', style: style.title1Bold),
+            AppTag(
+              label: switch (page.status) {
+                TicketSalesStatus.open => '판매 중',
+                TicketSalesStatus.paused => '판매 일시중지',
+                TicketSalesStatus.closed => '판매 마감',
+              },
+            ),
+          ],
+        ),
+        Text(
+          price == null ? '무료 공연' : '티켓 1장 $price원',
+          style: style.body1SemiBold,
+        ),
+        Text(
+          '판매 한도 ${page.salesLimit}장 · 남은 티켓 ${page.remainingCount}장',
+          style: style.body1Regular,
+        ),
+        Text(
+          '신청 ${page.appliedCount}장 · 입금 확인 ${page.paidCount}장',
+          style: style.body1Regular,
+        ),
+        Text(
+          '취소 마감 ${_timeInSeoul(page.cancelDeadline)}',
+          style: style.body1Regular,
+        ),
+        Text(
+          '판매 마감 ${_timeInSeoul(page.autoClosesAt)}',
+          style: style.body1Regular,
+        ),
+        if (page.intro case final String intro when intro.isNotEmpty) ...[
+          Text('공연 소개', style: style.title2SemiBold),
+          Text(intro, style: style.body1Regular),
+        ],
+        if (page.notice case final String notice when notice.isNotEmpty) ...[
+          Text('유의 사항', style: style.title2SemiBold),
+          Text(notice, style: style.body1Regular),
+        ],
+      ],
+    );
+  }
+
+  String _timeInSeoul(DateTime instant) {
+    final date = instant.toUtc().add(const Duration(hours: 9));
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${date.year}.${two(date.month)}.${two(date.day)} ${two(date.hour)}:${two(date.minute)} (한국 시간)';
+  }
+}

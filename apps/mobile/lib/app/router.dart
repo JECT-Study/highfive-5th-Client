@@ -58,6 +58,7 @@ import '../features/recruitments/presentation/widgets/recruit_favorite_list_body
 import '../features/recruitments/presentation/widgets/recruit_post_created_sheet.dart';
 import '../features/ticketing/presentation/providers/ticket_page_providers.dart';
 import '../features/ticketing/presentation/providers/ticket_settings_providers.dart';
+import '../features/ticketing/presentation/views/concert_ticket_tab.dart';
 import '../features/ticketing/presentation/views/ticket_management_preview.dart';
 import '../shared/theme/app_colors.dart';
 import '../shared/theme/app_spacing.dart';
@@ -187,6 +188,8 @@ GoRoute concertShowRoute({
       GoRouter.of(context).configuration,
       AppRoutes.showEdit,
     );
+    final isMockConcert =
+        usesConcertMock && concertId == DevMockConcertRepository.mockConcertId;
     void goHome() => context.go(AppRoutes.home);
     return PopScope(
       canPop: context.canPop(),
@@ -198,8 +201,7 @@ GoRoute concertShowRoute({
         chatAction:
             concertId != null &&
                 !usesChatFake &&
-                !(usesConcertMock &&
-                    concertId == DevMockConcertRepository.mockConcertId) &&
+                !isMockConcert &&
                 hasRoutePath(
                   GoRouter.of(context).configuration,
                   AppRoutes.chatRoom,
@@ -251,6 +253,15 @@ GoRoute concertShowRoute({
             ? (postId) =>
                   context.push<void>(AppRoutes.recruitDetailOf('$postId'))
             : null,
+        ticketTabBuilder: concertId == null || isMockConcert
+            ? null
+            : (concert) => ConcertTicketTab(
+                key: ValueKey(concert.concertId),
+                concertId: concert.concertId,
+                isHostLeader: concert.myPermissions.isHostLeader,
+                performDate: concert.performDate,
+                startTime: concert.startTime,
+              ),
         scheduleTabBuilder: (concert) => ScheduleTab(
           concertId: concert.concertId,
           onOpenSchedule:

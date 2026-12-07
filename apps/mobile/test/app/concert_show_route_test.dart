@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:highfive/app/router.dart';
 import 'package:highfive/app/routes.dart';
 import 'package:highfive/features/performances/data/repositories/concert_repository.dart';
+import 'package:highfive/features/performances/data/repositories/dev_mock_concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
@@ -16,9 +18,16 @@ import 'package:highfive/features/performances/presentation/providers/concert_pa
 import 'package:highfive/features/performances/presentation/providers/concert_management_providers.dart';
 import 'package:highfive/features/performances/presentation/views/concert_detail_view.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_page_header.dart';
+import 'package:highfive/features/ticketing/data/repositories/live_ticket_page_repository.dart';
+import 'package:highfive/features/ticketing/data/services/live_ticket_page_service.dart';
+import 'package:highfive/features/ticketing/presentation/providers/live_ticket_page_providers.dart';
+import 'package:highfive/features/ticketing/presentation/views/concert_ticket_tab.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_tab_list.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_top_bar.dart';
+
+import '../helpers/concert_http_adapter.dart';
 
 const _homeKey = ValueKey('test_home');
 const _myKey = ValueKey('test_my');
@@ -45,10 +54,13 @@ GoRoute _stub(String path, {Key? key, List<RouteBase> routes = const []}) =>
     );
 
 /// 하단 탭 대신 쓰는 출발 화면들과 공연 페이지.
-List<RouteBase> _routes({List<RouteBase> extra = const []}) => [
+List<RouteBase> _routes({
+  List<RouteBase> extra = const [],
+  bool usesConcertMock = false,
+}) => [
   _stub(AppRoutes.home, key: _homeKey),
   _stub(AppRoutes.my, key: _myKey),
-  concertShowRoute(),
+  concertShowRoute(usesConcertMock: usesConcertMock),
   ...extra,
 ];
 
@@ -63,10 +75,13 @@ Future<GoRouter> _pumpRouter(
   required String initialLocation,
   List<RouteBase> extra = const [],
   ConcertRepository? concerts,
+  FakeConcertParticipantsRepository? participants,
+  LiveTicketPageRepository? tickets,
+  bool usesConcertMock = false,
 }) async {
   final router = GoRouter(
     initialLocation: initialLocation,
-    routes: _routes(extra: extra),
+    routes: _routes(extra: extra, usesConcertMock: usesConcertMock),
   );
   addTearDown(router.dispose);
   await tester.pumpWidget(
@@ -82,8 +97,10 @@ Future<GoRouter> _pumpRouter(
           concerts ?? FakeConcertRepository(),
         ),
         concertParticipantsRepositoryProvider.overrideWithValue(
-          FakeConcertParticipantsRepository(),
+          participants ?? FakeConcertParticipantsRepository(),
         ),
+        if (tickets != null)
+          liveTicketPageRepositoryProvider.overrideWithValue(tickets),
       ],
       child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
     ),
@@ -143,6 +160,63 @@ void main() {
       expect(hasRoutePath(configuration, AppRoutes.showEdit), isFalse);
       expect(hasRoutePath(configuration, '/shows'), isFalse);
     });
+  });
+
+  testWidgets('실제 공연은 티켓 탭을 선택할 때만 해당 공연을 조회하고 주최 권한을 전달한다', (tester) async {
+    final http = ConcertHttpAdapter(
+      (_) => concertResponse(null, status: 404, code: 'TICKET_001'),
+    );
+    final dio = Dio(BaseOptions(baseUrl: 'https://concert.test'))
+      ..httpClientAdapter = http;
+    addTearDown(() => dio.close(force: true));
+    final sample = FakeConcertRepository.sample.copyWith(
+      myPermissions: const ConcertPermissions(
+        isHostLeader: true,
+        isTeamLeader: true,
+      ),
+      startTime: '19:00:00',
+    );
+    await _pumpRouter(
+      tester,
+      initialLocation: AppRoutes.showOf('${sample.concertId}'),
+      concerts: FakeConcertRepository(concerts: [sample]),
+      tickets: RemoteLiveTicketPageRepository(LiveTicketPageService(dio)),
+    );
+    expect(http.requests, isEmpty);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppTabList),
+        matching: find.text(ConcertPageTab.tickets.label),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final tab = tester.widget<ConcertTicketTab>(find.byType(ConcertTicketTab));
+    expect(tab.isHostLeader, isTrue);
+    expect(tab.performDate, sample.performDate);
+    expect(tab.startTime, sample.startTime);
+    expect(http.requests.map((req) => (req.method, req.path)), [
+      ('GET', '/api/v1/concerts/${sample.concertId}/ticket-page'),
+    ]);
+  });
+
+  testWidgets('개발용 예시 공연에는 실제 티켓 관리 탭이 없다', (tester) async {
+    const id = DevMockConcertRepository.mockConcertId;
+    final sample = FakeConcertRepository.sample.copyWith(concertId: id);
+    await _pumpRouter(
+      tester,
+      initialLocation: AppRoutes.showOf('$id'),
+      usesConcertMock: true,
+      concerts: FakeConcertRepository(concerts: [sample]),
+      participants: FakeConcertParticipantsRepository(
+        participants: {id: FakeConcertParticipantsRepository.sample},
+      ),
+    );
+    expect(find.byType(ConcertPageHeader), findsOneWidget);
+    expect(
+      tester.widget<AppTabList>(find.byType(AppTabList)).labels,
+      isNot(contains(ConcertPageTab.tickets.label)),
+    );
+    expect(find.byType(ConcertTicketTab), findsNothing);
   });
 
   testWidgets('수정 화면이 같은 라우트 표에 있으면 정보 수정으로 그 화면에 간다', (tester) async {

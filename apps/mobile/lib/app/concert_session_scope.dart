@@ -13,6 +13,7 @@ import '../features/performances/presentation/providers/concert_recruit_post_pro
 import '../features/performances/presentation/providers/my_concerts_providers.dart';
 import '../features/recruitments/presentation/providers/recruit_post_providers.dart';
 import '../features/schedules/presentation/providers/schedule_providers.dart';
+import '../features/ticketing/presentation/providers/live_ticket_page_providers.dart';
 import 'concert_lineup_session.dart';
 import 'dev_mock_concert_session.dart';
 import 'providers.dart';
@@ -36,6 +37,7 @@ class ConcertSessionScope extends ConsumerWidget {
     return ProviderScope(
       key: ObjectKey(repository),
       overrides: [
+        liveTicketSessionProvider.overrideWithValue(repository),
         concertRepositoryProvider.overrideWithValue(repository),
         concertParticipantsRepositoryProvider.overrideWithValue(repository),
         concertManagementRepositoryProvider.overrideWithValue(repository),
