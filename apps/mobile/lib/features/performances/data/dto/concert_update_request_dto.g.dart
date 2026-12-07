@@ -11,6 +11,7 @@ Map<String, dynamic> _$ConcertUpdateRequestDtoToJson(
 ) => <String, dynamic>{
   'title': instance.title,
   'genres': instance.genres,
+  'genreCustomName': instance.genreCustomName,
   'recruitTeamCount': instance.recruitTeamCount,
   'performDate': instance.performDate,
   'startTime': instance.startTime,

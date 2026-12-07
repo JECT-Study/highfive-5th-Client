@@ -159,7 +159,13 @@ class _Profile extends StatelessWidget {
     final colors = context.colors;
     final band = profile.band;
     final imageUrl = band.profileImageUrl;
-    final genres = band.genres.map(concertGenreLabel).nonNulls.toList();
+    final genres = band.genres
+        .map(
+          (code) =>
+              concertGenreLabel(code, genreCustomName: band.genreCustomName),
+        )
+        .nonNulls
+        .toList();
     return ListView(
       // Figma: 상단 바 아래 4, 좌우 20.
       padding: const EdgeInsets.fromLTRB(

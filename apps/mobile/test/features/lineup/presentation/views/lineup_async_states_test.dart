@@ -163,6 +163,42 @@ void main() {
     expect(opens, 0);
   });
 
+  testWidgets('각 밴드 카드의 ETC 자리에 그 밴드가 입력한 장르를 보인다', (tester) async {
+    final repository = _ControlledRepository();
+    await _open(
+      tester,
+      repository,
+      LineupView(concertId: 5, onOpenSetlist: (_) async {}),
+    );
+    final bands = [
+      _band.copyWith(genres: ['ROCK', 'ETC'], genreCustomName: ' 슈게이즈 '),
+      _band.copyWith(
+        bandId: 18,
+        genres: ['ETC', 'POP'],
+        genreCustomName: '시티팝',
+      ),
+    ];
+    repository.lineups.single.complete(
+      Lineup(
+        teams: [
+          for (final (index, band) in bands.indexed)
+            _team.copyWith(
+              concertTeamId: index + 1,
+              lineupOrder: index + 1,
+              band: band,
+            ),
+        ],
+        emptySlotCount: 0,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final cards = tester.widgetList<ShowLineupItem>(
+      find.byType(ShowLineupItem),
+    );
+    expect(cards.map((card) => card.details.first), ['록, 슈게이즈', '시티팝, 팝']);
+  });
+
   for (final empty in [true, false]) {
     testWidgets(
       'lineup retries a failed load into ${empty ? 'empty' : 'data'}',

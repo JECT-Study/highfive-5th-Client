@@ -406,7 +406,7 @@ class _LineupTimeline extends StatelessWidget {
       name: band.name,
       roleLabel: team.isHost ? '주최' : null,
       details: [
-        if (band.genres.isNotEmpty) genreNames(band.genres),
+        if (band.genres.isNotEmpty) genreNames(band),
         '${band.memberCount}명',
       ],
       setList: team.setlistPreview,

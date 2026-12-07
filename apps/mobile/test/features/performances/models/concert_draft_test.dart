@@ -8,6 +8,7 @@ final _today = DateTime(2026, 11, 28, 15, 30);
 ConcertDraft _draft({
   String title = '겨울 합동공연',
   Set<ConcertGenre> genres = const {ConcertGenre.rock},
+  String? genreCustomName,
   int recruitTeamCount = 1,
   DateTime? performDate,
   bool withoutDate = false,
@@ -16,6 +17,7 @@ ConcertDraft _draft({
 }) => ConcertDraft(
   title: title,
   genres: genres,
+  genreCustomName: genreCustomName,
   recruitTeamCount: recruitTeamCount,
   performDate: withoutDate ? null : performDate ?? DateTime(2026, 12, 20),
   rentalFeeUndecided: rentalFeeUndecided,
@@ -48,6 +50,22 @@ void main() {
     expect(_errors(_draft(genres: const {})), {
       ConcertDraftField.genres: ConcertDraftError.missing,
     });
+  });
+
+  test('직접입력 장르는 앞뒤 공백을 빼고 완성형 한글·영문·숫자 1~10자를 허용한다', () {
+    ConcertDraft custom(String? name) =>
+        _draft(genres: const {ConcertGenre.etc}, genreCustomName: name);
+
+    for (final name in [null, '', '   ', '포크 록', 'R&B', 'ㄱ', '🎸', '가' * 11]) {
+      expect(_errors(custom(name)), {
+        ConcertDraftField.genres: ConcertDraftError.invalidCustomGenre,
+      }, reason: name);
+    }
+    for (final name in [' 가 ', '소울RnB2', 'A' * 10]) {
+      final draft = custom(name);
+      expect(_errors(draft), isEmpty);
+      expect(draft.genreCustomName, name.trim());
+    }
   });
 
   test('공연 날짜는 꼭 고르고 오늘보다 이전이면 안 된다 (오늘은 된다)', () {

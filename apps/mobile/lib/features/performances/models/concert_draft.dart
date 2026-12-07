@@ -1,3 +1,4 @@
+import '../../bands/models/band_rules.dart' show isValidCustomName;
 import 'concert_genre.dart';
 
 /// 생성 폼에서 고칠 수 있는 항목. 순서는 화면 위에서 아래 순서다.
@@ -17,6 +18,9 @@ enum ConcertDraftError {
   /// 제목이 [ConcertDraft.titleMaxLength]자를 넘는다.
   tooLong,
 
+  /// 직접입력 장르가 비었거나 형식에 맞지 않는다.
+  invalidCustomGenre,
+
   /// 오늘보다 이전 날짜다.
   pastDate,
 
@@ -34,6 +38,7 @@ class ConcertDraft {
   const ConcertDraft({
     required this.title,
     required this.genres,
+    this._genreCustomName,
     required this.recruitTeamCount,
     required this.performDate,
     required this.rentalFeeUndecided,
@@ -53,6 +58,12 @@ class ConcertDraft {
 
   final String title;
   final Set<ConcertGenre> genres;
+  final String? _genreCustomName;
+
+  /// ETC를 고른 경우에만 앞뒤 공백을 제거한 장르명을 보낸다.
+  String? get genreCustomName =>
+      genres.contains(ConcertGenre.etc) ? _genreCustomName?.trim() : null;
+
   final int recruitTeamCount;
   final DateTime? performDate;
 
@@ -75,8 +86,8 @@ class ConcertDraft {
     } else if (trimmedTitle.length > titleMaxLength) {
       errors[ConcertDraftField.title] = ConcertDraftError.tooLong;
     }
-    if (genres.isEmpty) {
-      errors[ConcertDraftField.genres] = ConcertDraftError.missing;
+    if (validateGenres(genres, _genreCustomName) case final error?) {
+      errors[ConcertDraftField.genres] = error;
     }
     final date = performDate;
     if (date == null) {
@@ -98,6 +109,18 @@ class ConcertDraft {
       }
     }
     return errors;
+  }
+
+  static ConcertDraftError? validateGenres(
+    Set<ConcertGenre> genres,
+    String? customName,
+  ) {
+    if (genres.isEmpty) return ConcertDraftError.missing;
+    if (genres.contains(ConcertGenre.etc) &&
+        !isValidCustomName(customName ?? '')) {
+      return ConcertDraftError.invalidCustomGenre;
+    }
+    return null;
   }
 
   static DateTime _dateOnly(DateTime value) =>

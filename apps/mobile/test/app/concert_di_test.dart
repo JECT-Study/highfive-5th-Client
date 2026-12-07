@@ -71,6 +71,7 @@ void main() {
       expect(adapter.bodies.last, {
         'title': 'DI 수정 공연',
         'genres': ['ROCK', 'INDIE'],
+        'genreCustomName': null,
         'recruitTeamCount': 4,
         'performDate': null,
         'startTime': null,

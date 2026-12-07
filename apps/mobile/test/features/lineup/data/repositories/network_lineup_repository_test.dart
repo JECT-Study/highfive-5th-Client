@@ -99,21 +99,30 @@ void main() {
   });
 
   test('공연 순서가 미정인 팀도 서버 배열 위치와 미리보기를 유지한다', () async {
-    Map<String, Object?> team(int id, int? order) => {
+    Map<String, Object?> team(int id, int? order, String? customGenre) => {
       'concertTeamId': id,
       'lineupOrder': order,
       'isHost': false,
-      'band': {..._band, 'bandId': id},
+      'band': {
+        ..._band,
+        'bandId': id,
+        'genres': ['ROCK', 'ETC'],
+        'genreCustomName': customGenre,
+      },
       'setlistPreview': ['미리보기'],
       'setlistTotalCount': 4,
     };
     adapter.data = {
-      'teams': [team(11, null), team(22, 2)],
+      'teams': [team(11, null, '슈게이즈'), team(22, 2, null)],
       'emptySlotCount': 1,
     };
     final lineup = await repository.getLineup(84);
     expect(lineup.teams.map((team) => team.band.bandId), [11, 22]);
     expect(lineup.teams.map((team) => team.lineupOrder), [null, 2]);
+    expect(lineup.teams.map((team) => team.band.genreCustomName), [
+      '슈게이즈',
+      null,
+    ]);
     expect(lineup.teams.first.setlistTotalCount, 4);
     expect(lineup.emptySlotCount, 1);
   });

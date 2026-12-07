@@ -17,6 +17,7 @@ import '../../../../shared/widgets/app_stepper.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/show/image_input.dart';
+import '../../../bands/models/band_rules.dart' show customNameMaxLength;
 import '../../models/concert_creation_failure.dart';
 import '../../models/concert_draft.dart';
 import '../../models/concert_genre.dart';
@@ -48,6 +49,7 @@ class ConcertCreationView extends ConsumerStatefulWidget {
 
   static const formKey = ValueKey('concertCreation_form');
   static const titleKey = ValueKey('concertCreation_title');
+  static const genreCustomNameKey = ValueKey('concertCreation_genreCustomName');
   static const performDateKey = ValueKey('concertCreation_performDate');
   static const rentalFeeKey = ValueKey('concertCreation_rentalFee');
   static const rentalFeeUndecidedKey = ValueKey(
@@ -65,6 +67,7 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
   static const _chevronSize = 14.0; // Figma: 장소 입력칸 오른쪽 화살표
 
   final _title = TextEditingController();
+  final _genreCustomName = TextEditingController();
   final _performDateLabel = TextEditingController();
   final _rentalFee = TextEditingController();
   final _genres = <ConcertGenre>{};
@@ -91,6 +94,7 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
   @override
   void dispose() {
     _title.dispose();
+    _genreCustomName.dispose();
     _performDateLabel.dispose();
     _rentalFee.dispose();
     super.dispose();
@@ -103,6 +107,7 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
         ConcertDraft(
           title: _title.text,
           genres: Set.of(_genres),
+          genreCustomName: _genreCustomName.text,
           recruitTeamCount: _recruitTeamCount,
           performDate: _performDate,
           rentalFeeUndecided: _rentalFeeUndecided,
@@ -203,6 +208,8 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
     (ConcertDraftField.title, ConcertDraftError.tooLong) =>
       '공연 제목은 ${ConcertDraft.titleMaxLength}자까지 입력할 수 있어요.',
     (ConcertDraftField.title, _) => '공연 제목을 입력해 주세요.',
+    (ConcertDraftField.genres, ConcertDraftError.invalidCustomGenre) =>
+      '장르 이름은 한글, 영문, 숫자 1~$customNameMaxLength자로 입력해 주세요.',
     (ConcertDraftField.genres, _) => '연주 장르를 하나 이상 골라 주세요.',
     (ConcertDraftField.performDate, ConcertDraftError.pastDate) =>
       '오늘이나 그 이후 날짜를 골라 주세요.',
@@ -222,9 +229,18 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
     final textStyles = context.textStyles;
     final editable = !state.locked;
     final errors = state.errors;
+    final checkGenres = errors.containsKey(ConcertDraftField.genres);
+    final genreError = checkGenres
+        ? ConcertDraft.validateGenres(_genres, _genreCustomName.text)
+        : null;
 
-    Widget? errorText(ConcertDraftField field) => switch (errors[field]) {
-      final error? => Semantics(
+    Widget? errorText(ConcertDraftField field) {
+      final error = field == ConcertDraftField.genres
+          ? genreError
+          : errors[field];
+      if (error == null) return null;
+
+      return Semantics(
         liveRegion: true,
         child: Text(
           _errorMessage(field, error),
@@ -232,9 +248,8 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
             color: colors.statusDestructive,
           ),
         ),
-      ),
-      null => null,
-    };
+      );
+    }
 
     // Figma: 항목마다 위아래 12, 좌우 20. 구역 제목(필수·선택 정보)은 아래 6.
     Widget item(
@@ -319,10 +334,25 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
                       onTap: editable
                           ? (index) => setState(() {
                               final genre = ConcertGenre.values[index];
-                              if (!_genres.remove(genre)) _genres.add(genre);
+                              if (!_genres.remove(genre)) {
+                                _genres.add(genre);
+                              } else if (genre == ConcertGenre.etc) {
+                                _genreCustomName.clear();
+                              }
                             })
                           : null,
                     ),
+                    if (_genres.contains(ConcertGenre.etc))
+                      AppTextField(
+                        key: ConcertCreationView.genreCustomNameKey,
+                        controller: _genreCustomName,
+                        hintText: '장르 이름을 입력해 주세요',
+                        textInputAction: TextInputAction.done,
+                        enabled: editable,
+                        invalid:
+                            genreError == ConcertDraftError.invalidCustomGenre,
+                        onChanged: checkGenres ? (_) => setState(() {}) : null,
+                      ),
                     ?errorText(ConcertDraftField.genres),
                   ],
                 ),

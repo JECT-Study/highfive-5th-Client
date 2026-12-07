@@ -94,6 +94,28 @@ void main() {
     ]);
   });
 
+  testWidgets('공연의 기타 이름을 원래 순서에 표시하고 예전 공연은 기타로 표시한다', (tester) async {
+    for (final (custom, expected) in [
+      (' 시티팝 ', '시티팝'),
+      ('  ', '기타'),
+      (null, '기타'),
+    ]) {
+      await _pump(
+        tester,
+        _sample.copyWith(
+          genres: ['INDIE', 'ETC', 'JAZZ'],
+          genreCustomName: custom,
+        ),
+      );
+
+      expect(tester.widget<ShowHeader>(find.byType(ShowHeader)).genres, [
+        '인디',
+        expected,
+        '재즈',
+      ]);
+    }
+  });
+
   testWidgets('열어 둔 채 자정을 넘으면 D-day가 줄어든다', (tester) async {
     var now = DateTime(2026, 12, 18, 23, 59);
     await _pump(tester, _sample, clock: () => now);

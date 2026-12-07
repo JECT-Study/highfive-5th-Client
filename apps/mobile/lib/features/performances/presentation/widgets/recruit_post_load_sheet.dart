@@ -6,7 +6,6 @@ import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/qr/qr_list_card.dart';
 import '../../models/concert_detail.dart';
-import '../../models/concert_genre_label.dart';
 
 /// 공연 정보 불러오기 시트에서 고른 것.
 enum RecruitPostLoadChoice {
@@ -40,7 +39,7 @@ class RecruitPostLoadSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final genres = concert.genres.map(concertGenreLabel).nonNulls;
+    final genres = concert.genreLabels;
     final fee = concert.rentalFee;
     void choose(RecruitPostLoadChoice choice) =>
         Navigator.of(context).pop(choice);

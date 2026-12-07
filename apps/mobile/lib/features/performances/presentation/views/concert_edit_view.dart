@@ -19,10 +19,12 @@ import '../../../../shared/widgets/loading_view.dart';
 import '../../../../shared/widgets/qr/qr_list_card.dart';
 import '../../../../shared/widgets/show/image_input.dart';
 import '../../../../shared/widgets/show/show_confirm_popup.dart';
+import '../../../bands/models/band_rules.dart' show customNameMaxLength;
 import '../../models/concert_detail.dart';
 import '../../models/concert_edit_failure.dart';
 import '../../models/concert_edit_form.dart';
 import '../../models/concert_edit_genres.dart';
+import '../../models/concert_genre_label.dart';
 import '../../models/concert_update.dart';
 import '../providers/concert_detail_providers.dart';
 import '../providers/concert_edit_providers.dart';
@@ -338,6 +340,9 @@ class _EditForm extends ConsumerStatefulWidget {
 class _EditFormState extends ConsumerState<_EditForm> {
   late final _form = ConcertEditForm(widget.detail);
   late final _title = TextEditingController(text: _form.title);
+  late final _genreCustomName = TextEditingController(
+    text: _form.genreCustomName,
+  );
   late final _date = TextEditingController(text: _dateText);
   late final _start = TextEditingController(text: _form.startTime);
   late final _end = TextEditingController(text: _form.endTime);
@@ -351,7 +356,7 @@ class _EditFormState extends ConsumerState<_EditForm> {
     ...concertGenres,
     for (final code in widget.detail.genres)
       if (!concertGenres.any((genre) => genre.code == code))
-        (code: code, name: concertGenreName(code)),
+        (code: code, name: code),
   ];
 
   var _issues = <ConcertEditField, ConcertEditIssue>{};
@@ -382,6 +387,7 @@ class _EditFormState extends ConsumerState<_EditForm> {
     _rentalFeeFocus.dispose();
     for (final controller in [
       _title,
+      _genreCustomName,
       _date,
       _start,
       _end,
@@ -399,6 +405,16 @@ class _EditFormState extends ConsumerState<_EditForm> {
     change();
     _issues.remove(field);
     _serverReasons.remove(field);
+  });
+
+  void _toggleGenre(String code) => _edit(ConcertEditField.genres, () {
+    if (!_form.genres.remove(code)) _form.genres.add(code);
+    if (!_form.customGenreSelected) {
+      _form.genreCustomName = '';
+      _genreCustomName.clear();
+      _issues.remove(ConcertEditField.genreCustomName);
+      _serverReasons.remove(ConcertEditField.genreCustomName);
+    }
   });
 
   Future<void> _pickDate() async {
@@ -605,17 +621,26 @@ class _EditFormState extends ConsumerState<_EditForm> {
                   key: ValueKey('concertEdit_genre_${genre.code}'),
                   label: genre.name,
                   selected: _form.genres.contains(genre.code),
-                  onTap: locked
-                      ? null
-                      : () => _edit(ConcertEditField.genres, () {
-                          if (!_form.genres.remove(genre.code)) {
-                            _form.genres.add(genre.code);
-                          }
-                        }),
+                  onTap: locked ? null : () => _toggleGenre(genre.code),
                 ),
             ],
           ),
           ?_error(ConcertEditField.genres),
+          if (_form.customGenreSelected) ...[
+            AppTextField(
+              key: const ValueKey('concertEdit_genreCustomName'),
+              controller: _genreCustomName,
+              hintText: '장르 이름을 입력해 주세요',
+              textInputAction: TextInputAction.done,
+              enabled: !locked,
+              invalid: _issues.containsKey(ConcertEditField.genreCustomName),
+              onChanged: (value) => _edit(
+                ConcertEditField.genreCustomName,
+                () => _form.genreCustomName = value,
+              ),
+            ),
+            ?_error(ConcertEditField.genreCustomName),
+          ],
         ],
       ),
       AppFormSection(
@@ -944,9 +969,15 @@ QrListCardRow _changeRow(
       label: '공연 제목',
       value: change((update) => update.title),
     ),
-    ConcertEditField.genres => (
+    ConcertEditField.genres || ConcertEditField.genreCustomName => (
       label: '연주 장르',
-      value: change((update) => update.genres.map(concertGenreName).join(', ')),
+      value: change(
+        (update) => [
+          for (final code in update.genres)
+            concertGenreLabel(code, genreCustomName: update.genreCustomName) ??
+                code,
+        ].join(', '),
+      ),
     ),
     ConcertEditField.performDate => (
       label: '공연 날짜',
@@ -1009,6 +1040,8 @@ String _issueText(ConcertEditField field, ConcertEditIssue issue) => switch ((
   (ConcertEditField.title, ConcertEditIssue.tooLong) =>
     '공연 제목은 30자까지 입력할 수 있어요.',
   (ConcertEditField.genres, ConcertEditIssue.empty) => '연주 장르를 하나 이상 골라 주세요.',
+  (_, ConcertEditIssue.customNameFormat) =>
+    '장르 이름은 한글, 영문, 숫자 1~$customNameMaxLength자로 입력해 주세요.',
   (_, ConcertEditIssue.pastDate) => '오늘 이후 날짜를 골라 주세요.',
   (_, ConcertEditIssue.beforeRecruitDeadline) => '모집 공고 마감일보다 이른 날짜는 고를 수 없어요.',
   (ConcertEditField.time, ConcertEditIssue.empty) => '시작 시간과 종료 시간을 입력해 주세요.',

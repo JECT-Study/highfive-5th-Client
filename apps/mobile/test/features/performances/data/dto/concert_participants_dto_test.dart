@@ -38,7 +38,8 @@ void main() {
         'bandId': 7,
         'name': '오프비트',
         'profileImageUrl': null,
-        'genres': ['PUNK'],
+        'genres': ['PUNK', 'ETC'],
+        'genreCustomName': '스카펑크',
         'memberCount': 3,
       },
       'setlistPreview': <String>[],
@@ -62,10 +63,25 @@ void main() {
         name: '오프비트',
         isHost: false,
         profileImageUrl: null,
-        genres: ['PUNK'],
+        genres: ['PUNK', 'ETC'],
+        genreCustomName: '스카펑크',
         memberCount: 3,
       ),
     ]);
+  });
+
+  test('직접 입력 장르명이 null인 이전 응답도 읽는다', () {
+    final data = _data();
+    (_team(data)['band'] as Map)['genreCustomName'] = null;
+
+    expect(
+      ConcertParticipantsDto.fromJson(data)
+          .toModel()
+          .teams
+          .single
+          .genreCustomName,
+      isNull,
+    );
   });
 
   test('참여 팀이 없으면 빈 목록이다', () {

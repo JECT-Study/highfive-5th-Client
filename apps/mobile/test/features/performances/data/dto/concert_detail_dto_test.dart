@@ -15,6 +15,17 @@ Map<String, dynamic> _data() {
 }
 
 void main() {
+  test('상세 응답의 기타 장르 이름을 공연에 보존한다', () {
+    final data = _data()
+      ..['genres'] = ['ETC', 'ROCK']
+      ..['genreCustomName'] = '시티팝';
+
+    final model = ConcertDetailDto.fromJson(data).toModel();
+
+    expect(model.genres, ['ETC', 'ROCK']);
+    expect(model.genreCustomName, '시티팝');
+  });
+
   test('GET 초안의 버전과 지역 시각 및 중첩 데이터를 보존한다', () {
     final model = ConcertDetailDto.fromJson(_data()).toModel();
 
