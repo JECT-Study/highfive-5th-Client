@@ -10,9 +10,10 @@ import '../../models/account_failure.dart';
 import '../../models/withdrawal_check.dart';
 import '../view_models/withdrawal_view_model.dart';
 
-/// 설정 화면의 "탈퇴하기" 줄. 누르면 대표자인 밴드를 확인하고 팝업을 띄운다.
+/// 설정 화면의 "탈퇴하기" 줄. 누르면 서버에 탈퇴할 수 있는지 묻고 팝업을 띄운다.
 ///
 /// - 팀원이 있는 밴드의 대표자: 위임 제한 팝업 (Figma 2183:18387)
+/// - 혼자인 밴드의 공연이 끝나지 않았거나 환불이 남음: 같은 모양의 제한 팝업, 닫기만 (Figma 없음)
 /// - 그 밖에: 탈퇴 확인 팝업 (Figma 2183:18200). 혼자인 밴드는 "함께 삭제되는 밴드"로 보인다.
 ///
 /// 세션을 지우는 일과 밴드 화면으로 가는 일은 다른 기능이라 라우터가 넣는다.
@@ -34,6 +35,23 @@ class WithdrawalRow extends ConsumerWidget {
       '회원정보와 소속 밴드, 찜, 채팅 권한이 모두 삭제되며 복구할 수 없어요.\n'
       '작성한 글, 댓글, 메시지는 삭제되지 않고 "탈퇴한 사용자"로 남아요.\n'
       '같은 계정으로 바로 다시 가입할 수 있지만 새 계정으로 시작해요.';
+
+  /// 제한 팝업 안내 띠의 한 줄. 예: "겨울 합동공연 (롹롹): 공연이 끝나지 않았어요".
+  static String _blockerLine(WithdrawalBlocker blocker) {
+    final reason = switch (blocker.type) {
+      WithdrawalBlockerType.concertNotEnded => '공연이 끝나지 않았어요',
+      WithdrawalBlockerType.refundPending => '환불 처리가 남았어요',
+      WithdrawalBlockerType.leaderHasMembers => '대표자를 위임해야 해요',
+      WithdrawalBlockerType.unknown => '정리할 항목이 남았어요',
+    };
+    final where = switch ((blocker.concertTitle, blocker.bandName)) {
+      (final concert?, final band) when band.isNotEmpty => '$concert ($band)',
+      (final concert?, _) => concert,
+      (null, final band) when band.isNotEmpty => band,
+      (null, _) => null,
+    };
+    return where == null ? reason : '$where: $reason';
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -57,14 +75,15 @@ class WithdrawalRow extends ConsumerWidget {
           AccountFailureReason.unknown => '잠시 후 다시 시도해 주세요.',
         });
 
-    Future<void> openBlockedBand(List<WithdrawalBand> bands) async {
+    // 서버가 팀원 수를 주지 않아 Figma의 "(팀원 3명)"은 빼고 밴드 이름만 보인다.
+    Future<void> openLeaderBlocked(List<WithdrawalBlocker> blockers) async {
       final go = await showAppDialog(
         context,
         icon: alertIcon,
         title: '대표자를 먼저 위임해 주세요',
         message: '대표자는 위임하기 전에 탈퇴할 수 없어요.',
         notice: [
-          for (final band in bands) '${band.name} (팀원 ${band.teammateCount}명)',
+          for (final blocker in blockers) blocker.bandName,
           '내 밴드에서 팀원에게 대표자를 위임한 뒤\n다시 시도해 주세요.',
         ].join('\n'),
         cancelLabel: '닫기',
@@ -75,8 +94,23 @@ class WithdrawalRow extends ConsumerWidget {
       if (open == null) {
         showAppToast(context, '준비 중이에요.');
       } else {
-        open(bands.first.id);
+        open(blockers.first.bandId);
       }
+    }
+
+    // 위임이 먼저다. 위임할 밴드가 없으면 공연·환불 이유를 보인다. 갈 화면이 없어 닫기만 둔다.
+    Future<void> openBlocked(WithdrawalCheck check) async {
+      final leaders = check.leaderBlockers;
+      if (leaders.isNotEmpty) return openLeaderBlocked(leaders);
+      await showAppDialog(
+        context,
+        icon: alertIcon,
+        title: '아직 탈퇴할 수 없어요',
+        message: '끝나지 않은 공연이나 남은 환불을 먼저 정리해 주세요.',
+        notice: [for (final blocker in check.blockers) _blockerLine(blocker)]
+            .join('\n'),
+        confirmLabel: '닫기',
+      );
     }
 
     Future<void> confirmWithdrawal(WithdrawalCheck check) async {
@@ -112,7 +146,7 @@ class WithdrawalRow extends ConsumerWidget {
       }
       if (check == null || !context.mounted) return;
       if (check.blocked) {
-        await openBlockedBand(check.blockingBands);
+        await openBlocked(check);
       } else {
         await confirmWithdrawal(check);
       }

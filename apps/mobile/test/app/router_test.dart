@@ -751,7 +751,14 @@ void main() {
   testWidgets('위임 제한 팝업의 위임하러 가기는 그 밴드 프로필을 연다', (tester) async {
     final account = _FakeAccountRepository(
       const WithdrawalCheck(
-        blockingBands: [(id: 3, name: '새벽세시', teammateCount: 2)],
+        blockers: [
+          (
+            type: WithdrawalBlockerType.leaderHasMembers,
+            bandId: 3,
+            bandName: '새벽세시',
+            concertTitle: null,
+          ),
+        ],
       ),
     );
     await _start(tester, {SecureStore.accessTokenKey: 'a'}, account: account);

@@ -12,11 +12,14 @@ enum DevAccountScenario {
   /// 대표자인 밴드 없음 → 기본 확인 팝업.
   member,
 
-  /// 확인은 실제 서버(내 밴드·밴드 프로필)로 하고 탈퇴만 흉내 낸다.
+  /// 혼자인 밴드의 공연이 끝나지 않았고 환불이 남았다 → 탈퇴할 수 없다는 팝업 (닫기만).
+  concert,
+
+  /// 확인은 실제 서버(`GET /users/me/withdrawal-check`)로 하고 탈퇴만 흉내 낸다.
   live,
 }
 
-/// 탈퇴 API가 없어 흐름(팝업 → 탈퇴 → 로그인 화면)을 dev에서 끝까지 볼 때 쓴다.
+/// 실제 계정을 지우지 않고 팝업(위임 제한·공연 제한·확인) → 탈퇴 → 로그인 화면을 dev에서 볼 때 쓴다.
 ///
 /// 탈퇴는 서버에 보내지 않고 성공으로 본다. 앱은 로그아웃되지만 서버 계정은 그대로라,
 /// 같은 계정으로 다시 로그인하면 이전 계정으로 들어간다.
@@ -30,8 +33,25 @@ class DevMockAccountRepository implements AccountRepository {
 
   static const _delay = Duration(milliseconds: 400);
 
-  static const _teamBand = (id: 990201, name: '소음공장', teammateCount: 3);
-  static const _soloBand = (id: 990202, name: '롹롹', teammateCount: 0);
+  static const _soloBand = (id: 990202, name: '롹롹');
+  static const _leaderBlocker = (
+    type: WithdrawalBlockerType.leaderHasMembers,
+    bandId: 990201,
+    bandName: '소음공장',
+    concertTitle: null,
+  );
+  static const _concertBlocker = (
+    type: WithdrawalBlockerType.concertNotEnded,
+    bandId: 990202,
+    bandName: '롹롹',
+    concertTitle: '겨울 합동공연',
+  );
+  static const _refundBlocker = (
+    type: WithdrawalBlockerType.refundPending,
+    bandId: 990202,
+    bandName: '롹롹',
+    concertTitle: '가을 합동공연',
+  );
 
   @override
   Future<WithdrawalCheck> checkWithdrawal() async {
@@ -39,7 +59,11 @@ class DevMockAccountRepository implements AccountRepository {
     await Future<void>.delayed(_delay);
     return switch (scenario) {
       DevAccountScenario.blocked => const WithdrawalCheck(
-        blockingBands: [_teamBand],
+        blockers: [_leaderBlocker],
+        deletedBands: [_soloBand],
+      ),
+      DevAccountScenario.concert => const WithdrawalCheck(
+        blockers: [_concertBlocker, _refundBlocker],
         deletedBands: [_soloBand],
       ),
       DevAccountScenario.solo => const WithdrawalCheck(

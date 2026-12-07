@@ -28,9 +28,7 @@ class _FakeAccountRepository implements AccountRepository {
   }
 }
 
-const _check = WithdrawalCheck(
-  deletedBands: [(id: 3, name: '롹롹', teammateCount: 0)],
-);
+const _check = WithdrawalCheck(deletedBands: [(id: 3, name: '롹롹')]);
 
 void main() {
   late _FakeAccountRepository repository;

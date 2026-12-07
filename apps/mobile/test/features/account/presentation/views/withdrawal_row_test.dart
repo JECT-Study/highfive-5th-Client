@@ -35,13 +35,37 @@ class _FakeAccountRepository implements AccountRepository {
   }
 }
 
-const _blocked = WithdrawalCheck(
-  blockingBands: [(id: 1, name: '소음공장', teammateCount: 3)],
-  deletedBands: [(id: 3, name: '롹롹', teammateCount: 0)],
+WithdrawalBlocker _blocker(
+  WithdrawalBlockerType type,
+  int bandId,
+  String bandName, [
+  String? concertTitle,
+]) => (
+  type: type,
+  bandId: bandId,
+  bandName: bandName,
+  concertTitle: concertTitle,
 );
-const _alone = WithdrawalCheck(
-  deletedBands: [(id: 3, name: '롹롹', teammateCount: 0)],
+
+final _leader = _blocker(WithdrawalBlockerType.leaderHasMembers, 1, '소음공장');
+final _concert = _blocker(
+  WithdrawalBlockerType.concertNotEnded,
+  3,
+  '롹롹',
+  '겨울 합동공연',
 );
+final _refund = _blocker(
+  WithdrawalBlockerType.refundPending,
+  3,
+  '롹롹',
+  '가을 합동공연',
+);
+
+final _blocked = WithdrawalCheck(
+  blockers: [_leader, _concert],
+  deletedBands: const [(id: 3, name: '롹롹')],
+);
+const _alone = WithdrawalCheck(deletedBands: [(id: 3, name: '롹롹')]);
 
 Future<void> _pump(
   WidgetTester tester,
@@ -92,14 +116,39 @@ void main() {
 
     await _tapRow(tester);
 
+    // 공연 이유도 있지만 위임이 먼저다.
     final popup = _popup(tester);
     expect(popup.destructive, isFalse);
+    expect(popup.cancelLabel, isNotNull);
     expect(popup.notice, contains('소음공장'));
-    expect(popup.notice, isNot(contains('롹롹')));
+    expect(popup.notice, isNot(contains('겨울 합동공연')));
 
     await _tapConfirm(tester);
 
     expect(opened, [1]);
+    expect(repository.withdrawCalls, 0);
+  });
+
+  testWidgets('위임할 밴드 없이 공연·환불이 남았으면 이유를 보이고 닫기만 있다', (tester) async {
+    final repository = _FakeAccountRepository(
+      WithdrawalCheck(blockers: [_concert, _refund]),
+    );
+    final opened = <int>[];
+    await _pump(tester, repository, onOpenBand: opened.add);
+
+    await _tapRow(tester);
+
+    final popup = _popup(tester);
+    expect(popup.destructive, isFalse);
+    expect(popup.cancelLabel, isNull);
+    expect(popup.notice, contains('겨울 합동공연 (롹롹)'));
+    expect(popup.notice, contains('가을 합동공연 (롹롹)'));
+    expect(find.byType(AppButton), findsOneWidget);
+
+    await _tapConfirm(tester);
+
+    expect(find.byType(AppDialog), findsNothing);
+    expect(opened, isEmpty);
     expect(repository.withdrawCalls, 0);
   });
 
