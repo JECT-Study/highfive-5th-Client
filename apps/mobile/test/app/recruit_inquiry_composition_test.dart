@@ -18,6 +18,7 @@ import 'package:highfive/features/recruitments/presentation/providers/recruit_po
 import 'package:highfive/features/recruitments/presentation/views/recruit_post_detail_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/empty_view.dart';
 
 import '../helpers/recruit_post_detail_sample.dart';
 import '../support/capture.dart';
@@ -51,6 +52,13 @@ class _Chat extends Fake implements ChatRepository {
   }
 }
 
+class _Bands implements HostBandRepository {
+  _Bands(this.fetch);
+  final Future<List<HostBand>> Function() fetch;
+  @override
+  Future<List<HostBand>> fetchHostBands() => fetch();
+}
+
 class _Posts extends Fake implements RecruitPostRepository {
   _Posts(this.post);
   final RecruitPostDetail post;
@@ -63,6 +71,8 @@ Future<({ProviderContainer scope, List<String> rooms})> _open(
   WidgetTester tester,
   ChatRepository? Function() repository, {
   RecruitPostDetail? detail,
+  bool tapInquiry = true,
+  HostBandRepository? bandRepository,
   List<HostBand> bands = const [_fixture, _leader, _second],
 }) async {
   usePhoneSize(tester);
@@ -72,7 +82,7 @@ Future<({ProviderContainer scope, List<String> rooms})> _open(
     overrides: [
       recruitPostRepositoryProvider.overrideWithValue(_Posts(post)),
       hostBandRepositoryProvider.overrideWithValue(
-        FakeHostBandRepository(bands: bands),
+        bandRepository ?? FakeHostBandRepository(bands: bands),
       ),
       chatRemoteRepositoryProvider.overrideWith((_) => repository()),
     ],
@@ -95,8 +105,10 @@ Future<({ProviderContainer scope, List<String> rooms})> _open(
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(RecruitPostDetailView.inquireKey));
-  await tester.pumpAndSettle();
+  if (tapInquiry) {
+    await tester.tap(find.byKey(RecruitPostDetailView.inquireKey));
+    await tester.pumpAndSettle();
+  }
   return (scope: scope, rooms: rooms);
 }
 
@@ -121,11 +133,122 @@ void main() {
     expect(result.rooms, ['831']);
   });
 
+  testWidgets('실제 대표 밴드가 하나면 문의를 누른 뒤에만 한 번 생성한다', (tester) async {
+    final chat = _Chat();
+    var fetches = 0;
+    final result = await _open(
+      tester,
+      () => chat,
+      bandRepository: _Bands(() async {
+        fetches++;
+        return [_fixture, _leader];
+      }),
+      tapInquiry: false,
+    );
+    expect(fetches, 0);
+    expect(chat.calls, isEmpty);
+    final inquire = find.byKey(RecruitPostDetailView.inquireKey);
+    await tester.tap(inquire);
+    await tester.tap(inquire);
+    await tester.pump();
+    expect(next, findsNothing);
+    expect(chat.calls, [('5', '7')]);
+    expect(fetches, 1);
+    chat.response.complete('831');
+    await tester.pumpAndSettle();
+    expect(result.rooms, ['831']);
+  });
+
+  testWidgets('밴드를 조회하는 동안 계정이 바뀌면 어느 계정으로도 문의하지 않는다', (tester) async {
+    final original = _Chat();
+    var active = original;
+    final bands = Completer<List<HostBand>>();
+    final result = await _open(
+      tester,
+      () => active,
+      bandRepository: _Bands(() => bands.future),
+      tapInquiry: false,
+    );
+    await tester.tap(find.byKey(RecruitPostDetailView.inquireKey));
+    active = _Chat();
+    result.scope.invalidate(chatRemoteRepositoryProvider);
+    bands.complete([_leader]);
+    await tester.pumpAndSettle();
+    expect(next, findsNothing);
+    expect(original.calls, isEmpty);
+    expect(active.calls, isEmpty);
+    expect(result.rooms, isEmpty);
+  });
+
+  testWidgets('목록 응답 전에 공고를 닫으면 문의를 보내지 않는다', (tester) async {
+    final chat = _Chat();
+    final bands = Completer<List<HostBand>>();
+    final result = await _open(
+      tester,
+      () => chat,
+      bandRepository: _Bands(() => bands.future),
+      tapInquiry: false,
+    );
+    await tester.tap(find.byKey(RecruitPostDetailView.inquireKey));
+    await tester.pumpWidget(const SizedBox.shrink());
+    bands.complete([_leader]);
+    await tester.pumpAndSettle();
+    expect(chat.calls, isEmpty);
+    expect(result.rooms, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('선택 후 권한을 재확인하는 동안 공고를 닫으면 문의를 보내지 않는다', (tester) async {
+    final chat = _Chat();
+    final refreshed = Completer<List<HostBand>>();
+    var fetches = 0;
+    final result = await _open(
+      tester,
+      () => chat,
+      bandRepository: _Bands(() {
+        fetches++;
+        return fetches == 1
+            ? Future.value([_leader, _second])
+            : refreshed.future;
+      }),
+    );
+    await tester.tap(find.byKey(HostBandPickerSheet.optionKey(_second.id)));
+    await tester.pump();
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(fetches, 2);
+    expect(chat.calls, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    refreshed.complete([_leader, _second]);
+    await tester.pumpAndSettle();
+    expect(chat.calls, isEmpty);
+    expect(result.rooms, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('고른 밴드의 대표 권한이 회수되면 문의를 보내지 않는다', (tester) async {
+    final chat = _Chat();
+    var leaders = [_leader, _second];
+    final result = await _open(
+      tester,
+      () => chat,
+      bandRepository: _Bands(() async => leaders),
+    );
+    await tester.tap(find.byKey(HostBandPickerSheet.optionKey(_second.id)));
+    await tester.pump();
+    leaders = [_leader];
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatStatus), findsOneWidget);
+    expect(chat.calls, isEmpty);
+    expect(result.rooms, isEmpty);
+  });
+
   testWidgets('목업 밴드만 있으면 문의할 수 없고 닫아도 생성하지 않는다', (tester) async {
     final chat = _Chat();
     final result = await _open(tester, () => chat, bands: [_fixture]);
-    expect(find.byKey(HostBandPickerSheet.emptyKey), findsOneWidget);
-    expect(tester.widget<AppButton>(next).onPressed, isNull);
+    expect(next, findsNothing);
+    expect(find.byType(EmptyView), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(result.rooms, isEmpty);
@@ -149,13 +272,14 @@ void main() {
     _Chat? active = _Chat();
     final original = active;
     final result = await _open(tester, () => active, bands: [_leader]);
-    await tester.tap(next);
+    expect(next, findsNothing);
+    expect(original.calls, [('5', '7')]);
     active = null;
     result.scope.invalidate(chatRemoteRepositoryProvider);
     original.response.complete('831');
     await tester.pumpAndSettle();
     expect(result.rooms, isEmpty);
-    expect(find.byType(ChatStatus), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('인증된 채팅 저장소가 없으면 밴드 선택을 열지 않는다', (tester) async {
@@ -164,11 +288,15 @@ void main() {
     expect(find.byType(ChatStatus), findsOneWidget);
   });
 
-  for (final reason in [ChatFailure.postClosed, ChatFailure.forbidden]) {
+  for (final reason in [
+    ChatFailure.postClosed,
+    ChatFailure.forbidden,
+    ChatFailure.ownPost,
+  ]) {
     testWidgets('서버가 ${reason.name}로 거부하면 사유를 보이고 이동하지 않는다', (tester) async {
       final chat = _Chat();
       final result = await _open(tester, () => chat, bands: [_leader]);
-      await tester.tap(next);
+      expect(next, findsNothing);
       chat.response.completeError(ChatException(reason));
       await tester.pumpAndSettle();
       final status = tester.widget<ChatStatus>(find.byType(ChatStatus));

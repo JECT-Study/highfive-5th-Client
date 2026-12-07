@@ -13,11 +13,6 @@ import '../shared/theme/app_spacing.dart';
 import '../shared/widgets/app_icon.dart';
 import 'providers.dart';
 
-/// 기능 간 화면 이동은 router composition에서 주입한다.
-/// 공고 상세가 연결되기 전에는 null로 두며 가짜 경로를 만들지 않는다.
-final chatPostNavigationProvider =
-    Provider<void Function(BuildContext, InquiryTarget)?>((ref) => null);
-
 /// 로그아웃 명령 시작부터 차단한다. 새 로그인 세션에서만 다시 활성화된다.
 final chatSessionGateProvider = NotifierProvider<ChatSessionGate, bool>(
   ChatSessionGate.new,

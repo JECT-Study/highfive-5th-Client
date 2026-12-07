@@ -7,8 +7,7 @@ import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/home/home_action_button.dart';
 
-/// 하단 탭 홈 첫 화면. 지금은 참여 중인 공연이 없을 때(Figma `홈-처음/공연없음` 2217:122923)의
-/// 위쪽 문구와 바로가기 버튼만 그린다. 밴드 카드·새 공고·공연 상태별 카드는 각 기능 작업에서 채운다.
+/// 하단 탭 홈. 진행 중인 내 공연의 운영 카드와 모집 중인 공연은 라우터가 연결한다.
 ///
 /// 공연 만들기·팀 모집·알림·설정은 다른 기능이라 이 화면이 직접 열지 않고 라우터가 콜백으로 연결한다.
 /// 새 소식은 홈에 쌓지 않고 상단 종이 여는 알림 화면에 모은다.
@@ -23,7 +22,7 @@ class HomeView extends StatelessWidget {
     this.recruiting,
   });
 
-  /// "공연 열고 팀 모집하기". 라우터가 주최 밴드 선택 → 공연 만들기로 연결한다.
+  /// "공연 열고 팀 모집하기". 라우터가 공연 만들기로 연결한다.
   final VoidCallback onCreateConcert;
 
   /// "모집 중인 공연 찾기". 라우터가 팀 모집 탭으로 연결한다.

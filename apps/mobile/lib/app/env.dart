@@ -63,7 +63,7 @@ class AppEnv {
   /// prod에서는 이 값과 무관하게 실서버를 쓴다.
   final bool chatFakeEnabled;
 
-  /// 마이페이지 내 공연에 메모리 목업 공연 하나를 보이고, 그 공연의 모집 공고를 메모리로 쓴다.
+  /// 홈 운영 카드 데모와 마이페이지의 예시 공연을 켜고, 예시 공연의 모집 공고를 메모리로 쓴다.
   /// 앱에서 만든 공연이 아직 서버로 가지 않아 공고 흐름을 확인할 공연이 없을 때 쓴다.
   /// `--dart-define=MOCK_CONCERT=true`로만 켜고, prod에서는 이 값과 무관하게 실서버를 쓴다.
   final bool concertMockEnabled;

@@ -2,6 +2,8 @@
 
 공연 상세의 **티켓 관리** 탭은 참여한 팀원이 열 수 있다. 탭을 열 때 해당 공연을 조회한다. 주최 대표자가 새 신청 페이지를 만들 수 있다. 참여 여부와 주최 권한은 현재 계정의 공연 상세에서 읽고, 개설된 페이지의 관리 가능 여부는 티켓 응답의 `canManage`를 사용한다. [서버 PR #57](https://github.com/JECT-Study/highfive-5th-Server/pull/57) · [개발 서버 Swagger](https://dev-api.highfive-app.link/swagger-ui/index.html)
 
+2026-12-07 개발 서버의 공연 상세는 JECT-248이 반영되기 전까지 `myPermissions.isHostLeader`를 항상 `false`로 반환한다. 이 기간에는 주최 대표자에게도 미개설 공연의 생성 폼이 숨겨진다. 권한 판정이 배포되면 날짜와 시작 시각을 정한 같은 공연에서 주최 대표자에게만 폼이 열리는지 확인한다. 이미 개설한 페이지의 판매 관리는 티켓 응답의 `canManage`를 따른다. [공연 상세 응답 구현](https://github.com/JECT-Study/highfive-5th-Server/blob/d9902fee4c91a6e1bf8a435205ecd0d31bc967a6/src/main/java/com/ject/highfive/concert/dto/ConcertDetailResponse.java#L62)
+
 | 요청 | 응답과 앱 동작 |
 | --- | --- |
 | `GET /api/v1/concerts/{concertId}/ticket-page` | 개설된 페이지의 판매 상태, 가격, 판매 한도와 신청·입금·잔여 수량을 조회한다. `TICKET_001`은 미개설 상태, `AUTH_005`는 참여 권한이 없다는 뜻이다. |

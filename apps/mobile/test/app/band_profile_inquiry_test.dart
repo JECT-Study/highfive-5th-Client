@@ -14,6 +14,9 @@ import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
+import 'package:highfive/features/bands/data/repositories/fake_band_profile_repository.dart';
+import 'package:highfive/features/bands/presentation/providers/band_profile_providers.dart';
+import 'package:highfive/features/bands/presentation/views/band_profile_view.dart';
 import 'package:highfive/features/chat/data/repositories/remote_chat_repository.dart';
 import 'package:highfive/features/chat/data/services/chat_service.dart';
 import 'package:highfive/features/chat/presentation/views/chat_room_view.dart';
@@ -92,7 +95,7 @@ Future<ProviderContainer> _mountButton(
   return container;
 }
 
-Future<void> _openSheet(WidgetTester tester) async {
+Future<void> _tapInquire(WidgetTester tester) async {
   await tester.ensureVisible(_open);
   await tester.tap(_open);
   await tester.pumpAndSettle();
@@ -105,6 +108,7 @@ Future<ProviderContainer> _mountRoute(
   int concertId = 12,
   FakeRecruitPostListRepository? recruitments,
   bool mock = false,
+  bool chatFake = false,
 }) async {
   final expiry = SessionExpiry();
   final repository = _repository(api, expiry);
@@ -120,16 +124,20 @@ Future<ProviderContainer> _mountRoute(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        bandProfileRepositoryProvider.overrideWithValue(
+          FakeBandProfileRepository(),
+        ),
         if (recruitments != null)
           recruitPostListRepositoryProvider.overrideWithValue(recruitments),
         appEnvProvider.overrideWithValue(
           AppEnv(
-            flavor: mock ? Flavor.dev : Flavor.prod,
+            flavor: mock || chatFake ? Flavor.dev : Flavor.prod,
             apiBaseUrl: '',
             kakaoNativeAppKey: '',
             googleIosClientId: '',
             googleServerClientId: '',
             concertMockEnabled: mock,
+            chatFakeEnabled: chatFake,
           ),
         ),
         sessionProvider.overrideWith(_Session.new),
@@ -159,7 +167,7 @@ void main() {
       ..reply(_inquire, _room);
     final opened = <String>[];
     await _mountButton(tester, api, opened);
-    await _openSheet(tester);
+    await _tapInquire(tester);
     expect(_sender(5), findsOneWidget);
     expect(_sender(7), findsOneWidget);
     expect(_sender(8), findsNothing);
@@ -180,7 +188,7 @@ void main() {
     expect(opened, ['3']);
   });
 
-  testWidgets('대표 밴드가 하나여도 직접 눌러야 하고 같은 요청은 한 번만 보낸다', (tester) async {
+  testWidgets('대표 밴드가 하나면 첫 문의 탭으로 선택창 없이 한 번만 보낸다', (tester) async {
     final api = ChatApiStub()
       ..reply(_memberships, {
         'bands': [_band(5)],
@@ -189,17 +197,196 @@ void main() {
     final held = api.hold(_inquire, requested: requested);
     final opened = <String>[];
     await _mountButton(tester, api, opened);
-    await _openSheet(tester);
     expect(api.requestsTo(_inquire), isEmpty);
-    await tester.tap(_submit);
-    await tester.tap(_submit);
+    await tester.tap(_open);
+    await tester.tap(_open);
     await tester.pump();
     await tester.idle();
     await tester.pump();
     expect(requested.isCompleted, isTrue);
     expect(api.requestsTo(_inquire), hasLength(1));
+    expect(_submit, findsNothing);
     held.complete(_room);
     await tester.pumpAndSettle();
+    expect(opened, ['3']);
+  });
+
+  testWidgets('버튼을 표시한 뒤 대표 밴드가 늘면 두 후보를 고를 때까지 보내지 않는다', (tester) async {
+    final api = ChatApiStub()
+      ..reply(_memberships, {
+        'bands': [_band(5)],
+      })
+      ..reply(_inquire, _room);
+    final opened = <String>[];
+    await _mountButton(tester, api, opened);
+    api.reply(_memberships, {
+      'bands': [_band(5), _band(7)],
+    });
+
+    await _tapInquire(tester);
+    expect(api.requestsTo(_inquire), isEmpty);
+    expect(_sender(5), findsOneWidget);
+    expect(_sender(7), findsOneWidget);
+    await tester.tap(_sender(7));
+    await tester.pump();
+    await tester.tap(_submit);
+    await tester.pumpAndSettle();
+    expect(api.requestsTo(_inquire).single.data, {
+      'targetBandId': 9001,
+      'bandId': 7,
+    });
+    expect(opened, ['3']);
+  });
+
+  testWidgets('전송 직전 검증에서 두 번째 대표 밴드가 생기면 선택한 뒤에만 보낸다', (tester) async {
+    final api = ChatApiStub()
+      ..reply(_memberships, {
+        'bands': [_band(5)],
+      })
+      ..reply(_inquire, _room);
+    final opened = <String>[];
+    await _mountButton(tester, api, opened);
+    api
+      ..reply(_memberships, {
+        'bands': [_band(5)],
+      })
+      ..reply(_memberships, {
+        'bands': [_band(5), _band(7)],
+      });
+
+    await _tapInquire(tester);
+    expect(api.requestsTo(_inquire), isEmpty);
+    expect(_sender(5), findsOneWidget);
+    expect(_sender(7), findsOneWidget);
+    expect(tester.widget<AppButton>(_submit).onPressed, isNull);
+    await tester.tap(_sender(7));
+    await tester.pump();
+    await tester.tap(_submit);
+    await tester.pumpAndSettle();
+    expect(api.requestsTo(_inquire).single.data, {
+      'targetBandId': 9001,
+      'bandId': 7,
+    });
+    expect(opened, ['3']);
+  });
+
+  for (final manual in [false, true]) {
+    testWidgets('최종 권한 조회 중 화면이나 선택창을 닫으면 문의를 전송하지 않는다 (수동 선택 $manual)', (
+      tester,
+    ) async {
+      final bands = {
+        'bands': [_band(5), if (manual) _band(7)],
+      };
+      final api = ChatApiStub()
+        ..reply(_memberships, bands)
+        ..reply(_inquire, _room);
+      final opened = <String>[];
+      await _mountButton(tester, api, opened);
+      if (manual) {
+        await _tapInquire(tester);
+        await tester.tap(_sender(5));
+        await tester.pump();
+      } else {
+        // 버튼을 누른 뒤 후보 수를 확인하는 첫 조회까지는 성공한다.
+        api.reply(_memberships, bands);
+      }
+      final started = Completer<void>();
+      final finalLookup = api.hold(_memberships, requested: started);
+      await tester.tap(manual ? _submit : _open);
+      await tester.pump();
+      await tester.idle();
+      await tester.pump();
+      expect(started.isCompleted, isTrue);
+      if (manual) {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(_submit, findsNothing);
+      } else {
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+      finalLookup.complete(bands);
+      await tester.pumpAndSettle();
+      expect(api.requestsTo(_inquire), isEmpty);
+      expect(opened, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('권한 조회 중 화면을 떠나면 늦은 응답으로 전송하거나 선택창을 열지 않는다', (tester) async {
+    final api = ChatApiStub()
+      ..reply(_memberships, {
+        'bands': [_band(5)],
+      });
+    final opened = <String>[];
+    await _mountButton(tester, api, opened);
+    final started = Completer<void>();
+    final lookup = api.hold(_memberships, requested: started);
+    await tester.tap(_open);
+    await tester.pump();
+    await tester.idle();
+    await tester.pump();
+    expect(started.isCompleted, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    lookup.complete({
+      'bands': [_band(5)],
+    });
+    await tester.pumpAndSettle();
+
+    expect(opened, isEmpty);
+    expect(api.requestsTo(_inquire), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('선택창을 닫고 다시 누르면 최신 단일 밴드로 한 번만 문의한다', (tester) async {
+    final api = ChatApiStub()
+      ..reply(_memberships, {
+        'bands': [_band(5), _band(7)],
+      })
+      ..reply(_inquire, _room);
+    final opened = <String>[];
+    await _mountButton(tester, api, opened);
+    await _tapInquire(tester);
+    expect(_submit, findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(api.requestsTo(_inquire), isEmpty);
+
+    final started = Completer<void>();
+    final lookup = api.hold(_memberships, requested: started);
+    await tester.tap(_open);
+    await tester.pump();
+    await tester.idle();
+    await tester.pump();
+    expect(started.isCompleted, isTrue);
+    expect(_submit, findsNothing);
+    final updated = {
+      'bands': [_band(7)],
+    };
+    api.reply(_memberships, updated);
+    lookup.complete(updated);
+    await tester.pumpAndSettle();
+    expect(api.requestsTo(_inquire).single.data, {
+      'targetBandId': 9001,
+      'bandId': 7,
+    });
+    expect(opened, ['3']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('단일 밴드 문의가 실패하면 문의 버튼에서 다시 보낼 수 있다', (tester) async {
+    final api = ChatApiStub()
+      ..reply(_memberships, {
+        'bands': [_band(5)],
+      })
+      ..offline(_inquire)
+      ..reply(_inquire, _room);
+    final opened = <String>[];
+    await _mountButton(tester, api, opened);
+    await _tapInquire(tester);
+    expect(_submit, findsNothing);
+    expect(opened, isEmpty);
+    await _tapInquire(tester);
+    expect(api.requestsTo(_inquire), hasLength(2));
     expect(opened, ['3']);
   });
 
@@ -222,24 +409,23 @@ void main() {
     });
   }
 
-  testWidgets('밴드 선택 뒤 대표 권한이 회수되면 문의를 보내지 않고 다시 누를 수 없다', (tester) async {
+  testWidgets('버튼 표시 뒤 대표 권한이 회수되면 문의를 보내지 않고 다시 누를 수 없다', (tester) async {
     final api = ChatApiStub()
       ..reply(_memberships, {
         'bands': [_band(5)],
       });
     final opened = <String>[];
     await _mountButton(tester, api, opened);
-    await _openSheet(tester);
     api.reply(_memberships, {
       'bands': [_band(5, leader: false)],
     });
-    await tester.tap(_submit);
+    await tester.tap(_open);
     await tester.pumpAndSettle();
 
     expect(api.requestsTo(_memberships).length, greaterThan(1));
     expect(api.requestsTo(_inquire), isEmpty);
     expect(opened, isEmpty);
-    expect(_submit, findsNothing);
+    expect(_open, findsNothing);
   });
 
   testWidgets('응답 대기 중 로그인 세션이 교체되면 이전 방으로 이동하지 않는다', (tester) async {
@@ -251,8 +437,8 @@ void main() {
     final held = api.hold(_inquire, requested: requested);
     final opened = <String>[];
     final container = await _mountButton(tester, api, opened);
-    await _openSheet(tester);
-    await tester.tap(_submit);
+    await tester.ensureVisible(_open);
+    await tester.tap(_open);
     await tester.pump();
     await tester.idle();
     await tester.pump();
@@ -292,8 +478,8 @@ void main() {
       api,
       location: AppRoutes.showBandOf('12', '9001'),
     );
-    await _openSheet(tester);
-    await tester.tap(_submit);
+    await tester.ensureVisible(_open);
+    await tester.tap(_open);
     await tester.pumpAndSettle();
     expect(
       container.read(routerProvider).state.matchedLocation,
@@ -341,8 +527,8 @@ void main() {
       }
       await tester.tap(find.text('팀 1'));
       await tester.pumpAndSettle();
-      await _openSheet(tester);
-      await tester.tap(_submit);
+      await tester.ensureVisible(_open);
+      await tester.tap(_open);
       await tester.pumpAndSettle();
       expect(api.requestsTo(_inquire).single.data, {
         'targetBandId': 9001,
@@ -372,4 +558,78 @@ void main() {
       expect(api.requestsTo(_inquire), isEmpty);
     });
   }
+
+  for (final (description, target, memberships, shouldCheckMemberships) in [
+    ('서버가 내 밴드로 표시', '4', [_band(5)], false),
+    ('없는 프로필', '404', [_band(5)], false),
+    ('상대 밴드에 팀원으로 소속', '9001', [_band(5), _band(9001, leader: false)], true),
+    ('대표인 밴드 없음', '9001', [_band(5, leader: false)], true),
+  ]) {
+    testWidgets('일반 프로필에서 $description이면 문의 버튼을 숨긴다', (tester) async {
+      final api = ChatApiStub()..reply(_memberships, {'bands': memberships});
+      await _mountRoute(tester, api, location: AppRoutes.bandOf(target));
+      expect(find.byType(BandProfileView), findsOneWidget);
+      expect(_open, findsNothing);
+      expect(api.requestsTo(_memberships).isNotEmpty, shouldCheckMemberships);
+      expect(api.requestsTo(_inquire), isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('개발용 채팅을 선택하면 일반 프로필에서 실제 문의를 열지 않는다', (tester) async {
+    final api = ChatApiStub();
+    await _mountRoute(
+      tester,
+      api,
+      location: AppRoutes.bandOf('9001'),
+      chatFake: true,
+    );
+    expect(find.byType(BandProfileView), findsOneWidget);
+    expect(find.byType(BandProfileInquiryButton), findsNothing);
+    expect(api.requestsTo(_memberships), isEmpty);
+    expect(api.requestsTo(_inquire), isEmpty);
+  });
+
+  testWidgets('일반 밴드 프로필에서 발신 밴드를 선택해 기존 문의방을 열고 돌아온다', (tester) async {
+    final api = ChatApiStub()
+      ..reply(_memberships, {
+        'bands': [_band(5), _band(3)],
+      })
+      ..reply(_inquire, _room)
+      ..reply('GET /api/v1/chat-rooms', {'content': [], 'hasNext': false})
+      ..reply('GET /api/v1/chat-rooms/3', {
+        ...chatDetailJson(myBandIds: [5, 3]),
+        'inquiryStatus': null,
+        'recruitPostId': null,
+        'concertId': null,
+        'concertTitle': null,
+        'targetBand': {'bandId': 9001, 'name': '상대 밴드'},
+        'inquirerBand': {'bandId': 3, 'name': '내 밴드'},
+      })
+      ..reply('GET /api/v1/chat-rooms/3/messages', chatPageJson([]));
+    final location = AppRoutes.bandOf('9001');
+    final container = await _mountRoute(tester, api, location: location);
+    await tester.ensureVisible(_open);
+    await tester.tap(_open);
+    await tester.pumpAndSettle();
+    expect(api.requestsTo(_inquire), isEmpty);
+    await tester.tap(_sender(3));
+    await tester.pump();
+    await tester.tap(_submit);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(routerProvider).state.matchedLocation,
+      AppRoutes.chatRoomOf('3'),
+    );
+    expect(find.byType(ChatRoomView), findsOneWidget);
+    expect(api.requestsTo(_inquire).single.data, {
+      'targetBandId': 9001,
+      'bandId': 3,
+    });
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(container.read(routerProvider).state.matchedLocation, location);
+    expect(find.byType(BandProfileView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
