@@ -32,10 +32,23 @@ class RemoteAccountRepository implements AccountRepository {
     }
   }
 
-  // 탈퇴 API는 다음 단계에서 잇는다.
+  /// 이미 탈퇴했거나 없는 회원(`AUTH_004`)이면 지울 계정이 없으니 성공으로 보고 세션을 지우게 한다.
   @override
-  Future<void> withdraw() async =>
-      throw const AccountFailure(AccountFailureReason.notReady);
+  Future<void> withdraw() async {
+    try {
+      await _service.withdraw();
+    } on ApiException catch (error) {
+      if (error.code == 'AUTH_004') return;
+      throw AccountFailure(
+        error.code == 'USER_006'
+            ? AccountFailureReason.blocked
+            : AccountFailureReason.unknown,
+        error,
+      );
+    } on AppException catch (error) {
+      throw AccountFailure(_reasonOf(error), error);
+    }
+  }
 
   static AccountFailureReason _reasonOf(AppException error) => switch (error) {
     NetworkException() => AccountFailureReason.network,

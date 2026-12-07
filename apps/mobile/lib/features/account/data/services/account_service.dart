@@ -30,4 +30,14 @@ class AccountService {
       throw mapDioException(error);
     }
   }
+
+  /// 탈퇴한다 (`DELETE /api/v1/users/me`). 서버가 탈퇴 가능 여부를 다시 확인한다.
+  /// 성공 본문은 쓰지 않는다. 2xx면 성공으로 본다.
+  Future<void> withdraw() async {
+    try {
+      await _dio.delete<Object?>('/api/v1/users/me');
+    } on DioException catch (error) {
+      throw mapDioException(error);
+    }
+  }
 }

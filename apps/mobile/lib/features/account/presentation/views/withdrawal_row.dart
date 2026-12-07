@@ -71,7 +71,7 @@ class WithdrawalRow extends ConsumerWidget {
     void showFailure(AccountFailure failure) =>
         showAppToast(context, switch (failure.reason) {
           AccountFailureReason.network => '인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
-          AccountFailureReason.notReady => '탈퇴 기능은 준비 중이에요.',
+          AccountFailureReason.blocked => '탈퇴할 수 없는 항목이 생겼어요. 다시 확인해 주세요.',
           AccountFailureReason.unknown => '잠시 후 다시 시도해 주세요.',
         });
 
@@ -113,6 +113,23 @@ class WithdrawalRow extends ConsumerWidget {
       );
     }
 
+    // 확인과 탈퇴 사이에 막는 항목이 생겼다(USER_006). 다시 물어 제한 팝업을 보인다.
+    Future<void> recheck() async {
+      final WithdrawalCheck? check;
+      try {
+        check = await viewModel.check();
+      } on AccountFailure catch (failure) {
+        if (context.mounted) showFailure(failure);
+        return;
+      }
+      if (check == null || !context.mounted) return;
+      if (check.blocked) {
+        await openBlocked(check);
+      } else {
+        showFailure(const AccountFailure(AccountFailureReason.blocked));
+      }
+    }
+
     Future<void> confirmWithdrawal(WithdrawalCheck check) async {
       final deleted = check.deletedBands;
       final confirmed = await showAppDialog(
@@ -132,7 +149,12 @@ class WithdrawalRow extends ConsumerWidget {
       try {
         await viewModel.withdraw(signOut: onWithdrawn);
       } on AccountFailure catch (failure) {
-        if (context.mounted) showFailure(failure);
+        if (!context.mounted) return;
+        if (failure.reason == AccountFailureReason.blocked) {
+          await recheck();
+        } else {
+          showFailure(failure);
+        }
       }
     }
 

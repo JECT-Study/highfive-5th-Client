@@ -184,4 +184,50 @@ void main() {
       );
     });
   });
+
+  group('withdraw', () {
+    test('DELETE /api/v1/users/me로 탈퇴한다', () async {
+      server.body = _ok(<String, Object?>{});
+
+      await _repository(server).withdraw();
+
+      expect(server.requests, [(method: 'DELETE', path: '/api/v1/users/me')]);
+    });
+
+    test('막는 항목이 남았으면(USER_006) blocked로 던진다', () async {
+      server
+        ..status = 409
+        ..body = _error(409, 'USER_006');
+
+      await expectLater(
+        _repository(server).withdraw(),
+        _failure(AccountFailureReason.blocked),
+      );
+    });
+
+    test('이미 탈퇴했거나 없는 회원(AUTH_004)이면 성공으로 본다', () async {
+      server
+        ..status = 404
+        ..body = _error(404, 'AUTH_004');
+
+      await expectLater(_repository(server).withdraw(), completes);
+    });
+
+    test('그 밖의 서버 오류는 unknown, 연결 실패는 network', () async {
+      server
+        ..status = 500
+        ..body = _error(500, 'COMMON_500');
+      await expectLater(
+        _repository(server).withdraw(),
+        _failure(AccountFailureReason.unknown),
+      );
+
+      final repository = _repository(server);
+      await server.close();
+      await expectLater(
+        repository.withdraw(),
+        _failure(AccountFailureReason.network),
+      );
+    });
+  });
 }
