@@ -722,14 +722,31 @@ void main() {
     expect(find.byType(HomeView), findsOneWidget);
   });
 
-  testWidgets('마이페이지에서 로그아웃하면 로그인으로 가고, 다시 켜도 로그인이다', (tester) async {
+  testWidgets('마이페이지에는 로그아웃이 없고, 설정에서 로그아웃하면 로그인으로 가고 다시 켜도 로그인이다', (
+    tester,
+  ) async {
     await _start(tester, {SecureStore.accessTokenKey: 'a'});
 
     await tester.tap(find.text('마이페이지').last);
     await tester.pumpAndSettle();
     expect(find.byType(MyPageView), findsOneWidget);
+    expect(find.text('로그아웃'), findsNothing);
 
-    await tester.tap(find.text('로그아웃'));
+    ProviderScope.containerOf(tester.element(find.byType(MyPageView)))
+        .read(routerProvider)
+        .push(AppRoutes.settings);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(SettingsView.signOutKey), 100);
+    await tester.tap(find.byKey(SettingsView.signOutKey));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(AppDialog),
+            matching: find.byType(AppButton),
+          )
+          .last,
+    );
     await tester.pumpAndSettle();
     expect(find.byType(LoginView), findsOneWidget);
 
@@ -742,7 +759,14 @@ void main() {
   testWidgets('위임 제한 팝업의 위임하러 가기는 그 밴드 프로필을 연다', (tester) async {
     final account = _FakeAccountRepository(
       const WithdrawalCheck(
-        blockingBands: [(id: 3, name: '새벽세시', teammateCount: 2)],
+        blockers: [
+          (
+            type: WithdrawalBlockerType.leaderHasMembers,
+            bandId: 3,
+            bandName: '새벽세시',
+            concertTitle: null,
+          ),
+        ],
       ),
     );
     await _start(tester, {SecureStore.accessTokenKey: 'a'}, account: account);
@@ -1321,7 +1345,7 @@ void main() {
     await tester.tap(find.text('내 활동'));
     await tester.pumpAndSettle();
     expect(find.byType(RecruitFavoriteListBody), findsNothing);
-    expect(find.text('로그아웃'), findsOneWidget);
+    expect(find.byType(MyPageView), findsOneWidget);
   });
 
   testWidgets('저장한 공고가 없으면 공고 둘러보기로 팀 모집 탭에 간다', (tester) async {

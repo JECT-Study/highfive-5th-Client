@@ -8,19 +8,14 @@ import '../../../../shared/widgets/app_tab_list.dart';
 enum MyPageTab { activity, savedPosts }
 
 /// 하단 탭 마이페이지 첫 화면. 프로필은 마이페이지 기능 작업에서 채운다.
-///
-/// 로그아웃은 세션(auth 기능)을 바꾸는 일이라 이 화면이 직접 하지 않고,
-/// 라우터가 [onSignOut]으로 연결한다 (다른 기능의 presentation을 import하지 않는다).
+/// 로그아웃은 설정 화면에만 있다.
 class MyPageView extends StatefulWidget {
   const MyPageView({
     super.key,
-    required this.onSignOut,
     this.activity,
     this.savedPosts,
     this.initialTab = MyPageTab.activity,
   });
-
-  final VoidCallback onSignOut;
 
   /// '내 활동'에 들어갈 다른 기능의 섹션 (예: 내 공연). 라우터가 넣는다.
   final Widget? activity;
@@ -74,10 +69,7 @@ class _MyPageViewState extends State<MyPageView> {
               ),
             Expanded(
               child: switch (tab) {
-                MyPageTab.activity => _Activity(
-                  onSignOut: widget.onSignOut,
-                  activity: widget.activity,
-                ),
+                MyPageTab.activity => _Activity(activity: widget.activity),
                 MyPageTab.savedPosts => savedPosts!,
               },
             ),
@@ -88,28 +80,15 @@ class _MyPageViewState extends State<MyPageView> {
   }
 }
 
-/// 내 활동: 로그아웃과 다른 기능의 섹션.
+/// 내 활동: 다른 기능의 섹션 (내 밴드·내 공연).
 class _Activity extends StatelessWidget {
-  const _Activity({required this.onSignOut, required this.activity});
+  const _Activity({required this.activity});
 
-  final VoidCallback onSignOut;
   final Widget? activity;
 
   @override
-  Widget build(BuildContext context) {
-    final activity = this.activity;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpacing.x4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          OutlinedButton(onPressed: onSignOut, child: const Text('로그아웃')),
-          if (activity != null) ...[
-            const SizedBox(height: AppSpacing.x6),
-            SizedBox(width: double.infinity, child: activity),
-          ],
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.all(AppSpacing.x4),
+    child: SizedBox(width: double.infinity, child: activity),
+  );
 }
