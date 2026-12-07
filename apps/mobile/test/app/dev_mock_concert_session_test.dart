@@ -12,6 +12,8 @@ import 'package:highfive/core/storage/secure_store.dart';
 import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
+import 'package:highfive/features/performances/data/repositories/my_concerts_repository.dart';
+import 'package:highfive/features/performances/models/my_concert.dart';
 import 'package:highfive/features/performances/data/repositories/dev_mock_concert_repository.dart';
 import 'package:highfive/features/performances/models/concert_edit_failure.dart';
 import 'package:highfive/features/performances/models/concert_edit_form.dart';
@@ -61,6 +63,14 @@ Future<void> _open(WidgetTester tester, ConcertHttpAdapter http) async {
   await root.read(sessionProvider.future);
   await tester.pumpAndSettle();
 }
+
+// 고정 날짜의 개발 예시는 시간이 흐르면 공연 이력으로 옮겨간다.
+Future<List<MyConcert>> _listedConcerts(
+  MyConcertsRepository repository,
+) async => [
+  for (final type in MyConcertType.values)
+    ...(await repository.fetchPage(type, page: 1)).items,
+];
 
 void main() {
   late ConcertHttpAdapter http;
@@ -128,7 +138,7 @@ void main() {
       expect(after.version, before.version + 1);
       expect(after.recruitment?.recruitPostId, postId);
       expect(after.recruitment?.recruitTeamCount, 5);
-      expect((await list.fetchMyConcerts()).single.title, form.title);
+      expect((await _listedConcerts(list)).single.title, form.title);
       await scope.read(concertRecruitPostRepositoryProvider).close(postId);
       expect((await details.fetchDetail(_id)).title, form.title);
       expect(
@@ -214,10 +224,10 @@ void main() {
     await _open(tester, http);
     final scope = _scope(tester);
     final list = scope.read(myConcertsRepositoryProvider);
-    expect((await list.fetchMyConcerts()).single.concertId, _id);
+    expect((await _listedConcerts(list)).single.concertId, _id);
     await scope.read(concertManagementRepositoryProvider).deleteConcert(_id);
 
-    expect(await list.fetchMyConcerts(), isEmpty);
+    expect(await _listedConcerts(list), isEmpty);
     for (final repository in [
       scope.read(concertRepositoryProvider),
       scope.read(recruitPostConcertRepositoryProvider),

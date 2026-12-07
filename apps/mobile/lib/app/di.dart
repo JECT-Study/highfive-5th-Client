@@ -51,6 +51,7 @@ import '../features/performances/data/repositories/my_concerts_repository.dart';
 import '../features/performances/data/services/concert_detail_service.dart';
 import '../features/performances/data/services/concert_creation_service.dart';
 import '../features/performances/data/services/host_band_service.dart';
+import '../features/performances/data/services/my_concerts_service.dart';
 import '../features/performances/data/services/concert_edit_service.dart';
 import '../features/recruitments/data/repositories/dev_mock_recruit_post_repository.dart';
 import '../features/recruitments/data/repositories/recruit_favorite_repository.dart';
@@ -184,8 +185,9 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
       ),
     )
     ..registerLazySingleton<PushTokenRepository>(PendingPushTokenRepository.new)
+    ..registerLazySingleton(() => MyConcertsService(getIt<Dio>()))
     ..registerLazySingleton<MyConcertsRepository>(
-      UnavailableMyConcertsRepository.new,
+      () => RemoteMyConcertsRepository(getIt<MyConcertsService>()),
     )
     ..registerLazySingleton(() => ConcertEditService(getIt<Dio>()))
     ..registerLazySingleton<ConcertEditRepository>(

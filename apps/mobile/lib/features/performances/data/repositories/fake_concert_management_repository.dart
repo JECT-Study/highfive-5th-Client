@@ -11,6 +11,7 @@ import '../../models/concert_status.dart';
 import 'concert_management_repository.dart';
 import 'concert_participants_repository.dart';
 import 'concert_repository.dart';
+import 'my_concerts_repository.dart';
 
 /// GET/DELETE 미배포용 메모리 저장소. 같은 인스턴스를 조회·명령 DI에 등록한다.
 /// 삭제 기록과 참여 상태는 라우트/Provider 수명 밖에 두어 재진입에도 유지한다.
@@ -51,6 +52,10 @@ class FakeConcertManagementRepository implements ConcertManagementRepository {
       throw const ApiException(statusCode: 404, code: 'CONCERT_001');
     }
   }
+
+  /// 서버 목록의 페이지 경계는 유지하고, 이 세션에서 숨긴 공연만 걸러낸다.
+  MyConcertsRepository scopeMyConcerts(MyConcertsRepository source) =>
+      _VisibleMyConcerts(this, source);
 
   @override
   Future<ConcertDetail> fetchDetail(int concertId) async {
@@ -153,5 +158,30 @@ class FakeConcertManagementRepository implements ConcertManagementRepository {
     if (!(_removedBandIds[concertId] ??= {}).add(bandId)) {
       throw const ApiException(statusCode: 404, code: 'CONCERT_007');
     }
+  }
+}
+
+class _VisibleMyConcerts implements MyConcertsRepository {
+  const _VisibleMyConcerts(this._session, this._source);
+
+  final FakeConcertManagementRepository _session;
+  final MyConcertsRepository _source;
+
+  @override
+  Future<MyConcertPage> fetchPage(
+    MyConcertType type, {
+    required int page,
+  }) async {
+    _session._checkSession();
+    final result = await _source.fetchPage(type, page: page);
+    _session._checkSession();
+    if (_session._deletedIds.isEmpty) return result;
+    return (
+      items: [
+        for (final concert in result.items)
+          if (!_session._deletedIds.contains(concert.concertId)) concert,
+      ],
+      hasNext: result.hasNext,
+    );
   }
 }

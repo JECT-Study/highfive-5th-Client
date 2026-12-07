@@ -14,6 +14,7 @@ import '../../../../shared/widgets/app_tag.dart';
 import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
+import '../../models/concert_edit_form.dart';
 import '../../models/concert_status.dart';
 import '../../models/my_concert.dart';
 import '../providers/my_concerts_providers.dart';
@@ -39,6 +40,8 @@ class MyConcertsSection extends ConsumerStatefulWidget {
   static const loadingKey = ValueKey('myConcerts_loading');
   static const failureKey = ValueKey('myConcerts_failure');
   static const emptyHistoryKey = ValueKey('myConcerts_emptyHistory');
+  static ValueKey<String> moreKey(MyConcertType type) =>
+      ValueKey('myConcerts_more_${type.name}');
   static ValueKey<String> cardKey(int concertId) =>
       ValueKey('myConcerts_card_$concertId');
   static ValueKey<String> historyKey(int concertId) =>
@@ -69,12 +72,17 @@ class _MyConcertsSectionState extends ConsumerState<MyConcertsSection> {
   void _scheduleMidnight() {
     _midnight?.cancel();
     final now = ref.read(myConcertsClockProvider)();
-    final next = DateTime(now.year, now.month, now.day + 1);
+    final today = concertBusinessDate(now);
+    final next = DateTime.utc(
+      today.year,
+      today.month,
+      today.day + 1,
+    ).subtract(const Duration(hours: 9));
     _midnight = Timer(next.difference(now), _refresh);
   }
 
   void _refresh() {
-    ref.read(myConcertsViewModelProvider.notifier).refresh();
+    ref.invalidate(myConcertsViewModelProvider);
     _scheduleMidnight();
   }
 
@@ -86,79 +94,91 @@ class _MyConcertsSectionState extends ConsumerState<MyConcertsSection> {
 
   @override
   Widget build(BuildContext context) {
-    final concerts = ref.watch(myConcertsViewModelProvider);
     final add = widget.onAddConcert;
-    final addButton = AppButton(
-      label: '+ 공연 추가하기',
-      variant: AppButtonVariant.weak,
-      onPressed: add == null ? null : () => _open(add),
+    final today = concertBusinessDate(ref.watch(myConcertsClockProvider)());
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.x6,
+      children: [
+        _Section(
+          title: '내 공연',
+          children: [
+            ..._list(MyConcertType.ongoing, today),
+            AppButton(
+              label: '+ 공연 추가하기',
+              variant: AppButtonVariant.weak,
+              onPressed: add == null ? null : () => _open(add),
+            ),
+          ],
+        ),
+        _Section(title: '공연 이력', children: _list(MyConcertType.past, today)),
+      ],
     );
-    if (concerts.error is MyConcertsUnavailable) {
-      return _Section(
-        title: '내 공연',
-        children: [
-          const EmptyView.inline(message: '내 공연 목록은 준비 중이에요.'),
-          addButton,
-        ],
-      );
-    }
-    return concerts.when(
-      loading: () => const Padding(
-        padding: EdgeInsets.symmetric(vertical: AppSpacing.x8),
-        child: LoadingView(key: MyConcertsSection.loadingKey),
-      ),
-      error: (_, _) => ErrorView(
-        key: MyConcertsSection.failureKey,
-        message: '내 공연을 불러오지 못했어요. 다시 시도해 주세요.',
-        actionLabel: '다시 시도',
-        onAction: _refresh,
-        loading: concerts.isLoading,
-      ),
-      data: (state) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.x6,
-        children: [
-          _Section(
-            title: '내 공연',
-            children: [
-              if (state.current.isEmpty)
+  }
+
+  List<Widget> _list(MyConcertType type, DateTime today) {
+    final provider = myConcertsViewModelProvider(type);
+    final ongoing = type == MyConcertType.ongoing;
+    return ref
+        .watch(provider)
+        .when(
+          skipLoadingOnRefresh: false,
+          loading: () => [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.x8),
+              child: LoadingView(
+                key: ongoing ? MyConcertsSection.loadingKey : null,
+              ),
+            ),
+          ],
+          error: (_, _) => [
+            ErrorView(
+              key: ongoing ? MyConcertsSection.failureKey : null,
+              message: ongoing ? '내 공연을 불러오지 못했어요.' : '공연 이력을 불러오지 못했어요.',
+              actionLabel: '다시 시도',
+              onAction: () => ref.invalidate(provider),
+            ),
+          ],
+          data: (state) => [
+            if (state.items.isEmpty && !state.hasNext)
+              if (ongoing)
                 const AppBandEmptyCard(
                   title: '아직 참여 중인 공연이 없어요',
                   description: '공연을 만들어 함께할 팀을 모집해 보세요.',
                 )
               else
-                for (final concert in state.current)
-                  _ConcertCard(
-                    key: MyConcertsSection.cardKey(concert.concertId),
-                    concert: concert,
-                    daysLeft: state.daysUntil(concert),
-                    onTap: () =>
-                        _open(() => widget.onOpenConcert(concert.concertId)),
-                  ),
-              addButton,
-            ],
-          ),
-          _Section(
-            title: '공연 이력',
-            children: [
-              if (state.past.isEmpty)
                 const EmptyView.inline(
                   message: '아직 공연 이력이 없어요.',
                   key: MyConcertsSection.emptyHistoryKey,
+                ),
+            for (final concert in state.items)
+              if (ongoing)
+                _ConcertCard(
+                  key: MyConcertsSection.cardKey(concert.concertId),
+                  concert: concert,
+                  daysLeft: daysUntilLocalDate(concert.performDate, today),
+                  onTap: () =>
+                      _open(() => widget.onOpenConcert(concert.concertId)),
                 )
               else
-                for (final concert in state.past)
-                  _HistoryRow(
-                    key: MyConcertsSection.historyKey(concert.concertId),
-                    concert: concert,
-                    onTap: () =>
-                        _open(() => widget.onOpenConcert(concert.concertId)),
-                  ),
-            ],
-          ),
-        ],
-      ),
-    );
+                _HistoryRow(
+                  key: MyConcertsSection.historyKey(concert.concertId),
+                  concert: concert,
+                  onTap: () =>
+                      _open(() => widget.onOpenConcert(concert.concertId)),
+                ),
+            if (state.hasNext)
+              AppButton(
+                key: MyConcertsSection.moreKey(type),
+                label: state.more.hasError ? '다음 페이지 다시 시도' : '더 보기',
+                variant: AppButtonVariant.weak,
+                loading: state.more.isLoading,
+                onPressed: state.more.isLoading
+                    ? null
+                    : ref.read(provider.notifier).loadMore,
+              ),
+          ],
+        );
   }
 }
 

@@ -27,7 +27,7 @@ import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
-import 'package:highfive/features/performances/data/repositories/my_concerts_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_my_concerts_repository.dart';
 import 'package:highfive/features/performances/presentation/providers/my_concerts_providers.dart';
 import 'package:highfive/features/performances/presentation/views/concert_detail_view.dart';
 import 'package:highfive/features/performances/models/host_band.dart';
@@ -485,7 +485,10 @@ void main() {
           sessionProvider.overrideWith(_Session.new),
           sessionExpiryProvider.overrideWithValue(SessionExpiry()),
           myConcertsRepositoryProvider.overrideWithValue(
-            UnavailableMyConcertsRepository(),
+            FakeMyConcertsRepository(
+              FakeConcertRepository(),
+              concertIds: const [],
+            ),
           ),
         ],
         child: const HighfiveApp(),

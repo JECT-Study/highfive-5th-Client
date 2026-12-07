@@ -15,22 +15,37 @@ import 'package:highfive/shared/widgets/app_band_card.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_tag.dart';
 
-/// 서버 대신 목록을 돌려주고 읽은 횟수를 센다.
-/// [response]가 있으면 응답 시점을 테스트가 정하고, [error]가 있으면 실패한다.
-class _FakeMyConcertsRepository implements MyConcertsRepository {
-  _FakeMyConcertsRepository(this.concerts, {this.error, this.response});
+const _ongoing = MyConcertType.ongoing;
+const _past = MyConcertType.past;
 
-  final List<MyConcert> concerts;
-  Object? error;
-  final Completer<List<MyConcert>>? response;
-  int fetchCount = 0;
+typedef _Request = (MyConcertType, int);
+
+class _FakeMyConcertsRepository implements MyConcertsRepository {
+  _FakeMyConcertsRepository(
+    List<MyConcert> ongoing, {
+    List<MyConcert> past = const [],
+  }) : pages = {
+         (_ongoing, 1): (items: ongoing, hasNext: false),
+         (_past, 1): (items: past, hasNext: false),
+       };
+
+  final Map<_Request, MyConcertPage> pages;
+  final pending = <_Request, Completer<MyConcertPage>>{};
+  final failures = <_Request>{};
+  final requests = <_Request>[];
 
   @override
-  Future<List<MyConcert>> fetchMyConcerts() async {
-    fetchCount++;
-    if (response case final response?) return response.future;
-    if (error case final error?) throw error;
-    return concerts;
+  Future<MyConcertPage> fetchPage(
+    MyConcertType type, {
+    required int page,
+  }) async {
+    final request = (type, page);
+    requests.add(request);
+    if (failures.contains(request)) {
+      throw const ApiException(statusCode: 503, code: 'SERVER_001');
+    }
+    if (pending[request] case final response?) return response.future;
+    return pages[request]!;
   }
 }
 
@@ -66,7 +81,7 @@ Future<void> _pump(
       overrides: [
         myConcertsRepositoryProvider.overrideWithValue(repository),
         myConcertsClockProvider.overrideWithValue(
-          clock ?? () => DateTime(2026, 11, 28, 12),
+          clock ?? () => DateTime.utc(2026, 11, 28, 3),
         ),
       ],
       child: MaterialApp(
@@ -104,15 +119,15 @@ List<AppTagStyle> _tagStyles(AppBandCard card) => [
 
 void main() {
   testWidgets('목록을 받는 동안 로딩을 보이고, 받으면 내용을 보인다', (tester) async {
-    final response = Completer<List<MyConcert>>();
-    await _pump(
-      tester,
-      _FakeMyConcertsRepository(const [], response: response),
-    );
+    final response = Completer<MyConcertPage>();
+    final repository = _FakeMyConcertsRepository(const [])
+      ..pending[(_ongoing, 1)] = response;
+    await _pump(tester, repository);
 
     expect(find.byKey(MyConcertsSection.loadingKey), findsOneWidget);
+    expect(repository.requests, unorderedEquals([(_ongoing, 1), (_past, 1)]));
 
-    response.complete([_concert(1, '2026-12-20')]);
+    response.complete((items: [_concert(1, '2026-12-20')], hasNext: false));
     await tester.pumpAndSettle();
 
     expect(find.byKey(MyConcertsSection.loadingKey), findsNothing);
@@ -120,13 +135,14 @@ void main() {
   });
 
   testWidgets('진행 중 공연은 카드로, 지난 공연은 이력 줄로 나눠 보인다', (tester) async {
+    // UTC는 아직 11월 28일, 한국은 이미 11월 29일이다. 서버 분류를 그대로 표시한다.
     await _pump(
       tester,
-      _FakeMyConcertsRepository([
-        _concert(1, '2026-12-20'),
-        _concert(2, null),
-        _concert(3, '2026-10-02'),
-      ]),
+      _FakeMyConcertsRepository(
+        [_concert(1, '2026-12-20'), _concert(2, null)],
+        past: [_concert(3, '2026-11-28')],
+      ),
+      clock: () => DateTime.utc(2026, 11, 28, 15),
     );
     await tester.pumpAndSettle();
 
@@ -149,8 +165,27 @@ void main() {
     expect(tester.widget<AppButton>(find.byType(AppButton)).onPressed, isNull);
   });
 
+  testWidgets('현재 페이지가 모두 숨겨졌으면 마지막 페이지까지 빈 안내를 보류한다', (tester) async {
+    final repository = _FakeMyConcertsRepository(const [])
+      ..pages[(_ongoing, 1)] = (items: [], hasNext: true)
+      ..pages[(_ongoing, 2)] = (items: [], hasNext: false);
+    await _pump(tester, repository);
+    await tester.pumpAndSettle();
+    expect(find.byType(AppBandEmptyCard), findsNothing);
+
+    final more = find.byKey(MyConcertsSection.moreKey(_ongoing));
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AppBandEmptyCard), findsOneWidget);
+    expect(more, findsNothing);
+  });
+
   testWidgets('지난 공연만 있으면 내 공연에는 빈 안내, 공연 이력에는 줄을 보인다', (tester) async {
-    await _pump(tester, _FakeMyConcertsRepository([_concert(3, '2026-10-02')]));
+    await _pump(
+      tester,
+      _FakeMyConcertsRepository(const [], past: [_concert(3, '2026-10-02')]),
+    );
     await tester.pumpAndSettle();
 
     expect(find.byType(AppBandEmptyCard), findsOneWidget);
@@ -184,10 +219,10 @@ void main() {
   testWidgets('카드는 월.일(요일)과 시:분, 이력 줄은 연.월.일로 날짜를 보인다', (tester) async {
     await _pump(
       tester,
-      _FakeMyConcertsRepository([
-        _concert(1, '2026-12-20', startTime: '19:00:00'),
-        _concert(3, '2026-10-02'),
-      ]),
+      _FakeMyConcertsRepository(
+        [_concert(1, '2026-12-20', startTime: '19:00:00')],
+        past: [_concert(3, '2026-10-02')],
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -223,12 +258,15 @@ void main() {
     await tester.pump();
 
     expect(opened, [2]);
-    expect(repository.fetchCount, 1);
+    expect(repository.requests, unorderedEquals([(_ongoing, 1), (_past, 1)]));
 
     closed.complete();
     await tester.pumpAndSettle();
 
-    expect(repository.fetchCount, 2);
+    expect(
+      repository.requests,
+      unorderedEquals([(_ongoing, 1), (_past, 1), (_ongoing, 1), (_past, 1)]),
+    );
     expect(find.byKey(MyConcertsSection.cardKey(2)), findsOneWidget);
   });
 
@@ -236,7 +274,7 @@ void main() {
     final opened = <int>[];
     await _pump(
       tester,
-      _FakeMyConcertsRepository([_concert(3, '2026-10-02')]),
+      _FakeMyConcertsRepository(const [], past: [_concert(3, '2026-10-02')]),
       onOpenConcert: (concertId) async => opened.add(concertId),
     );
     await tester.pumpAndSettle();
@@ -247,17 +285,19 @@ void main() {
     expect(opened, [3]);
   });
 
-  testWidgets('목록을 못 받으면 안내와 다시 시도를 보이고, 누르면 다시 읽는다', (tester) async {
-    final repository = _FakeMyConcertsRepository([
-      _concert(1, '2026-12-20'),
-    ], error: const ApiException(statusCode: 503, code: 'SERVER_001'));
+  testWidgets('진행 중 목록이 실패해도 이력은 표시하고 다시 시도는 진행 중 목록만 읽는다', (tester) async {
+    final repository = _FakeMyConcertsRepository(
+      [_concert(1, '2026-12-20')],
+      past: [_concert(2, '2026-09-10')],
+    )..failures.add((_ongoing, 1));
     await _pump(tester, repository);
     await tester.pumpAndSettle();
 
     expect(find.byKey(MyConcertsSection.failureKey), findsOneWidget);
     expect(find.byType(AppBandEmptyCard), findsNothing);
 
-    repository.error = null;
+    expect(find.byKey(MyConcertsSection.historyKey(2)), findsOneWidget);
+    repository.failures.remove((_ongoing, 1));
     await tester.tap(
       find.descendant(
         of: find.byKey(MyConcertsSection.failureKey),
@@ -268,7 +308,53 @@ void main() {
 
     expect(find.byKey(MyConcertsSection.failureKey), findsNothing);
     expect(find.byKey(MyConcertsSection.cardKey(1)), findsOneWidget);
-    expect(repository.fetchCount, 2);
+    expect(
+      repository.requests,
+      unorderedEquals([(_ongoing, 1), (_past, 1), (_ongoing, 1)]),
+    );
+  });
+
+  testWidgets('각 목록은 hasNext가 있는 동안에만 더 보이고 다음 페이지 재시도는 카드를 유지한다', (
+    tester,
+  ) async {
+    final repository = _FakeMyConcertsRepository(const [])
+      ..pages[(_ongoing, 1)] = (
+        items: [_concert(1, '2026-12-20')],
+        hasNext: true,
+      )
+      ..pages[(_ongoing, 2)] = (items: [_concert(2, null)], hasNext: false)
+      ..pages[(_past, 1)] = (items: [_concert(3, '2026-11-20')], hasNext: true)
+      ..pages[(_past, 2)] = (items: [_concert(4, '2026-11-10')], hasNext: false)
+      ..failures.add((_ongoing, 2));
+    await _pump(tester, repository);
+    await tester.pumpAndSettle();
+
+    final moreOngoing = find.byKey(MyConcertsSection.moreKey(_ongoing));
+    final morePast = find.byKey(MyConcertsSection.moreKey(_past));
+    await tester.ensureVisible(moreOngoing);
+    await tester.tap(moreOngoing);
+    await tester.pumpAndSettle();
+    expect(find.byKey(MyConcertsSection.cardKey(1)), findsOneWidget);
+    expect(morePast, findsOneWidget);
+
+    await tester.ensureVisible(morePast);
+    await tester.tap(morePast);
+    await tester.pumpAndSettle();
+    expect(find.byKey(MyConcertsSection.historyKey(4)), findsOneWidget);
+    expect(morePast, findsNothing);
+    expect(moreOngoing, findsOneWidget);
+
+    repository.failures.remove((_ongoing, 2));
+    await tester.ensureVisible(moreOngoing);
+    await tester.tap(moreOngoing);
+    await tester.pumpAndSettle();
+    expect(find.byKey(MyConcertsSection.cardKey(2)), findsOneWidget);
+    expect(moreOngoing, findsNothing);
+    expect(repository.requests.where((r) => r.$2 == 2), [
+      (_ongoing, 2),
+      (_past, 2),
+      (_ongoing, 2),
+    ]);
   });
 
   testWidgets('공연 만들기에서 돌아오면 새 공연을 다시 읽어 표시한다', (tester) async {
@@ -279,26 +365,29 @@ void main() {
 
     await tester.tap(find.byType(AppButton));
     await tester.pump();
-    expect(repository.fetchCount, 1);
+    expect(repository.requests, unorderedEquals([(_ongoing, 1), (_past, 1)]));
 
-    repository.concerts.add(_concert(4, '2027-01-10'));
+    repository.pages[(_ongoing, 1)] = (
+      items: [_concert(4, '2027-01-10')],
+      hasNext: false,
+    );
     closed.complete();
     await tester.pumpAndSettle();
 
     expect(find.byKey(MyConcertsSection.cardKey(4)), findsOneWidget);
   });
 
-  testWidgets('화면을 켜 둔 채 자정을 넘기면 어제 공연을 이력으로 옮긴다', (tester) async {
-    var now = DateTime(2026, 11, 28, 23, 59, 59);
-    await _pump(
-      tester,
-      _FakeMyConcertsRepository([_concert(1, '2026-11-28')]),
-      clock: () => now,
-    );
+  testWidgets('한국 자정에 두 목록을 다시 읽어 서버에서 옮긴 공연을 이력에 보인다', (tester) async {
+    var now = DateTime.utc(2026, 11, 28, 14, 59, 59);
+    final concert = _concert(1, '2026-11-28');
+    final repository = _FakeMyConcertsRepository([concert]);
+    await _pump(tester, repository, clock: () => now);
     await tester.pumpAndSettle();
     expect(find.byKey(MyConcertsSection.cardKey(1)), findsOneWidget);
 
-    now = DateTime(2026, 11, 29);
+    repository.pages[(_ongoing, 1)] = (items: [], hasNext: false);
+    repository.pages[(_past, 1)] = (items: [concert], hasNext: false);
+    now = DateTime.utc(2026, 11, 28, 15);
     // 시간 경계 자체가 검증 대상이다. 실제 대기 없이 가상 시계의 자정 타이머를 실행한다.
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
@@ -308,18 +397,18 @@ void main() {
   });
 
   testWidgets('다음 날 앱으로 돌아오면 공연 분류를 갱신한다', (tester) async {
-    var now = DateTime(2026, 11, 28, 12);
-    await _pump(
-      tester,
-      _FakeMyConcertsRepository([_concert(1, '2026-11-28')]),
-      clock: () => now,
-    );
+    var now = DateTime.utc(2026, 11, 28, 3);
+    final concert = _concert(1, '2026-11-28');
+    final repository = _FakeMyConcertsRepository([concert]);
+    await _pump(tester, repository, clock: () => now);
     await tester.pumpAndSettle();
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    now = DateTime(2026, 11, 29, 12);
+    repository.pages[(_ongoing, 1)] = (items: [], hasNext: false);
+    repository.pages[(_past, 1)] = (items: [concert], hasNext: false);
+    now = DateTime.utc(2026, 11, 29, 3);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -337,17 +426,19 @@ void main() {
 
     await _pump(
       tester,
-      _FakeMyConcertsRepository([
-        _concert(
-          1,
-          '2026-12-20',
-          status: ConcertStatus.selling,
-          isHost: true,
-          startTime: '19:00:00',
-          title: longTitle,
-        ),
-        _concert(3, '2026-10-02', title: longTitle),
-      ]),
+      _FakeMyConcertsRepository(
+        [
+          _concert(
+            1,
+            '2026-12-20',
+            status: ConcertStatus.selling,
+            isHost: true,
+            startTime: '19:00:00',
+            title: longTitle,
+          ),
+        ],
+        past: [_concert(3, '2026-10-02', title: longTitle)],
+      ),
       textScale: 2.5,
     );
     await tester.pumpAndSettle();
