@@ -72,7 +72,7 @@ class AppEnv {
   /// `--dart-define=MOCK_NOTIFICATIONS=true`로만 켜고, prod에서는 이 값과 무관하게 빈 목록이다.
   final bool notificationMockEnabled;
 
-  /// 탈퇴 API가 없어 탈퇴 흐름을 흉내 낼 때의 경우 이름 (`blocked`·`solo`·`member`·`live`).
+  /// 실제 계정을 지우지 않고 탈퇴 흐름을 볼 때의 경우 이름 (`blocked`·`solo`·`member`·`concert`·`live`).
   /// 비어 있으면 끈다. `--dart-define=MOCK_ACCOUNT=solo`처럼 켜고, prod에서는 이 값과 무관하게 끈다.
   final String accountMock;
   final String apiBaseUrl;

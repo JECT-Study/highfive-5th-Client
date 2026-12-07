@@ -91,7 +91,6 @@ import 'package:highfive/features/performances/presentation/providers/concert_cr
 import 'package:highfive/features/performances/presentation/views/concert_creation_view.dart';
 import 'package:highfive/features/performances/presentation/widgets/host_band_picker_sheet.dart';
 import 'package:highfive/features/performances/presentation/widgets/perform_date_sheet.dart';
-import 'package:highfive/features/recruitments/data/repositories/recruit_favorite_repository.dart';
 import 'package:highfive/features/recruitments/presentation/widgets/recruit_favorite_list_body.dart';
 import 'package:highfive/features/recruitments/presentation/views/recruitment_list_view.dart';
 import 'package:highfive/shared/widgets/app_bottom_nav_bar.dart';
@@ -100,6 +99,7 @@ import 'package:highfive/shared/widgets/app_chip.dart';
 
 import '../support/capture.dart';
 import '../features/chat/data/chat_api_stub.dart';
+import '../features/recruitments/fake_recruit_favorite_repository.dart';
 import '../features/recruitments/fake_recruit_post_list_repository.dart';
 import '../helpers/recruit_post_detail_sample.dart';
 
@@ -108,6 +108,19 @@ import 'package:highfive/features/recruitments/presentation/views/recruit_post_d
 import 'package:highfive/features/recruitments/presentation/views/recruit_search_view.dart';
 
 const _session = Session(accessToken: 'a');
+
+/// 주최 밴드 목록을 비운 횟수를 센다.
+class _CountingHostBands extends RemoteHostBandRepository {
+  _CountingHostBands() : super(HostBandService(Dio()));
+
+  int clears = 0;
+
+  @override
+  void clearSession() {
+    clears++;
+    super.clearSession();
+  }
+}
 
 /// 탈퇴 API 대신 바로 성공한다. 확인 결과는 [check] (기본: 대표자인 밴드 없음).
 class _FakeAccountRepository implements AccountRepository {
@@ -257,15 +270,6 @@ const _prodEnv = AppEnv(
   googleServerClientId: 'test',
 );
 
-/// 찜 목록 API가 없어 저장한 공고 아이콘·탭은 dev에서만 (예시 공고로) 보인다.
-const _devEnv = AppEnv(
-  flavor: Flavor.dev,
-  apiBaseUrl: 'http://localhost',
-  kakaoNativeAppKey: 'test',
-  googleIosClientId: 'test',
-  googleServerClientId: 'test',
-);
-
 Future<void> _start(
   WidgetTester tester,
   Map<String, String> stored, {
@@ -367,7 +371,7 @@ Future<void> _start(
         // 홈 카드가 여는 공고 상세.
         if (recruitPosts != null)
           recruitPostRepositoryProvider.overrideWithValue(recruitPosts),
-        // 마이페이지 저장한 공고 탭. 찜 목록 API가 없어 메모리 예시를 쓴다.
+        // 마이페이지 저장한 공고 탭. 네트워크 없는 메모리 예시.
         recruitFavoriteRepositoryProvider.overrideWithValue(
           FakeRecruitFavoriteRepository(),
         ),
@@ -733,14 +737,31 @@ void main() {
     expect(find.byType(HomeView), findsOneWidget);
   });
 
-  testWidgets('마이페이지에서 로그아웃하면 로그인으로 가고, 다시 켜도 로그인이다', (tester) async {
+  testWidgets('마이페이지에는 로그아웃이 없고, 설정에서 로그아웃하면 로그인으로 가고 다시 켜도 로그인이다', (
+    tester,
+  ) async {
     await _start(tester, {SecureStore.accessTokenKey: 'a'});
 
     await tester.tap(find.text('마이페이지').last);
     await tester.pumpAndSettle();
     expect(find.byType(MyPageView), findsOneWidget);
+    expect(find.text('로그아웃'), findsNothing);
 
-    await tester.tap(find.text('로그아웃'));
+    ProviderScope.containerOf(tester.element(find.byType(MyPageView)))
+        .read(routerProvider)
+        .push(AppRoutes.settings);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(SettingsView.signOutKey), 100);
+    await tester.tap(find.byKey(SettingsView.signOutKey));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(AppDialog),
+            matching: find.byType(AppButton),
+          )
+          .last,
+    );
     await tester.pumpAndSettle();
     expect(find.byType(LoginView), findsOneWidget);
 
@@ -750,10 +771,33 @@ void main() {
     expect(find.byType(LoginView), findsOneWidget);
   });
 
+  testWidgets('대표자 위임·내보내기 뒤에는 공연 만들기의 주최 밴드 목록을 다시 받는다', (tester) async {
+    final hostBands = _CountingHostBands();
+    await _start(tester, {
+      SecureStore.accessTokenKey: 'a',
+    }, hostBands: hostBands);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(HomeView)),
+    );
+    final before = hostBands.clears;
+
+    container.read(bandMembersRevisionProvider.notifier).bump();
+    await tester.pump();
+
+    expect(hostBands.clears, before + 1);
+  });
+
   testWidgets('위임 제한 팝업의 위임하러 가기는 그 밴드 프로필을 연다', (tester) async {
     final account = _FakeAccountRepository(
       const WithdrawalCheck(
-        blockingBands: [(id: 3, name: '새벽세시', teammateCount: 2)],
+        blockers: [
+          (
+            type: WithdrawalBlockerType.leaderHasMembers,
+            bandId: 3,
+            bandName: '새벽세시',
+            concertTitle: null,
+          ),
+        ],
       ),
     );
     await _start(tester, {SecureStore.accessTokenKey: 'a'}, account: account);
@@ -1526,25 +1570,19 @@ void main() {
     expect(find.byType(RecruitmentListView), findsOneWidget);
   });
 
-  testWidgets('찜 목록 API가 없어 prod는 저장 아이콘과 저장한 공고 탭을 숨긴다', (tester) async {
+  testWidgets('prod도 저장한 공고 탭을 주소로 바로 연다', (tester) async {
     await _start(tester, {SecureStore.accessTokenKey: 'a'});
-    final router = ProviderScope.containerOf(
-      tester.element(find.byType(HighfiveApp)),
-    ).read(routerProvider)..go(AppRoutes.recruit);
+    ProviderScope.containerOf(tester.element(find.byType(HighfiveApp)))
+        .read(routerProvider)
+        .go(AppRoutes.mySavedPosts);
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('recruitList_favorites')), findsNothing);
-
-    // 주소로 바로 열어도 내 활동만 보인다.
-    router.go(AppRoutes.mySavedPosts);
-    await tester.pumpAndSettle();
-    expect(find.byType(RecruitFavoriteListBody), findsNothing);
-    expect(find.text('저장한 공고'), findsNothing);
-    expect(find.text('로그아웃'), findsOneWidget);
+    expect(find.byType(RecruitFavoriteListBody), findsOneWidget);
+    expect(find.text('오합지졸2'), findsOneWidget);
   });
 
   testWidgets('팀 모집 탭의 저장 아이콘은 마이페이지 저장한 공고 탭을 연다', (tester) async {
-    await _start(tester, {SecureStore.accessTokenKey: 'a'}, env: _devEnv);
+    await _start(tester, {SecureStore.accessTokenKey: 'a'});
     final router = ProviderScope.containerOf(
       tester.element(find.byType(HighfiveApp)),
     ).read(routerProvider)..go(AppRoutes.recruit);
@@ -1561,21 +1599,18 @@ void main() {
     await tester.tap(find.text('내 활동'));
     await tester.pumpAndSettle();
     expect(find.byType(RecruitFavoriteListBody), findsNothing);
-    expect(find.text('로그아웃'), findsOneWidget);
+    expect(find.byType(MyPageView), findsOneWidget);
   });
 
   testWidgets('저장한 공고가 없으면 공고 둘러보기로 팀 모집 탭에 간다', (tester) async {
-    await _start(tester, {SecureStore.accessTokenKey: 'a'}, env: _devEnv);
+    await _start(tester, {SecureStore.accessTokenKey: 'a'});
     final container = ProviderScope.containerOf(
       tester.element(find.byType(HighfiveApp)),
     );
     final favorites = container.read(recruitFavoriteRepositoryProvider);
-    // 메모리 저장소는 실제 지연(Future.delayed)을 쓴다. 테스트 시계 밖에서 비운다.
-    await tester.runAsync(() async {
-      for (final post in await favorites.fetchFavorites()) {
-        await favorites.setFavorite(post.recruitPostId, favorite: false);
-      }
-    });
+    for (final post in (await favorites.fetchFavorites(page: 1)).items) {
+      await favorites.setFavorite(post.recruitPostId, favorite: false);
+    }
     container.read(routerProvider).go(AppRoutes.mySavedPosts);
     await tester.pumpAndSettle();
 

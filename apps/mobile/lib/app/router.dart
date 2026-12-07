@@ -616,9 +616,6 @@ final routerProvider = Provider<GoRouter>(
   (ref) {
     // flavor는 앱 실행 중 바뀌지 않으므로 read로 한 번만 읽는다.
     final env = ref.read(appEnvProvider);
-    // 찜 목록 API가 아직 없다. 예시 목록이 있는 dev에서만 저장한 공고 아이콘·탭을 보이고,
-    // prod는 숨겨 늘 실패하는 화면을 열지 않는다 (docs/api/recruit-favorites.md). 찜·해제는 어디서나 실제 API다.
-    final showsFavorites = env.isDev;
     Widget Function(int)? bandInquiryFromList(BuildContext context) =>
         env.isDev && env.chatFakeEnabled
         ? null
@@ -666,6 +663,11 @@ final routerProvider = Provider<GoRouter>(
     ref.listen(chatSessionGateProvider, (previous, open) {
       if (previous == true && !open) clearConcertCreationSession();
     }, fireImmediately: true);
+    // 대표자 위임·내보내기 뒤에는 공연 만들기의 주최 밴드 목록만 다시 받는다 (로컬 미리보기는 그대로).
+    ref.listen(bandMembersRevisionProvider, (_, _) {
+      final bands = ref.read(hostBandRepositoryProvider);
+      if (bands is RemoteHostBandRepository) bands.clearSession();
+    });
     ref.listen(sessionProvider, (previous, next) {
       final previousToken = _activeSession(previous)?.accessToken;
       final nextToken = _activeSession(next)?.accessToken;
@@ -1030,9 +1032,7 @@ final routerProvider = Provider<GoRouter>(
                   path: AppRoutes.recruit,
                   builder: (context, state) => RecruitmentListView(
                     onSearch: () => context.push(AppRoutes.recruitSearch),
-                    onOpenFavorites: showsFavorites
-                        ? () => context.go(AppRoutes.mySavedPosts)
-                        : null,
+                    onOpenFavorites: () => context.go(AppRoutes.mySavedPosts),
                     bandInquiryAction: bandInquiryFromList(context),
                     onOpenBand: (bandId) =>
                         context.push<void>(AppRoutes.bandOf('$bandId')),
@@ -1179,25 +1179,19 @@ final routerProvider = Provider<GoRouter>(
                             AppRoutes.mySavedPostsTab
                         ? MyPageTab.savedPosts
                         : MyPageTab.activity,
-                    savedPosts: !showsFavorites
-                        ? null
-                        : RecruitFavoriteListBody(
-                            // 공고 상세 화면(JECT-192)이 라우트 표에 있을 때만 카드를 누를 수 있다.
-                            onOpenPost:
-                                hasRoutePath(
-                                  GoRouter.of(context).configuration,
-                                  AppRoutes.recruitDetail,
-                                )
-                                ? (postId) => context.push<void>(
-                                    AppRoutes.recruitDetailOf('$postId'),
-                                  )
-                                : null,
-                            onBrowse: () => context.go(AppRoutes.recruit),
-                          ),
-                    onSignOut: () async {
-                      ref.read(chatSessionGateProvider.notifier).close();
-                      await ref.read(sessionProvider.notifier).logout();
-                    },
+                    savedPosts: RecruitFavoriteListBody(
+                      // 공고 상세 화면(JECT-192)이 라우트 표에 있을 때만 카드를 누를 수 있다.
+                      onOpenPost:
+                          hasRoutePath(
+                            GoRouter.of(context).configuration,
+                            AppRoutes.recruitDetail,
+                          )
+                          ? (postId) => context.push<void>(
+                              AppRoutes.recruitDetailOf('$postId'),
+                            )
+                          : null,
+                      onBrowse: () => context.go(AppRoutes.recruit),
+                    ),
                     // Figma 내 활동 탭: 내 밴드 아래 24에 내 공연.
                     activity: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,

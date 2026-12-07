@@ -23,6 +23,9 @@ abstract class BandProfile with _$BandProfile {
     /// 현재 계정이 이 밴드의 팀원인지. 서버가 판단한 값만 쓰고 팀원 목록으로 추정하지 않는다.
     required bool isMyBand,
 
+    /// 현재 계정이 이 밴드의 대표자인지 (서버 `myRole`). 대표자만 팀원 관리(위임·내보내기) 메뉴를 본다.
+    @Default(false) bool amLeader,
+
     /// 합류 코드. 팀원에게만 내려오고 다른 팀에는 null이다.
     String? inviteCode,
     @Default(<BandMedia>[]) List<BandMedia> media,

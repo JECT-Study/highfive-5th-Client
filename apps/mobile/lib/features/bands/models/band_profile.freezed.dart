@@ -17,7 +17,8 @@ mixin _$BandProfile {
 
  int get bandId; String get name; String? get profileImageUrl; List<String> get genres;/// 연주 기간(수준). 예: `1~3년 연주`.
  String? get careerLevel; String? get region; String get intro;/// 현재 계정이 이 밴드의 팀원인지. 서버가 판단한 값만 쓰고 팀원 목록으로 추정하지 않는다.
- bool get isMyBand;/// 합류 코드. 팀원에게만 내려오고 다른 팀에는 null이다.
+ bool get isMyBand;/// 현재 계정이 이 밴드의 대표자인지 (서버 `myRole`). 대표자만 팀원 관리(위임·내보내기) 메뉴를 본다.
+ bool get amLeader;/// 합류 코드. 팀원에게만 내려오고 다른 팀에는 null이다.
  String? get inviteCode; List<BandMedia> get media; List<BandConcert> get concerts; List<BandMember> get members; List<BandSnsLink> get snsLinks;
 /// Create a copy of BandProfile
 /// with the given fields replaced by the non-null parameter values.
@@ -30,20 +31,20 @@ $BandProfileCopyWith<BandProfile> get copyWith => _$BandProfileCopyWithImpl<Band
 @override
 bool operator ==(Object other) {
   final _this = this as BandProfile;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BandProfile&&(identical(other.bandId, _this.bandId) || other.bandId == _this.bandId)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.profileImageUrl, _this.profileImageUrl) || other.profileImageUrl == _this.profileImageUrl)&&const DeepCollectionEquality().equals(other.genres, _this.genres)&&(identical(other.careerLevel, _this.careerLevel) || other.careerLevel == _this.careerLevel)&&(identical(other.region, _this.region) || other.region == _this.region)&&(identical(other.intro, _this.intro) || other.intro == _this.intro)&&(identical(other.isMyBand, _this.isMyBand) || other.isMyBand == _this.isMyBand)&&(identical(other.inviteCode, _this.inviteCode) || other.inviteCode == _this.inviteCode)&&const DeepCollectionEquality().equals(other.media, _this.media)&&const DeepCollectionEquality().equals(other.concerts, _this.concerts)&&const DeepCollectionEquality().equals(other.members, _this.members)&&const DeepCollectionEquality().equals(other.snsLinks, _this.snsLinks));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BandProfile&&(identical(other.bandId, _this.bandId) || other.bandId == _this.bandId)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.profileImageUrl, _this.profileImageUrl) || other.profileImageUrl == _this.profileImageUrl)&&const DeepCollectionEquality().equals(other.genres, _this.genres)&&(identical(other.careerLevel, _this.careerLevel) || other.careerLevel == _this.careerLevel)&&(identical(other.region, _this.region) || other.region == _this.region)&&(identical(other.intro, _this.intro) || other.intro == _this.intro)&&(identical(other.isMyBand, _this.isMyBand) || other.isMyBand == _this.isMyBand)&&(identical(other.amLeader, _this.amLeader) || other.amLeader == _this.amLeader)&&(identical(other.inviteCode, _this.inviteCode) || other.inviteCode == _this.inviteCode)&&const DeepCollectionEquality().equals(other.media, _this.media)&&const DeepCollectionEquality().equals(other.concerts, _this.concerts)&&const DeepCollectionEquality().equals(other.members, _this.members)&&const DeepCollectionEquality().equals(other.snsLinks, _this.snsLinks));
 }
 
 
 @override
 int get hashCode {
   final _this = this as BandProfile;
-  return Object.hash(runtimeType,_this.bandId,_this.name,_this.profileImageUrl,const DeepCollectionEquality().hash(_this.genres),_this.careerLevel,_this.region,_this.intro,_this.isMyBand,_this.inviteCode,const DeepCollectionEquality().hash(_this.media),const DeepCollectionEquality().hash(_this.concerts),const DeepCollectionEquality().hash(_this.members),const DeepCollectionEquality().hash(_this.snsLinks));
+  return Object.hash(runtimeType,_this.bandId,_this.name,_this.profileImageUrl,const DeepCollectionEquality().hash(_this.genres),_this.careerLevel,_this.region,_this.intro,_this.isMyBand,_this.amLeader,_this.inviteCode,const DeepCollectionEquality().hash(_this.media),const DeepCollectionEquality().hash(_this.concerts),const DeepCollectionEquality().hash(_this.members),const DeepCollectionEquality().hash(_this.snsLinks));
 }
 
 @override
 String toString() {
   final _this = this as BandProfile;
-  return 'BandProfile(bandId: ${_this.bandId}, name: ${_this.name}, profileImageUrl: ${_this.profileImageUrl}, genres: ${_this.genres}, careerLevel: ${_this.careerLevel}, region: ${_this.region}, intro: ${_this.intro}, isMyBand: ${_this.isMyBand}, inviteCode: ${_this.inviteCode}, media: ${_this.media}, concerts: ${_this.concerts}, members: ${_this.members}, snsLinks: ${_this.snsLinks})';
+  return 'BandProfile(bandId: ${_this.bandId}, name: ${_this.name}, profileImageUrl: ${_this.profileImageUrl}, genres: ${_this.genres}, careerLevel: ${_this.careerLevel}, region: ${_this.region}, intro: ${_this.intro}, isMyBand: ${_this.isMyBand}, amLeader: ${_this.amLeader}, inviteCode: ${_this.inviteCode}, media: ${_this.media}, concerts: ${_this.concerts}, members: ${_this.members}, snsLinks: ${_this.snsLinks})';
 }
 
 
@@ -54,7 +55,7 @@ abstract mixin class $BandProfileCopyWith<$Res>  {
   factory $BandProfileCopyWith(BandProfile value, $Res Function(BandProfile) _then) = _$BandProfileCopyWithImpl;
 @useResult
 $Res call({
- int bandId, String name, String? profileImageUrl, List<String> genres, String? careerLevel, String? region, String intro, bool isMyBand, String? inviteCode, List<BandMedia> media, List<BandConcert> concerts, List<BandMember> members, List<BandSnsLink> snsLinks
+ int bandId, String name, String? profileImageUrl, List<String> genres, String? careerLevel, String? region, String intro, bool isMyBand, bool amLeader, String? inviteCode, List<BandMedia> media, List<BandConcert> concerts, List<BandMember> members, List<BandSnsLink> snsLinks
 });
 
 
@@ -71,7 +72,7 @@ class _$BandProfileCopyWithImpl<$Res>
 
 /// Create a copy of BandProfile
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? bandId = null,Object? name = null,Object? profileImageUrl = freezed,Object? genres = null,Object? careerLevel = freezed,Object? region = freezed,Object? intro = null,Object? isMyBand = null,Object? inviteCode = freezed,Object? media = null,Object? concerts = null,Object? members = null,Object? snsLinks = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? bandId = null,Object? name = null,Object? profileImageUrl = freezed,Object? genres = null,Object? careerLevel = freezed,Object? region = freezed,Object? intro = null,Object? isMyBand = null,Object? amLeader = null,Object? inviteCode = freezed,Object? media = null,Object? concerts = null,Object? members = null,Object? snsLinks = null,}) {
   return _then(BandProfile(
 bandId: null == bandId ? _self.bandId : bandId // ignore: cast_nullable_to_non_nullable
 as int,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
@@ -81,6 +82,7 @@ as List<String>,careerLevel: freezed == careerLevel ? _self.careerLevel : career
 as String?,region: freezed == region ? _self.region : region // ignore: cast_nullable_to_non_nullable
 as String?,intro: null == intro ? _self.intro : intro // ignore: cast_nullable_to_non_nullable
 as String,isMyBand: null == isMyBand ? _self.isMyBand : isMyBand // ignore: cast_nullable_to_non_nullable
+as bool,amLeader: null == amLeader ? _self.amLeader : amLeader // ignore: cast_nullable_to_non_nullable
 as bool,inviteCode: freezed == inviteCode ? _self.inviteCode : inviteCode // ignore: cast_nullable_to_non_nullable
 as String?,media: null == media ? _self.media : media // ignore: cast_nullable_to_non_nullable
 as List<BandMedia>,concerts: null == concerts ? _self.concerts : concerts // ignore: cast_nullable_to_non_nullable
@@ -171,10 +173,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int bandId,  String name,  String? profileImageUrl,  List<String> genres,  String? careerLevel,  String? region,  String intro,  bool isMyBand,  String? inviteCode,  List<BandMedia> media,  List<BandConcert> concerts,  List<BandMember> members,  List<BandSnsLink> snsLinks)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int bandId,  String name,  String? profileImageUrl,  List<String> genres,  String? careerLevel,  String? region,  String intro,  bool isMyBand,  bool amLeader,  String? inviteCode,  List<BandMedia> media,  List<BandConcert> concerts,  List<BandMember> members,  List<BandSnsLink> snsLinks)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _BandProfile() when $default != null:
-return $default(_that.bandId,_that.name,_that.profileImageUrl,_that.genres,_that.careerLevel,_that.region,_that.intro,_that.isMyBand,_that.inviteCode,_that.media,_that.concerts,_that.members,_that.snsLinks);case _:
+return $default(_that.bandId,_that.name,_that.profileImageUrl,_that.genres,_that.careerLevel,_that.region,_that.intro,_that.isMyBand,_that.amLeader,_that.inviteCode,_that.media,_that.concerts,_that.members,_that.snsLinks);case _:
   return orElse();
 
 }
@@ -192,10 +194,10 @@ return $default(_that.bandId,_that.name,_that.profileImageUrl,_that.genres,_that
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int bandId,  String name,  String? profileImageUrl,  List<String> genres,  String? careerLevel,  String? region,  String intro,  bool isMyBand,  String? inviteCode,  List<BandMedia> media,  List<BandConcert> concerts,  List<BandMember> members,  List<BandSnsLink> snsLinks)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int bandId,  String name,  String? profileImageUrl,  List<String> genres,  String? careerLevel,  String? region,  String intro,  bool isMyBand,  bool amLeader,  String? inviteCode,  List<BandMedia> media,  List<BandConcert> concerts,  List<BandMember> members,  List<BandSnsLink> snsLinks)  $default,) {final _that = this;
 switch (_that) {
 case _BandProfile():
-return $default(_that.bandId,_that.name,_that.profileImageUrl,_that.genres,_that.careerLevel,_that.region,_that.intro,_that.isMyBand,_that.inviteCode,_that.media,_that.concerts,_that.members,_that.snsLinks);case _:
+return $default(_that.bandId,_that.name,_that.profileImageUrl,_that.genres,_that.careerLevel,_that.region,_that.intro,_that.isMyBand,_that.amLeader,_that.inviteCode,_that.media,_that.concerts,_that.members,_that.snsLinks);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -212,10 +214,10 @@ return $default(_that.bandId,_that.name,_that.profileImageUrl,_that.genres,_that
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int bandId,  String name,  String? profileImageUrl,  List<String> genres,  String? careerLevel,  String? region,  String intro,  bool isMyBand,  String? inviteCode,  List<BandMedia> media,  List<BandConcert> concerts,  List<BandMember> members,  List<BandSnsLink> snsLinks)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int bandId,  String name,  String? profileImageUrl,  List<String> genres,  String? careerLevel,  String? region,  String intro,  bool isMyBand,  bool amLeader,  String? inviteCode,  List<BandMedia> media,  List<BandConcert> concerts,  List<BandMember> members,  List<BandSnsLink> snsLinks)?  $default,) {final _that = this;
 switch (_that) {
 case _BandProfile() when $default != null:
-return $default(_that.bandId,_that.name,_that.profileImageUrl,_that.genres,_that.careerLevel,_that.region,_that.intro,_that.isMyBand,_that.inviteCode,_that.media,_that.concerts,_that.members,_that.snsLinks);case _:
+return $default(_that.bandId,_that.name,_that.profileImageUrl,_that.genres,_that.careerLevel,_that.region,_that.intro,_that.isMyBand,_that.amLeader,_that.inviteCode,_that.media,_that.concerts,_that.members,_that.snsLinks);case _:
   return null;
 
 }
@@ -227,7 +229,7 @@ return $default(_that.bandId,_that.name,_that.profileImageUrl,_that.genres,_that
 
 
 class _BandProfile implements BandProfile {
-  const _BandProfile({required this.bandId, required this.name, this.profileImageUrl,  List<String> genres = const <String>[], this.careerLevel, this.region, this.intro = '', required this.isMyBand, this.inviteCode,  List<BandMedia> media = const <BandMedia>[],  List<BandConcert> concerts = const <BandConcert>[],  List<BandMember> members = const <BandMember>[],  List<BandSnsLink> snsLinks = const <BandSnsLink>[]}): _genres = genres,_media = media,_concerts = concerts,_members = members,_snsLinks = snsLinks;
+  const _BandProfile({required this.bandId, required this.name, this.profileImageUrl,  List<String> genres = const <String>[], this.careerLevel, this.region, this.intro = '', required this.isMyBand, this.amLeader = false, this.inviteCode,  List<BandMedia> media = const <BandMedia>[],  List<BandConcert> concerts = const <BandConcert>[],  List<BandMember> members = const <BandMember>[],  List<BandSnsLink> snsLinks = const <BandSnsLink>[]}): _genres = genres,_media = media,_concerts = concerts,_members = members,_snsLinks = snsLinks;
   
 
 @override final  int bandId;
@@ -246,6 +248,8 @@ class _BandProfile implements BandProfile {
 @override@JsonKey() final  String intro;
 /// 현재 계정이 이 밴드의 팀원인지. 서버가 판단한 값만 쓰고 팀원 목록으로 추정하지 않는다.
 @override final  bool isMyBand;
+/// 현재 계정이 이 밴드의 대표자인지 (서버 `myRole`). 대표자만 팀원 관리(위임·내보내기) 메뉴를 본다.
+@override@JsonKey() final  bool amLeader;
 /// 합류 코드. 팀원에게만 내려오고 다른 팀에는 null이다.
 @override final  String? inviteCode;
  final  List<BandMedia> _media;
@@ -287,18 +291,18 @@ _$BandProfileCopyWith<_BandProfile> get copyWith => __$BandProfileCopyWithImpl<_
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BandProfile&&(identical(other.bandId, bandId) || other.bandId == bandId)&&(identical(other.name, name) || other.name == name)&&(identical(other.profileImageUrl, profileImageUrl) || other.profileImageUrl == profileImageUrl)&&const DeepCollectionEquality().equals(other.genres, _genres)&&(identical(other.careerLevel, careerLevel) || other.careerLevel == careerLevel)&&(identical(other.region, region) || other.region == region)&&(identical(other.intro, intro) || other.intro == intro)&&(identical(other.isMyBand, isMyBand) || other.isMyBand == isMyBand)&&(identical(other.inviteCode, inviteCode) || other.inviteCode == inviteCode)&&const DeepCollectionEquality().equals(other.media, _media)&&const DeepCollectionEquality().equals(other.concerts, _concerts)&&const DeepCollectionEquality().equals(other.members, _members)&&const DeepCollectionEquality().equals(other.snsLinks, _snsLinks));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BandProfile&&(identical(other.bandId, bandId) || other.bandId == bandId)&&(identical(other.name, name) || other.name == name)&&(identical(other.profileImageUrl, profileImageUrl) || other.profileImageUrl == profileImageUrl)&&const DeepCollectionEquality().equals(other.genres, _genres)&&(identical(other.careerLevel, careerLevel) || other.careerLevel == careerLevel)&&(identical(other.region, region) || other.region == region)&&(identical(other.intro, intro) || other.intro == intro)&&(identical(other.isMyBand, isMyBand) || other.isMyBand == isMyBand)&&(identical(other.amLeader, amLeader) || other.amLeader == amLeader)&&(identical(other.inviteCode, inviteCode) || other.inviteCode == inviteCode)&&const DeepCollectionEquality().equals(other.media, _media)&&const DeepCollectionEquality().equals(other.concerts, _concerts)&&const DeepCollectionEquality().equals(other.members, _members)&&const DeepCollectionEquality().equals(other.snsLinks, _snsLinks));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,bandId,name,profileImageUrl,const DeepCollectionEquality().hash(_genres),careerLevel,region,intro,isMyBand,inviteCode,const DeepCollectionEquality().hash(_media),const DeepCollectionEquality().hash(_concerts),const DeepCollectionEquality().hash(_members),const DeepCollectionEquality().hash(_snsLinks));
+    return Object.hash(runtimeType,bandId,name,profileImageUrl,const DeepCollectionEquality().hash(_genres),careerLevel,region,intro,isMyBand,amLeader,inviteCode,const DeepCollectionEquality().hash(_media),const DeepCollectionEquality().hash(_concerts),const DeepCollectionEquality().hash(_members),const DeepCollectionEquality().hash(_snsLinks));
 }
 
 @override
 String toString() {
-    return 'BandProfile(bandId: $bandId, name: $name, profileImageUrl: $profileImageUrl, genres: $genres, careerLevel: $careerLevel, region: $region, intro: $intro, isMyBand: $isMyBand, inviteCode: $inviteCode, media: $media, concerts: $concerts, members: $members, snsLinks: $snsLinks)';
+    return 'BandProfile(bandId: $bandId, name: $name, profileImageUrl: $profileImageUrl, genres: $genres, careerLevel: $careerLevel, region: $region, intro: $intro, isMyBand: $isMyBand, amLeader: $amLeader, inviteCode: $inviteCode, media: $media, concerts: $concerts, members: $members, snsLinks: $snsLinks)';
 }
 
 
@@ -309,7 +313,7 @@ abstract mixin class _$BandProfileCopyWith<$Res> implements $BandProfileCopyWith
   factory _$BandProfileCopyWith(_BandProfile value, $Res Function(_BandProfile) _then) = __$BandProfileCopyWithImpl;
 @override @useResult
 $Res call({
- int bandId, String name, String? profileImageUrl, List<String> genres, String? careerLevel, String? region, String intro, bool isMyBand, String? inviteCode, List<BandMedia> media, List<BandConcert> concerts, List<BandMember> members, List<BandSnsLink> snsLinks
+ int bandId, String name, String? profileImageUrl, List<String> genres, String? careerLevel, String? region, String intro, bool isMyBand, bool amLeader, String? inviteCode, List<BandMedia> media, List<BandConcert> concerts, List<BandMember> members, List<BandSnsLink> snsLinks
 });
 
 
@@ -326,7 +330,7 @@ class __$BandProfileCopyWithImpl<$Res>
 
 /// Create a copy of BandProfile
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? bandId = null,Object? name = null,Object? profileImageUrl = freezed,Object? genres = null,Object? careerLevel = freezed,Object? region = freezed,Object? intro = null,Object? isMyBand = null,Object? inviteCode = freezed,Object? media = null,Object? concerts = null,Object? members = null,Object? snsLinks = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? bandId = null,Object? name = null,Object? profileImageUrl = freezed,Object? genres = null,Object? careerLevel = freezed,Object? region = freezed,Object? intro = null,Object? isMyBand = null,Object? amLeader = null,Object? inviteCode = freezed,Object? media = null,Object? concerts = null,Object? members = null,Object? snsLinks = null,}) {
   return _then(_BandProfile(
 bandId: null == bandId ? _self.bandId : bandId // ignore: cast_nullable_to_non_nullable
 as int,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
@@ -336,6 +340,7 @@ as List<String>,careerLevel: freezed == careerLevel ? _self.careerLevel : career
 as String?,region: freezed == region ? _self.region : region // ignore: cast_nullable_to_non_nullable
 as String?,intro: null == intro ? _self.intro : intro // ignore: cast_nullable_to_non_nullable
 as String,isMyBand: null == isMyBand ? _self.isMyBand : isMyBand // ignore: cast_nullable_to_non_nullable
+as bool,amLeader: null == amLeader ? _self.amLeader : amLeader // ignore: cast_nullable_to_non_nullable
 as bool,inviteCode: freezed == inviteCode ? _self.inviteCode : inviteCode // ignore: cast_nullable_to_non_nullable
 as String?,media: null == media ? _self._media : media // ignore: cast_nullable_to_non_nullable
 as List<BandMedia>,concerts: null == concerts ? _self._concerts : concerts // ignore: cast_nullable_to_non_nullable

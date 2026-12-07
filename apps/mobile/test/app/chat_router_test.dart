@@ -24,6 +24,7 @@ import 'package:highfive/features/chat/presentation/widgets/chat_status.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/core/network/session_expiry.dart';
+import 'package:highfive/features/my_page/presentation/views/settings_view.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
@@ -39,6 +40,7 @@ import 'package:highfive/features/recruitments/models/recruit_post_detail.dart';
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
 import 'package:highfive/features/recruitments/presentation/views/recruit_post_detail_view.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_dialog.dart';
 import 'package:highfive/shared/widgets/app_bottom_nav_bar.dart';
 import 'package:highfive/shared/widgets/app_tab_list.dart';
 import 'package:highfive/shared/widgets/message/post_link_bar.dart';
@@ -667,9 +669,20 @@ void main() {
     await tester.tap(find.byTooltip('뒤로'));
     await tester.pumpAndSettle();
     expect(find.byType(ChatRoomView), findsOneWidget);
-    container.read(routerProvider).go(AppRoutes.my);
+    // 로그아웃은 설정에만 있다. 확인 팝업의 로그아웃을 누르는 순간 채팅을 막는다.
+    container.read(routerProvider).push(AppRoutes.settings);
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(OutlinedButton));
+    await tester.scrollUntilVisible(find.byKey(SettingsView.signOutKey), 100);
+    await tester.tap(find.byKey(SettingsView.signOutKey));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(AppDialog),
+            matching: find.byType(AppButton),
+          )
+          .last,
+    );
     expect(container.read(sessionProvider).value, isNotNull);
     await expectLater(old.send(roomId, 'late'), throwsA(isA<ChatException>()));
     (container.read(sessionProvider.notifier) as _Session).logoutGate

@@ -28,9 +28,7 @@ class _FakeAccountRepository implements AccountRepository {
   }
 }
 
-const _check = WithdrawalCheck(
-  deletedBands: [(id: 3, name: '롹롹', teammateCount: 0)],
-);
+const _check = WithdrawalCheck(deletedBands: [(id: 3, name: '롹롹')]);
 
 void main() {
   late _FakeAccountRepository repository;
@@ -99,7 +97,7 @@ void main() {
   test('탈퇴가 실패하면 세션을 지우지 않는다', () async {
     container.listen(withdrawalViewModelProvider, (_, _) {});
     repository.withdrawResponse.completeError(
-      const AccountFailure(AccountFailureReason.notReady),
+      const AccountFailure(AccountFailureReason.unknown),
     );
 
     await expectLater(

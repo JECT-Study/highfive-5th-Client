@@ -31,6 +31,7 @@ class RecruitFavoriteListBody extends ConsumerWidget {
   static const browseKey = ValueKey('recruitFavorites_browse');
   static const retryKey = ValueKey('recruitFavorites_retry');
   static const undoKey = ValueKey('recruitFavorites_undo');
+  static const loadMoreRetryKey = ValueKey('recruitFavorites_loadMoreRetry');
 
   static const _toastDuration = Duration(seconds: 4);
 
@@ -152,42 +153,73 @@ class _List extends ConsumerWidget {
   final RecruitFavoriteListViewModel viewModel;
   final ValueChanged<int>? onOpenPost;
 
+  /// 끝에서 이만큼 남으면 다음 페이지를 부른다 (팀 모집 탭과 같다).
+  static const _loadMoreExtent = 300.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
     final today = ref.watch(recruitPostTodayProvider)();
     final items = state.items;
-    return RefreshIndicator(
-      onRefresh: viewModel.reload,
-      child: ListView.separated(
-        key: const PageStorageKey('recruitFavoriteList'),
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppSpacing.x5),
-        // 카드들 + 맨 아래 안내 글자.
-        itemCount: items.length + 1,
-        separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.x2_5),
-        itemBuilder: (context, index) {
-          if (index == items.length) {
-            return Text(
-              '마감된 공고도 목록에 남아요.',
-              textAlign: TextAlign.center,
-              style: context.textStyles.caption1Regular.copyWith(
-                color: colors.labelNeutral,
-              ),
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification.metrics.extentAfter < _loadMoreExtent) {
+          viewModel.loadMore();
+        }
+        return false;
+      },
+      child: RefreshIndicator(
+        onRefresh: viewModel.reload,
+        child: ListView.separated(
+          key: const PageStorageKey('recruitFavoriteList'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(AppSpacing.x5),
+          // 카드들 + 맨 아래 다음 페이지 표시(끝이면 안내 글자).
+          itemCount: items.length + 1,
+          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.x2_5),
+          itemBuilder: (context, index) {
+            if (index == items.length) return _footer(context);
+            final post = items[index];
+            return RecruitPostCard(
+              key: ValueKey('recruitFavorite_${post.recruitPostId}'),
+              post: post,
+              today: today,
+              onFavorite: () => viewModel.toggleFavorite(post.recruitPostId),
+              onTap: switch (onOpenPost) {
+                final open? => () => open(post.recruitPostId),
+                null => null,
+              },
             );
-          }
-          final post = items[index];
-          return RecruitPostCard(
-            key: ValueKey('recruitFavorite_${post.recruitPostId}'),
-            post: post,
-            today: today,
-            onFavorite: () => viewModel.toggleFavorite(post.recruitPostId),
-            onTap: switch (onOpenPost) {
-              final open? => () => open(post.recruitPostId),
-              null => null,
-            },
-          );
-        },
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _footer(BuildContext context) {
+    if (state.loadingMore) {
+      return const Padding(
+        padding: EdgeInsets.all(AppSpacing.x4),
+        child: LoadingView(),
+      );
+    }
+    if (state.loadMoreFailed) {
+      return Center(
+        child: AppButton(
+          key: RecruitFavoriteListBody.loadMoreRetryKey,
+          label: '더 불러오기',
+          onPressed: viewModel.retryLoadMore,
+          variant: AppButtonVariant.weak,
+          size: AppButtonSize.medium,
+        ),
+      );
+    }
+    // 다음 페이지가 오기 전(스크롤 전)에는 비워 둔다. 끝에서만 안내한다.
+    if (state.hasNext) return const SizedBox.shrink();
+    return Text(
+      '마감된 공고도 목록에 남아요.',
+      textAlign: TextAlign.center,
+      style: context.textStyles.caption1Regular.copyWith(
+        color: context.colors.labelNeutral,
       ),
     );
   }

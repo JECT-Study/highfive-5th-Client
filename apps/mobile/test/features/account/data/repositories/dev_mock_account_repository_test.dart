@@ -10,9 +10,7 @@ class _LiveRepository implements AccountRepository {
   @override
   Future<WithdrawalCheck> checkWithdrawal() async {
     checkCalls++;
-    return const WithdrawalCheck(
-      deletedBands: [(id: 7, name: 'live', teammateCount: 0)],
-    );
+    return const WithdrawalCheck(deletedBands: [(id: 7, name: 'live')]);
   }
 
   @override
@@ -32,6 +30,18 @@ void main() {
     final result = await check(DevAccountScenario.blocked);
 
     expect(result.blocked, isTrue);
+    expect(result.leaderBlockers, hasLength(1));
+  });
+
+  test('concert는 위임 없이 공연·환불 이유로 막는다', () async {
+    final result = await check(DevAccountScenario.concert);
+
+    expect(result.blocked, isTrue);
+    expect(result.leaderBlockers, isEmpty);
+    expect(result.blockers.map((blocker) => blocker.type), [
+      WithdrawalBlockerType.concertNotEnded,
+      WithdrawalBlockerType.refundPending,
+    ]);
   });
 
   test('solo는 막히지 않고 함께 삭제되는 밴드를 준다', () async {

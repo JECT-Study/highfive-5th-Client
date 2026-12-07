@@ -86,7 +86,7 @@ import 'env.dart';
 ///
 /// [pushReady]는 Firebase를 시작했는지다. 아니면 푸시 없이 앱 안 알림만 쓴다.
 void setupDi(AppEnv env, {bool pushReady = false}) {
-  // 탈퇴 API 미배포: dev MOCK_ACCOUNT면 탈퇴를 흉내 낸다. 모르는 이름이면 여기서 바로 실패한다.
+  // dev MOCK_ACCOUNT면 실제 계정을 지우지 않고 탈퇴를 흉내 낸다. 모르는 이름이면 여기서 바로 실패한다.
   final accountScenario = env.usesAccountMock
       ? DevAccountScenario.values.byName(env.accountMock)
       : null;
@@ -246,12 +246,8 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
     ..registerLazySingleton<RecruitPostListRepository>(
       () => RemoteRecruitPostListRepository(getIt<RecruitPostService>()),
     )
-    // 찜 목록 API가 없다. dev는 예시 공고를 메모리로 보이고, prod는 읽기 실패다(라우터가 입구를 숨긴다).
-    // 예시 공고 ID는 음수라 공고 상세가 서버로 보내지 않는다.
     ..registerLazySingleton<RecruitFavoriteRepository>(
-      () => env.isDev
-          ? FakeRecruitFavoriteRepository()
-          : UnavailableRecruitFavoriteRepository(),
+      () => RemoteRecruitFavoriteRepository(getIt<RecruitPostService>()),
     )
     ..registerLazySingleton(() => HostBandService(getIt<Dio>()))
     ..registerLazySingleton(

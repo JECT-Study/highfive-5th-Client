@@ -30,6 +30,30 @@ class RemoteBandProfileRepository implements BandProfileRepository {
       if (error case ApiException(code: 'BAND_004')) return null;
       throw BandFailure(_reasonOf(error), error);
     }
+    return _toModel(dto);
+  }
+
+  @override
+  Future<BandProfile> delegateLeader(int bandId, int userId) =>
+      _manage(() => _service.delegateLeader(bandId, userId));
+
+  @override
+  Future<BandProfile> removeMember(int bandId, int userId) =>
+      _manage(() => _service.removeMember(bandId, userId));
+
+  /// 위임·내보내기. 대표자가 아님(`AUTH_005`)·이미 없는 팀원(`BAND_005`)·없는 밴드(`BAND_004`)는
+  /// 화면이 프로필을 다시 읽어 서버 상태를 보이므로 따로 나누지 않는다.
+  Future<BandProfile> _manage(Future<BandProfileDto> Function() call) async {
+    final BandProfileDto dto;
+    try {
+      dto = await call();
+    } on AppException catch (error) {
+      throw BandFailure(_reasonOf(error), error);
+    }
+    return _toModel(dto);
+  }
+
+  Future<BandProfile> _toModel(BandProfileDto dto) async {
     final options = await _bands.fetchOptions();
     return BandProfile(
       bandId: dto.bandId,
@@ -48,6 +72,7 @@ class RemoteBandProfileRepository implements BandProfileRepository {
       region: await _regionLabel(dto, options.regions),
       intro: dto.introduction?.trim() ?? '',
       isMyBand: dto.isMyBand,
+      amLeader: dto.myRole == 'LEADER',
       inviteCode: dto.inviteCode,
       media: [
         for (final url in dto.photos) BandMedia.photo(imageUrl: url),

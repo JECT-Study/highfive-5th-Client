@@ -143,6 +143,31 @@ class RecruitPostService {
     }
   }
 
+  /// 내 찜 목록 한 페이지(최근 찜 순). [page]는 1부터. 마감 공고는 남고 삭제된 공고는 빠진다.
+  /// 응답 모양은 공고 목록과 같다. 실패는 [RecruitPostErrorDto]로 던진다.
+  Future<RecruitPostListDto> fetchFavorites({
+    required int page,
+    required int size,
+  }) async {
+    try {
+      final response = await _dio.get<Object?>(
+        '/api/v1/users/me/recruit-post-favorites',
+        queryParameters: {'page': page, 'size': size},
+        options: Options(followRedirects: false),
+      );
+      if (response.data case {'data': final Map<String, dynamic> data}) {
+        return RecruitPostListDto.fromJson(data);
+      }
+      throw const FormatException('찜 목록 응답이 계약과 다릅니다.');
+    } on DioException catch (error) {
+      throw RecruitPostErrorDto(mapDioException(error));
+    } on TypeError catch (error) {
+      throw RecruitPostErrorDto(UnknownApiException(error));
+    } on FormatException catch (error) {
+      throw RecruitPostErrorDto(UnknownApiException(error));
+    }
+  }
+
   /// 공연 지역 선택지 (`GET /api/v1/codes?types=REGION`, 시·도 단위).
   /// 실패는 [RecruitPostErrorDto]로 던진다.
   Future<List<({String code, String name})>> fetchRegions() async {
