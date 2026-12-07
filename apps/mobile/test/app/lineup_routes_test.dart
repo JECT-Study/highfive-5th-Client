@@ -152,7 +152,7 @@ void main() {
       container.read(routerProvider).state.uri.path,
       AppRoutes.showLineupOf(1),
     );
-    expect(tester.widget<LineupView>(find.byType(LineupView)).readOnly, isTrue);
+    expect(find.byKey(LineupView.dragHandleKey(3)), findsNothing);
     expect(find.byType(SetlistView), findsNothing);
     expect(repository.fetchedSetlists, isEmpty);
   });

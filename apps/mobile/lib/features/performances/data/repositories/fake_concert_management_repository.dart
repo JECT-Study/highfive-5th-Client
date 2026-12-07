@@ -52,6 +52,13 @@ class FakeConcertManagementRepository implements ConcertManagementRepository {
     }
   }
 
+  /// 전체 팀 ID가 필요한 쓰기를 할 때 현재 세션에서 팀을 모두 볼 수 있는지 검사한다.
+  @protected
+  bool canSeeAllTeams(int concertId, Set<int> bandIds) =>
+      active &&
+      !_deletedIds.contains(concertId) &&
+      !(_removedBandIds[concertId]?.any(bandIds.contains) ?? false);
+
   @override
   Future<ConcertDetail> fetchDetail(int concertId) async {
     checkAvailable(concertId);

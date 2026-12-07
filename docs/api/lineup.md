@@ -1,6 +1,6 @@
 # 라인업과 셋리스트 (JECT-165)
 
-2026년 12월 3일 dev Swagger에는 라인업 조회가 공개됐다. 공연 정보 탭의 **라인업 보기**에서 실제 공연의 팀·곡 미리보기와 남은 자리를 조회한다. 순서 저장, 팀 셋리스트 조회·저장, 곡 검색은 Notion 초안이며 명시적 개발용 공연에서만 미리 볼 수 있다. [Notion 라인업 조회](https://app.notion.com/p/e5cf857a78dc82378a7381f95aa89d26) · [개발 서버 Swagger](https://dev-api.highfive-app.link/swagger-ui/index.html)
+공연에 참여한 팀원은 공연 정보 탭의 **라인업 보기**에서 팀 카드를 길게 눌러 공연 순서를 바꿀 수 있다. 저장 후 서버 목록을 다시 읽는다. 팀별 셋리스트 전체 조회·저장과 곡 검색은 개발 목업에서만 사용할 수 있다. [서버 PR #61](https://github.com/JECT-Study/highfive-5th-Server/pull/61) · [개발 서버 Swagger](https://dev-api.highfive-app.link/swagger-ui/index.html)
 
 | 작업 | 계약 | 앱 동작 |
 | --- | --- | --- |

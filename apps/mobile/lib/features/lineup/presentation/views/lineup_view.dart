@@ -9,6 +9,7 @@ import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/show/show_lineup_item.dart';
 import '../../../../shared/widgets/show/show_meta_text.dart';
 import '../../models/lineup.dart';
+import '../providers/lineup_providers.dart';
 import '../view_models/lineup_view_models.dart';
 import '../widgets/lineup_feedback.dart';
 import '../widgets/lineup_formats.dart';
@@ -16,18 +17,16 @@ import '../widgets/lineup_slot_settings.dart';
 
 /// 공연 라인업 (Figma 정보 탭 라인업 블록 `2220:137235`, 화면 `3팀 모집, 1팀 들어온 상태` 2217:123232).
 ///
-/// 서버가 정한 순서로 팀과 셋리스트 미리보기를 보여준다. 목업에서는 순서 편집과 전체 셋리스트도 열 수 있다.
+/// 조회한 참여 팀을 길게 눌러 순서를 바꾼다. 팀별 설정과 전체 셋리스트는 지원하는 공연에서만 연다.
 class LineupView extends ConsumerStatefulWidget {
   const LineupView({
     super.key,
     required this.concertId,
     required this.onOpenSetlist,
     this.onExit,
-    this.readOnly = false,
   });
 
   final int concertId;
-  final bool readOnly;
   final VoidCallback? onExit;
 
   /// 팀 카드를 눌렀다. 셋리스트 화면이 닫힐 때 끝나는 Future를 돌려준다 (그동안 다시 열지 않는다).
@@ -106,7 +105,10 @@ class _LineupViewState extends ConsumerState<LineupView> {
     int oldIndex,
     int newIndex,
   ) async {
-    if (ref.read(lineupWriteProvider(widget.concertId)).isSaving) return;
+    if (oldIndex == newIndex ||
+        ref.read(lineupWriteProvider(widget.concertId)).isSaving) {
+      return;
+    }
     final moved = [...teams];
     moved.insert(newIndex, moved.removeAt(oldIndex));
     setState(() => _pendingTeams = moved);
@@ -188,11 +190,28 @@ class _LineupViewState extends ConsumerState<LineupView> {
     required bool reloading,
   }) {
     final teams = _pendingTeams ?? lineup.teams;
+    final repository = ref.watch(lineupRepositoryProvider);
+    final canReorder =
+        teams.length > 1 && repository.supportsEditing(widget.concertId);
     return ListView(
       // Figma `Section`: 위아래 20, 머리글과 목록 사이 16
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.x5),
       children: [
         _LineupHeader(teamCount: teams.length, saving: saving),
+        if (canReorder)
+          Padding(
+            padding: const EdgeInsets.only(
+              left: AppSpacing.x5,
+              right: AppSpacing.x5,
+              top: AppSpacing.x1,
+            ),
+            child: Text(
+              '팀 카드를 길게 눌러 공연 순서를 바꿀 수 있어요.',
+              style: context.textStyles.caption1Medium.copyWith(
+                color: context.colors.labelNeutral,
+              ),
+            ),
+          ),
         const SizedBox(height: AppSpacing.x4),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
@@ -207,7 +226,11 @@ class _LineupViewState extends ConsumerState<LineupView> {
                   teams: teams,
                   emptySlotCount: lineup.emptySlotCount,
                   // 저장·다시 불러오기 중에는 순서를 바꾸지 않는다 (ViewModel도 무시한다).
-                  readOnly: widget.readOnly,
+                  canReorder: canReorder,
+                  canEditBand: (bandId) => repository.supportsEditing(
+                    widget.concertId,
+                    bandId: bandId,
+                  ),
                   reorderEnabled: !saving && !reloading,
                   onReorder: (oldIndex, newIndex) =>
                       _reorder(teams, oldIndex, newIndex),
@@ -270,7 +293,8 @@ class _LineupTimeline extends StatelessWidget {
   const _LineupTimeline({
     required this.teams,
     required this.emptySlotCount,
-    required this.readOnly,
+    required this.canReorder,
+    required this.canEditBand,
     required this.reorderEnabled,
     required this.onReorder,
     required this.onOpenSetlist,
@@ -279,7 +303,8 @@ class _LineupTimeline extends StatelessWidget {
 
   final List<LineupTeam> teams;
   final int emptySlotCount;
-  final bool readOnly;
+  final bool canReorder;
+  final bool Function(int bandId) canEditBand;
   final bool reorderEnabled;
   final void Function(int oldIndex, int newIndex) onReorder;
   final ValueChanged<int> onOpenSetlist;
@@ -293,7 +318,7 @@ class _LineupTimeline extends StatelessWidget {
       children: [
         Stack(
           children: [
-            if (readOnly)
+            if (!canReorder)
               Column(
                 key: LineupView.listKey,
                 children: [
@@ -373,6 +398,7 @@ class _LineupTimeline extends StatelessWidget {
   Widget _teamItem(BuildContext context, int index) {
     final team = teams[index];
     final band = team.band;
+    final bandTools = canEditBand(band.bandId);
     final imageUrl = band.profileImageUrl;
     final hiddenSongs = team.setlistTotalCount - team.setlistPreview.length;
     final card = ShowLineupItem(
@@ -386,7 +412,7 @@ class _LineupTimeline extends StatelessWidget {
       setList: team.setlistPreview,
       setListMoreLabel: hiddenSongs > 0 ? '+$hiddenSongs' : null,
       image: imageUrl == null ? null : NetworkImage(imageUrl),
-      onTap: readOnly ? null : () => onOpenSetlist(band.bandId),
+      onTap: bandTools ? () => onOpenSetlist(band.bandId) : null,
     );
     return Padding(
       key: ValueKey(band.bandId),
@@ -399,7 +425,7 @@ class _LineupTimeline extends StatelessWidget {
         children: [
           SizedBox(
             width: _timeColumnWidth,
-            child: readOnly
+            child: !bandTools
                 ? Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.x3_5),
                     child: Text(
@@ -426,7 +452,7 @@ class _LineupTimeline extends StatelessWidget {
                   ),
           ),
           Expanded(
-            child: readOnly
+            child: !canReorder
                 ? card
                 : ReorderableDelayedDragStartListener(
                     key: LineupView.dragHandleKey(band.bandId),

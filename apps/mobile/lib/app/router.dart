@@ -570,7 +570,7 @@ final routerProvider = Provider<GoRouter>(
       notificationPermissionViewModelProvider,
       (_, _) => permissionAsked.value++,
     );
-    bool supportsLineupEditing(int concertId, {int? bandId}) {
+    bool supportsSetlist(int concertId, int bandId) {
       if (env.usesConcertMock && _activeSession(session.value) != null) {
         final concerts = ref.read(sessionConcertRepositoryProvider);
         if (concerts is DevMockConcertSession) {
@@ -1129,7 +1129,6 @@ final routerProvider = Provider<GoRouter>(
               child: LineupRouteScope(
                 child: LineupView(
                   concertId: concertId,
-                  readOnly: !supportsLineupEditing(concertId),
                   onExit: () => _leave(context),
                   onOpenSetlist: (bandId) async {
                     await context.push<void>(
@@ -1149,7 +1148,7 @@ final routerProvider = Provider<GoRouter>(
             }
             final concertId = int.parse(state.pathParameters['showId']!);
             final bandId = int.parse(state.pathParameters['bandId']!);
-            return supportsLineupEditing(concertId, bandId: bandId)
+            return supportsSetlist(concertId, bandId)
                 ? null
                 : AppRoutes.showLineupOf(concertId);
           },

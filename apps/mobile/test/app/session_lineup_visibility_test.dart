@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/app/concert_lineup_session.dart';
 import 'package:highfive/app/concert_session_scope.dart';
 import 'package:highfive/app/di.dart';
 import 'package:highfive/app/env.dart';
@@ -13,7 +14,10 @@ import 'package:highfive/core/error/app_exception.dart';
 import 'package:highfive/core/storage/secure_store.dart';
 import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
+import 'package:highfive/features/lineup/data/services/lineup_service.dart';
 import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_management_providers.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -52,6 +56,54 @@ Matcher _throwsCode(String code) =>
     throwsA(isA<ApiException>().having((error) => error.code, 'code', code));
 
 void main() {
+  test('나중에 보낸 조회가 권한 거절이면 먼저 보낸 라인업 응답으로 편집이 다시 켜지지 않는다', () async {
+    final firstArrived = Completer<void>();
+    final resumeFirst = Completer<void>();
+    var deny = false;
+    final http = ConcertHttpAdapter((request) {
+      expect(request.method, 'GET');
+      return deny
+          ? concertResponse(null, status: 403, code: 'AUTH_005')
+          : concertResponse(_lineupData);
+    });
+    final dio = Dio(BaseOptions(baseUrl: 'https://fixture.invalid'))
+      ..httpClientAdapter = http
+      ..interceptors.add(
+        InterceptorsWrapper(
+          onResponse: (response, handler) async {
+            if (!firstArrived.isCompleted) {
+              firstArrived.complete();
+              await resumeFirst.future;
+            }
+            handler.next(response);
+          },
+        ),
+      );
+    addTearDown(() => dio.close(force: true));
+    final session = ConcertLineupSession(
+      FakeConcertRepository(),
+      FakeConcertParticipantsRepository(),
+      LineupService(dio),
+    );
+    addTearDown(session.endSession);
+    final lineup = session.lineup;
+    final old = lineup.getLineup(_id);
+    await firstArrived.future;
+    deny = true;
+    try {
+      await expectLater(lineup.getLineup(_id), _throwsCode('AUTH_005'));
+    } finally {
+      resumeFirst.complete();
+    }
+    await old;
+    expect(lineup.supportsEditing(_id), isFalse);
+    await expectLater(
+      lineup.saveLineup(_id, [21, 9]),
+      _throwsCode('CONCERT_014'),
+    );
+    expect(http.requests, hasLength(2));
+  });
+
   for (final (flavor, mock) in [
     (Flavor.dev, false),
     (Flavor.prod, false),
@@ -79,6 +131,10 @@ void main() {
       );
       addTearDown(() => getIt.reset());
       final http = ConcertHttpAdapter((request) {
+        if (request.method == 'PUT') {
+          expect(request.path, '$_path/lineup');
+          return concertResponse({});
+        }
         expect(request.method, 'GET');
         return switch (request.path) {
           '$_path/lineup' => concertResponse(_lineupData),
@@ -111,8 +167,44 @@ void main() {
       final lineup = accountA.read(lineupRepositoryProvider);
       final management = accountA.read(concertManagementRepositoryProvider);
       await tester.runAsync(() async {
+        expect(lineup.supportsEditing(_id), isFalse);
+        await lineup.getLineup(_id);
+        expect(lineup.supportsEditing(_id), isTrue);
+        expect(lineup.supportsEditing(_id, bandId: 9), isFalse);
+        final callsBeforeSave = http.requests.length;
+        for (final invalid in [
+          [9],
+          [9, 9],
+          [9, 14],
+        ]) {
+          await expectLater(
+            lineup.saveLineup(_id, invalid),
+            _throwsCode('CONCERT_014'),
+          );
+        }
+        expect(http.requests, hasLength(callsBeforeSave));
+        await lineup.saveLineup(_id, [21, 9]);
+        expect(http.requests.last.method, 'PUT');
+        expect(http.bodies.last, {
+          'bandIds': [21, 9],
+        });
+
         await management.removeBand(_id, 21);
+        expect(lineup.supportsEditing(_id), isFalse);
+        final afterHide = http.requests.length;
+        await expectLater(
+          lineup.saveLineup(_id, [21, 9]),
+          _throwsCode('CONCERT_014'),
+        );
+        expect(http.requests, hasLength(afterHide));
         final filtered = await lineup.getLineup(_id);
+        expect(lineup.supportsEditing(_id), isFalse);
+        final filteredCalls = http.requests.length;
+        await expectLater(
+          lineup.saveLineup(_id, [9]),
+          _throwsCode('CONCERT_014'),
+        );
+        expect(http.requests, hasLength(filteredCalls));
         expect(filtered.teams.map((team) => team.band.bandId), [9]);
         expect(filtered.emptySlotCount, 3);
         final roster = await management.fetchParticipants(_id);
@@ -145,6 +237,10 @@ void main() {
         await lateRead;
         final calls = http.requests.length;
         await expectLater(lineup.getLineup(_id), _throwsCode('CONCERT_001'));
+        await expectLater(
+          lineup.saveLineup(_id, [9]),
+          _throwsCode('CONCERT_001'),
+        );
         expect(http.requests, hasLength(calls));
       });
       await accountA
@@ -155,8 +251,13 @@ void main() {
       await tester.runAsync(() async {
         final calls = http.requests.length;
         await expectLater(lineup.getLineup(_id), _throwsCode('AUTH_005'));
+        await expectLater(
+          lineup.saveLineup(_id, [21, 9]),
+          _throwsCode('AUTH_005'),
+        );
         expect(http.requests, hasLength(calls));
         final restored = await fresh.getLineup(_id);
+        expect(fresh.supportsEditing(_id), isTrue);
         expect(restored.teams.map((team) => team.band.bandId), [9, 21]);
         expect(restored.emptySlotCount, 2);
       });

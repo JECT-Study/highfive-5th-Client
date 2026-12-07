@@ -10,7 +10,8 @@ class NetworkLineupRepository implements LineupRepository {
   final LineupService _service;
 
   @override
-  bool supportsEditing(int concertId, {int? bandId}) => false;
+  bool supportsEditing(int concertId, {int? bandId}) =>
+      concertId > 0 && bandId == null;
 
   @override
   Future<Lineup> getLineup(int concertId) async =>
