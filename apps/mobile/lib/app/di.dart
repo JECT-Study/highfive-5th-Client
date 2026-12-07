@@ -64,6 +64,8 @@ import '../features/notifications/data/repositories/push_token_repository.dart';
 import '../features/schedules/data/repositories/schedule_repository.dart';
 import '../features/schedules/data/services/schedule_service.dart';
 import '../features/ticketing/data/repositories/booking_management_repository.dart';
+import '../features/entry/data/repositories/live_entry_repository.dart';
+import '../features/entry/data/services/live_entry_service.dart';
 import '../features/ticketing/data/repositories/live_ticket_page_repository.dart';
 import '../features/ticketing/data/repositories/live_ticket_sales_repository.dart';
 import '../features/ticketing/data/services/booking_management_service.dart';
@@ -210,6 +212,8 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
     ..registerFactory(
       () => LiveTicketSalesRepository(getIt<LiveTicketSalesService>()),
     )
+    ..registerLazySingleton(() => LiveEntryService(getIt<Dio>()))
+    ..registerFactory(() => LiveEntryRepository(getIt<LiveEntryService>()))
     ..registerLazySingleton(() => LiveTicketPageService(getIt<Dio>()))
     ..registerFactory<LiveTicketPageRepository>(
       () => RemoteLiveTicketPageRepository(getIt<LiveTicketPageService>()),
