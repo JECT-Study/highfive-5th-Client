@@ -7,6 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:highfive/app/router.dart';
 import 'package:highfive/app/routes.dart';
+import 'package:highfive/features/entry/data/repositories/live_entry_repository.dart';
+import 'package:highfive/features/entry/data/services/live_entry_service.dart';
+import 'package:highfive/features/entry/presentation/providers/live_entry_providers.dart';
+import 'package:highfive/features/entry/presentation/views/live_concert_entry_view.dart';
 import 'package:highfive/features/performances/data/repositories/concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/dev_mock_concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
@@ -77,6 +81,7 @@ Future<GoRouter> _pumpRouter(
   ConcertRepository? concerts,
   FakeConcertParticipantsRepository? participants,
   LiveTicketPageRepository? tickets,
+  LiveEntryRepository? entry,
   bool usesConcertMock = false,
 }) async {
   final router = GoRouter(
@@ -99,6 +104,7 @@ Future<GoRouter> _pumpRouter(
         concertParticipantsRepositoryProvider.overrideWithValue(
           participants ?? FakeConcertParticipantsRepository(),
         ),
+        if (entry != null) liveEntryRepositoryProvider.overrideWithValue(entry),
         if (tickets != null)
           liveTicketPageRepositoryProvider.overrideWithValue(tickets),
       ],
@@ -197,6 +203,86 @@ void main() {
     expect(http.requests.map((req) => (req.method, req.path)), [
       ('GET', '/api/v1/concerts/${sample.concertId}/ticket-page'),
     ]);
+  });
+
+  testWidgets('티켓에서 현장 입장을 열고 권한이 거절되면 스캔을 숨기며 돌아올 때 티켓을 다시 조회한다', (
+    tester,
+  ) async {
+    final sample = FakeConcertRepository.sample;
+    final id = sample.concertId;
+    final http = ConcertHttpAdapter((request) {
+      if (request.path.endsWith('/entry/status')) {
+        return concertResponse(null, status: 403, code: 'AUTH_005');
+      }
+      if (request.path.endsWith('/ticket-page')) {
+        return concertResponse({
+          'ticketPageId': 3,
+          'slug': 'entry-test',
+          'status': 'SELLING',
+          'price': null,
+          'free': true,
+          'salesLimit': 10,
+          'appliedCount': 1,
+          'paidCount': 1,
+          'remainingCount': 9,
+          'canManage': false,
+          'autoClosesAt': '2030-12-07T18:00:00',
+          'cancelDeadline': '2030-12-06T18:00:00',
+        });
+      }
+      throw StateError('예상하지 않은 요청');
+    });
+    final dio = Dio(BaseOptions(baseUrl: 'https://concert.test'))
+      ..httpClientAdapter = http;
+    addTearDown(() => dio.close(force: true));
+    final router = await _pumpRouter(
+      tester,
+      initialLocation: AppRoutes.showOf('$id'),
+      concerts: FakeConcertRepository(concerts: [sample]),
+      extra: [concertEntryRoute()],
+      tickets: RemoteLiveTicketPageRepository(LiveTicketPageService(dio)),
+      entry: LiveEntryRepository(LiveEntryService(dio)),
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppTabList),
+        matching: find.text(ConcertPageTab.tickets.label),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final open = find.byKey(const ValueKey('concertTicket_openEntry'));
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(find.byType(LiveConcertEntryView), findsOneWidget);
+    expect(find.byKey(const ValueKey('live_entry_scan')), findsNothing);
+    expect(
+      http.requests.where((r) => r.path.endsWith('/entry/status')),
+      hasLength(1),
+    );
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(ConcertTicketTab), findsOneWidget);
+    expect(
+      http.requests.where((r) => r.path.endsWith('/ticket-page')),
+      hasLength(2),
+    );
+    expect(http.requests.every((r) => r.method == 'GET'), isTrue);
+  });
+
+  testWidgets('잘못된 공연 및 개발 예시의 입장 경로는 실제 입장 현황을 조회하지 않는다', (tester) async {
+    final router = await _pumpRouter(
+      tester,
+      initialLocation: AppRoutes.showEntryOf('0'),
+      extra: [concertEntryRoute(usesConcertMock: true)],
+    );
+    expect(find.byKey(_homeKey), findsOneWidget);
+    router.go(
+      AppRoutes.showEntryOf('${DevMockConcertRepository.mockConcertId}'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(_homeKey), findsOneWidget);
+    expect(find.byType(LiveConcertEntryView), findsNothing);
   });
 
   testWidgets('개발용 예시 공연에는 실제 티켓 관리 탭이 없다', (tester) async {

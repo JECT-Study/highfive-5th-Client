@@ -13,8 +13,12 @@ import '../../../../shared/widgets/loading_view.dart';
 import '../../models/live_ticket_page.dart';
 import '../../models/ticket_sales_status.dart';
 import '../providers/live_ticket_page_providers.dart';
+import '../view_models/live_booking_view_model.dart';
 import '../view_models/live_ticket_page_view_model.dart';
+import '../view_models/live_ticket_sales_view_model.dart';
 import '../widgets/concert_ticket_create_form.dart';
+import '../widgets/live_ticket_sales_controls.dart';
+import 'live_booking_management.dart';
 
 /// 공연에 참여하는 팀이 조회하고, 페이지가 없으면 주최 대표자가 등록한다.
 class ConcertTicketTab extends ConsumerWidget {
@@ -24,12 +28,14 @@ class ConcertTicketTab extends ConsumerWidget {
     required this.isHostLeader,
     this.performDate,
     this.startTime,
+    this.onOpenEntry,
   });
 
   final int concertId;
   final bool isHostLeader;
   final String? performDate;
   final String? startTime;
+  final Future<void> Function()? onOpenEntry;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -39,7 +45,8 @@ class ConcertTicketTab extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.x5),
       child: page.when(
-        skipLoadingOnRefresh: false,
+        // 판매·입금 후 같은 페이지를 다시 읽는 동안 명단의 스크롤을 유지한다.
+        skipLoadingOnRefresh: page.asData?.value != null,
         loading: () =>
             const LoadingView(key: ValueKey('concertTicket_loading')),
         error: (error, _) => switch (error) {
@@ -57,7 +64,58 @@ class ConcertTicketTab extends ConsumerWidget {
           ),
         },
         data: (page) {
-          if (page != null) return _PublishedTicket(page: page);
+          if (page != null) {
+            void refreshBookings() {
+              if (!context.mounted ||
+                  !identical(
+                    repository,
+                    ref.read(liveTicketPageRepositoryProvider),
+                  )) {
+                return;
+              }
+              ref.invalidate(liveBookingProvider(concertId));
+              ref.invalidate(liveBookingSummaryProvider(concertId));
+            }
+
+            return Column(
+              key: ValueKey((concertId, repository, page.ticketPageId)),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppSpacing.x4,
+              children: [
+                _PublishedTicket(page: page),
+                if (onOpenEntry case final open?)
+                  AppButton(
+                    key: const ValueKey('concertTicket_openEntry'),
+                    label: '현장 입장 관리',
+                    variant: AppButtonVariant.weak,
+                    onPressed: () async {
+                      await open();
+                      if (!context.mounted ||
+                          !identical(
+                            repository,
+                            ref.read(liveTicketPageRepositoryProvider),
+                          )) {
+                        return;
+                      }
+                      refreshBookings();
+                      ref.invalidate(provider);
+                    },
+                  ),
+                LiveTicketSalesControls(
+                  concertId: concertId,
+                  page: page,
+                  performDate: performDate,
+                  startTime: startTime,
+                  onManagementChanged: refreshBookings,
+                ),
+                _BookingSection(
+                  key: ValueKey((page.accountOwner?.userId, page.canManage)),
+                  concertId: concertId,
+                  canManageSales: page.canManage,
+                ),
+              ],
+            );
+          }
           if (!isHostLeader) {
             return const EmptyView.inline(message: '아직 티켓 신청 페이지가 없어요.');
           }
@@ -241,5 +299,47 @@ class _PublishedTicket extends StatelessWidget {
     final date = instant.toUtc().add(const Duration(hours: 9));
     String two(int n) => n.toString().padLeft(2, '0');
     return '${date.year}.${two(date.month)}.${two(date.day)} ${two(date.hour)}:${two(date.minute)} (한국 시간)';
+  }
+}
+
+class _BookingSection extends ConsumerStatefulWidget {
+  const _BookingSection({
+    super.key,
+    required this.concertId,
+    required this.canManageSales,
+  });
+
+  final int concertId;
+  final bool canManageSales;
+
+  @override
+  ConsumerState<_BookingSection> createState() => _BookingSectionState();
+}
+
+class _BookingSectionState extends ConsumerState<_BookingSection> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    // 계좌 주인 변경 중에는 이전 계정의 연락처·입금 권한을 사용할 수 없다.
+    final changing =
+        widget.canManageSales &&
+        ref.watch(liveTicketSalesProvider(widget.concertId)).isLoading;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.x3,
+      children: [
+        AppButton(
+          key: const ValueKey('live_booking_toggle'),
+          label: _expanded ? '관객 명단·집계 닫기' : '관객 명단·집계 보기',
+          variant: AppButtonVariant.weak,
+          onPressed: changing
+              ? null
+              : () => setState(() => _expanded = !_expanded),
+        ),
+        if (_expanded && !changing)
+          LiveBookingManagement(concertId: widget.concertId),
+      ],
+    );
   }
 }
