@@ -1,12 +1,18 @@
 import '../../models/band_profile.dart';
 
-/// 밴드 프로필을 읽는다. 실패는 `BandFailure`로 던진다 (`network`·`unknown`…, docs/api/band-profile.md).
+/// 밴드 프로필을 읽고, 대표자는 팀원을 관리한다(위임·내보내기). 실패는 `BandFailure`로 던진다 (`network`·`unknown`…, docs/api/band-profile.md).
 ///
 /// 앱은 `RemoteBandProfileRepository`, 테스트는 `FakeBandProfileRepository`를 쓴다.
 abstract interface class BandProfileRepository {
   /// 읽기만 한다. 없는 밴드(해체·잘못된 주소)는 오류가 아니라 null이다. 화면은 '찾을 수 없음'을 보인다.
   /// 내 밴드인지·합류 코드는 서버가 판단해 담아 준다.
   Future<BandProfile?> fetchProfile(int bandId);
+
+  /// 대표자를 팀원 [userId]에게 넘기고 바뀐 프로필을 돌려준다. 되돌릴 수 없다.
+  Future<BandProfile> delegateLeader(int bandId, int userId);
+
+  /// 팀원 [userId]를 내보내고 바뀐 프로필을 돌려준다. 대표자만 할 수 있다.
+  Future<BandProfile> removeMember(int bandId, int userId);
 
   /// 현재 계정이 팀원인 밴드 목록 (마이페이지 `내 밴드`). 없으면 빈 목록이다.
   Future<List<MyBand>> fetchMyBands();

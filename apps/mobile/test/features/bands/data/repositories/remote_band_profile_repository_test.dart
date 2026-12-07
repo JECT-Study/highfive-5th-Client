@@ -45,6 +45,23 @@ class _FakeProfileService extends BandProfileService {
     return profile!;
   }
 
+  /// 위임·내보내기 요청 (`leader:3:7` 꼴).
+  final manageCalls = <String>[];
+
+  @override
+  Future<BandProfileDto> delegateLeader(int bandId, int userId) async {
+    manageCalls.add('leader:$bandId:$userId');
+    if (error case final error?) throw error;
+    return profile!;
+  }
+
+  @override
+  Future<BandProfileDto> removeMember(int bandId, int userId) async {
+    manageCalls.add('remove:$bandId:$userId');
+    if (error case final error?) throw error;
+    return profile!;
+  }
+
   @override
   Future<List<BandCodeDto>> fetchDistricts(String regionCode) async {
     districtFetchCount++;
@@ -72,6 +89,7 @@ BandProfileDto _dto({
   List<BandMemberDto> members = const [],
   String? careerLevel = 'Y1_TO_3',
   String? regionCode = 'SEOUL',
+  String? myRole,
 }) => BandProfileDto(
   bandId: 3,
   name: '새벽세시',
@@ -91,6 +109,7 @@ BandProfileDto _dto({
   members: members,
   isMyBand: true,
   inviteCode: 'K7QX',
+  myRole: myRole,
 );
 
 (RemoteBandProfileRepository, _FakeProfileService) _repository({
@@ -269,5 +288,74 @@ void main() {
     expect(await repository.fetchMyBands(), [
       (bandId: 3, name: '새벽세시', profileImageUrl: null),
     ]);
+  });
+
+  test('내 역할이 LEADER일 때만 대표자로 본다', () async {
+    for (final (role, leader) in [
+      ('LEADER', true),
+      ('MEMBER', false),
+      (null, false),
+    ]) {
+      final (repository, _) = _repository(profile: _dto(myRole: role));
+
+      expect(
+        (await repository.fetchProfile(3))!.amLeader,
+        leader,
+        reason: '$role',
+      );
+    }
+  });
+
+  test('위임·내보내기는 서버에 보내고 바뀐 프로필을 화면 모델로 돌려준다', () async {
+    final (repository, service) = _repository(
+      profile: _dto(
+        myRole: 'MEMBER',
+        members: const [
+          BandMemberDto(
+            userId: 7,
+            nickname: '임선우',
+            profileImageUrl: null,
+            role: 'LEADER',
+            positionCodes: ['DRUM'],
+            positionCustomName: null,
+          ),
+        ],
+      ),
+    );
+
+    final delegated = await repository.delegateLeader(3, 7);
+    await repository.removeMember(3, 8);
+
+    expect(service.manageCalls, ['leader:3:7', 'remove:3:8']);
+    expect(delegated.amLeader, isFalse);
+    expect(delegated.members.single.isLeader, isTrue);
+    expect(delegated.members.single.positions, ['드럼']);
+  });
+
+  test('위임·내보내기 실패는 연결이면 network, 서버 거절이면 unknown이다', () async {
+    for (final (error, reason) in [
+      (const NetworkException(), BandFailureReason.network),
+      (
+        const ApiException(statusCode: 403, code: 'AUTH_005'),
+        BandFailureReason.unknown,
+      ),
+      (
+        const ApiException(statusCode: 404, code: 'BAND_005'),
+        BandFailureReason.unknown,
+      ),
+    ]) {
+      final (repository, _) = _repository(error: error);
+
+      for (final call in [
+        () => repository.delegateLeader(3, 7),
+        () => repository.removeMember(3, 7),
+      ]) {
+        await expectLater(
+          call(),
+          throwsA(isA<BandFailure>().having((f) => f.reason, 'reason', reason)),
+          reason: '$error',
+        );
+      }
+    }
   });
 }

@@ -355,7 +355,7 @@ Figma 아이콘이 없어 Material 아이콘으로 대신한 곳: `ShowActionRow
 | Notice | 여백 12 · 10, 간격 4, 아이콘 24, radius.md | info: background.alternative + Body-1(R) infoForeground, warning: background.warning + Title-2(SB) status.destructive |
 | Dialog | 폭 323, 여백 위 30 · 옆·아래 10, 간격 20, radius.xxl. 안내 띠가 있으면 제목·설명·띠 간격 10, 띠 폭 280 | 제목 Title-1(B) label.normal, 설명 Body-1(M) label.neutral, 빨간 글자 Caption-1(M) status.destructive, 안내 띠 background.alternative + Caption-1(M) label.alternative 가운데 정렬, 뒤 material.dimmer, 버튼은 weak + fill(또는 danger) large |
 | BottomSheet | 여백 위 12 · 옆 20 · 아래 34, 간격 16, 위쪽 radius.xxl, 손잡이 40 × 4 | 바탕 background.normal, 손잡이 line.strong. ModalHeader: 제목 Title-1(B) label.normal, 보조 Body-1(R) label.neutral, 간격 8 |
-| ListRow | 높이 44, 여백 10, 간격 10, 뒤 요소 폭 52 | 글자 Title-2(SB) label.normal |
+| ListRow | 높이 44, 여백 10, 간격 10, 뒤 요소 폭 52 | 글자 Title-2(SB) label.normal. destructive(예: 내보내기)면 글자·앞 아이콘 status.destructive |
 | TabList | 탭 높이 44, 여백 12, 밑줄 2 | 아래 선 line.strong. 고름: Body-1(B) label.strong + 밑줄, 안 고름: Body-1(R) interaction.inactive |
 | Top · IconButton | 높이 56, 여백 6, 버튼 44, 아이콘 24 | 제목 Title-2(B) label.normal |
 | Badge | 지름 20 원 (길어지지 않음, `99+`는 원 안에 맞게 줄임) | 바탕 label.strong, 글자 Tag-1(SB) onEmphasis |

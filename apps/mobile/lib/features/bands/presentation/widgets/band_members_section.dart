@@ -25,7 +25,7 @@ class BandMembersSection extends ConsumerWidget {
 
   final BandProfile profile;
 
-  /// 팀원 줄의 ⋯ (팀원 관리). 기능이 정해지기 전까지 null이고, null이면 ⋯를 그리지 않는다.
+  /// 팀원 줄의 ⋯ (대표자 위임·내보내기). 대표자가 아니거나 처리 중이면 null이고, null이면 ⋯를 그리지 않는다.
   /// 내 밴드의 대표자가 아닌 줄에만 붙는다 (Figma).
   final ValueChanged<BandMember>? onMemberMenu;
 

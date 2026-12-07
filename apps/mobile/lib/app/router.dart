@@ -650,6 +650,11 @@ final routerProvider = Provider<GoRouter>(
     ref.listen(chatSessionGateProvider, (previous, open) {
       if (previous == true && !open) clearConcertCreationSession();
     }, fireImmediately: true);
+    // 대표자 위임·내보내기 뒤에는 공연 만들기의 주최 밴드 목록만 다시 받는다 (로컬 미리보기는 그대로).
+    ref.listen(bandMembersRevisionProvider, (_, _) {
+      final bands = ref.read(hostBandRepositoryProvider);
+      if (bands is RemoteHostBandRepository) bands.clearSession();
+    });
     ref.listen(sessionProvider, (previous, next) {
       final previousToken = _activeSession(previous)?.accessToken;
       final nextToken = _activeSession(next)?.accessToken;

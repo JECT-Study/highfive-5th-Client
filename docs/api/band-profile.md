@@ -71,7 +71,8 @@ Authorization: Bearer {accessToken}
 | `snsLinks` | `snsLinks` | 칩 글자를 주소에서 만든다(아래) |
 | `isMyBand`·`inviteCode` | 같은 이름 | 그대로. 앱은 팀원 목록으로 권한을 추정하지 않는다 |
 | (없음) | `concerts` | 빈 목록 → `우리 밴드 공연` 섹션 숨김 |
-| `memberCount`·`myRole`·`positionCodes`(밴드 편성) | 안 씀 | 아래 "PR에 적을 것" |
+| `myRole` | `BandProfile.amLeader` (`LEADER`일 때만 true) | 대표자만 팀원 ⋯ 메뉴를 본다 (JECT-208) |
+| `memberCount`·`positionCodes`(밴드 편성) | 안 씀 | 아래 "PR에 적을 것" |
 
 SNS 칩 글자: `instagram.com/아이디`·`x.com/아이디`·`twitter.com/아이디` → `@아이디`,
 첫 경로가 `@`로 시작하면(유튜브·틱톡·스레드) 그대로, 그 밖은 도메인(`www.` 제외), 주소가 아니면 받은 글자.
@@ -93,6 +94,22 @@ SNS 칩 글자: `instagram.com/아이디`·`x.com/아이디`·`twitter.com/아�
 | 그 외 | - | 서버 오류 | `BandFailure.unknown` → 안내와 다시 시도 |
 
 선택지·시·군·구 조회가 실패해도 같은 `BandFailure`로 화면 전체가 다시 시도 상태가 된다.
+
+## 팀원 관리 (JECT-208)
+
+내 밴드 프로필에서 대표자가 팀원 ⋯ → 시트(Figma 1439:11648) → 확인 팝업(위임 1439:11867, 내보내기 1477:7499) 순서로 쓴다. 문구는 Figma를 따른다.
+
+| 요청 | 하는 일 | 응답 |
+| --- | --- | --- |
+| `PUT /api/v1/bands/{bandId}/leader` body `{ "userId": 7 }` | 대표자를 넘긴다. 나는 팀원이 되고 되돌릴 수 없다. 주최 대표자·채팅 입력 권한도 넘어간다 | 바뀐 밴드 프로필 (조회와 같은 형태) |
+| `DELETE /api/v1/bands/{bandId}/members/{memberUserId}` | 팀원을 밴드와 참여 중인 공연에서 뺀다. 다시 들어오려면 방 코드로 합류 | 바뀐 밴드 프로필 |
+
+오류: `AUTH_005`(대표자 아님, 403), `BAND_004`(없는 밴드, 404), `BAND_005`(이 밴드 팀원 아님, 404), `BAND_006`(자기 자신, 400), `COMMON_004`(userId 누락).
+
+앱 처리:
+- 한 번에 하나만 보낸다. 처리 중에는 ⋯를 막는다.
+- 성공하거나 서버가 거절하면(`network` 말고 모두) 프로필·마이페이지 내 밴드를 다시 읽어 서버 상태를 보인다. 공연 만들기의 주최 밴드 목록도 다시 받는다. 연결 실패면 바뀐 게 없으니 그대로 두고 안내만 한다.
+- 화면을 닫은 사이 끝나도 다시 읽기는 한다 (`bandMembersRevisionProvider`).
 
 ## 내 밴드 목록
 
@@ -124,3 +141,12 @@ Authorization: Bearer {accessToken}
 4. **헤더 `팀원 N명`은 실제 합류 인원(`members` 수)이다.** 응답의 `memberCount`(만들 때 입력한 수)는 쓰지 않는다. 기획 확인 필요.
 5. 밴드 편성(`positionCodes`·`positionCustomName`)과 `myRole`은 이 화면 Figma에 자리가 없어 화면에 쓰지 않는다.
 6. 팀원 닉네임이 null(프로필 만들기 전)이면 `알 수 없음`으로 보인다. 문구 기획 확인 필요.
+
+### JECT-208 (팀원 관리)
+
+- 시트·팝업은 공용 `showAppBottomSheet`·`AppMemberHeader`·`AppListRow`·`AppButton`·`AppDialog`(안내 띠)로 만들었다. `AppListRow`에 `destructive`(빨간 글자·아이콘)를 더했다.
+- 시트의 포지션 태그는 `AppMemberHeader`가 태그 하나라 여러 포지션을 `, `로 이어 보인다.
+- 명세의 "팀원이 없으면 메뉴 비활성 + 위임할 팀원이 없어요"는 ⋯가 대표자 아닌 줄에만 있어 팀원이 없으면 메뉴 자체가 없다. 대신 기존 "아직 함께하는 팀원이 없어요" 상자가 보인다.
+- 새 대표자에게 가는 알림("○○밴드 대표자 권한을 위임받았어요")은 서버가 보낸다. 알림 목록·푸시 API가 아직 없다.
+- 성공 토스트는 Figma에 없어 넣지 않았다 (대표자 배지가 옮겨 가고 목록이 바뀌는 것으로 보인다).
+

@@ -49,6 +49,7 @@ BandProfileDto _$BandProfileDtoFromJson(
       [],
   isMyBand: json['isMyBand'] as bool,
   inviteCode: json['inviteCode'] as String?,
+  myRole: json['myRole'] as String?,
 );
 
 BandMemberDto _$BandMemberDtoFromJson(Map<String, dynamic> json) =>
