@@ -1141,10 +1141,6 @@ final routerProvider = Provider<GoRouter>(
                                 : null,
                             onBrowse: () => context.go(AppRoutes.recruit),
                           ),
-                    onSignOut: () async {
-                      ref.read(chatSessionGateProvider.notifier).close();
-                      await ref.read(sessionProvider.notifier).logout();
-                    },
                     // Figma 내 활동 탭: 내 밴드 아래 24에 내 공연.
                     activity: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,

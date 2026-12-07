@@ -731,14 +731,31 @@ void main() {
     expect(find.byType(HomeView), findsOneWidget);
   });
 
-  testWidgets('마이페이지에서 로그아웃하면 로그인으로 가고, 다시 켜도 로그인이다', (tester) async {
+  testWidgets('마이페이지에는 로그아웃이 없고, 설정에서 로그아웃하면 로그인으로 가고 다시 켜도 로그인이다', (
+    tester,
+  ) async {
     await _start(tester, {SecureStore.accessTokenKey: 'a'});
 
     await tester.tap(find.text('마이페이지').last);
     await tester.pumpAndSettle();
     expect(find.byType(MyPageView), findsOneWidget);
+    expect(find.text('로그아웃'), findsNothing);
 
-    await tester.tap(find.text('로그아웃'));
+    ProviderScope.containerOf(tester.element(find.byType(MyPageView)))
+        .read(routerProvider)
+        .push(AppRoutes.settings);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(SettingsView.signOutKey), 100);
+    await tester.tap(find.byKey(SettingsView.signOutKey));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(AppDialog),
+            matching: find.byType(AppButton),
+          )
+          .last,
+    );
     await tester.pumpAndSettle();
     expect(find.byType(LoginView), findsOneWidget);
 
@@ -1322,7 +1339,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(RecruitFavoriteListBody), findsNothing);
     expect(find.text('저장한 공고'), findsNothing);
-    expect(find.text('로그아웃'), findsOneWidget);
+    expect(find.byType(MyPageView), findsOneWidget);
   });
 
   testWidgets('팀 모집 탭의 저장 아이콘은 마이페이지 저장한 공고 탭을 연다', (tester) async {
@@ -1343,7 +1360,7 @@ void main() {
     await tester.tap(find.text('내 활동'));
     await tester.pumpAndSettle();
     expect(find.byType(RecruitFavoriteListBody), findsNothing);
-    expect(find.text('로그아웃'), findsOneWidget);
+    expect(find.byType(MyPageView), findsOneWidget);
   });
 
   testWidgets('저장한 공고가 없으면 공고 둘러보기로 팀 모집 탭에 간다', (tester) async {
