@@ -89,7 +89,6 @@ import 'package:highfive/features/performances/presentation/providers/concert_cr
 import 'package:highfive/features/performances/presentation/views/concert_creation_view.dart';
 import 'package:highfive/features/performances/presentation/widgets/host_band_picker_sheet.dart';
 import 'package:highfive/features/performances/presentation/widgets/perform_date_sheet.dart';
-import 'package:highfive/features/recruitments/data/repositories/recruit_favorite_repository.dart';
 import 'package:highfive/features/recruitments/presentation/widgets/recruit_favorite_list_body.dart';
 import 'package:highfive/features/recruitments/presentation/views/recruitment_list_view.dart';
 import 'package:highfive/shared/widgets/app_bottom_nav_bar.dart';
@@ -98,6 +97,7 @@ import 'package:highfive/shared/widgets/app_chip.dart';
 
 import '../support/capture.dart';
 import '../features/chat/data/chat_api_stub.dart';
+import '../features/recruitments/fake_recruit_favorite_repository.dart';
 import '../features/recruitments/fake_recruit_post_list_repository.dart';
 import '../helpers/recruit_post_detail_sample.dart';
 
@@ -255,15 +255,6 @@ const _prodEnv = AppEnv(
   googleServerClientId: 'test',
 );
 
-/// 찜 목록 API가 없어 저장한 공고 아이콘·탭은 dev에서만 (예시 공고로) 보인다.
-const _devEnv = AppEnv(
-  flavor: Flavor.dev,
-  apiBaseUrl: 'http://localhost',
-  kakaoNativeAppKey: 'test',
-  googleIosClientId: 'test',
-  googleServerClientId: 'test',
-);
-
 Future<void> _start(
   WidgetTester tester,
   Map<String, String> stored, {
@@ -365,7 +356,7 @@ Future<void> _start(
         // 홈 카드가 여는 공고 상세.
         if (recruitPosts != null)
           recruitPostRepositoryProvider.overrideWithValue(recruitPosts),
-        // 마이페이지 저장한 공고 탭. 찜 목록 API가 없어 메모리 예시를 쓴다.
+        // 마이페이지 저장한 공고 탭. 네트워크 없는 메모리 예시.
         recruitFavoriteRepositoryProvider.overrideWithValue(
           FakeRecruitFavoriteRepository(),
         ),
@@ -1325,25 +1316,19 @@ void main() {
     expect(find.byType(RecruitmentListView), findsOneWidget);
   });
 
-  testWidgets('찜 목록 API가 없어 prod는 저장 아이콘과 저장한 공고 탭을 숨긴다', (tester) async {
+  testWidgets('prod도 저장한 공고 탭을 주소로 바로 연다', (tester) async {
     await _start(tester, {SecureStore.accessTokenKey: 'a'});
-    final router = ProviderScope.containerOf(
-      tester.element(find.byType(HighfiveApp)),
-    ).read(routerProvider)..go(AppRoutes.recruit);
+    ProviderScope.containerOf(tester.element(find.byType(HighfiveApp)))
+        .read(routerProvider)
+        .go(AppRoutes.mySavedPosts);
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('recruitList_favorites')), findsNothing);
-
-    // 주소로 바로 열어도 내 활동만 보인다.
-    router.go(AppRoutes.mySavedPosts);
-    await tester.pumpAndSettle();
-    expect(find.byType(RecruitFavoriteListBody), findsNothing);
-    expect(find.text('저장한 공고'), findsNothing);
-    expect(find.byType(MyPageView), findsOneWidget);
+    expect(find.byType(RecruitFavoriteListBody), findsOneWidget);
+    expect(find.text('오합지졸2'), findsOneWidget);
   });
 
   testWidgets('팀 모집 탭의 저장 아이콘은 마이페이지 저장한 공고 탭을 연다', (tester) async {
-    await _start(tester, {SecureStore.accessTokenKey: 'a'}, env: _devEnv);
+    await _start(tester, {SecureStore.accessTokenKey: 'a'});
     final router = ProviderScope.containerOf(
       tester.element(find.byType(HighfiveApp)),
     ).read(routerProvider)..go(AppRoutes.recruit);
@@ -1364,17 +1349,14 @@ void main() {
   });
 
   testWidgets('저장한 공고가 없으면 공고 둘러보기로 팀 모집 탭에 간다', (tester) async {
-    await _start(tester, {SecureStore.accessTokenKey: 'a'}, env: _devEnv);
+    await _start(tester, {SecureStore.accessTokenKey: 'a'});
     final container = ProviderScope.containerOf(
       tester.element(find.byType(HighfiveApp)),
     );
     final favorites = container.read(recruitFavoriteRepositoryProvider);
-    // 메모리 저장소는 실제 지연(Future.delayed)을 쓴다. 테스트 시계 밖에서 비운다.
-    await tester.runAsync(() async {
-      for (final post in await favorites.fetchFavorites()) {
-        await favorites.setFavorite(post.recruitPostId, favorite: false);
-      }
-    });
+    for (final post in (await favorites.fetchFavorites(page: 1)).items) {
+      await favorites.setFavorite(post.recruitPostId, favorite: false);
+    }
     container.read(routerProvider).go(AppRoutes.mySavedPosts);
     await tester.pumpAndSettle();
 
