@@ -246,12 +246,8 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
     ..registerLazySingleton<RecruitPostListRepository>(
       () => RemoteRecruitPostListRepository(getIt<RecruitPostService>()),
     )
-    // 찜 목록 API가 없다. dev는 예시 공고를 메모리로 보이고, prod는 읽기 실패다(라우터가 입구를 숨긴다).
-    // 예시 공고 ID는 음수라 공고 상세가 서버로 보내지 않는다.
     ..registerLazySingleton<RecruitFavoriteRepository>(
-      () => env.isDev
-          ? FakeRecruitFavoriteRepository()
-          : UnavailableRecruitFavoriteRepository(),
+      () => RemoteRecruitFavoriteRepository(getIt<RecruitPostService>()),
     )
     ..registerLazySingleton(() => HostBandService(getIt<Dio>()))
     ..registerLazySingleton(
