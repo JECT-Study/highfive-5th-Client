@@ -51,6 +51,7 @@ import '../features/performances/data/repositories/my_concerts_repository.dart';
 import '../features/performances/data/services/concert_detail_service.dart';
 import '../features/performances/data/services/concert_creation_service.dart';
 import '../features/performances/data/services/host_band_service.dart';
+import '../features/performances/data/services/my_concerts_service.dart';
 import '../features/performances/data/services/concert_edit_service.dart';
 import '../features/recruitments/data/repositories/dev_mock_recruit_post_repository.dart';
 import '../features/recruitments/data/repositories/recruit_favorite_repository.dart';
@@ -63,6 +64,14 @@ import '../features/notifications/data/repositories/notification_repository.dart
 import '../features/notifications/data/repositories/push_token_repository.dart';
 import '../features/schedules/data/repositories/schedule_repository.dart';
 import '../features/schedules/data/services/schedule_service.dart';
+import '../features/ticketing/data/repositories/booking_management_repository.dart';
+import '../features/entry/data/repositories/live_entry_repository.dart';
+import '../features/entry/data/services/live_entry_service.dart';
+import '../features/ticketing/data/repositories/live_ticket_page_repository.dart';
+import '../features/ticketing/data/repositories/live_ticket_sales_repository.dart';
+import '../features/ticketing/data/services/booking_management_service.dart';
+import '../features/ticketing/data/services/live_ticket_page_service.dart';
+import '../features/ticketing/data/services/live_ticket_sales_service.dart';
 import '../features/uploads/data/repositories/upload_repository.dart';
 import '../features/uploads/data/services/upload_service.dart';
 import 'concert_lineup_session.dart';
@@ -77,7 +86,7 @@ import 'env.dart';
 ///
 /// [pushReady]는 Firebase를 시작했는지다. 아니면 푸시 없이 앱 안 알림만 쓴다.
 void setupDi(AppEnv env, {bool pushReady = false}) {
-  // 탈퇴 API 미배포: dev MOCK_ACCOUNT면 탈퇴를 흉내 낸다. 모르는 이름이면 여기서 바로 실패한다.
+  // dev MOCK_ACCOUNT면 실제 계정을 지우지 않고 탈퇴를 흉내 낸다. 모르는 이름이면 여기서 바로 실패한다.
   final accountScenario = env.usesAccountMock
       ? DevAccountScenario.values.byName(env.accountMock)
       : null;
@@ -184,8 +193,9 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
       ),
     )
     ..registerLazySingleton<PushTokenRepository>(PendingPushTokenRepository.new)
+    ..registerLazySingleton(() => MyConcertsService(getIt<Dio>()))
     ..registerLazySingleton<MyConcertsRepository>(
-      UnavailableMyConcertsRepository.new,
+      () => RemoteMyConcertsRepository(getIt<MyConcertsService>()),
     )
     ..registerLazySingleton(() => ConcertEditService(getIt<Dio>()))
     ..registerLazySingleton<ConcertEditRepository>(
@@ -196,6 +206,20 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
       () => RemoteRecruitPostRepository(getIt<RecruitPostService>()),
     )
     ..registerLazySingleton(DevMockRecruitPostIds.new)
+    ..registerLazySingleton(() => BookingManagementService(getIt<Dio>()))
+    ..registerFactory(
+      () => BookingManagementRepository(getIt<BookingManagementService>()),
+    )
+    ..registerLazySingleton(() => LiveTicketSalesService(getIt<Dio>()))
+    ..registerFactory(
+      () => LiveTicketSalesRepository(getIt<LiveTicketSalesService>()),
+    )
+    ..registerLazySingleton(() => LiveEntryService(getIt<Dio>()))
+    ..registerFactory(() => LiveEntryRepository(getIt<LiveEntryService>()))
+    ..registerLazySingleton(() => LiveTicketPageService(getIt<Dio>()))
+    ..registerFactory<LiveTicketPageRepository>(
+      () => RemoteLiveTicketPageRepository(getIt<LiveTicketPageService>()),
+    )
     ..registerLazySingleton(() => ScheduleService(getIt<Dio>()))
     ..registerLazySingleton<ScheduleRepository>(
       () => RemoteScheduleRepository(getIt<ScheduleService>()),
@@ -222,12 +246,8 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
     ..registerLazySingleton<RecruitPostListRepository>(
       () => RemoteRecruitPostListRepository(getIt<RecruitPostService>()),
     )
-    // 찜 목록 API가 없다. dev는 예시 공고를 메모리로 보이고, prod는 읽기 실패다(라우터가 입구를 숨긴다).
-    // 예시 공고 ID는 음수라 공고 상세가 서버로 보내지 않는다.
     ..registerLazySingleton<RecruitFavoriteRepository>(
-      () => env.isDev
-          ? FakeRecruitFavoriteRepository()
-          : UnavailableRecruitFavoriteRepository(),
+      () => RemoteRecruitFavoriteRepository(getIt<RecruitPostService>()),
     )
     ..registerLazySingleton(() => HostBandService(getIt<Dio>()))
     ..registerLazySingleton(

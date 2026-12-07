@@ -1,53 +1,41 @@
 import 'package:dio/dio.dart';
 
 import '../../../../core/network/api_error_mapper.dart';
-import '../dto/withdrawal_band_dto.dart';
+import '../dto/withdrawal_check_dto.dart';
 
-/// 탈퇴 확인에 쓰는 서버 호출. 인증 토큰은 공용 Dio의 AuthInterceptor가 붙인다.
-///
-/// 탈퇴 API는 아직 없다 (docs/api/account-withdraw.md).
+/// 탈퇴 확인·탈퇴 서버 호출. 인증 토큰은 공용 Dio의 AuthInterceptor가 붙인다.
 class AccountService {
   AccountService(this._dio);
 
   final Dio _dio;
 
-  Future<List<WithdrawalMyBandDto>> fetchMyBands(
-    CancelToken cancelToken,
-  ) async {
-    final data = await _get('/api/v1/users/me/bands', cancelToken);
-    if (data case {'bands': final List<dynamic> rows}) {
-      return rows
-          .cast<Map<String, dynamic>>()
-          .map(WithdrawalMyBandDto.fromJson)
-          .toList();
-    }
-    throw const FormatException('내 밴드 목록 응답 형식이 올바르지 않습니다.');
-  }
-
-  Future<WithdrawalBandMembersDto> fetchBandMembers(
-    int bandId,
-    CancelToken cancelToken,
-  ) async {
-    final data = await _get('/api/v1/bands/$bandId', cancelToken);
-    if (data case final Map<String, dynamic> band) {
-      return WithdrawalBandMembersDto.fromJson(band);
-    }
-    throw const FormatException('밴드 프로필 응답 형식이 올바르지 않습니다.');
-  }
-
-  Future<Object?> _get(String path, CancelToken cancelToken) async {
+  /// 지금 탈퇴할 수 있는지, 무엇이 막는지, 함께 삭제될 밴드.
+  Future<WithdrawalCheckDto> fetchWithdrawalCheck() async {
     try {
       final response = await _dio.get<Map<String, dynamic>>(
-        path,
-        cancelToken: cancelToken,
+        '/api/v1/users/me/withdrawal-check',
       );
       if ((response.statusCode, response.data) case (
         200,
-        {'status': 200, 'code': 'COMMON_000', 'data': final data},
+        {
+          'status': 200,
+          'code': 'COMMON_000',
+          'data': final Map<String, dynamic> data,
+        },
       )) {
-        return data;
+        return WithdrawalCheckDto.fromJson(data);
       }
-      throw const FormatException('응답 형식이 올바르지 않습니다.');
+      throw const FormatException('탈퇴 확인 응답 형식이 올바르지 않습니다.');
+    } on DioException catch (error) {
+      throw mapDioException(error);
+    }
+  }
+
+  /// 탈퇴한다 (`DELETE /api/v1/users/me`). 서버가 탈퇴 가능 여부를 다시 확인한다.
+  /// 성공 본문은 쓰지 않는다. 2xx면 성공으로 본다.
+  Future<void> withdraw() async {
+    try {
+      await _dio.delete<Object?>('/api/v1/users/me');
     } on DioException catch (error) {
       throw mapDioException(error);
     }

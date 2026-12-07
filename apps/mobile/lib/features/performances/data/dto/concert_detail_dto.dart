@@ -13,6 +13,7 @@ class ConcertDetailDto {
     required this.concertId,
     required this.title,
     required this.genres,
+    this.genreCustomName,
     required this.recruitTeamCount,
     required this.performDate,
     required this.startTime,
@@ -37,6 +38,7 @@ class ConcertDetailDto {
   final int concertId;
   final String title;
   final List<String> genres;
+  final String? genreCustomName;
   final int recruitTeamCount;
   final String? performDate;
   final String? startTime;
@@ -59,6 +61,7 @@ class ConcertDetailDto {
     concertId: concertId,
     title: title,
     genres: List.unmodifiable(genres),
+    genreCustomName: genreCustomName,
     recruitTeamCount: recruitTeamCount,
     performDate: performDate,
     startTime: startTime,

@@ -72,6 +72,7 @@ class ConcertCreationRepository {
         for (final genre in ConcertGenre.values)
           if (draft.genres.contains(genre)) genre.code,
       ],
+      genreCustomName: draft.genreCustomName,
       recruitTeamCount: draft.recruitTeamCount,
       performDate: _isoDate(draft.performDate!),
       rentalFee: draft.rentalFee,

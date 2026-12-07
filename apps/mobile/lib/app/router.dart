@@ -25,6 +25,7 @@ import '../features/chat/presentation/views/chat_list_view.dart';
 import '../features/chat/presentation/views/concert_chat_room_view.dart';
 import '../features/chat/presentation/views/inquiry_chat_view.dart';
 import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
+import '../features/entry/presentation/views/live_concert_entry_view.dart';
 import '../features/entry/presentation/views/entry_demo_view.dart';
 import '../features/home/presentation/views/home_view.dart';
 import '../features/home/presentation/widgets/home_recruiting_section.dart';
@@ -58,6 +59,7 @@ import '../features/recruitments/presentation/widgets/recruit_favorite_list_body
 import '../features/recruitments/presentation/widgets/recruit_post_created_sheet.dart';
 import '../features/ticketing/presentation/providers/ticket_page_providers.dart';
 import '../features/ticketing/presentation/providers/ticket_settings_providers.dart';
+import '../features/ticketing/presentation/views/concert_ticket_tab.dart';
 import '../features/ticketing/presentation/views/ticket_management_preview.dart';
 import '../shared/theme/app_colors.dart';
 import '../shared/theme/app_spacing.dart';
@@ -187,6 +189,8 @@ GoRoute concertShowRoute({
       GoRouter.of(context).configuration,
       AppRoutes.showEdit,
     );
+    final isMockConcert =
+        usesConcertMock && concertId == DevMockConcertRepository.mockConcertId;
     void goHome() => context.go(AppRoutes.home);
     return PopScope(
       canPop: context.canPop(),
@@ -198,8 +202,7 @@ GoRoute concertShowRoute({
         chatAction:
             concertId != null &&
                 !usesChatFake &&
-                !(usesConcertMock &&
-                    concertId == DevMockConcertRepository.mockConcertId) &&
+                !isMockConcert &&
                 hasRoutePath(
                   GoRouter.of(context).configuration,
                   AppRoutes.chatRoom,
@@ -251,6 +254,24 @@ GoRoute concertShowRoute({
             ? (postId) =>
                   context.push<void>(AppRoutes.recruitDetailOf('$postId'))
             : null,
+        ticketTabBuilder: concertId == null || isMockConcert
+            ? null
+            : (concert) => ConcertTicketTab(
+                onOpenEntry:
+                    hasRoutePath(
+                      GoRouter.of(context).configuration,
+                      AppRoutes.showEntry,
+                    )
+                    ? () async {
+                        await context.push<void>(AppRoutes.showEntryOf(showId));
+                      }
+                    : null,
+                key: ValueKey(concert.concertId),
+                concertId: concert.concertId,
+                isHostLeader: concert.myPermissions.isHostLeader,
+                performDate: concert.performDate,
+                startTime: concert.startTime,
+              ),
         scheduleTabBuilder: (concert) => ScheduleTab(
           concertId: concert.concertId,
           onOpenSchedule:
@@ -270,6 +291,40 @@ GoRoute concertShowRoute({
             )
             ? () => context.push<void>(AppRoutes.showScheduleNewOf(showId))
             : null,
+      ),
+    );
+  },
+);
+
+GoRoute concertEntryRoute({bool usesConcertMock = false}) => GoRoute(
+  path: AppRoutes.showEntry,
+  redirect: (_, state) {
+    final concertId = _positiveIdFrom(state.pathParameters['showId']!);
+    return concertId == null ||
+            (usesConcertMock &&
+                concertId == DevMockConcertRepository.mockConcertId)
+        ? AppRoutes.home
+        : null;
+  },
+  builder: (context, state) {
+    final showId = state.pathParameters['showId']!;
+    void close() {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(AppRoutes.showOf(showId));
+      }
+    }
+
+    return PopScope(
+      canPop: context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) close();
+      },
+      child: LiveConcertEntryView(
+        key: ValueKey(showId),
+        concertId: int.parse(showId),
+        onClose: close,
       ),
     );
   },
@@ -548,9 +603,6 @@ final routerProvider = Provider<GoRouter>(
   (ref) {
     // flavor는 앱 실행 중 바뀌지 않으므로 read로 한 번만 읽는다.
     final env = ref.read(appEnvProvider);
-    // 찜 목록 API가 아직 없다. 예시 목록이 있는 dev에서만 저장한 공고 아이콘·탭을 보이고,
-    // prod는 숨겨 늘 실패하는 화면을 열지 않는다 (docs/api/recruit-favorites.md). 찜·해제는 어디서나 실제 API다.
-    final showsFavorites = env.isDev;
     Widget Function(int)? bandInquiryFromList(BuildContext context) =>
         env.isDev && env.chatFakeEnabled
         ? null
@@ -570,7 +622,7 @@ final routerProvider = Provider<GoRouter>(
       notificationPermissionViewModelProvider,
       (_, _) => permissionAsked.value++,
     );
-    bool supportsLineupEditing(int concertId, {int? bandId}) {
+    bool supportsSetlist(int concertId, int bandId) {
       if (env.usesConcertMock && _activeSession(session.value) != null) {
         final concerts = ref.read(sessionConcertRepositoryProvider);
         if (concerts is DevMockConcertSession) {
@@ -938,9 +990,7 @@ final routerProvider = Provider<GoRouter>(
                   path: AppRoutes.recruit,
                   builder: (context, state) => RecruitmentListView(
                     onSearch: () => context.push(AppRoutes.recruitSearch),
-                    onOpenFavorites: showsFavorites
-                        ? () => context.go(AppRoutes.mySavedPosts)
-                        : null,
+                    onOpenFavorites: () => context.go(AppRoutes.mySavedPosts),
                     bandInquiryAction: bandInquiryFromList(context),
                     onOpenBand: (bandId) =>
                         context.push<void>(AppRoutes.bandOf('$bandId')),
@@ -1076,25 +1126,19 @@ final routerProvider = Provider<GoRouter>(
                             AppRoutes.mySavedPostsTab
                         ? MyPageTab.savedPosts
                         : MyPageTab.activity,
-                    savedPosts: !showsFavorites
-                        ? null
-                        : RecruitFavoriteListBody(
-                            // 공고 상세 화면(JECT-192)이 라우트 표에 있을 때만 카드를 누를 수 있다.
-                            onOpenPost:
-                                hasRoutePath(
-                                  GoRouter.of(context).configuration,
-                                  AppRoutes.recruitDetail,
-                                )
-                                ? (postId) => context.push<void>(
-                                    AppRoutes.recruitDetailOf('$postId'),
-                                  )
-                                : null,
-                            onBrowse: () => context.go(AppRoutes.recruit),
-                          ),
-                    onSignOut: () async {
-                      ref.read(chatSessionGateProvider.notifier).close();
-                      await ref.read(sessionProvider.notifier).logout();
-                    },
+                    savedPosts: RecruitFavoriteListBody(
+                      // 공고 상세 화면(JECT-192)이 라우트 표에 있을 때만 카드를 누를 수 있다.
+                      onOpenPost:
+                          hasRoutePath(
+                            GoRouter.of(context).configuration,
+                            AppRoutes.recruitDetail,
+                          )
+                          ? (postId) => context.push<void>(
+                              AppRoutes.recruitDetailOf('$postId'),
+                            )
+                          : null,
+                      onBrowse: () => context.go(AppRoutes.recruit),
+                    ),
                     // Figma 내 활동 탭: 내 밴드 아래 24에 내 공연.
                     activity: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1134,7 +1178,6 @@ final routerProvider = Provider<GoRouter>(
               child: LineupRouteScope(
                 child: LineupView(
                   concertId: concertId,
-                  readOnly: !supportsLineupEditing(concertId),
                   onExit: () => _leave(context),
                   onOpenSetlist: (bandId) async {
                     await context.push<void>(
@@ -1154,7 +1197,7 @@ final routerProvider = Provider<GoRouter>(
             }
             final concertId = int.parse(state.pathParameters['showId']!);
             final bandId = int.parse(state.pathParameters['bandId']!);
-            return supportsLineupEditing(concertId, bandId: bandId)
+            return supportsSetlist(concertId, bandId)
                 ? null
                 : AppRoutes.showLineupOf(concertId);
           },
@@ -1178,6 +1221,7 @@ final routerProvider = Provider<GoRouter>(
             );
           },
         ),
+        concertEntryRoute(usesConcertMock: env.usesConcertMock),
         concertShowRoute(
           usesConcertMock: env.usesConcertMock,
           usesChatFake: env.isDev && env.chatFakeEnabled,

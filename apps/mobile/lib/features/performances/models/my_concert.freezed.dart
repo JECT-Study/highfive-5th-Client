@@ -15,15 +15,9 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$MyConcert {
 
-/// 명세 없음: 공연 ID. 카드를 누르면 이 공연의 페이지를 연다.
- int get concertId;/// 명세 없음: 공연 제목.
- String get title;/// 명세 없음: 공연 상태. 공연 페이지 조회와 같은 코드로 추정한다.
- ConcertStatus get status;/// 명세 없음: 공연 날짜(서버 `LocalDate`, 예: `2026-12-20`). null이면 미정.
- String? get performDate;/// 명세 없음: 시작 시각(서버 `LocalTime`, 예: `19:00:00`). null이면 미정.
- String? get startTime;/// 명세 없음: 카드에 보일 지역(예: `서울 마포구`). 주소가 없으면 공연장, 둘 다 없으면 null.
- String? get area;/// 명세 없음: 내 밴드가 이 공연의 주최 팀인지. 대표자 권한과는 따로 본다.
- bool get isHost;/// 명세 없음: 포스터 이미지 URL. null이면 회색 자리를 그린다.
- String? get posterImageUrl;
+ int get concertId; String get title; ConcertStatus get status; String? get performDate; String? get startTime;/// 서버가 내려준 공연 장소(place). 미정이면 null이다.
+ String? get area;/// 내 소속 밴드가 이 공연을 주최하는지 나타낸다.
+ bool get isHost; String? get posterImageUrl;
 /// Create a copy of MyConcert
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -230,21 +224,15 @@ class _MyConcert implements MyConcert {
   const _MyConcert({required this.concertId, required this.title, required this.status, required this.performDate, required this.startTime, required this.area, required this.isHost, required this.posterImageUrl});
   
 
-/// 명세 없음: 공연 ID. 카드를 누르면 이 공연의 페이지를 연다.
 @override final  int concertId;
-/// 명세 없음: 공연 제목.
 @override final  String title;
-/// 명세 없음: 공연 상태. 공연 페이지 조회와 같은 코드로 추정한다.
 @override final  ConcertStatus status;
-/// 명세 없음: 공연 날짜(서버 `LocalDate`, 예: `2026-12-20`). null이면 미정.
 @override final  String? performDate;
-/// 명세 없음: 시작 시각(서버 `LocalTime`, 예: `19:00:00`). null이면 미정.
 @override final  String? startTime;
-/// 명세 없음: 카드에 보일 지역(예: `서울 마포구`). 주소가 없으면 공연장, 둘 다 없으면 null.
+/// 서버가 내려준 공연 장소(place). 미정이면 null이다.
 @override final  String? area;
-/// 명세 없음: 내 밴드가 이 공연의 주최 팀인지. 대표자 권한과는 따로 본다.
+/// 내 소속 밴드가 이 공연을 주최하는지 나타낸다.
 @override final  bool isHost;
-/// 명세 없음: 포스터 이미지 URL. null이면 회색 자리를 그린다.
 @override final  String? posterImageUrl;
 
 /// Create a copy of MyConcert

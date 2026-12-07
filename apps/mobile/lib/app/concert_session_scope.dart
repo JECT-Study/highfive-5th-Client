@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/presentation/view_models/session_view_model.dart';
 import '../features/auth/presentation/views/splash_view.dart';
+import '../features/entry/presentation/providers/live_entry_providers.dart';
 import '../features/lineup/presentation/providers/lineup_providers.dart';
 import '../features/notifications/presentation/providers/notification_providers.dart';
 import '../features/performances/presentation/providers/concert_detail_providers.dart';
@@ -13,6 +14,7 @@ import '../features/performances/presentation/providers/concert_recruit_post_pro
 import '../features/performances/presentation/providers/my_concerts_providers.dart';
 import '../features/recruitments/presentation/providers/recruit_post_providers.dart';
 import '../features/schedules/presentation/providers/schedule_providers.dart';
+import '../features/ticketing/presentation/providers/live_ticket_page_providers.dart';
 import 'concert_lineup_session.dart';
 import 'dev_mock_concert_session.dart';
 import 'providers.dart';
@@ -36,6 +38,8 @@ class ConcertSessionScope extends ConsumerWidget {
     return ProviderScope(
       key: ObjectKey(repository),
       overrides: [
+        liveEntrySessionProvider.overrideWithValue(repository),
+        liveTicketSessionProvider.overrideWithValue(repository),
         concertRepositoryProvider.overrideWithValue(repository),
         concertParticipantsRepositoryProvider.overrideWithValue(repository),
         concertManagementRepositoryProvider.overrideWithValue(repository),
@@ -49,11 +53,18 @@ class ConcertSessionScope extends ConsumerWidget {
         scheduleRepositoryProvider.overrideWith(
           (ref) => ref.watch(sessionScheduleRepositoryProvider),
         ),
-        if (repository is ConcertLineupSession)
+        if (repository is ConcertLineupSession) ...[
           lineupRepositoryProvider.overrideWithValue(repository.lineup),
+          myConcertsRepositoryProvider.overrideWith(
+            (_) => repository is DevMockConcertSession
+                ? repository.myConcerts
+                : repository.scopeMyConcerts(
+                    ref.read(myConcertsRepositoryProvider),
+                  ),
+          ),
+        ],
         if (repository is DevMockConcertSession) ...[
           concertEditRepositoryProvider.overrideWithValue(repository),
-          myConcertsRepositoryProvider.overrideWithValue(repository.myConcerts),
           recruitPostConcertRepositoryProvider.overrideWithValue(repository),
           recruitPostRepositoryProvider.overrideWithValue(repository.posts),
           concertRecruitPostRepositoryProvider.overrideWithValue(

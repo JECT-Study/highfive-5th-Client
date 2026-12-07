@@ -33,6 +33,7 @@ LineupBandDto _$LineupBandDtoFromJson(Map<String, dynamic> json) =>
       genres: (json['genres'] as List<dynamic>)
           .map((e) => e as String)
           .toList(),
+      genreCustomName: json['genreCustomName'] as String?,
       memberCount: (json['memberCount'] as num).toInt(),
     );
 

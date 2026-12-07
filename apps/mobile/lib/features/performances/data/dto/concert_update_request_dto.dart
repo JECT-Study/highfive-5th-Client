@@ -11,6 +11,7 @@ class ConcertUpdateRequestDto {
   const ConcertUpdateRequestDto({
     required this.title,
     required this.genres,
+    required this.genreCustomName,
     required this.recruitTeamCount,
     required this.performDate,
     required this.startTime,
@@ -27,6 +28,7 @@ class ConcertUpdateRequestDto {
       ConcertUpdateRequestDto(
         title: update.title,
         genres: update.genres,
+        genreCustomName: update.selectedGenreCustomName,
         recruitTeamCount: update.recruitTeamCount,
         performDate: update.performDate,
         startTime: update.startTime,
@@ -41,6 +43,7 @@ class ConcertUpdateRequestDto {
 
   final String title;
   final List<String> genres;
+  final String? genreCustomName;
   final int recruitTeamCount;
   final String? performDate;
   final String? startTime;

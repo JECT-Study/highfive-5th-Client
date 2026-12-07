@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/repositories/recruit_favorite_repository.dart';
 import '../../models/recruit_post_failure.dart';
 import '../../models/recruit_post_summary.dart';
 import '../providers/recruit_post_providers.dart';
@@ -14,6 +15,9 @@ class RecruitFavoriteListState {
   const RecruitFavoriteListState({
     this.status = RecruitFavoriteListStatus.loading,
     this.items = const [],
+    this.hasNext = false,
+    this.loadingMore = false,
+    this.loadMoreFailed = false,
     this.pending = const {},
     this.released,
     this.failure,
@@ -23,6 +27,15 @@ class RecruitFavoriteListState {
 
   /// 최근 찜 순. 찜을 푼 공고는 안내가 닫힐 때까지 선 아이콘으로 남는다 (Figma 1439:10922).
   final List<RecruitPostSummary> items;
+
+  /// 서버에 다음 페이지가 있다. 목록 끝에 닿으면 [RecruitFavoriteListViewModel.loadMore]가 읽는다.
+  final bool hasNext;
+
+  /// 다음 페이지를 읽는 중이다.
+  final bool loadingMore;
+
+  /// 다음 페이지를 읽지 못했다. 목록 끝에 `더 불러오기`가 보인다.
+  final bool loadMoreFailed;
 
   /// 서버에 찜을 보내는 중인 공고. 응답 전에는 다시 누를 수 없다.
   final Set<int> pending;
@@ -36,12 +49,18 @@ class RecruitFavoriteListState {
   RecruitFavoriteListState copyWith({
     RecruitFavoriteListStatus? status,
     List<RecruitPostSummary>? items,
+    bool? hasNext,
+    bool? loadingMore,
+    bool? loadMoreFailed,
     Set<int>? pending,
     int? Function()? released,
     RecruitPostFailureReason? Function()? failure,
   }) => RecruitFavoriteListState(
     status: status ?? this.status,
     items: items ?? this.items,
+    hasNext: hasNext ?? this.hasNext,
+    loadingMore: loadingMore ?? this.loadingMore,
+    loadMoreFailed: loadMoreFailed ?? this.loadMoreFailed,
     pending: pending ?? this.pending,
     released: released != null ? released() : this.released,
     failure: failure != null ? failure() : this.failure,
@@ -59,7 +78,7 @@ final recruitFavoriteListProvider =
 
 class RecruitFavoriteListViewModel extends Notifier<RecruitFavoriteListState>
     implements RecruitPostChangeTarget {
-  /// 읽기 요청 번호. 늦게 온 이전 응답이 새 목록을 덮지 않게 한다.
+  /// 첫 페이지 요청 번호. 늦게 온 이전 응답(다음 페이지 포함)이 새 목록을 덮지 않게 한다.
   int _loadId = 0;
 
   @override
@@ -74,6 +93,57 @@ class RecruitFavoriteListViewModel extends Notifier<RecruitFavoriteListState>
       status: state.items.isEmpty ? RecruitFavoriteListStatus.loading : null,
     );
     return _load();
+  }
+
+  /// 목록 끝에 닿았다. 읽는 중이거나 더 없으면 무시한다.
+  /// 실패한 뒤에는 스크롤마다 다시 보내지 않고 [retryLoadMore](`더 불러오기`)를 기다린다.
+  Future<void> loadMore() async {
+    if (state.loadMoreFailed) return;
+    await _loadMore();
+  }
+
+  /// `더 불러오기`: 읽지 못한 다음 페이지를 다시 읽는다.
+  Future<void> retryLoadMore() => _loadMore();
+
+  /// 찜을 풀면 서버 목록이 앞으로 당겨져 `지금 페이지 + 1`을 읽으면 공고를 건너뛴다.
+  /// 그래서 서버에 찜으로 남은 카드 수로 다음 페이지를 정하고, 이미 있는 공고는 뺀다.
+  Future<void> _loadMore() async {
+    final current = state;
+    if (current.status != RecruitFavoriteListStatus.ready ||
+        !current.hasNext ||
+        current.loadingMore) {
+      return;
+    }
+    final loadId = _loadId;
+    // 보내는 중인 카드는 서버 값을 몰라 세지 않는다. 적게 세면 겹친 공고만 다시 오고, 건너뛰지는 않는다.
+    final kept = current.items
+        .where(
+          (item) =>
+              item.favorite && !current.pending.contains(item.recruitPostId),
+        )
+        .length;
+    final page = kept ~/ RecruitFavoriteRepository.pageSize + 1;
+    state = current.copyWith(loadingMore: true, loadMoreFailed: false);
+    try {
+      final result = await ref
+          .read(recruitFavoriteRepositoryProvider)
+          .fetchFavorites(page: page);
+      if (!ref.mounted || loadId != _loadId) return;
+      final known = {for (final item in state.items) item.recruitPostId};
+      state = state.copyWith(
+        items: [
+          ...state.items,
+          for (final post in result.items)
+            if (!known.contains(post.recruitPostId)) post,
+        ],
+        hasNext: result.hasNext,
+        loadingMore: false,
+      );
+    } catch (error) {
+      if (!ref.mounted || loadId != _loadId) return;
+      if (kDebugMode) debugPrint('[RecruitFavoriteList] 다음 페이지 실패: $error');
+      state = state.copyWith(loadingMore: false, loadMoreFailed: true);
+    }
   }
 
   /// 카드의 찜 버튼. 찜한 공고는 풀고, 방금 푼 공고는 다시 찜한다.
@@ -95,12 +165,7 @@ class RecruitFavoriteListViewModel extends Notifier<RecruitFavoriteListState>
     final post = _find(recruitPostId);
     // 응답 전에 안내가 닫혀도(다른 공고를 연달아 풀었을 때) 뺀다. 실패하면 실패 안내가 뜬다.
     if (post == null || post.favorite) return;
-    state = state.copyWith(
-      items: [
-        for (final item in state.items)
-          if (item.recruitPostId != recruitPostId) item,
-      ],
-    );
+    _removeLocally(recruitPostId);
   }
 
   /// 공고 상세에서 바꾼 찜. 풀면 바로 뺀다(상세에는 되돌리기 안내가 없다).
@@ -137,12 +202,13 @@ class RecruitFavoriteListViewModel extends Notifier<RecruitFavoriteListState>
 
   void _removeLocally(int recruitPostId) {
     if (!ref.mounted || _find(recruitPostId) == null) return;
-    state = state.copyWith(
-      items: [
-        for (final item in state.items)
-          if (item.recruitPostId != recruitPostId) item,
-      ],
-    );
+    state = state.copyWith(items: _without(state.items, recruitPostId));
+    _reloadIfEmptied();
+  }
+
+  /// 보이는 카드를 모두 뺐는데 서버에 더 있으면, 빈 화면 대신 처음부터 다시 읽는다.
+  void _reloadIfEmptied() {
+    if (state.items.isEmpty && state.hasNext) reload();
   }
 
   /// 되돌리기 안내를 띄웠다.
@@ -187,34 +253,47 @@ class RecruitFavoriteListViewModel extends Notifier<RecruitFavoriteListState>
       state = state.copyWith(
         // 지워진 공고는 목록에서 뺀다 (명세: 삭제된 공고는 자동으로 빠진다).
         items: reason == RecruitPostFailureReason.postMissing
-            ? [
-                for (final item in state.items)
-                  if (item.recruitPostId != recruitPostId) item,
-              ]
+            ? _without(state.items, recruitPostId)
             : _replace(state.items, recruitPostId, !favorite),
         pending: {...state.pending}..remove(recruitPostId),
         failure: () => reason,
       );
+      _reloadIfEmptied();
     }
   }
 
   Future<void> _load() async {
     final loadId = ++_loadId;
     try {
-      final items = await ref
+      final result = await ref
           .read(recruitFavoriteRepositoryProvider)
-          .fetchFavorites();
+          .fetchFavorites(page: 1);
       if (!ref.mounted || loadId != _loadId) return;
       state = state.copyWith(
         status: RecruitFavoriteListStatus.ready,
-        items: items,
+        items: result.items,
+        hasNext: result.hasNext,
+        loadingMore: false,
+        loadMoreFailed: false,
       );
     } catch (error) {
       if (!ref.mounted || loadId != _loadId) return;
       if (kDebugMode) debugPrint('[RecruitFavoriteList] 목록 실패: $error');
-      state = state.copyWith(status: RecruitFavoriteListStatus.failed);
+      // 다시 읽기가 실패해도 읽던 다음 페이지 표시는 끈다(그 응답은 버렸다).
+      state = state.copyWith(
+        status: RecruitFavoriteListStatus.failed,
+        loadingMore: false,
+      );
     }
   }
+
+  static List<RecruitPostSummary> _without(
+    List<RecruitPostSummary> items,
+    int recruitPostId,
+  ) => [
+    for (final item in items)
+      if (item.recruitPostId != recruitPostId) item,
+  ];
 
   static List<RecruitPostSummary> _replace(
     List<RecruitPostSummary> items,

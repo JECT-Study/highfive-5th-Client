@@ -591,7 +591,7 @@ $LineupBandCopyWith<$Res> get band {
 /// @nodoc
 mixin _$LineupBand {
 
- int get bandId; String get name; String? get profileImageUrl; List<String> get genres; int get memberCount;
+ int get bandId; String get name; String? get profileImageUrl; List<String> get genres; String? get genreCustomName; int get memberCount;
 /// Create a copy of LineupBand
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -603,20 +603,20 @@ $LineupBandCopyWith<LineupBand> get copyWith => _$LineupBandCopyWithImpl<LineupB
 @override
 bool operator ==(Object other) {
   final _this = this as LineupBand;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is LineupBand&&(identical(other.bandId, _this.bandId) || other.bandId == _this.bandId)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.profileImageUrl, _this.profileImageUrl) || other.profileImageUrl == _this.profileImageUrl)&&const DeepCollectionEquality().equals(other.genres, _this.genres)&&(identical(other.memberCount, _this.memberCount) || other.memberCount == _this.memberCount));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is LineupBand&&(identical(other.bandId, _this.bandId) || other.bandId == _this.bandId)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.profileImageUrl, _this.profileImageUrl) || other.profileImageUrl == _this.profileImageUrl)&&const DeepCollectionEquality().equals(other.genres, _this.genres)&&(identical(other.genreCustomName, _this.genreCustomName) || other.genreCustomName == _this.genreCustomName)&&(identical(other.memberCount, _this.memberCount) || other.memberCount == _this.memberCount));
 }
 
 
 @override
 int get hashCode {
   final _this = this as LineupBand;
-  return Object.hash(runtimeType,_this.bandId,_this.name,_this.profileImageUrl,const DeepCollectionEquality().hash(_this.genres),_this.memberCount);
+  return Object.hash(runtimeType,_this.bandId,_this.name,_this.profileImageUrl,const DeepCollectionEquality().hash(_this.genres),_this.genreCustomName,_this.memberCount);
 }
 
 @override
 String toString() {
   final _this = this as LineupBand;
-  return 'LineupBand(bandId: ${_this.bandId}, name: ${_this.name}, profileImageUrl: ${_this.profileImageUrl}, genres: ${_this.genres}, memberCount: ${_this.memberCount})';
+  return 'LineupBand(bandId: ${_this.bandId}, name: ${_this.name}, profileImageUrl: ${_this.profileImageUrl}, genres: ${_this.genres}, genreCustomName: ${_this.genreCustomName}, memberCount: ${_this.memberCount})';
 }
 
 
@@ -627,7 +627,7 @@ abstract mixin class $LineupBandCopyWith<$Res>  {
   factory $LineupBandCopyWith(LineupBand value, $Res Function(LineupBand) _then) = _$LineupBandCopyWithImpl;
 @useResult
 $Res call({
- int bandId, String name, String? profileImageUrl, List<String> genres, int memberCount
+ int bandId, String name, String? profileImageUrl, List<String> genres, String? genreCustomName, int memberCount
 });
 
 
@@ -644,13 +644,14 @@ class _$LineupBandCopyWithImpl<$Res>
 
 /// Create a copy of LineupBand
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? bandId = null,Object? name = null,Object? profileImageUrl = freezed,Object? genres = null,Object? memberCount = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? bandId = null,Object? name = null,Object? profileImageUrl = freezed,Object? genres = null,Object? genreCustomName = freezed,Object? memberCount = null,}) {
   return _then(LineupBand(
 bandId: null == bandId ? _self.bandId : bandId // ignore: cast_nullable_to_non_nullable
 as int,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,profileImageUrl: freezed == profileImageUrl ? _self.profileImageUrl : profileImageUrl // ignore: cast_nullable_to_non_nullable
 as String?,genres: null == genres ? _self.genres : genres // ignore: cast_nullable_to_non_nullable
-as List<String>,memberCount: null == memberCount ? _self.memberCount : memberCount // ignore: cast_nullable_to_non_nullable
+as List<String>,genreCustomName: freezed == genreCustomName ? _self.genreCustomName : genreCustomName // ignore: cast_nullable_to_non_nullable
+as String?,memberCount: null == memberCount ? _self.memberCount : memberCount // ignore: cast_nullable_to_non_nullable
 as int,
   ));
 }
@@ -736,10 +737,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int bandId,  String name,  String? profileImageUrl,  List<String> genres,  int memberCount)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int bandId,  String name,  String? profileImageUrl,  List<String> genres,  String? genreCustomName,  int memberCount)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _LineupBand() when $default != null:
-return $default(_that.bandId,_that.name,_that.profileImageUrl,_that.genres,_that.memberCount);case _:
+return $default(_that.bandId,_that.name,_that.profileImageUrl,_that.genres,_that.genreCustomName,_that.memberCount);case _:
   return orElse();
 
 }
@@ -757,10 +758,10 @@ return $default(_that.bandId,_that.name,_that.profileImageUrl,_that.genres,_that
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int bandId,  String name,  String? profileImageUrl,  List<String> genres,  int memberCount)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int bandId,  String name,  String? profileImageUrl,  List<String> genres,  String? genreCustomName,  int memberCount)  $default,) {final _that = this;
 switch (_that) {
 case _LineupBand():
-return $default(_that.bandId,_that.name,_that.profileImageUrl,_that.genres,_that.memberCount);case _:
+return $default(_that.bandId,_that.name,_that.profileImageUrl,_that.genres,_that.genreCustomName,_that.memberCount);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -777,10 +778,10 @@ return $default(_that.bandId,_that.name,_that.profileImageUrl,_that.genres,_that
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int bandId,  String name,  String? profileImageUrl,  List<String> genres,  int memberCount)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int bandId,  String name,  String? profileImageUrl,  List<String> genres,  String? genreCustomName,  int memberCount)?  $default,) {final _that = this;
 switch (_that) {
 case _LineupBand() when $default != null:
-return $default(_that.bandId,_that.name,_that.profileImageUrl,_that.genres,_that.memberCount);case _:
+return $default(_that.bandId,_that.name,_that.profileImageUrl,_that.genres,_that.genreCustomName,_that.memberCount);case _:
   return null;
 
 }
@@ -792,7 +793,7 @@ return $default(_that.bandId,_that.name,_that.profileImageUrl,_that.genres,_that
 
 
 class _LineupBand implements LineupBand {
-  const _LineupBand({required this.bandId, required this.name, this.profileImageUrl, required  List<String> genres, required this.memberCount}): _genres = genres;
+  const _LineupBand({required this.bandId, required this.name, this.profileImageUrl, required  List<String> genres, this.genreCustomName, required this.memberCount}): _genres = genres;
   
 
 @override final  int bandId;
@@ -805,6 +806,7 @@ class _LineupBand implements LineupBand {
   return EqualUnmodifiableListView(_genres);
 }
 
+@override final  String? genreCustomName;
 @override final  int memberCount;
 
 /// Create a copy of LineupBand
@@ -817,18 +819,18 @@ _$LineupBandCopyWith<_LineupBand> get copyWith => __$LineupBandCopyWithImpl<_Lin
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _LineupBand&&(identical(other.bandId, bandId) || other.bandId == bandId)&&(identical(other.name, name) || other.name == name)&&(identical(other.profileImageUrl, profileImageUrl) || other.profileImageUrl == profileImageUrl)&&const DeepCollectionEquality().equals(other.genres, _genres)&&(identical(other.memberCount, memberCount) || other.memberCount == memberCount));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _LineupBand&&(identical(other.bandId, bandId) || other.bandId == bandId)&&(identical(other.name, name) || other.name == name)&&(identical(other.profileImageUrl, profileImageUrl) || other.profileImageUrl == profileImageUrl)&&const DeepCollectionEquality().equals(other.genres, _genres)&&(identical(other.genreCustomName, genreCustomName) || other.genreCustomName == genreCustomName)&&(identical(other.memberCount, memberCount) || other.memberCount == memberCount));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,bandId,name,profileImageUrl,const DeepCollectionEquality().hash(_genres),memberCount);
+    return Object.hash(runtimeType,bandId,name,profileImageUrl,const DeepCollectionEquality().hash(_genres),genreCustomName,memberCount);
 }
 
 @override
 String toString() {
-    return 'LineupBand(bandId: $bandId, name: $name, profileImageUrl: $profileImageUrl, genres: $genres, memberCount: $memberCount)';
+    return 'LineupBand(bandId: $bandId, name: $name, profileImageUrl: $profileImageUrl, genres: $genres, genreCustomName: $genreCustomName, memberCount: $memberCount)';
 }
 
 
@@ -839,7 +841,7 @@ abstract mixin class _$LineupBandCopyWith<$Res> implements $LineupBandCopyWith<$
   factory _$LineupBandCopyWith(_LineupBand value, $Res Function(_LineupBand) _then) = __$LineupBandCopyWithImpl;
 @override @useResult
 $Res call({
- int bandId, String name, String? profileImageUrl, List<String> genres, int memberCount
+ int bandId, String name, String? profileImageUrl, List<String> genres, String? genreCustomName, int memberCount
 });
 
 
@@ -856,13 +858,14 @@ class __$LineupBandCopyWithImpl<$Res>
 
 /// Create a copy of LineupBand
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? bandId = null,Object? name = null,Object? profileImageUrl = freezed,Object? genres = null,Object? memberCount = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? bandId = null,Object? name = null,Object? profileImageUrl = freezed,Object? genres = null,Object? genreCustomName = freezed,Object? memberCount = null,}) {
   return _then(_LineupBand(
 bandId: null == bandId ? _self.bandId : bandId // ignore: cast_nullable_to_non_nullable
 as int,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,profileImageUrl: freezed == profileImageUrl ? _self.profileImageUrl : profileImageUrl // ignore: cast_nullable_to_non_nullable
 as String?,genres: null == genres ? _self._genres : genres // ignore: cast_nullable_to_non_nullable
-as List<String>,memberCount: null == memberCount ? _self.memberCount : memberCount // ignore: cast_nullable_to_non_nullable
+as List<String>,genreCustomName: freezed == genreCustomName ? _self.genreCustomName : genreCustomName // ignore: cast_nullable_to_non_nullable
+as String?,memberCount: null == memberCount ? _self.memberCount : memberCount // ignore: cast_nullable_to_non_nullable
 as int,
   ));
 }

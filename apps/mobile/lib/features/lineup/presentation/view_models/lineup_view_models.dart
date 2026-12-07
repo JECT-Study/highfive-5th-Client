@@ -102,21 +102,28 @@ class LineupViewModel extends AsyncNotifier<Lineup> {
     final operationRef = ref;
     write.update(const LineupWriteState(isSaving: true));
     Object? saveError;
+    var forbidden = false;
     try {
       await repository.saveLineup(concertId, [
         for (final team in teams) team.band.bandId,
       ]);
-    } catch (error) {
+    } catch (error, stack) {
+      if (!operationRef.mounted) return;
       saveError = error;
+      if (error is ApiException && error.statusCode == 403) {
+        forbidden = true;
+        state = AsyncError<Lineup>(error, stack);
+      }
     }
     if (!operationRef.mounted) return;
-    final conflict = saveError is ApiException && saveError.statusCode == 409;
+    final conflict =
+        saveError is ApiException && saveError.code == 'CONCERT_014';
     final message = conflict ? '라인업이 변경되었습니다. 최신 정보를 확인해 주세요.' : null;
     // 409 안내를 먼저 전달하고, 저장 잠금을 유지한 채 최신 목록을 받는다.
     write.update(
       LineupWriteState(isSaving: true, error: saveError, message: message),
     );
-    if (saveError == null || conflict || _refreshRequested) {
+    if (saveError == null || conflict || forbidden || _refreshRequested) {
       do {
         _refreshRequested = false;
         try {

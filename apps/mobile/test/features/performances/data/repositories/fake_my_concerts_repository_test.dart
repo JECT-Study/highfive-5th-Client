@@ -2,7 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/error/app_exception.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_my_concerts_repository.dart';
+import 'package:highfive/features/performances/data/repositories/my_concerts_repository.dart';
 import 'package:highfive/features/performances/models/concert_detail.dart';
+import 'package:highfive/features/performances/models/concert_status.dart';
 
 class _FailingConcertRepository extends FakeConcertRepository {
   _FailingConcertRepository(this.error);
@@ -16,13 +18,26 @@ class _FailingConcertRepository extends FakeConcertRepository {
   }
 }
 
+FakeMyConcertsRepository _fixture(
+  FakeConcertRepository details, {
+  Iterable<int>? concertIds,
+}) => FakeMyConcertsRepository(
+  details,
+  concertIds: concertIds,
+  clock: () => DateTime.utc(2026, 11, 28),
+);
+
 void main() {
   test('예시 공연은 모두 상세 fake에서 같은 ID로 읽혀, 카드마다 자기 공연이 열린다', () async {
     final details = FakeConcertRepository(
       concerts: FakeMyConcertsRepository.samples,
     );
 
-    final concerts = await FakeMyConcertsRepository(details).fetchMyConcerts();
+    final repository = _fixture(details);
+    final concerts = [
+      for (final type in MyConcertType.values)
+        ...(await repository.fetchPage(type, page: 1)).items,
+    ];
 
     expect(
       [for (final concert in concerts) concert.concertId],
@@ -53,30 +68,31 @@ void main() {
     }
   });
 
-  test('상세 값을 카드 값으로 옮긴다: 날짜·시간은 서버 문자열 그대로, 지역은 주소 앞 두 단어', () async {
+  test('개발 예시 카드도 목록과 같이 공연 날짜·시각과 공연장을 사용한다', () async {
     final details = FakeConcertRepository(
       concerts: [
         FakeConcertRepository.sample.copyWith(
           performDate: '2026-12-20',
           startTime: '19:30:00',
+          place: '홍대 롤링홀',
           address: '서울 마포구 어울마당로 35',
           posterImageUrl: 'https://example.com/poster.png',
         ),
       ],
     );
 
-    final [concert] = await FakeMyConcertsRepository(
+    final [concert] = (await _fixture(
       details,
       concertIds: [12],
-    ).fetchMyConcerts();
+    ).fetchPage(MyConcertType.ongoing, page: 1)).items;
 
     expect(concert.performDate, '2026-12-20');
     expect(concert.startTime, '19:30:00');
-    expect(concert.area, '서울 마포구');
+    expect(concert.area, '홍대 롤링홀');
     expect(concert.posterImageUrl, 'https://example.com/poster.png');
   });
 
-  test('주소가 없으면 공연장을 쓰고, 주소와 공연장이 모두 없으면 장소 미정이다', () async {
+  test('공연장이 없거나 공백인 공연은 장소 미정이다', () async {
     final details = FakeConcertRepository(
       concerts: [
         FakeConcertRepository.sample.copyWith(
@@ -96,10 +112,10 @@ void main() {
       ],
     );
 
-    final concerts = await FakeMyConcertsRepository(
+    final concerts = (await _fixture(
       details,
       concertIds: [12, 13, 14],
-    ).fetchMyConcerts();
+    ).fetchPage(MyConcertType.ongoing, page: 1)).items;
 
     expect(concerts.map((concert) => concert.area), ['홍대 롤링홀', null, null]);
   });
@@ -112,10 +128,10 @@ void main() {
       ],
     );
 
-    final concerts = await FakeMyConcertsRepository(
+    final concerts = (await _fixture(
       details,
       concertIds: [12, 13],
-    ).fetchMyConcerts();
+    ).fetchPage(MyConcertType.ongoing, page: 1)).items;
 
     expect(concerts.map((concert) => concert.concertId), [12]);
   });
@@ -146,27 +162,30 @@ void main() {
       ],
     );
 
-    final concerts = await FakeMyConcertsRepository(
+    final concerts = (await _fixture(
       details,
       concertIds: [1, 2],
-    ).fetchMyConcerts();
+    ).fetchPage(MyConcertType.ongoing, page: 1)).items;
 
     expect([for (final concert in concerts) concert.isHost], [true, false]);
   });
 
   test('삭제된 공연과 정상 공연이 섞여 있으면 정상 공연만 돌려준다', () async {
-    final repository = FakeMyConcertsRepository(
+    final repository = _fixture(
       FakeConcertRepository(),
       concertIds: [990001, 12],
     );
 
-    final concerts = await repository.fetchMyConcerts();
+    final concerts = (await repository.fetchPage(
+      MyConcertType.ongoing,
+      page: 1,
+    )).items;
 
     expect(concerts.map((concert) => concert.concertId), [12]);
   });
 
   test('참여 권한을 잃은 공연은 다른 공연과 섞여 있어도 노출하지 않는다', () async {
-    final repository = FakeMyConcertsRepository(
+    final repository = _fixture(
       FakeConcertRepository(
         concerts: [
           FakeConcertRepository.sample,
@@ -177,9 +196,37 @@ void main() {
       concertIds: [13, 12],
     );
 
-    final concerts = await repository.fetchMyConcerts();
+    final concerts = (await repository.fetchPage(
+      MyConcertType.ongoing,
+      page: 1,
+    )).items;
 
     expect(concerts.map((concert) => concert.concertId), [12]);
+  });
+
+  test('한국 자정부터 지난 공연에만 나오고 날짜 미정은 진행 중에 남는다', () async {
+    var instant = DateTime.utc(2026, 12, 20, 14, 59, 59);
+    final repository = FakeMyConcertsRepository(
+      FakeConcertRepository(
+        concerts: [
+          FakeConcertRepository.sample,
+          FakeConcertRepository.sample.copyWith(
+            concertId: 13,
+            performDate: null,
+          ),
+        ],
+      ),
+      concertIds: [13, 12],
+      clock: () => instant,
+    );
+    final before = await repository.fetchPage(MyConcertType.ongoing, page: 1);
+    expect(before.items.map((concert) => concert.concertId), [12, 13]);
+    instant = instant.add(const Duration(seconds: 1));
+    final ongoing = await repository.fetchPage(MyConcertType.ongoing, page: 1);
+    final past = await repository.fetchPage(MyConcertType.past, page: 1);
+    expect(ongoing.items.single.concertId, 13);
+    expect(past.items.single.concertId, 12);
+    expect(past.items.single.status, ConcertStatus.ended);
   });
 
   for (final error in [
@@ -191,12 +238,15 @@ void main() {
     const ApiException(statusCode: 404, code: 'UNEXPECTED_MISSING'),
   ]) {
     test('확인된 삭제·비참여 이외의 $error 오류는 빈 목록으로 숨기지 않는다', () async {
-      final repository = FakeMyConcertsRepository(
+      final repository = _fixture(
         _FailingConcertRepository(error),
         concertIds: [12, 13],
       );
 
-      await expectLater(repository.fetchMyConcerts(), throwsA(same(error)));
+      await expectLater(
+        repository.fetchPage(MyConcertType.ongoing, page: 1),
+        throwsA(same(error)),
+      );
     });
   }
 }

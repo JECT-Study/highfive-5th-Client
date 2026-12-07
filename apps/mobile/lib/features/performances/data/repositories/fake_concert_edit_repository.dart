@@ -59,6 +59,7 @@ class FakeConcertEditRepository extends FakeConcertRepository
       title: update.title,
       // 서버처럼 중복 장르를 하나로 합친다.
       genres: List.unmodifiable(update.genres.toSet()),
+      genreCustomName: update.selectedGenreCustomName,
       recruitTeamCount: update.recruitTeamCount,
       performDate: update.performDate,
       startTime: update.startTime,

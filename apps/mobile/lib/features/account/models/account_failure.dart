@@ -3,8 +3,8 @@ enum AccountFailureReason {
   /// 서버에 닿지 못했다.
   network,
 
-  /// 탈퇴 API가 아직 없다 (docs/api/account-withdraw.md).
-  notReady,
+  /// 확인한 뒤 탈퇴를 막는 항목이 생겼다 (`USER_006`). 화면은 다시 확인해 제한 팝업을 보인다.
+  blocked,
 
   /// 그 밖의 오류.
   unknown,

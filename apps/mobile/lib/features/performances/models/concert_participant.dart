@@ -14,6 +14,7 @@ abstract class ConcertParticipant with _$ConcertParticipant {
     required bool isHost,
     String? profileImageUrl,
     @Default(<String>[]) List<String> genres,
+    String? genreCustomName,
 
     /// 이전의 최소 참여자 projection에는 없는 값. 모르면 0명으로 바꾸지 않고 숨긴다.
     int? memberCount,

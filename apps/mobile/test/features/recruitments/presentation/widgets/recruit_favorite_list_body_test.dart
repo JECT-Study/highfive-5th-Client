@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/recruitments/data/repositories/recruit_favorite_repository.dart';
+import 'package:highfive/features/recruitments/data/repositories/recruit_post_list_repository.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_failure.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_summary.dart';
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
@@ -12,6 +13,7 @@ import 'package:highfive/shared/widgets/app_notice.dart';
 import 'package:highfive/shared/widgets/list/show_list_item.dart';
 
 import '../../../../support/capture.dart';
+import '../../fake_recruit_favorite_repository.dart';
 
 final _today = DateTime(2026, 12, 1);
 
@@ -21,19 +23,55 @@ class _Favorites implements RecruitFavoriteRepository {
 
   final List<RecruitPostSummary> posts;
   Object? fetchError;
+
+  /// 2페이지 응답. null이면 한 페이지뿐이다.
+  List<RecruitPostSummary>? nextPage;
+  Object? nextError;
   final calls = <String>[];
 
   @override
-  Future<List<RecruitPostSummary>> fetchFavorites() async {
-    calls.add('fetch');
-    if (fetchError case final error?) throw error;
-    return posts;
+  Future<RecruitPostPage> fetchFavorites({required int page}) async {
+    calls.add('fetch $page');
+    if (page == 1) {
+      if (fetchError case final error?) throw error;
+      return (
+        items: posts,
+        hasNext: nextPage != null,
+        totalCount: posts.length,
+      );
+    }
+    if (nextError case final error?) throw error;
+    final items = nextPage ?? const <RecruitPostSummary>[];
+    return (items: items, hasNext: false, totalCount: items.length);
   }
 
   @override
   Future<void> setFavorite(int recruitPostId, {required bool favorite}) async =>
       calls.add('favorite $recruitPostId $favorite');
 }
+
+/// 찜한 공고 [id]번들. 서버 공고처럼 양수 ID.
+List<RecruitPostSummary> _posts(Iterable<int> ids) => [
+  for (final id in ids)
+    RecruitPostSummary(
+      recruitPostId: id,
+      title: '공고 $id',
+      posterImageUrl: null,
+      genres: const [],
+      region: '서울 마포구',
+      closed: false,
+      deadline: null,
+      careerLevel: null,
+      joinedTeamCount: 0,
+      recruitTeamCount: 1,
+      favorite: true,
+    ),
+];
+
+/// 한 페이지 가득 찬 찜 목록과 2페이지 공고 하나(21번).
+_Favorites _twoPages() => _Favorites(
+  _posts(List.generate(RecruitFavoriteRepository.pageSize, (i) => i + 1)),
+)..nextPage = _posts([21]);
 
 Future<List<String>> _pump(WidgetTester tester, _Favorites favorites) async {
   usePhoneSize(tester, width: 375, height: 812);
@@ -169,5 +207,50 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('끝까지 내리면 다음 페이지를 붙이고, 끝에서 안내 글자를 보인다', (tester) async {
+    final favorites = _twoPages();
+    await _pump(tester, favorites);
+    expect(favorites.calls, ['fetch 1']);
+    expect(find.text('마감된 공고도 목록에 남아요.'), findsNothing);
+
+    await tester.scrollUntilVisible(
+      _card(21),
+      500,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(favorites.calls, ['fetch 1', 'fetch 2']);
+    expect(_card(21), findsOneWidget);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(find.text('마감된 공고도 목록에 남아요.'), findsOneWidget);
+  });
+
+  testWidgets('다음 페이지를 읽지 못하면 더 불러오기로 다시 읽는다', (tester) async {
+    final favorites = _twoPages()..nextError = Exception('연결 끊김');
+    await _pump(tester, favorites);
+
+    await tester.scrollUntilVisible(
+      find.byKey(RecruitFavoriteListBody.loadMoreRetryKey),
+      500,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    favorites.nextError = null;
+    await tester.tap(find.byKey(RecruitFavoriteListBody.loadMoreRetryKey));
+    await tester.pumpAndSettle();
+
+    expect(favorites.calls, ['fetch 1', 'fetch 2', 'fetch 2']);
+    expect(find.byKey(RecruitFavoriteListBody.loadMoreRetryKey), findsNothing);
+    await tester.scrollUntilVisible(
+      _card(21),
+      500,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(_card(21), findsOneWidget);
   });
 }

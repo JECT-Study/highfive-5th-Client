@@ -146,7 +146,7 @@ class _LineupSlotSettingsState extends State<LineupSlotSettings> {
             ShowLineupItem(
               name: selected.band.name,
               details: [
-                genreNames(selected.band.genres),
+                genreNames(selected.band),
                 '${selected.band.memberCount}명',
               ],
               image: selected.band.profileImageUrl == null
@@ -233,7 +233,7 @@ class _BandRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
-                    '${genreNames(team.band.genres)} · ${team.band.memberCount}명',
+                    '${genreNames(team.band)} · ${team.band.memberCount}명',
                     style: context.textStyles.caption1Medium.copyWith(
                       color: context.colors.labelAlternative,
                     ),

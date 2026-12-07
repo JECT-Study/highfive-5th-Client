@@ -39,9 +39,19 @@ class LineupService {
 
   Future<void> saveLineup(int concertId, List<int> bandIds) async {
     try {
-      await _dio.put<void>(
+      final response = await _dio.put<Object?>(
         '/api/v1/concerts/$concertId/lineup',
         data: {'bandIds': bandIds},
+        options: Options(followRedirects: false),
+      );
+      if ((response.statusCode, response.data) case (
+        200,
+        {'status': 200, 'code': 'COMMON_000', 'data': Map<String, dynamic>()},
+      )) {
+        return;
+      }
+      throw const UnknownApiException(
+        FormatException('라인업 순서 저장 응답이 계약과 다릅니다.'),
       );
     } on DioException catch (error) {
       throw mapDioException(error);

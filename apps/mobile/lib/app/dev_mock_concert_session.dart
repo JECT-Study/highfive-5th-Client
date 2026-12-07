@@ -55,6 +55,7 @@ class DevMockConcertSession extends ConcertLineupSession
           name: team.band.name,
           isHost: team.isHost,
           genres: team.band.genres,
+          genreCustomName: team.band.genreCustomName,
           profileImageUrl: team.band.profileImageUrl,
           memberCount: team.band.memberCount,
         ),

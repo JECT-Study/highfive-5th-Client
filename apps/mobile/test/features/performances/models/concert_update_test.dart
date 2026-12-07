@@ -17,6 +17,18 @@ void main() {
     expect(saved.sameContentAs(sent), isTrue);
   });
 
+  test('ETC 코드가 같아도 직접 입력한 이름이 다르면 다른 수정 내용이다', () {
+    final custom = sent.copyWith(genres: ['ETC'], genreCustomName: '포크');
+    expect(
+      custom.sameContentAs(custom.copyWith(version: sent.version + 1)),
+      isTrue,
+    );
+    expect(
+      custom.sameContentAs(custom.copyWith(genreCustomName: '블루스')),
+      isFalse,
+    );
+  });
+
   test('값이 하나라도 다르면 다른 내용이다', () {
     for (final other in [
       sent.copyWith(title: '다른 제목'),

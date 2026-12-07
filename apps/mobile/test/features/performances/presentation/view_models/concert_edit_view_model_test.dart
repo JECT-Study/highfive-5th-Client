@@ -277,6 +277,27 @@ void main() {
       expect(state.failure?.reason, ConcertEditFailureReason.conflict);
     });
 
+    test('버전이 올라도 직접 입력한 장르명만 다르면 충돌로 처리한다', () async {
+      final details = _Details()
+        ..detail = _sample.copyWith(genres: ['ETC'], genreCustomName: '퓨전');
+      final sent = ConcertUpdate.fromDetail(details.detail)
+          .copyWith(genreCustomName: '시티팝');
+      final edits = _Edits((_) async {
+        details.detail = details.detail.copyWith(
+          genreCustomName: '블루스',
+          version: sent.version + 1,
+        );
+        throw const ConcertEditFailure(ConcertEditFailureReason.unconfirmed);
+      });
+      final container = await _open(details, edits);
+      await _viewModel(container).save(sent);
+      expect(
+        _state(container).failure?.reason,
+        ConcertEditFailureReason.conflict,
+      );
+      expect(edits.calls, hasLength(1));
+    });
+
     test('상세도 읽지 못하면 확인하지 못했다고 남긴다', () async {
       final state = await saveUnconfirmed(
         (details) => details.error = const NetworkException(),

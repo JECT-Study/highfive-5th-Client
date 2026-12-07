@@ -153,10 +153,11 @@ void main() {
     await _pump(tester);
 
     expect(find.byType(ConcertPageHeader), findsOneWidget);
-    expect(
-      tester.widget<AppTabList>(find.byType(AppTabList)).labels,
-      hasLength(ConcertPageTab.values.length),
-    );
+    expect(tester.widget<AppTabList>(find.byType(AppTabList)).labels, [
+      ConcertPageTab.info.label,
+      ConcertPageTab.feed.label,
+      ConcertPageTab.schedule.label,
+    ]);
     expect(find.byType(ConcertInfoTab), findsOneWidget);
     expect(
       tester
