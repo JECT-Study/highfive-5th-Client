@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/presentation/view_models/session_view_model.dart';
 import '../features/auth/presentation/views/splash_view.dart';
+import '../features/entry/presentation/providers/live_entry_providers.dart';
 import '../features/lineup/presentation/providers/lineup_providers.dart';
 import '../features/notifications/presentation/providers/notification_providers.dart';
 import '../features/performances/presentation/providers/concert_detail_providers.dart';
@@ -37,6 +38,7 @@ class ConcertSessionScope extends ConsumerWidget {
     return ProviderScope(
       key: ObjectKey(repository),
       overrides: [
+        liveEntrySessionProvider.overrideWithValue(repository),
         liveTicketSessionProvider.overrideWithValue(repository),
         concertRepositoryProvider.overrideWithValue(repository),
         concertParticipantsRepositoryProvider.overrideWithValue(repository),

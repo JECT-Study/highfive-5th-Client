@@ -28,12 +28,14 @@ class ConcertTicketTab extends ConsumerWidget {
     required this.isHostLeader,
     this.performDate,
     this.startTime,
+    this.onOpenEntry,
   });
 
   final int concertId;
   final bool isHostLeader;
   final String? performDate;
   final String? startTime;
+  final Future<void> Function()? onOpenEntry;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -81,6 +83,24 @@ class ConcertTicketTab extends ConsumerWidget {
               spacing: AppSpacing.x4,
               children: [
                 _PublishedTicket(page: page),
+                if (onOpenEntry case final open?)
+                  AppButton(
+                    key: const ValueKey('concertTicket_openEntry'),
+                    label: '현장 입장 관리',
+                    variant: AppButtonVariant.weak,
+                    onPressed: () async {
+                      await open();
+                      if (!context.mounted ||
+                          !identical(
+                            repository,
+                            ref.read(liveTicketPageRepositoryProvider),
+                          )) {
+                        return;
+                      }
+                      refreshBookings();
+                      ref.invalidate(provider);
+                    },
+                  ),
                 LiveTicketSalesControls(
                   concertId: concertId,
                   page: page,

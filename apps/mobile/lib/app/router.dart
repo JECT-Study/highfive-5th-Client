@@ -25,6 +25,7 @@ import '../features/chat/presentation/views/chat_list_view.dart';
 import '../features/chat/presentation/views/concert_chat_room_view.dart';
 import '../features/chat/presentation/views/inquiry_chat_view.dart';
 import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
+import '../features/entry/presentation/views/live_concert_entry_view.dart';
 import '../features/entry/presentation/views/entry_demo_view.dart';
 import '../features/home/presentation/views/home_view.dart';
 import '../features/home/presentation/widgets/home_recruiting_section.dart';
@@ -256,6 +257,15 @@ GoRoute concertShowRoute({
         ticketTabBuilder: concertId == null || isMockConcert
             ? null
             : (concert) => ConcertTicketTab(
+                onOpenEntry:
+                    hasRoutePath(
+                      GoRouter.of(context).configuration,
+                      AppRoutes.showEntry,
+                    )
+                    ? () async {
+                        await context.push<void>(AppRoutes.showEntryOf(showId));
+                      }
+                    : null,
                 key: ValueKey(concert.concertId),
                 concertId: concert.concertId,
                 isHostLeader: concert.myPermissions.isHostLeader,
@@ -281,6 +291,40 @@ GoRoute concertShowRoute({
             )
             ? () => context.push<void>(AppRoutes.showScheduleNewOf(showId))
             : null,
+      ),
+    );
+  },
+);
+
+GoRoute concertEntryRoute({bool usesConcertMock = false}) => GoRoute(
+  path: AppRoutes.showEntry,
+  redirect: (_, state) {
+    final concertId = _positiveIdFrom(state.pathParameters['showId']!);
+    return concertId == null ||
+            (usesConcertMock &&
+                concertId == DevMockConcertRepository.mockConcertId)
+        ? AppRoutes.home
+        : null;
+  },
+  builder: (context, state) {
+    final showId = state.pathParameters['showId']!;
+    void close() {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(AppRoutes.showOf(showId));
+      }
+    }
+
+    return PopScope(
+      canPop: context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) close();
+      },
+      child: LiveConcertEntryView(
+        key: ValueKey(showId),
+        concertId: int.parse(showId),
+        onClose: close,
       ),
     );
   },
@@ -1183,6 +1227,7 @@ final routerProvider = Provider<GoRouter>(
             );
           },
         ),
+        concertEntryRoute(usesConcertMock: env.usesConcertMock),
         concertShowRoute(
           usesConcertMock: env.usesConcertMock,
           usesChatFake: env.isDev && env.chatFakeEnabled,
