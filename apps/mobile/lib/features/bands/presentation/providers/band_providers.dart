@@ -12,7 +12,7 @@ final bandRepositoryProvider = Provider<BandRepository>(
   (ref) => getIt<BandRepository>(),
 );
 
-/// 코드 합류 저장소 연결 Provider. 지금은 가짜 구현이다 (docs/api/band-join.md).
+/// 코드로 밴드 확인·합류 저장소 연결 Provider (docs/api/band-join.md).
 /// 테스트는 overrides로 바꿔 끼운다.
 final bandJoinRepositoryProvider = Provider<BandJoinRepository>(
   (ref) => getIt<BandJoinRepository>(),

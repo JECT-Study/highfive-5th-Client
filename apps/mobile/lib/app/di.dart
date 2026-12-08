@@ -148,7 +148,9 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
     ..registerLazySingleton(() => ProfileRepository(getIt<ProfileService>()))
     ..registerLazySingleton(() => BandService(getIt<Dio>()))
     ..registerLazySingleton(() => BandRepository(getIt<BandService>()))
-    ..registerLazySingleton(() => BandJoinRepository(getIt<BandService>()))
+    ..registerLazySingleton(
+      () => BandJoinRepository(getIt<BandService>(), getIt<BandRepository>()),
+    )
     ..registerLazySingleton(() => PhotoPicker(ImagePicker()))
     ..registerLazySingleton(ShareSheet.new)
     ..registerLazySingleton(

@@ -5,6 +5,7 @@ import '../../models/band_options.dart';
 import '../../models/band_profile.dart';
 import '../dto/band_profile_dto.dart';
 import '../services/band_profile_service.dart';
+import 'band_option_labels.dart';
 import 'band_profile_repository.dart';
 import 'band_repository.dart';
 
@@ -59,16 +60,13 @@ class RemoteBandProfileRepository implements BandProfileRepository {
       bandId: dto.bandId,
       name: dto.name,
       profileImageUrl: dto.profileImageUrl,
-      genres: _labels(
+      genres: bandOptionLabels(
         dto.genreCodes,
         options.genres,
         BandDraft.genreCustomCode,
         dto.genreCustomName,
       ),
-      careerLevel: switch (_labelOf(dto.careerLevel, options.careerLevels)) {
-        final label? => '$label 연주',
-        null => null,
-      },
+      careerLevel: bandCareerLevelLabel(dto.careerLevel, options.careerLevels),
       region: await _regionLabel(dto, options.regions),
       intro: dto.introduction?.trim() ?? '',
       isMyBand: dto.isMyBand,
@@ -84,7 +82,7 @@ class RemoteBandProfileRepository implements BandProfileRepository {
             userId: member.userId,
             nickname: member.nickname ?? unknownNickname,
             profileImageUrl: member.profileImageUrl,
-            positions: _labels(
+            positions: bandOptionLabels(
               member.positionCodes,
               options.positions,
               BandDraft.positionCustomCode,
@@ -129,34 +127,12 @@ class RemoteBandProfileRepository implements BandProfileRepository {
   /// 첫 경로가 곧 계정 아이디인 서비스.
   static const _handleHosts = {'instagram.com', 'x.com', 'twitter.com'};
 
-  /// 코드 목록 → 표시 이름. 직접 입력 코드는 사용자가 쓴 값(없으면 선택지 이름)을 쓴다.
-  /// 앱이 모르는 코드(서버에 새로 생긴 값)는 코드 글자를 보이지 않고 뺀다.
-  static List<String> _labels(
-    List<String> codes,
-    List<BandOption> options,
-    String customCode,
-    String? customName,
-  ) => [
-    for (final code in codes)
-      if (code == customCode && (customName?.trim() ?? '').isNotEmpty)
-        customName!.trim()
-      else
-        ?_labelOf(code, options),
-  ];
-
-  static String? _labelOf(String? code, List<BandOption> options) {
-    for (final option in options) {
-      if (option.code == code) return option.label;
-    }
-    return null;
-  }
-
   /// `서울 마포구, 서대문구`. 시·군·구가 없으면 `서울`, `ALL`이면 `서울 전체`.
   Future<String?> _regionLabel(
     BandProfileDto dto,
     List<BandOption> regions,
   ) async {
-    final region = _labelOf(dto.regionCode, regions);
+    final region = bandOptionLabel(dto.regionCode, regions);
     if (region == null) return null;
     final codes = dto.districtCodes;
     if (codes.isEmpty) return region;

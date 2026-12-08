@@ -6,37 +6,48 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_icon.dart';
-import '../../models/joined_band.dart';
+import '../../models/band_preview.dart';
+import 'band_preview_summary.dart';
 
 /// 코드로 합류한 뒤 띄우는 팝업 (Figma `popup` `2216:139605`, 기능명세서 5 "결과").
-/// 바깥 누르기·뒤로 가기로 닫히지 않고 "홈으로 가기"로만 닫힌다 (닫히면 홈으로 간다).
-Future<void> showBandJoinedDialog(
+/// 바깥 누르기·뒤로 가기로 닫히지 않고 두 버튼으로만 닫힌다.
+/// "밴드 프로필 보기"로 닫으면 true, "홈으로 가기"면 false를 돌려준다.
+Future<bool> showBandJoinedDialog(
   BuildContext context, {
-  required JoinedBand band,
-}) => showDialog<void>(
-  context: context,
-  barrierDismissible: false,
-  barrierColor: context.colors.materialDimmer,
-  builder: (context) => PopScope(
-    canPop: false,
-    child: Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
-      child: BandJoinedPopup(
-        band: band,
-        onHome: () => Navigator.of(context).pop(),
+  required BandPreview band,
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: context.colors.materialDimmer,
+      builder: (context) => PopScope(
+        canPop: false,
+        child: Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
+          child: BandJoinedPopup(
+            band: band,
+            onHome: () => Navigator.of(context).pop(false),
+            onProfile: () => Navigator.of(context).pop(true),
+          ),
+        ),
       ),
-    ),
-  ),
-);
+    ) ??
+    false;
 
-/// 합류 완료 팝업 본문: 체크 아이콘·"○○에 합류했어요!"·[홈으로 가기]·[밴드 프로필 보기].
-/// Figma의 밴드 요약은 합류 응답에 이름만 있어 뺐다 (docs/api/band-join.md "확인 필요").
+/// 합류 완료 팝업 본문: 체크 아이콘·"○○에 합류했어요!"·밴드 요약(소개 없음)·[홈으로 가기]·[밴드 프로필 보기].
 class BandJoinedPopup extends StatelessWidget {
-  const BandJoinedPopup({super.key, required this.band, required this.onHome});
+  const BandJoinedPopup({
+    super.key,
+    required this.band,
+    required this.onHome,
+    required this.onProfile,
+  });
 
-  final JoinedBand band;
+  /// 확인 시트에서 본 밴드.
+  final BandPreview band;
   final VoidCallback onHome;
+  final VoidCallback onProfile;
 
   static const homeButtonKey = ValueKey('band_joined_home');
   static const profileButtonKey = ValueKey('band_joined_profile');
@@ -86,6 +97,7 @@ class BandJoinedPopup extends StatelessWidget {
                 ),
               ],
             ),
+            BandPreviewSummary(band: band, showIntroduction: false),
             Row(
               spacing: AppSpacing.x2_5,
               children: [
@@ -97,14 +109,13 @@ class BandJoinedPopup extends StatelessWidget {
                     onPressed: onHome,
                   ),
                 ),
-                // 밴드 프로필 화면이 아직 없다 (docs/api/band-join.md "확인 필요").
-                const Expanded(
+                Expanded(
                   child: AppButton(
                     key: profileButtonKey,
                     label: '밴드 프로필 보기',
                     variant: AppButtonVariant.weak,
                     size: AppButtonSize.medium,
-                    onPressed: null,
+                    onPressed: onProfile,
                   ),
                 ),
               ],
