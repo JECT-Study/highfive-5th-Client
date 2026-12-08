@@ -12,7 +12,7 @@ enum BandFailureReason {
   /// 서버 검증에 걸렸다 (`COMMON_004`). 앱이 같은 규칙으로 막으므로 정상이면 안 온다.
   invalidInput,
 
-  /// 토큰의 회원이 없다 (`USER_005`). 로그아웃한다.
+  /// 토큰의 회원이 없다 (합류 `USER_005`, 확인 `AUTH_004`). 로그아웃한다.
   userNotFound,
 
   /// 그 밖의 오류.

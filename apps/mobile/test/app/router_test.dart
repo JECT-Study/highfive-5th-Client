@@ -39,6 +39,7 @@ import 'package:highfive/features/bands/data/services/band_service.dart';
 import 'package:highfive/features/bands/models/band_draft.dart';
 import 'package:highfive/features/bands/models/band_options.dart';
 import 'package:highfive/features/bands/models/created_band.dart';
+import 'package:highfive/features/bands/models/band_preview.dart';
 import 'package:highfive/features/bands/models/joined_band.dart';
 import 'package:highfive/features/bands/presentation/providers/band_profile_providers.dart';
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
@@ -166,6 +167,10 @@ class _HeldDeletionRepository extends FakeConcertManagementRepository {
 /// 서버 대신 바로 로그인 응답을 돌려준다.
 /// 서버 대신 어떤 코드든 합류시킨다.
 class _FakeBandJoinRepository implements BandJoinRepository {
+  // 확인 시트 흐름은 ViewModel을 연결할 때 채운다.
+  @override
+  Future<BandPreview> preview(String inviteCode) => throw UnimplementedError();
+
   @override
   Future<JoinedBand> join(String inviteCode) async => (id: 1, name: '소음공장');
 }

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/bands/data/repositories/band_join_repository.dart';
 import 'package:highfive/features/bands/models/band_failure.dart';
+import 'package:highfive/features/bands/models/band_preview.dart';
 import 'package:highfive/features/bands/models/joined_band.dart';
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
 import 'package:highfive/features/bands/presentation/views/band_start_view.dart';
@@ -45,6 +46,10 @@ Future<List<String>> _pump(
 
 /// 서버 대신 `K7QX`는 합류시키고, `AB12`는 이미 합류한 밴드, 그 밖은 없는 코드로 답한다.
 class _CodeRepository implements BandJoinRepository {
+  // 확인 시트 흐름은 ViewModel을 연결할 때 채운다.
+  @override
+  Future<BandPreview> preview(String inviteCode) => throw UnimplementedError();
+
   @override
   Future<JoinedBand> join(String inviteCode) async => switch (inviteCode) {
     'K7QX' => (id: 1, name: '소음공장'),
@@ -60,6 +65,10 @@ class _ScriptedRepository implements BandJoinRepository {
   final Completer<JoinedBand>? joinResult;
   final Object? joinError;
   int joinCount = 0;
+
+  // 확인 시트 흐름은 ViewModel을 연결할 때 채운다.
+  @override
+  Future<BandPreview> preview(String inviteCode) => throw UnimplementedError();
 
   @override
   Future<JoinedBand> join(String inviteCode) {

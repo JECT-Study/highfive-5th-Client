@@ -6,7 +6,7 @@ import '../dto/band_codes_dto.dart';
 import '../dto/band_create_dto.dart';
 import '../dto/band_join_dto.dart';
 
-/// 밴드 만들기·코드로 합류 API 호출 (docs/api/band-create.md, docs/api/band-join.md). 액세스 토큰은 `AuthInterceptor`가 붙인다.
+/// 밴드 만들기·코드로 밴드 확인·합류 API 호출 (docs/api/band-create.md, docs/api/band-join.md). 액세스 토큰은 `AuthInterceptor`가 붙인다.
 /// 오류는 `AppException`으로 바꿔 던진다.
 class BandService {
   BandService(this._dio);
@@ -51,6 +51,23 @@ class BandService {
       return ApiResponse.fromJson(
         response.data!,
         (data) => BandCreateResponseDto.fromJson(data! as Map<String, dynamic>),
+      ).data;
+    } on DioException catch (error) {
+      throw mapDioException(error);
+    }
+  }
+
+  /// 방 코드로 합류하기 전에 밴드를 확인한다. 조회만 하고 합류시키지는 않는다.
+  Future<BandPreviewResponseDto> preview(String inviteCode) async {
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/api/v1/bands/preview',
+        queryParameters: {'inviteCode': inviteCode},
+      );
+      return ApiResponse.fromJson(
+        response.data!,
+        (data) =>
+            BandPreviewResponseDto.fromJson(data! as Map<String, dynamic>),
       ).data;
     } on DioException catch (error) {
       throw mapDioException(error);

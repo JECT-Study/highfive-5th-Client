@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/features/bands/data/repositories/band_join_repository.dart';
 import 'package:highfive/features/bands/models/band_failure.dart';
+import 'package:highfive/features/bands/models/band_preview.dart';
 import 'package:highfive/features/bands/models/joined_band.dart';
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
 import 'package:highfive/features/bands/presentation/view_models/band_join_view_model.dart';
@@ -19,6 +20,10 @@ class _FakeBandJoinRepository implements BandJoinRepository {
   final Completer<JoinedBand>? joinCompleter;
   Object? joinError;
   final joined = <String>[];
+
+  // 확인 시트 흐름은 ViewModel을 연결할 때 채운다.
+  @override
+  Future<BandPreview> preview(String inviteCode) => throw UnimplementedError();
 
   @override
   Future<JoinedBand> join(String inviteCode) {
