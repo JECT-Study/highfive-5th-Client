@@ -13,6 +13,7 @@ import '../../../../shared/widgets/loading_view.dart';
 import '../../models/lineup.dart';
 import '../view_models/lineup_view_models.dart';
 import 'lineup_formats.dart';
+import 'manual_song_form.dart';
 import 'song_row.dart';
 
 /// 셋리스트 편집의 곡 추가 시트를 띄운다 (Figma `라인업-곡추가` 2217:124203).
@@ -21,6 +22,7 @@ import 'song_row.dart';
 /// [addedTrackIds]는 편집 목록에 이미 있는 검색 곡이다. 그 곡은 "추가됨"으로 보인다.
 Future<void> showSongAddSheet(
   BuildContext context, {
+  required String bandName,
   required Set<String> addedTrackIds,
   required ValueChanged<LineupSong> onAdd,
 }) => showAppBottomSheet<void>(
@@ -32,6 +34,7 @@ Future<void> showSongAddSheet(
         child: SongAddSheet(
           key: SongAddSheet.sheetKey,
           addedTrackIds: addedTrackIds,
+          bandName: bandName,
           onAdd: onAdd,
         ),
       ),
@@ -42,10 +45,11 @@ Future<void> showSongAddSheet(
 /// 곡 추가 시트 내용: 검색창 → 검색 결과("추가") → "직접 입력한 곡 추가".
 ///
 /// 검색은 키보드의 검색 동작으로만 한다. 한글 조합 중인 글자로 음악 검색(외부 API)을 여러 번 부르지 않기 위해서다.
-/// 검색창의 글자는 자작곡 제목으로도 쓴다 (검색이 안 되는 503에서도 직접 입력으로 넣을 수 있다).
+/// 검색 결과가 없거나 서버가 응답하지 않아도 직접 입력을 열 수 있다.
 class SongAddSheet extends ConsumerStatefulWidget {
   const SongAddSheet({
     super.key,
+    required this.bandName,
     required this.addedTrackIds,
     required this.onAdd,
   });
@@ -61,6 +65,7 @@ class SongAddSheet extends ConsumerStatefulWidget {
   static ValueKey<String> resultAddKey(int index) =>
       ValueKey('songAdd_resultAdd_$index');
 
+  final String bandName;
   final Set<String> addedTrackIds;
   final ValueChanged<LineupSong> onAdd;
 
@@ -78,7 +83,7 @@ class _SongAddSheetState extends ConsumerState<SongAddSheet> {
   String _keyword = '';
 
   static const _keywordMaxLength = 50; // 명세 1.9: keyword 최대 50자
-  static const _titleMaxLength = 100; // 명세 1.8: songTitle 최대 100자
+  bool _openingManual = false;
   static const _resultsMaxHeight = 236.0; // Figma: 결과 4줄(59 × 4)까지 보이고 나머지는 스크롤
 
   @override
@@ -114,20 +119,26 @@ class _SongAddSheetState extends ConsumerState<SongAddSheet> {
     if (trackId != null) setState(() => _added.add(trackId));
   }
 
-  /// 자작곡을 넣고 시트를 닫는다. 편집 목록 맨 아래에서 바로 확인할 수 있다.
-  /// 제목은 누른 순간의 검색창 글자다 (버튼을 마지막으로 그린 뒤 바뀐 입력도 반영한다).
-  void _addOriginal() {
-    final title = _originalTitle(_query.text);
-    if (title == null) return;
-    widget.onAdd(LineupSong(type: SongType.original, songTitle: title));
-    Navigator.of(context).pop();
-  }
-
-  /// 검색창 글자를 자작곡 제목으로 쓸 수 있으면 그 제목, 아니면 null (비었거나 100자 초과).
-  static String? _originalTitle(String text) {
-    final title = text.trim();
-    if (title.isEmpty || title.runes.length > _titleMaxLength) return null;
-    return title;
+  Future<void> _openManualForm() async {
+    if (_openingManual) return;
+    _openingManual = true;
+    try {
+      FocusScope.of(context).unfocus();
+      final song = await showManualSongForm(
+        context,
+        initialTitle: _query.text.trim(),
+        bandName: widget.bandName,
+      );
+      if (song == null ||
+          !mounted ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      widget.onAdd(song);
+      Navigator.of(context).pop();
+    } finally {
+      _openingManual = false;
+    }
   }
 
   @override
@@ -153,14 +164,11 @@ class _SongAddSheetState extends ConsumerState<SongAddSheet> {
           ),
         ),
         if (_keyword.isNotEmpty) _results(context),
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: _query,
-          builder: (context, value, _) => AppButton(
-            key: SongAddSheet.originalKey,
-            label: '직접 입력한 곡 추가',
-            variant: AppButtonVariant.weak,
-            onPressed: _originalTitle(value.text) == null ? null : _addOriginal,
-          ),
+        AppButton(
+          key: SongAddSheet.originalKey,
+          label: '직접 입력한 곡 추가',
+          variant: AppButtonVariant.weak,
+          onPressed: _openManualForm,
         ),
       ],
     );

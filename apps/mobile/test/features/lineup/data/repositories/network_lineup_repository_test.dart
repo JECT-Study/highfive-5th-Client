@@ -245,6 +245,18 @@ void main() {
     });
   });
 
+  test('직접 입력한 일반 곡을 서버용 검색 곡이나 자작곡으로 바꾸지 않는다', () async {
+    const manual = LineupSong(
+      type: SongType.manual,
+      songTitle: '앵콜',
+      artist: '다른 팀',
+    );
+    await expectLater(
+      repository.saveSetlist(1, 3, [manual]),
+      throwsUnsupportedError,
+    );
+  });
+
   test('빈 곡 배열로 셋리스트를 비운다', () async {
     await repository.saveSetlist(1, 3, []);
     expect(adapter.request.data, {'songs': <Object>[]});

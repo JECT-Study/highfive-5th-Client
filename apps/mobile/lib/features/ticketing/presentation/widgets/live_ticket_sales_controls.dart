@@ -22,6 +22,8 @@ class LiveTicketSalesControls extends ConsumerStatefulWidget {
     super.key,
     required this.concertId,
     required this.page,
+    this.concertTitle,
+    this.concertPlace,
     this.performDate,
     this.startTime,
     this.onManagementChanged,
@@ -29,6 +31,8 @@ class LiveTicketSalesControls extends ConsumerStatefulWidget {
 
   final int concertId;
   final LiveTicketPage page;
+  final String? concertTitle;
+  final String? concertPlace;
   final String? performDate;
   final String? startTime;
   final VoidCallback? onManagementChanged;
@@ -179,6 +183,8 @@ class _LiveTicketSalesControlsState
           _Panel.form => [
             ConcertTicketCreateForm(
               submitting: busy,
+              concertTitle: widget.concertTitle,
+              concertPlace: widget.concertPlace,
               concertStart:
                   widget.performDate == null || widget.startTime == null
                   ? null

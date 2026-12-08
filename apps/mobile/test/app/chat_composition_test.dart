@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/app/chat_composition.dart';
@@ -11,10 +12,14 @@ import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/models/next_step.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
+import 'package:highfive/features/bands/data/repositories/fake_band_profile_repository.dart';
+import 'package:highfive/features/bands/models/band_profile.dart';
+import 'package:highfive/features/bands/presentation/providers/band_profile_providers.dart';
 import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart';
 import 'package:highfive/features/chat/data/repositories/chat_repository.dart';
 import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
+import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 
 class _Session extends SessionViewModel {
   @override
@@ -219,10 +224,16 @@ void main() {
     /// 실서버 저장소 자리에 넣는 네트워크 없는 저장소. 만든 순서대로 기록한다.
     late List<FakeChatRepository> created;
 
-    ProviderContainer container(Flavor flavor, bool fake) {
+    ProviderContainer container(
+      Flavor flavor,
+      bool fake, {
+      FakeBandProfileRepository? bandProfiles,
+    }) {
       created = [];
       final container = ProviderContainer(
         overrides: [
+          if (bandProfiles != null)
+            bandProfileRepositoryProvider.overrideWithValue(bandProfiles),
           appEnvProvider.overrideWithValue(_env(flavor, fake)),
           sessionProvider.overrideWith(_Session.new),
           sessionExpiryProvider.overrideWithValue(SessionExpiry()),
@@ -236,6 +247,69 @@ void main() {
       );
       addTearDown(container.dispose);
       return container;
+    }
+
+    for (final demoEnabled in [false, true]) {
+      testWidgets('공연 채팅은 실서버 모드에서만 요청한 밴드의 팀원을 연결한다 (demo=$demoEnabled)', (
+        tester,
+      ) async {
+        const band = BandProfile(
+          bandId: 7,
+          name: '공연 밴드',
+          isMyBand: false,
+          members: [
+            BandMember(userId: 9, nickname: '연주자', isLeader: false),
+            BandMember(userId: 11, nickname: '대표', isLeader: true),
+          ],
+        );
+        final scope = container(
+          Flavor.dev,
+          demoEnabled,
+          bandProfiles: FakeBandProfileRepository(profiles: {7: band, 8: band}),
+        );
+        await scope.read(sessionProvider.future);
+        late ProviderContainer roomScope;
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: scope,
+            child: ChatComposition(
+              builder: (context, _, _) {
+                roomScope = ProviderScope.containerOf(context, listen: false);
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        );
+        if (demoEnabled) {
+          expect(roomScope.read(chatBandMembersLoaderProvider), isNull);
+          return;
+        }
+        final members = await roomScope.read(
+          chatBandMembersProvider('7').future,
+        );
+        expect(
+          members.map(
+            (actor) => (actor.id, actor.teamId, actor.name, actor.role),
+          ),
+          [
+            ('9', '7', '연주자', ChatRole.member),
+            ('11', '7', '대표', ChatRole.leader),
+          ],
+        );
+        // 요청한 밴드와 다른 프로필 또는 없는 밴드는 빈 명단으로 표시할 수 없다.
+        for (final bandId in ['8', '99']) {
+          await expectLater(
+            roomScope.read(chatBandMembersProvider(bandId).future),
+            throwsA(
+              isA<ChatException>().having(
+                (error) => error.reason,
+                'reason',
+                ChatFailure.bandMissing,
+              ),
+            ),
+          );
+        }
+      });
     }
 
     Matcher sessionEnded() => throwsA(

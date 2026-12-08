@@ -8,6 +8,7 @@ import 'package:highfive/features/performances/data/repositories/concert_reposit
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/features/performances/models/concert_detail.dart';
 import 'package:highfive/features/performances/models/concert_edit_failure.dart';
+import 'package:highfive/features/performances/models/concert_status.dart';
 import 'package:highfive/features/performances/models/concert_update.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_detail_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_edit_providers.dart';
@@ -36,7 +37,7 @@ class _HeldConfirmation extends _Details {
 
   @override
   Future<ConcertDetail> fetchDetail(int concertId) async {
-    if (fetches == 0) return super.fetchDetail(concertId);
+    if (fetches < 2) return super.fetchDetail(concertId);
     fetches++;
     if (!requested.isCompleted) requested.complete();
     return response.future;
@@ -49,10 +50,12 @@ class _Edits implements ConcertEditRepository {
 
   final Future<void> Function(ConcertUpdate update) respond;
   final calls = <ConcertUpdate>[];
+  final started = Completer<void>();
 
   @override
   Future<void> update(int concertId, ConcertUpdate update) {
     calls.add(update);
+    if (!started.isCompleted) started.complete();
     return respond(update);
   }
 }
@@ -81,6 +84,35 @@ ConcertEditState _state(ProviderContainer container) =>
     container.read(concertEditProvider(12));
 
 void main() {
+  test('수정 화면을 연 뒤 종료된 공연은 최신 상세 조회만 하고 PUT을 보내지 않는다', () async {
+    final details = _Details();
+    final edits = _Edits((_) async {});
+    final container = await _open(details, edits);
+    details.detail = _sample.copyWith(status: ConcertStatus.ended);
+
+    await _viewModel(container).save(_update);
+
+    expect(edits.calls, isEmpty);
+    expect(_state(container).failure?.reason, ConcertEditFailureReason.ended);
+    expect(
+      (await container.read(concertDetailProvider(12).future)).status,
+      ConcertStatus.ended,
+    );
+  });
+
+  test('저장 전 상태 조회에 실패하면 쓰기 없이 입력으로 돌아가 다시 시도한다', () async {
+    final details = _Details();
+    final edits = _Edits((_) async {});
+    final container = await _open(details, edits);
+    details.error = const NetworkException();
+    await _viewModel(container).save(_update);
+    expect(edits.calls, isEmpty);
+    expect(_state(container).failure?.reason, ConcertEditFailureReason.failed);
+    details.error = null;
+    await _viewModel(container).save(_update);
+    expect(edits.calls, [_update]);
+  });
+
   test('provider 재빌드 전에 시작한 결과 확인 GET도 새 상태를 바꾸지 않는다', () async {
     final details = _HeldConfirmation();
     final container = await _open(
@@ -109,7 +141,7 @@ void main() {
     final edits = _Edits((_) => response.future);
     final container = await _open(details, edits);
     final saving = _viewModel(container).save(_update);
-
+    await edits.started.future;
     container.invalidate(concertEditProvider(12));
     expect(_state(container).status, ConcertEditStatus.editing);
     response.completeError(
@@ -150,7 +182,7 @@ void main() {
     expect(_state(container).status, ConcertEditStatus.saved);
     expect(edits.calls, [_update]);
     expect((await container.read(concertDetailProvider(12).future)).version, 4);
-    expect(details.fetches, 2);
+    expect(details.fetches, 3);
   });
 
   test('저장 중에 다시 눌러도, 저장한 뒤에 다시 눌러도 한 번만 보낸다', () async {
@@ -198,7 +230,7 @@ void main() {
 
     expect(_state(container).status, ConcertEditStatus.editing);
     expect(_state(container).failure?.reason, ConcertEditFailureReason.invalid);
-    expect(details.fetches, 1);
+    expect(details.fetches, 2);
   });
 
   for (final reason in [
@@ -347,11 +379,12 @@ void main() {
         .read(concertEditProvider(12).notifier)
         .save(_update);
 
+    await edits.started.future;
     edit.close();
     await container.pump();
     response.complete();
     await saving;
 
-    expect(details.fetches, 1);
+    expect(details.fetches, 2);
   });
 }

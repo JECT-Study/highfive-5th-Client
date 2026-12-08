@@ -11,6 +11,7 @@ import 'package:highfive/features/lineup/presentation/views/setlist_view.dart';
 import 'package:highfive/features/lineup/presentation/widgets/song_add_sheet.dart';
 import 'package:highfive/features/lineup/presentation/widgets/song_row.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/show/show_lineup_item.dart';
 
 class _ControlledRepository implements LineupRepository {
@@ -372,9 +373,79 @@ void main() {
     }
   });
 
-  testWidgets('failed search can still add the entered original to the draft', (
+  testWidgets('검색 전에도 직접 입력을 열고, 취소하면 곡을 추가하지 않는다', (tester) async {
+    final repository = _ControlledRepository();
+    await _openSearch(tester, repository);
+    await tester.tap(find.byKey(SongAddSheet.originalKey));
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const ValueKey('songManual_submit'));
+    expect(tester.widget<AppButton>(submit).onPressed, isNull);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('songManual_title')),
+      '초안',
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppButton>(submit).onPressed, isNotNull);
+    final cancel = find.byKey(const ValueKey('songManual_cancel'));
+    await tester.ensureVisible(cancel);
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(SongAddSheet.queryKey), findsOneWidget);
+    expect(repository.searchKeywords, isEmpty);
+    Navigator.of(tester.element(find.byKey(SongAddSheet.queryKey))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(SetlistView.songKey(0)), findsNothing);
+  });
+
+  testWidgets('직접 입력은 글자 수와 재생 시간을 검사하고 자작곡 해제 시 이전 아티스트를 복원한다', (
     tester,
   ) async {
+    await _openSearch(tester, _ControlledRepository());
+    await tester.tap(find.byKey(SongAddSheet.originalKey));
+    await tester.pumpAndSettle();
+
+    Finder field(String name) => find.byKey(ValueKey('songManual_$name'));
+    bool canAdd() =>
+        tester.widget<AppButton>(field('submit')).onPressed != null;
+    Future<void> enter(String name, String value) async {
+      await tester.ensureVisible(field(name));
+      await tester.enterText(field(name), value);
+      await tester.pumpAndSettle();
+    }
+
+    for (final (name, value, valid) in [
+      ('title', '🎵' * 51, false),
+      ('title', '🎵' * 50, true),
+      ('artist', '가' * 31, false),
+      ('artist', '가' * 30, true),
+      ('minutes', '0', false),
+      ('seconds', '60', false),
+      ('seconds', '00', false),
+      ('seconds', '59', true),
+    ]) {
+      await enter(name, value);
+      expect(canAdd(), valid, reason: '$name=$value');
+    }
+
+    final artistInput = find.descendant(
+      of: field('artist'),
+      matching: find.byType(EditableText),
+    );
+    for (final expected in [_band.name, '가' * 30]) {
+      await tester.ensureVisible(field('original'));
+      await tester.tap(field('original'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<EditableText>(artistInput).controller.text,
+        expected,
+      );
+      expect(canAdd(), isTrue);
+    }
+  });
+
+  testWidgets('검색 실패 후 검색어를 직접 입력 제목으로 이어받아 자작곡으로 추가한다', (tester) async {
     final repository = _ControlledRepository();
     await _openSearch(tester, repository);
     const title = 'My original song';
@@ -388,10 +459,26 @@ void main() {
     await tester.tap(find.byKey(SongAddSheet.originalKey));
     await tester.pumpAndSettle();
 
+    final titleField = find.descendant(
+      of: find.byKey(const ValueKey('songManual_title')),
+      matching: find.byType(EditableText),
+    );
+    expect(tester.widget<EditableText>(titleField).controller.text, title);
+    final original = find.byKey(const ValueKey('songManual_original'));
+    await tester.ensureVisible(original);
+    await tester.tap(original);
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const ValueKey('songManual_submit'));
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+
     expect(find.byKey(SongAddSheet.sheetKey), findsNothing);
     expect(find.byKey(SetlistView.doneKey), findsOneWidget);
     expect(find.byKey(SetlistView.songKey(0)), findsOneWidget);
-    expect(tester.widget<SongRow>(find.byType(SongRow)).title, title);
+    final row = tester.widget<SongRow>(find.byType(SongRow));
+    expect(row.title, title);
+    expect(row.subtitle, contains(_band.name));
     expect(find.byKey(SetlistView.removeKey(0)), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

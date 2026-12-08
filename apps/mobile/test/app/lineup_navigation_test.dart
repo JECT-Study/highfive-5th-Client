@@ -287,8 +287,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(EditableText), 'unsaved draft');
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('songAdd_original')));
+      await tester.tap(find.byKey(SongAddSheet.originalKey));
       await tester.pumpAndSettle();
+      final add = find.byKey(const ValueKey('songManual_submit'));
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(find.byKey(SetlistView.songKey(0)), findsOneWidget);
 
       await tester.dragFrom(const Offset(1, 400), const Offset(300, 0));
       await tester.pumpAndSettle();

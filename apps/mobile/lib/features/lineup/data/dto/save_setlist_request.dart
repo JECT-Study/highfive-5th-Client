@@ -8,6 +8,9 @@ Map<String, Object?> setlistRequest(List<LineupSong> songs) => {
         'type': switch (song.type) {
           SongType.original => 'ORIGINAL',
           SongType.searched => 'SEARCHED',
+          SongType.manual => throw UnsupportedError(
+            '직접 입력한 일반 곡은 서버에 저장할 수 없어요.',
+          ),
         },
         'songTitle': song.songTitle,
         if (song.durationSeconds != null)

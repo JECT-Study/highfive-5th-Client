@@ -25,6 +25,7 @@ import '../../models/concert_edit_failure.dart';
 import '../../models/concert_edit_form.dart';
 import '../../models/concert_edit_genres.dart';
 import '../../models/concert_genre_label.dart';
+import '../../models/concert_status.dart';
 import '../../models/concert_update.dart';
 import '../providers/concert_detail_providers.dart';
 import '../providers/concert_edit_providers.dart';
@@ -129,11 +130,23 @@ class _ConcertEditViewState extends ConsumerState<ConcertEditView>
         .when(
           skipLoadingOnRefresh: false,
           // 다른 멤버의 수정으로 version이 바뀌면 입력을 최신 상세로 새로 채운다.
-          data: (detail) => _EditForm(
-            key: ValueKey((detail.concertId, detail.version)),
-            detail: detail,
-            onClose: onClose,
-          ),
+          data: (detail) => detail.status == ConcertStatus.ended
+              ? _Frame(
+                  onClose: onClose,
+                  interceptBack: true,
+                  body: _LoadError(
+                    error: const ConcertEditFailure(
+                      ConcertEditFailureReason.ended,
+                    ),
+                    onClose: onClose,
+                    onRetry: onClose,
+                  ),
+                )
+              : _EditForm(
+                  key: ValueKey((detail.concertId, detail.version)),
+                  detail: detail,
+                  onClose: onClose,
+                ),
           error: (error, _) => _Frame(
             onClose: onClose,
             interceptBack: true,
@@ -171,6 +184,8 @@ class _ConcertEditViewState extends ConsumerState<ConcertEditView>
         message: '삭제되었거나 볼 수 없는 공연이에요.',
         leave: true,
       ),
+      // 상세를 다시 읽으면 종료 안내와 복귀 버튼을 표시한다.
+      ConcertEditFailureReason.ended => null,
       ConcertEditFailureReason.forbidden => (
         title: '공연 정보를 수정할 수 없어요',
         message: '참여 팀 멤버만 공연 정보를 수정할 수 있어요.',
@@ -279,6 +294,12 @@ class _LoadError extends StatelessWidget {
     final colors = context.colors;
     final textStyles = context.textStyles;
     final (title, message, action, onPressed) = switch (error) {
+      ConcertEditFailure(reason: ConcertEditFailureReason.ended) => (
+        '공연이 끝났어요',
+        '지난 공연은 정보를 수정할 수 없어요. 기록으로 남아요.',
+        '이전 화면으로',
+        onClose,
+      ),
       ApiException(code: 'CONCERT_001') => (
         '공연을 찾을 수 없어요',
         '삭제되었거나 볼 수 없는 공연이에요.',

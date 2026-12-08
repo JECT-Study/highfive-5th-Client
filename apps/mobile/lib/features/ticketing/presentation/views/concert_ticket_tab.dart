@@ -26,6 +26,8 @@ class ConcertTicketTab extends ConsumerWidget {
     super.key,
     required this.concertId,
     required this.isHostLeader,
+    this.concertTitle,
+    this.concertPlace,
     this.performDate,
     this.startTime,
     this.onOpenEntry,
@@ -33,6 +35,8 @@ class ConcertTicketTab extends ConsumerWidget {
 
   final int concertId;
   final bool isHostLeader;
+  final String? concertTitle;
+  final String? concertPlace;
   final String? performDate;
   final String? startTime;
   final Future<void> Function()? onOpenEntry;
@@ -104,6 +108,8 @@ class ConcertTicketTab extends ConsumerWidget {
                 LiveTicketSalesControls(
                   concertId: concertId,
                   page: page,
+                  concertTitle: concertTitle,
+                  concertPlace: concertPlace,
                   performDate: performDate,
                   startTime: startTime,
                   onManagementChanged: refreshBookings,
@@ -117,7 +123,9 @@ class ConcertTicketTab extends ConsumerWidget {
             );
           }
           if (!isHostLeader) {
-            return const EmptyView.inline(message: '아직 티켓 신청 페이지가 없어요.');
+            return const EmptyView.inline(
+              message: '아직 티켓 신청 페이지가 없어요. 주최 밴드 대표자가 개설할 수 있어요.',
+            );
           }
           final start = performDate == null || startTime == null
               ? null
@@ -130,6 +138,8 @@ class ConcertTicketTab extends ConsumerWidget {
           return _CreateTicket(
             key: ValueKey((concertId, repository)),
             concertStart: start,
+            concertTitle: concertTitle,
+            concertPlace: concertPlace,
             onSubmit: (draft) => ref
                 .read(provider.notifier)
                 .create(draft, isHostLeader: isHostLeader),
@@ -144,10 +154,14 @@ class _CreateTicket extends StatefulWidget {
   const _CreateTicket({
     super.key,
     required this.concertStart,
+    required this.concertTitle,
+    required this.concertPlace,
     required this.onSubmit,
   });
 
   final DateTime concertStart;
+  final String? concertTitle;
+  final String? concertPlace;
   final Future<bool> Function(LiveTicketPageDraft) onSubmit;
 
   @override
@@ -200,6 +214,8 @@ class _CreateTicketState extends State<_CreateTicket> {
         if (_editing) ...[
           ConcertTicketCreateForm(
             concertStart: widget.concertStart,
+            concertTitle: widget.concertTitle,
+            concertPlace: widget.concertPlace,
             submitting: _saving,
             onSubmit: _submit,
           ),

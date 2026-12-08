@@ -17,7 +17,7 @@ String formatDuration(int seconds) =>
 
 /// 곡 제목 아래 줄. 검색한 곡은 아티스트, 자작곡은 "밴드 이름 (자작곡)" (명세 1.7 FE 참고).
 String songSubtitle(LineupSong song, String bandName) => switch (song.type) {
-  SongType.searched => song.artist ?? '',
+  SongType.searched || SongType.manual => song.artist ?? '',
   SongType.original => '$bandName (자작곡)',
 };
 

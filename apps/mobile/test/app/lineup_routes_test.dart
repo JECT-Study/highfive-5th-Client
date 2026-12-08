@@ -214,6 +214,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('songAdd_original')));
     await tester.pumpAndSettle();
+    final submit = find.byKey(const ValueKey('songManual_submit'));
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.byKey(SetlistView.songKey(0)), findsOneWidget);
     expect(find.byKey(SetlistView.doneKey), findsOneWidget);
     container.read(routerProvider).go(AppRoutes.showSetlistOf('2', '3'));
     await tester.pumpAndSettle();
@@ -284,16 +289,36 @@ void main() {
       lessThanOrEqualTo(420),
     );
     await tap('songAdd_original');
+    Future<void> enter(String id, String value) async {
+      final field = key(id);
+      await tester.ensureVisible(field);
+      await tester.enterText(field, value);
+      await tester.pumpAndSettle();
+    }
+
+    await enter('songManual_artist', '다른 밴드');
+    await enter('songManual_minutes', '3');
+    await enter('songManual_seconds', '07');
+    final submit = key('songManual_submit');
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    expect(tester.getBottomRight(submit).dy, lessThanOrEqualTo(420));
+    await tap('songManual_submit');
     tester.view.resetViewInsets();
     tester.view.physicalSize = const Size(390, 844);
     await tester.pumpAndSettle();
     expect((await repo.getSetlist(1, 3)).songs, isEmpty);
     await tap('setlist_done');
-    expect((await repo.getSetlist(1, 3)).songs.map((s) => s.songTitle), [
+    final saved = (await repo.getSetlist(1, 3)).songs;
+    expect(saved.map((s) => s.songTitle), [
       'Wonderwall',
       'Wonderwall',
       '새벽의 노래',
     ]);
+    expect(saved.last.type, SongType.manual);
+    expect(saved.last.artist, '다른 밴드');
+    expect(saved.last.durationSeconds, 187);
+    expect(saved.last.trackId, isNull);
     await tap('setlist_back');
     await tap('lineup_team_3');
     expect(key('setlist_song_1'), findsOneWidget);

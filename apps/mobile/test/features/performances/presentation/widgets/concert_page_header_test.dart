@@ -33,6 +33,15 @@ List<AppTag> _tags(WidgetTester tester) =>
     tester.widgetList<AppTag>(find.byType(AppTag)).toList();
 
 void main() {
+  testWidgets('종료 공연은 수정 경로가 등록돼 있어도 버튼을 숨긴다', (tester) async {
+    await _pump(
+      tester,
+      _sample.copyWith(status: ConcertStatus.ended),
+      onEdit: () {},
+    );
+    expect(find.byType(AppButton), findsNothing);
+  });
+
   testWidgets('상태 태그와 공연 날짜까지 남은 날 수를 보인다', (tester) async {
     await _pump(tester, _sample);
 

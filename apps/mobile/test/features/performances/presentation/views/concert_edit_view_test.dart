@@ -13,6 +13,7 @@ import 'package:highfive/features/performances/data/services/concert_edit_servic
 import 'package:highfive/features/performances/models/concert_detail.dart';
 import 'package:highfive/features/performances/models/concert_edit_failure.dart';
 import 'package:highfive/features/performances/models/concert_edit_form.dart';
+import 'package:highfive/features/performances/models/concert_status.dart';
 import 'package:highfive/features/performances/models/concert_update.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_detail_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_edit_providers.dart';
@@ -67,7 +68,7 @@ class _HeldRefetch implements ConcertRepository {
 
   @override
   Future<ConcertDetail> fetchDetail(int concertId) async {
-    if (reads++ == 0) return _sample;
+    if (reads++ < 2) return _sample;
     if (!requested.isCompleted) requested.complete();
     return response.future;
   }
@@ -160,6 +161,20 @@ Future<void> _saveTitle(
 }
 
 void main() {
+  testWidgets('종료 공연 수정 화면으로 바로 들어와도 입력·저장 없이 이전 화면으로 돌아간다', (tester) async {
+    final callbacks = await _open(
+      tester,
+      repository: FakeConcertEditRepository(
+        concerts: [_sample.copyWith(status: ConcertStatus.ended)],
+      ),
+    );
+    expect(_field('title'), findsNothing);
+    expect(find.byKey(const ValueKey('concertEdit_save')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('concertEdit_loadAction')));
+    expect(callbacks.closed, 1);
+    expect(callbacks.saved, 0);
+  });
+
   testWidgets('연결 전 시간 초과 후 같은 폼에서 재입력 없이 다시 저장한다', (tester) async {
     var attempts = 0;
     final adapter = ConcertHttpAdapter((request) {

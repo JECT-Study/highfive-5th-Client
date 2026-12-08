@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/auth/models/next_step.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
 import '../features/auth/presentation/providers/session_providers.dart';
+import '../features/bands/presentation/providers/band_profile_providers.dart';
 import '../features/chat/data/repositories/chat_demo_fixture.dart';
 import '../features/chat/data/repositories/chat_repository.dart';
 import '../features/chat/data/repositories/fake_chat_store.dart';
@@ -213,7 +214,29 @@ class ChatComposition extends ConsumerWidget {
             ),
           );
     return ProviderScope(
-      overrides: [chatRepositoryProvider.overrideWithValue(repository)],
+      overrides: [
+        chatRepositoryProvider.overrideWithValue(repository),
+        chatBandMembersLoaderProvider.overrideWith((ref) {
+          if (demo != null || repository == null) return null;
+          ref.watch(bandMembersRevisionProvider);
+          final profiles = ref.watch(bandProfileRepositoryProvider);
+          return (bandId) async {
+            final profile = await profiles.fetchProfile(bandId);
+            if (profile == null || profile.bandId != bandId) {
+              throw const ChatException(ChatFailure.bandMissing);
+            }
+            return [
+              for (final member in profile.members)
+                ChatActor(
+                  id: member.userId.toString(),
+                  teamId: bandId.toString(),
+                  name: member.nickname,
+                  role: member.isLeader ? ChatRole.leader : ChatRole.member,
+                ),
+            ];
+          };
+        }),
+      ],
       child: Builder(
         builder: (context) => builder(
           context,

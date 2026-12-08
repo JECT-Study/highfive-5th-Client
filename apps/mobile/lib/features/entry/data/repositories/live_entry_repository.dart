@@ -26,16 +26,19 @@ class LiveEntryRepository {
     throw const FormatException('입장 현황 형식을 확인해 주세요.');
   }
 
-  Future<List<LiveEntryGuest>> search(int concertId, String name) async {
-    final query = name.trim().toLowerCase();
+  Future<List<LiveEntryGuest>> search(int concertId, String keyword) async {
+    final query = keyword.trim().toLowerCase();
     if (query.isEmpty) return const [];
-    // 입금자명이 URL에 기록되지 않도록 명단만 받아 기기 안에서 검색한다.
+    // 검색어를 서버에 보내지 않고 접근이 허용된 명단에서만 찾는다.
     final data = await _service.bookings(concertId);
     if (data case {'bookings': final List<Object?> bookings}) {
       return bookings
           .map(_guest)
           .where(
-            (row) => row.depositorName?.toLowerCase().contains(query) == true,
+            (row) =>
+                row.name.toLowerCase().contains(query) ||
+                (row.depositorName?.toLowerCase().contains(query) ?? false) ||
+                row.phoneLast4 == query,
           )
           .toList(growable: false);
     }

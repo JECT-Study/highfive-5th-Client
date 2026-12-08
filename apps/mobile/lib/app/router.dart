@@ -199,11 +199,16 @@ GoRoute concertShowRoute({
     final isMockConcert =
         usesConcertMock && concertId == DevMockConcertRepository.mockConcertId;
     void goHome() => context.go(AppRoutes.home);
-    return PopScope(
-      canPop: context.canPop(),
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) goHome();
-      },
+    Future<bool> back() async {
+      if (ModalRoute.of(context)?.isCurrent != true) return false;
+      // 티켓 작성 단계가 뒤로 가기를 처리하면 공연 화면에 그대로 머문다.
+      final handled = await Navigator.of(context).maybePop();
+      if (!handled && context.mounted) goHome();
+      return true;
+    }
+
+    return BackButtonListener(
+      onBackButtonPressed: back,
       child: ConcertDetailView(
         concertId: concertId,
         initialTab: state.extra == ConcertPageTab.tickets.name && !isMockConcert
@@ -231,7 +236,7 @@ GoRoute concertShowRoute({
                 )
             ? () => context.push<void>(AppRoutes.showLineupOf(concertId))
             : null,
-        onBack: () => context.canPop() ? context.pop() : goHome(),
+        onBack: back,
         onDeleted: goHome,
         onEdit: canEdit
             ? () => context.push(AppRoutes.showEditOf(showId))
@@ -278,6 +283,8 @@ GoRoute concertShowRoute({
                     : null,
                 key: ValueKey(concert.concertId),
                 concertId: concert.concertId,
+                concertTitle: concert.title,
+                concertPlace: concert.place,
                 isHostLeader: concert.myPermissions.isHostLeader,
                 performDate: concert.performDate,
                 startTime: concert.startTime,

@@ -27,12 +27,12 @@ class LiveEntryGuestSearch extends StatefulWidget {
 }
 
 class _LiveEntryGuestSearchState extends State<LiveEntryGuestSearch> {
-  late final _name = TextEditingController(text: widget.state.query);
+  late final _queryController = TextEditingController(text: widget.state.query);
   int? _selectedId;
 
   @override
   void dispose() {
-    _name.dispose();
+    _queryController.dispose();
     super.dispose();
   }
 
@@ -40,13 +40,13 @@ class _LiveEntryGuestSearchState extends State<LiveEntryGuestSearch> {
     if (widget.busy) return;
     FocusScope.of(context).unfocus();
     setState(() => _selectedId = null);
-    widget.vm.search(_name.text);
+    widget.vm.search(_queryController.text);
   }
 
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
-    final query = _name.text.trim();
+    final query = _queryController.text.trim();
     final showResults = query.isNotEmpty && query == state.query;
     final results = state.results.asData?.value;
     final selected = results
@@ -57,10 +57,10 @@ class _LiveEntryGuestSearchState extends State<LiveEntryGuestSearch> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.x3,
       children: [
-        Text('이름으로 찾기', style: style.title2Bold),
+        Text('관객 찾기', style: style.title2Bold),
         AppTextField(
-          controller: _name,
-          hintText: '입금자명 입력',
+          controller: _queryController,
+          hintText: '예매자 이름, 입금자명 또는 휴대폰 끝 4자리',
           enabled: !widget.busy,
           textInputAction: TextInputAction.search,
           onSubmitted: (_) => _search(),
@@ -81,7 +81,7 @@ class _LiveEntryGuestSearchState extends State<LiveEntryGuestSearch> {
           const AppNotice(message: '명단을 불러오지 못했어요. 다시 검색해 주세요.')
         else if (showResults && results != null) ...[
           if (results.isEmpty)
-            const AppNotice(message: '일치하는 신청이 없어요. 입금자명을 확인해 주세요.'),
+            const AppNotice(message: '일치하는 신청이 없어요. 이름이나 휴대폰 끝 4자리를 확인해 주세요.'),
           if (selected != null) ...[
             Text('입장 정보 확인', style: style.title2Bold),
             QrListCard(

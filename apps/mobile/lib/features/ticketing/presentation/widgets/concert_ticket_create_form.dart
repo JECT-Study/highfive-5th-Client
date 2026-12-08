@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../shared/theme/app_colors.dart';
@@ -7,10 +9,21 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_dropdown.dart';
 import '../../../../shared/widgets/app_form_section.dart';
+import '../../../../shared/widgets/app_progress_bar.dart';
 import '../../../../shared/widgets/app_selection_controls.dart';
 import '../../../../shared/widgets/app_text_area.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../models/live_ticket_page.dart';
+
+enum _TicketStep {
+  pricing('가격과 계좌'),
+  description('공연 소개 및 유의 사항'),
+  contact('문의 채널과 환불 규정'),
+  preview('관객용 티켓 미리보기');
+
+  const _TicketStep(this.title);
+  final String title;
+}
 
 /// 계좌와 연락처 초안은 현재 폼의 수명 동안만 보관한다.
 class ConcertTicketCreateForm extends StatefulWidget {
@@ -19,11 +32,15 @@ class ConcertTicketCreateForm extends StatefulWidget {
     required this.submitting,
     required this.onSubmit,
     this.concertStart,
+    this.concertTitle,
+    this.concertPlace,
     this.submitLabel = '티켓 신청 페이지 만들기',
   });
 
   final bool submitting;
-  final ValueChanged<LiveTicketPageDraft> onSubmit;
+  final FutureOr<void> Function(LiveTicketPageDraft) onSubmit;
+  final String? concertTitle;
+  final String? concertPlace;
   final DateTime? concertStart;
   final String submitLabel;
 
@@ -35,12 +52,24 @@ class ConcertTicketCreateForm extends StatefulWidget {
 class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
   static const _kst = Duration(hours: 9);
   final _form = GlobalKey<FormState>();
-  final _text = <String, String>{};
+  final _controllers = <String, TextEditingController>{};
+  final _heading = GlobalKey();
+  _TicketStep _step = _TicketStep.pricing;
+  bool _sending = false;
+  bool get _busy => _sending || widget.submitting;
   bool _free = false;
   bool _policy = false;
   DateTime? _deadline;
 
-  String _value(String field) => _text[field]?.trim() ?? '';
+  @override
+  void dispose() {
+    for (final controller in _controllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  String _value(String field) => _controllers[field]?.text.trim() ?? '';
 
   String? _optional(String field) =>
       _value(field).isEmpty ? null : _value(field);
@@ -103,29 +132,65 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
     return null;
   }
 
-  void _submit() {
-    if (widget.submitting) return;
+  void _showStep(_TicketStep step) {
+    FocusScope.of(context).unfocus();
+    setState(() => _step = step);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _step != step) return;
+      final heading = _heading.currentContext;
+      if (heading != null) Scrollable.ensureVisible(heading);
+    });
+  }
+
+  void _previous(_TicketStep from) {
+    if (!mounted || _busy || _step != from || from == _TicketStep.pricing) {
+      return;
+    }
+    _showStep(_TicketStep.values[from.index - 1]);
+  }
+
+  void _next(_TicketStep from) {
+    if (!mounted || _busy || _step != from) return;
     final errors = _form.currentState!.validateGranularly();
     if (errors.isNotEmpty) {
       Scrollable.ensureVisible(errors.first.context, alignment: 0.2);
       return;
     }
-    FocusScope.of(context).unfocus();
-    widget.onSubmit(
-      LiveTicketPageDraft(
-        price: _free ? null : int.parse(_value('price')),
-        salesLimit: int.parse(_value('salesLimit')),
-        cancelDeadline: _deadline,
-        bankName: _value('bankName'),
-        accountNumber: _value('accountNumber'),
-        accountHolder: _value('accountHolder'),
-        contactPhone: _optional('contactPhone'),
-        contactLink: _optional('contactLink'),
-        intro: _optional('intro'),
-        notice: _optional('notice'),
-        policyConfirmed: _policy,
-      ),
-    );
+    _showStep(_TicketStep.values[from.index + 1]);
+  }
+
+  LiveTicketPageDraft _draft() => LiveTicketPageDraft(
+    price: _free ? null : int.parse(_value('price')),
+    salesLimit: int.parse(_value('salesLimit')),
+    cancelDeadline: _deadline,
+    bankName: _value('bankName'),
+    accountNumber: _value('accountNumber'),
+    accountHolder: _value('accountHolder'),
+    contactPhone: _optional('contactPhone'),
+    contactLink: _optional('contactLink'),
+    intro: _optional('intro'),
+    notice: _optional('notice'),
+    policyConfirmed: _policy,
+  );
+
+  Future<void> _submit() async {
+    if (!mounted || _busy || _step != _TicketStep.preview) return;
+    // 미리보기를 보는 사이에도 취소 마감 시각은 지날 수 있다.
+    if (_validate('cancelDeadline') != null) {
+      _showStep(_TicketStep.pricing);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _step == _TicketStep.pricing) {
+          _form.currentState?.validate();
+        }
+      });
+      return;
+    }
+    setState(() => _sending = true);
+    try {
+      await widget.onSubmit(_draft());
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   String _deadlineLabel(DateTime instant) {
@@ -158,7 +223,9 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
           ? first
           : initial,
     );
-    if (day == null || !mounted || widget.submitting) return;
+    if (day == null || !mounted || _busy || _step != _TicketStep.pricing) {
+      return;
+    }
     final time = await showTimePicker(
       context: context,
       useRootNavigator: false,
@@ -167,7 +234,9 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
       confirmText: '선택',
       initialTime: TimeOfDay(hour: existing.hour, minute: existing.minute),
     );
-    if (time == null || !mounted || widget.submitting) return;
+    if (time == null || !mounted || _busy || _step != _TicketStep.pricing) {
+      return;
+    }
     setState(
       () => _deadline = DateTime.utc(
         day.year,
@@ -216,179 +285,258 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
     TextInputType? keyboard,
     bool multiline = false,
   }) => _field(id, label, (field) {
-    void changed(String value) {
-      _text[id] = value;
-      field.didChange(value);
-    }
-
+    final controller = _controllers.putIfAbsent(id, TextEditingController.new);
     final key = ValueKey('ticketCreate_$id');
     return Semantics(
       label: label,
       child: multiline
           ? AppTextArea(
               key: key,
-              enabled: !widget.submitting,
+              controller: controller,
+              enabled: !_busy,
               maxLength: 2000,
-              onChanged: changed,
+              onChanged: field.didChange,
             )
           : AppTextField(
               key: key,
-              enabled: !widget.submitting,
+              controller: controller,
+              enabled: !_busy,
               invalid: field.hasError,
               hintText: hint,
               keyboardType: keyboard,
               textInputAction: TextInputAction.next,
               suffix: unit == null ? null : Text(unit),
-              onChanged: changed,
+              onChanged: field.didChange,
             ),
     );
   }, required: required);
 
+  List<Widget> _pricingFields(bool enabled) => [
+    AppFormSection(
+      title: '티켓 종류',
+      required: true,
+      children: [
+        Wrap(
+          spacing: AppSpacing.x2,
+          children: [
+            for (final free in [false, true])
+              AppChip(
+                key: ValueKey(free ? 'ticketCreate_free' : 'ticketCreate_paid'),
+                label: free ? '무료' : '유료',
+                selected: _free == free,
+                onTap: enabled
+                    ? () => setState(() {
+                        if (free) _controllers['price']?.clear();
+                        _free = free;
+                      })
+                    : null,
+              ),
+          ],
+        ),
+      ],
+    ),
+    if (!_free)
+      _input(
+        'price',
+        '티켓 한 장 가격',
+        required: true,
+        unit: '원',
+        keyboard: TextInputType.number,
+      ),
+    _input(
+      'salesLimit',
+      '판매 수량',
+      required: true,
+      unit: '장',
+      keyboard: TextInputType.number,
+    ),
+    _input('bankName', '입금 은행', required: true),
+    _input(
+      'accountNumber',
+      '계좌번호',
+      required: true,
+      hint: '숫자 또는 하이픈',
+      keyboard: TextInputType.phone,
+    ),
+    _input('accountHolder', '예금주', required: true),
+    _field(
+      'cancelDeadline',
+      '취소 마감',
+      (field) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppDropdown(
+            key: const ValueKey('ticketCreate_cancelDeadline'),
+            value: _deadline == null ? '공연 시작 시각' : _deadlineLabel(_deadline!),
+            onTap: enabled
+                ? () async {
+                    await _pickDeadline();
+                    if (field.mounted) {
+                      field.didChange(_deadline?.toIso8601String());
+                    }
+                  }
+                : null,
+          ),
+          if (_deadline != null)
+            TextButton(
+              onPressed: enabled
+                  ? () {
+                      setState(() => _deadline = null);
+                      field.didChange(null);
+                    }
+                  : null,
+              child: const Text('공연 시작 시각으로 설정'),
+            ),
+        ],
+      ),
+    ),
+  ];
+
+  List<Widget> _contactFields(bool enabled) => [
+    AppFormSection(
+      title: '문의 채널',
+      required: true,
+      children: [
+        const Text('전화번호 또는 링크를 하나 이상 입력해 주세요.'),
+        _input('contactPhone', '문의 전화번호', keyboard: TextInputType.phone),
+        _input(
+          'contactLink',
+          '문의 링크',
+          hint: 'https://',
+          keyboard: TextInputType.url,
+        ),
+      ],
+    ),
+    _field(
+      'policy',
+      '환불 규정과 티켓 안내',
+      (field) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('관객은 설정한 취소 마감 시각까지 티켓을 취소할 수 있어요. 입금 계좌와 문의처도 확인해 주세요.'),
+          Row(
+            children: [
+              AppCheckbox(
+                key: const ValueKey('ticketCreate_policy'),
+                checked: _policy,
+                semanticLabel: '환불 규정과 티켓 안내 확인',
+                onChanged: enabled
+                    ? (value) {
+                        setState(() => _policy = value);
+                        field.didChange(value.toString());
+                      }
+                    : null,
+              ),
+              const Flexible(child: Text('환불 규정과 티켓 안내를 확인했어요')),
+            ],
+          ),
+        ],
+      ),
+      required: true,
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final enabled = !widget.submitting;
+    final step = _step;
+    final enabled = !_busy;
+    final start = widget.concertStart;
+    final isPreview = step == _TicketStep.preview;
     return Form(
       key: _form,
+      canPop: step == _TicketStep.pricing && enabled,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _previous(step);
+      },
       autovalidateMode: AutovalidateMode.onUserInteractionIfError,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.x5,
         children: [
-          AppFormSection(
-            title: '티켓 종류',
-            required: true,
-            children: [
-              Wrap(
-                spacing: AppSpacing.x2,
+          Semantics(
+            key: _heading,
+            header: true,
+            child: isPreview
+                ? Text(step.title, style: context.textStyles.title1Bold)
+                : AppStepProgress(
+                    current: step.index + 1,
+                    total: _TicketStep.preview.index,
+                    title: step.title,
+                    trailingLabel: '${step.index + 1} / 3',
+                    compact: true,
+                  ),
+          ),
+          if (step == _TicketStep.pricing || isPreview)
+            if (widget.concertTitle != null ||
+                start != null ||
+                widget.concertPlace != null)
+              AppFormSection(
+                title: '공연 기본 정보',
                 children: [
-                  for (final free in [false, true])
-                    AppChip(
-                      key: ValueKey(
-                        free ? 'ticketCreate_free' : 'ticketCreate_paid',
-                      ),
-                      label: free ? '무료' : '유료',
-                      selected: _free == free,
-                      onTap: enabled
-                          ? () => setState(() {
-                              if (free) _text.remove('price');
-                              _free = free;
-                            })
-                          : null,
-                    ),
+                  if (widget.concertTitle case final title?) Text(title),
+                  if (start != null) Text(_deadlineLabel(start)),
+                  if (widget.concertPlace case final place?) Text(place),
                 ],
               ),
+          ...switch (step) {
+            _TicketStep.pricing => _pricingFields(enabled),
+            _TicketStep.description => [
+              _input('intro', '공연 소개', multiline: true),
+              _input('notice', '관객 유의 사항', multiline: true),
             ],
-          ),
-          if (!_free)
-            _input(
-              'price',
-              '티켓 한 장 가격',
-              required: true,
-              unit: '원',
-              keyboard: TextInputType.number,
+            _TicketStep.contact => _contactFields(enabled),
+            _TicketStep.preview => _previewFields(),
+          },
+          if (step != _TicketStep.pricing)
+            AppButton(
+              key: const ValueKey('ticketCreate_previous'),
+              label: '이전',
+              variant: AppButtonVariant.weak,
+              onPressed: enabled ? () => _previous(step) : null,
             ),
-          _input(
-            'salesLimit',
-            '판매 수량',
-            required: true,
-            unit: '장',
-            keyboard: TextInputType.number,
-          ),
-          _input('bankName', '입금 은행', required: true),
-          _input(
-            'accountNumber',
-            '계좌번호',
-            required: true,
-            hint: '숫자 또는 하이픈',
-            keyboard: TextInputType.phone,
-          ),
-          _input('accountHolder', '예금주', required: true),
-          _field(
-            'cancelDeadline',
-            '취소 마감',
-            (field) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AppDropdown(
-                  key: const ValueKey('ticketCreate_cancelDeadline'),
-                  value: _deadline == null
-                      ? '공연 시작 시각'
-                      : _deadlineLabel(_deadline!),
-                  onTap: enabled
-                      ? () async {
-                          await _pickDeadline();
-                          if (field.mounted) {
-                            field.didChange(_deadline?.toIso8601String());
-                          }
-                        }
-                      : null,
-                ),
-                if (_deadline != null)
-                  TextButton(
-                    onPressed: enabled
-                        ? () {
-                            setState(() => _deadline = null);
-                            field.didChange(null);
-                          }
-                        : null,
-                    child: const Text('공연 시작 시각으로 설정'),
-                  ),
-              ],
+          if (isPreview)
+            AppButton(
+              key: const ValueKey('ticketCreate_submit'),
+              label: widget.submitLabel,
+              loading: _busy,
+              onPressed: enabled ? _submit : null,
+            )
+          else
+            AppButton(
+              key: const ValueKey('ticketCreate_next'),
+              label: step == _TicketStep.contact ? '관객용 티켓 미리보기' : '다음',
+              onPressed: enabled ? () => _next(step) : null,
             ),
-          ),
-          AppFormSection(
-            title: '문의 채널',
-            required: true,
-            children: [
-              const Text('전화번호 또는 링크를 하나 이상 입력해 주세요.'),
-              _input('contactPhone', '문의 전화번호', keyboard: TextInputType.phone),
-              _input(
-                'contactLink',
-                '문의 링크',
-                hint: 'https://',
-                keyboard: TextInputType.url,
-              ),
-            ],
-          ),
-          _input('intro', '공연 소개', multiline: true),
-          _input('notice', '관객 유의 사항', multiline: true),
-          _field(
-            'policy',
-            '환불 규정과 티켓 안내',
-            (field) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  '관객은 설정한 취소 마감 시각까지 티켓을 취소할 수 있어요. 입금 계좌와 문의처도 확인해 주세요.',
-                ),
-                Row(
-                  children: [
-                    AppCheckbox(
-                      key: const ValueKey('ticketCreate_policy'),
-                      checked: _policy,
-                      semanticLabel: '환불 규정과 티켓 안내 확인',
-                      onChanged: enabled
-                          ? (value) {
-                              setState(() => _policy = value);
-                              field.didChange(value.toString());
-                            }
-                          : null,
-                    ),
-                    const Flexible(child: Text('환불 규정과 티켓 안내를 확인했어요')),
-                  ],
-                ),
-              ],
-            ),
-            required: true,
-          ),
-          AppButton(
-            key: const ValueKey('ticketCreate_submit'),
-            label: widget.submitLabel,
-            loading: widget.submitting,
-            onPressed: enabled ? _submit : null,
-          ),
         ],
       ),
     );
+  }
+
+  List<Widget> _previewFields() {
+    final draft = _draft();
+    final deadline = draft.cancelDeadline ?? widget.concertStart;
+    return [
+      AppFormSection(
+        title: '티켓 가격 (1장)',
+        children: [Text(draft.price == null ? '무료' : '${draft.price}원')],
+      ),
+      AppFormSection(
+        title: '취소 마감',
+        children: [
+          Text(deadline == null ? '공연 시작 시각' : _deadlineLabel(deadline)),
+        ],
+      ),
+      if (draft.intro case final intro?)
+        AppFormSection(title: '공연 소개', children: [Text(intro)]),
+      if (draft.notice case final notice?)
+        AppFormSection(title: '관객 유의 사항', children: [Text(notice)]),
+      AppFormSection(
+        title: '문의 채널',
+        children: [
+          if (draft.contactPhone case final phone?) Text(phone),
+          if (draft.contactLink case final link?) Text(link),
+        ],
+      ),
+    ];
   }
 }

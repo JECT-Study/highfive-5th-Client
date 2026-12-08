@@ -29,7 +29,7 @@ class ShowHeader extends StatelessWidget {
     super.key,
     required this.title,
     required this.statusLabel,
-    required String this.editLabel,
+    required this.editLabel,
     required this.onEdit,
     this.dDayLabel,
     this.genres = const [],
@@ -130,12 +130,13 @@ class ShowHeader extends StatelessWidget {
               spacing: AppSpacing.x3_5,
               children: [
                 _summary(context),
-                AppButton(
-                  label: editLabel!,
-                  onPressed: onEdit,
-                  variant: AppButtonVariant.weak,
-                  size: AppButtonSize.small,
-                ),
+                if (editLabel case final label?)
+                  AppButton(
+                    label: label,
+                    onPressed: onEdit,
+                    variant: AppButtonVariant.weak,
+                    size: AppButtonSize.small,
+                  ),
               ],
             ),
           ),

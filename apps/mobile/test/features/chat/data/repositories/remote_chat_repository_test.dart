@@ -1155,7 +1155,7 @@ void main() {
       );
       await expectLater(
         repository.send('3', 'a' * 1001),
-        _fails(ChatFailure.invalidInput),
+        _fails(ChatFailure.messageTooLong),
       );
       expect(api.requests, isEmpty);
     });
