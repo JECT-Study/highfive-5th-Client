@@ -11,6 +11,7 @@ import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/live_ticket_page.dart';
 import '../../models/ticket_sales_status.dart';
+import '../../models/ticket_preview_concert.dart';
 import '../view_models/live_ticket_sales_view_model.dart';
 import 'concert_ticket_create_form.dart';
 
@@ -24,6 +25,8 @@ class LiveTicketSalesControls extends ConsumerStatefulWidget {
     required this.page,
     this.concertTitle,
     this.concertPlace,
+    this.concert = const TicketPreviewConcert(),
+    this.loadPreviewBands,
     this.performDate,
     this.startTime,
     this.onManagementChanged,
@@ -33,6 +36,8 @@ class LiveTicketSalesControls extends ConsumerStatefulWidget {
   final LiveTicketPage page;
   final String? concertTitle;
   final String? concertPlace;
+  final TicketPreviewConcert concert;
+  final Future<List<TicketPreviewBand>> Function()? loadPreviewBands;
   final String? performDate;
   final String? startTime;
   final VoidCallback? onManagementChanged;
@@ -185,6 +190,8 @@ class _LiveTicketSalesControlsState
               submitting: busy,
               concertTitle: widget.concertTitle,
               concertPlace: widget.concertPlace,
+              concert: widget.concert,
+              loadPreviewBands: widget.loadPreviewBands,
               concertStart:
                   widget.performDate == null || widget.startTime == null
                   ? null

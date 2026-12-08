@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/ticketing/models/live_ticket_page.dart';
+import 'package:highfive/features/ticketing/models/ticket_preview_concert.dart';
 import 'package:highfive/features/ticketing/presentation/widgets/concert_ticket_create_form.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
@@ -14,6 +15,7 @@ Widget _app(
   FutureOr<void> Function(LiveTicketPageDraft) submit, {
   DateTime? start,
   bool submitting = false,
+  Future<List<TicketPreviewBand>> Function()? loadPreviewBands,
 }) => MaterialApp(
   theme: AppTheme.light,
   home: Scaffold(
@@ -23,6 +25,12 @@ Widget _app(
         onSubmit: submit,
         concertStart: start,
         concertTitle: '예시 공연명',
+        concertPlace: '테스트 공연장',
+        concert: const TicketPreviewConcert(
+          address: '가상 공연장 주소',
+          genres: ['인디'],
+        ),
+        loadPreviewBands: loadPreviewBands,
       ),
     ),
   ),
@@ -147,6 +155,60 @@ void main() {
     expect(draft.policyConfirmed, isTrue);
   });
 
+  testWidgets('공연장과 출연 팀을 전용 미리보기에서 보고 스크롤해도 확정 버튼이 유지된다', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var lineupLoads = 0;
+    final calls = <LiveTicketPageDraft>[];
+    await tester.pumpWidget(
+      _app(
+        calls.add,
+        loadPreviewBands: () async {
+          lineupLoads++;
+          return const [
+            TicketPreviewBand(
+              name: '달빛 합주단',
+              order: 1,
+              memberCount: 3,
+              genres: ['포크'],
+              setlistPreview: ['여름밤 한 곡'],
+              setlistTotalCount: 1,
+            ),
+          ];
+        },
+      ),
+    );
+    await _tap(tester, 'free');
+    await _paymentFields(tester);
+    await _tap(tester, 'next');
+    await _enter(tester, 'intro', '여름밤 공연 소개');
+    await _tap(tester, 'next');
+    await _enter(tester, 'contactLink', 'https://example.invalid/contact');
+    await _tap(tester, 'policy');
+    expect(lineupLoads, 0);
+    await _tap(tester, 'next');
+    expect(lineupLoads, 1);
+    expect(_key('intro'), findsNothing);
+    expect(find.text('예시 공연명'), findsOneWidget);
+    expect(find.textContaining('달빛 합주단'), findsWidgets);
+    expect(find.textContaining('가상 공연장 주소'), findsWidgets);
+
+    final cta = _key('submit');
+    expect(cta.hitTestable(), findsOneWidget);
+    final before = tester.getRect(cta);
+    final scroll = Scrollable.of(tester.element(find.text('예시 공연명'))).position;
+    expect(scroll.maxScrollExtent, greaterThan(0));
+    scroll.jumpTo(scroll.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(cta), before);
+    expect(cta.hitTestable(), findsOneWidget);
+    expect(calls, isEmpty);
+    await _tap(tester, 'previous');
+    expect(_key('contactLink'), findsOneWidget);
+  });
+
   testWidgets('무료 미리보기는 입금 계좌를 숨기고, 최종 요청은 가격 없이 전송한다', (tester) async {
     final calls = <LiveTicketPageDraft>[];
     await tester.pumpWidget(_app(calls.add));
@@ -228,6 +290,46 @@ void main() {
     expect(calls.single.cancelDeadline!.isUtc, isTrue);
   });
 
+  testWidgets('입력 폼이 계정 변경으로 사라지면 기존 미리보기와 제출도 닫힌다', (tester) async {
+    final owner = ValueNotifier(true);
+    addTearDown(owner.dispose);
+    final calls = <LiveTicketPageDraft>[];
+    const signedOut = ValueKey('signedOut');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.appDefault,
+        home: Scaffold(
+          body: ValueListenableBuilder<bool>(
+            valueListenable: owner,
+            builder: (_, active, _) => active
+                ? SingleChildScrollView(
+                    child: ConcertTicketCreateForm(
+                      submitting: false,
+                      onSubmit: calls.add,
+                    ),
+                  )
+                : const SizedBox(key: signedOut),
+          ),
+        ),
+      ),
+    );
+    await _tap(tester, 'free');
+    await _paymentFields(tester);
+    await _tap(tester, 'next');
+    await _tap(tester, 'next');
+    await _enter(tester, 'contactLink', 'https://example.invalid');
+    await _tap(tester, 'policy');
+    await _tap(tester, 'next');
+    expect(_key('submit').hitTestable(), findsOneWidget);
+
+    owner.value = false;
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(signedOut), findsOneWidget);
+    expect(_key('submit'), findsNothing);
+    expect(calls, isEmpty);
+  });
+
   testWidgets('저장 중 같은 제출 콜백을 다시 눌러도 한 번만 요청하고 뒤로 갈 수 없다', (tester) async {
     final response = Completer<void>();
     final calls = <LiveTicketPageDraft>[];
@@ -254,7 +356,9 @@ void main() {
     await tester.pump();
 
     expect(calls, hasLength(1));
-    expect(tester.widget<AppButton>(_key('previous')).onPressed, isNull);
+    await tester.tap(_key('previous'));
+    await tester.pump();
+    expect(_key('submit'), findsOneWidget);
     expect(tester.widget<AppButton>(_key('submit')).onPressed, isNull);
     expect(tester.widget<AppButton>(_key('submit')).loading, isTrue);
 
@@ -264,7 +368,8 @@ void main() {
     expect(_key('contactPhone'), findsNothing);
     response.complete();
     await tester.pumpAndSettle();
-    expect(tester.widget<AppButton>(_key('submit')).loading, isFalse);
+    expect(_key('submit'), findsNothing);
+    expect(_key('contactLink'), findsOneWidget);
     expect(calls, hasLength(1));
   });
 }

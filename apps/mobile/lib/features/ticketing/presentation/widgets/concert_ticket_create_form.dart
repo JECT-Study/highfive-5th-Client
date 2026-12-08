@@ -14,12 +14,14 @@ import '../../../../shared/widgets/app_selection_controls.dart';
 import '../../../../shared/widgets/app_text_area.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../models/live_ticket_page.dart';
+import '../../models/ticket_preview_concert.dart';
+import 'ticket_audience_preview.dart';
+import 'ticket_preview_scaffold.dart';
 
 enum _TicketStep {
   pricing('가격과 계좌'),
   description('공연 소개 및 유의 사항'),
-  contact('문의 채널과 환불 규정'),
-  preview('관객용 티켓 미리보기');
+  contact('문의 채널과 환불 규정');
 
   const _TicketStep(this.title);
   final String title;
@@ -34,7 +36,9 @@ class ConcertTicketCreateForm extends StatefulWidget {
     this.concertStart,
     this.concertTitle,
     this.concertPlace,
-    this.submitLabel = '티켓 신청 페이지 만들기',
+    this.concert = const TicketPreviewConcert(),
+    this.loadPreviewBands,
+    this.submitLabel = '신청 링크 생성하기',
   });
 
   final bool submitting;
@@ -43,6 +47,8 @@ class ConcertTicketCreateForm extends StatefulWidget {
   final String? concertPlace;
   final DateTime? concertStart;
   final String submitLabel;
+  final TicketPreviewConcert concert;
+  final Future<List<TicketPreviewBand>> Function()? loadPreviewBands;
 
   @override
   State<ConcertTicketCreateForm> createState() =>
@@ -55,6 +61,7 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
   final _controllers = <String, TextEditingController>{};
   final _heading = GlobalKey();
   _TicketStep _step = _TicketStep.pricing;
+  MaterialPageRoute<void>? _previewRoute;
   bool _sending = false;
   bool get _busy => _sending || widget.submitting;
   bool _free = false;
@@ -63,6 +70,13 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
 
   @override
   void dispose() {
+    // 계정이나 공연이 바뀌어 입력 폼이 사라지면 그 초안을 보여 주는 화면도 닫는다.
+    final route = _previewRoute;
+    if (route != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
     for (final controller in _controllers.values) {
       controller.dispose();
     }
@@ -156,7 +170,11 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
       Scrollable.ensureVisible(errors.first.context, alignment: 0.2);
       return;
     }
-    _showStep(_TicketStep.values[from.index + 1]);
+    if (from == _TicketStep.contact) {
+      unawaited(_openPreview());
+    } else {
+      _showStep(_TicketStep.values[from.index + 1]);
+    }
   }
 
   LiveTicketPageDraft _draft() => LiveTicketPageDraft(
@@ -173,8 +191,33 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
     policyConfirmed: _policy,
   );
 
-  Future<void> _submit() async {
-    if (!mounted || _busy || _step != _TicketStep.preview) return;
+  Future<void> _openPreview() async {
+    if (_previewRoute != null) return;
+    FocusScope.of(context).unfocus();
+    final draft = _draft();
+    final preview = TicketPreviewScaffold(
+      body: TicketAudiencePreview(
+        draft: draft,
+        concert: widget.concert,
+        concertTitle: widget.concertTitle,
+        concertPlace: widget.concertPlace,
+        concertStart: widget.concertStart,
+        loadPreviewBands: widget.loadPreviewBands,
+      ),
+      submitLabel: widget.submitLabel,
+      onConfirm: () => _submit(draft),
+    );
+    final route = MaterialPageRoute<void>(builder: (_) => preview);
+    _previewRoute = route;
+    try {
+      await Navigator.of(context, rootNavigator: true).push(route);
+    } finally {
+      _previewRoute = null;
+    }
+  }
+
+  Future<void> _submit(LiveTicketPageDraft draft) async {
+    if (!mounted || _busy || _previewRoute?.isCurrent != true) return;
     // 미리보기를 보는 사이에도 취소 마감 시각은 지날 수 있다.
     if (_validate('cancelDeadline') != null) {
       _showStep(_TicketStep.pricing);
@@ -187,7 +230,7 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
     }
     setState(() => _sending = true);
     try {
-      await widget.onSubmit(_draft());
+      await widget.onSubmit(draft);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -441,7 +484,6 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
     final step = _step;
     final enabled = !_busy;
     final start = widget.concertStart;
-    final isPreview = step == _TicketStep.preview;
     return Form(
       key: _form,
       canPop: step == _TicketStep.pricing && enabled,
@@ -456,17 +498,15 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
           Semantics(
             key: _heading,
             header: true,
-            child: isPreview
-                ? Text(step.title, style: context.textStyles.title1Bold)
-                : AppStepProgress(
-                    current: step.index + 1,
-                    total: _TicketStep.preview.index,
-                    title: step.title,
-                    trailingLabel: '${step.index + 1} / 3',
-                    compact: true,
-                  ),
+            child: AppStepProgress(
+              current: step.index + 1,
+              total: _TicketStep.values.length,
+              title: step.title,
+              trailingLabel: '${step.index + 1} / 3',
+              compact: true,
+            ),
           ),
-          if (step == _TicketStep.pricing || isPreview)
+          if (step == _TicketStep.pricing)
             if (widget.concertTitle != null ||
                 start != null ||
                 widget.concertPlace != null)
@@ -485,7 +525,6 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
               _input('notice', '관객 유의 사항', multiline: true),
             ],
             _TicketStep.contact => _contactFields(enabled),
-            _TicketStep.preview => _previewFields(),
           },
           if (step != _TicketStep.pricing)
             AppButton(
@@ -494,49 +533,13 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
               variant: AppButtonVariant.weak,
               onPressed: enabled ? () => _previous(step) : null,
             ),
-          if (isPreview)
-            AppButton(
-              key: const ValueKey('ticketCreate_submit'),
-              label: widget.submitLabel,
-              loading: _busy,
-              onPressed: enabled ? _submit : null,
-            )
-          else
-            AppButton(
-              key: const ValueKey('ticketCreate_next'),
-              label: step == _TicketStep.contact ? '관객용 티켓 미리보기' : '다음',
-              onPressed: enabled ? () => _next(step) : null,
-            ),
+          AppButton(
+            key: const ValueKey('ticketCreate_next'),
+            label: step == _TicketStep.contact ? '관객용 티켓 미리보기' : '다음',
+            onPressed: enabled ? () => _next(step) : null,
+          ),
         ],
       ),
     );
-  }
-
-  List<Widget> _previewFields() {
-    final draft = _draft();
-    final deadline = draft.cancelDeadline ?? widget.concertStart;
-    return [
-      AppFormSection(
-        title: '티켓 가격 (1장)',
-        children: [Text(draft.price == null ? '무료' : '${draft.price}원')],
-      ),
-      AppFormSection(
-        title: '취소 마감',
-        children: [
-          Text(deadline == null ? '공연 시작 시각' : _deadlineLabel(deadline)),
-        ],
-      ),
-      if (draft.intro case final intro?)
-        AppFormSection(title: '공연 소개', children: [Text(intro)]),
-      if (draft.notice case final notice?)
-        AppFormSection(title: '관객 유의 사항', children: [Text(notice)]),
-      AppFormSection(
-        title: '문의 채널',
-        children: [
-          if (draft.contactPhone case final phone?) Text(phone),
-          if (draft.contactLink case final link?) Text(link),
-        ],
-      ),
-    ];
   }
 }

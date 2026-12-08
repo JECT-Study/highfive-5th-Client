@@ -42,6 +42,7 @@ import '../features/notifications/presentation/views/notification_permission_pro
 import '../features/notifications/presentation/views/notification_settings_section.dart';
 import '../features/performances/data/repositories/dev_mock_concert_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
+import '../features/performances/models/concert_genre_label.dart';
 import '../features/performances/models/host_band.dart';
 import '../features/performances/presentation/providers/concert_creation_providers.dart';
 import '../features/performances/presentation/providers/my_concerts_providers.dart';
@@ -63,6 +64,7 @@ import '../features/recruitments/presentation/views/recruit_search_view.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
 import '../features/recruitments/presentation/widgets/recruit_favorite_list_body.dart';
 import '../features/recruitments/presentation/widgets/recruit_post_created_sheet.dart';
+import '../features/ticketing/models/ticket_preview_concert.dart';
 import '../features/ticketing/presentation/providers/ticket_page_providers.dart';
 import '../features/ticketing/presentation/providers/ticket_settings_providers.dart';
 import '../features/ticketing/presentation/views/concert_ticket_tab.dart';
@@ -181,6 +183,36 @@ bool hasRoutePath(RouteConfiguration configuration, String path) {
 int? _positiveIdFrom(String showId) =>
     RegExp(r'^[1-9][0-9]*$').hasMatch(showId) ? int.tryParse(showId) : null;
 
+// 티켓 정보 입력 중에는 추가 요청을 하지 않는다. 미리보기가 열릴 때 같은 공연 세션의 라인업을 조회한다.
+final _ticketPreviewBandsLoaderProvider = Provider.autoDispose
+    .family<Future<List<TicketPreviewBand>> Function(), int>(
+      (ref, concertId) => () async {
+        final lineup = await ref
+            .read(lineupRepositoryProvider)
+            .getLineup(concertId);
+        return [
+          for (final team in lineup.teams)
+            TicketPreviewBand(
+              name: team.band.name,
+              order: team.lineupOrder,
+              imageUrl: team.band.profileImageUrl,
+              memberCount: team.band.memberCount,
+              genres: [
+                for (final code in team.band.genres)
+                  concertGenreLabel(
+                        code,
+                        genreCustomName: team.band.genreCustomName,
+                      ) ??
+                      code,
+              ],
+              setlistPreview: team.setlistPreview,
+              setlistTotalCount: team.setlistTotalCount,
+            ),
+        ];
+      },
+      dependencies: [lineupRepositoryProvider],
+    );
+
 /// 공연 페이지(`/shows/:showId`). 하단 탭 밖에 등록해 탭 바 없이 전체 화면으로 연다 (Figma 정보탭).
 /// 정보 수정은 수정 화면(`AppRoutes.showEdit`)이 같은 라우트 표에 있을 때만 그 화면으로 push한다.
 /// 스택에 이전 화면이 없으면(`go`로 바로 연 경우 등) 상단 버튼과 시스템 뒤로 가기 모두 홈으로 간다.
@@ -271,23 +303,36 @@ GoRoute concertShowRoute({
             : null,
         ticketTabBuilder: concertId == null || isMockConcert
             ? null
-            : (concert) => ConcertTicketTab(
-                onOpenEntry:
-                    hasRoutePath(
-                      GoRouter.of(context).configuration,
-                      AppRoutes.showEntry,
-                    )
-                    ? () async {
-                        await context.push<void>(AppRoutes.showEntryOf(showId));
-                      }
-                    : null,
-                key: ValueKey(concert.concertId),
-                concertId: concert.concertId,
-                concertTitle: concert.title,
-                concertPlace: concert.place,
-                isHostLeader: concert.myPermissions.isHostLeader,
-                performDate: concert.performDate,
-                startTime: concert.startTime,
+            : (concert) => Consumer(
+                builder: (context, ref, _) => ConcertTicketTab(
+                  onOpenEntry:
+                      hasRoutePath(
+                        GoRouter.of(context).configuration,
+                        AppRoutes.showEntry,
+                      )
+                      ? () async {
+                          await context.push<void>(
+                            AppRoutes.showEntryOf(showId),
+                          );
+                        }
+                      : null,
+                  key: ValueKey(concert.concertId),
+                  concertId: concert.concertId,
+                  concertTitle: concert.title,
+                  concertPlace: concert.place,
+                  concert: TicketPreviewConcert(
+                    posterImageUrl: concert.posterImageUrl,
+                    genres: concert.genreLabels,
+                    address: concert.address,
+                    endTime: concert.endTime,
+                  ),
+                  loadPreviewBands: ref.watch(
+                    _ticketPreviewBandsLoaderProvider(concert.concertId),
+                  ),
+                  isHostLeader: concert.myPermissions.isHostLeader,
+                  performDate: concert.performDate,
+                  startTime: concert.startTime,
+                ),
               ),
         scheduleTabBuilder: (concert) => ScheduleTab(
           concertId: concert.concertId,

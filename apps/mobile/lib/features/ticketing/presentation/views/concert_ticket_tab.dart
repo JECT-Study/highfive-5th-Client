@@ -12,6 +12,7 @@ import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/live_ticket_page.dart';
 import '../../models/ticket_sales_status.dart';
+import '../../models/ticket_preview_concert.dart';
 import '../providers/live_ticket_page_providers.dart';
 import '../view_models/live_booking_view_model.dart';
 import '../view_models/live_ticket_page_view_model.dart';
@@ -28,6 +29,8 @@ class ConcertTicketTab extends ConsumerWidget {
     required this.isHostLeader,
     this.concertTitle,
     this.concertPlace,
+    this.concert = const TicketPreviewConcert(),
+    this.loadPreviewBands,
     this.performDate,
     this.startTime,
     this.onOpenEntry,
@@ -37,6 +40,8 @@ class ConcertTicketTab extends ConsumerWidget {
   final bool isHostLeader;
   final String? concertTitle;
   final String? concertPlace;
+  final TicketPreviewConcert concert;
+  final Future<List<TicketPreviewBand>> Function()? loadPreviewBands;
   final String? performDate;
   final String? startTime;
   final Future<void> Function()? onOpenEntry;
@@ -110,6 +115,8 @@ class ConcertTicketTab extends ConsumerWidget {
                   page: page,
                   concertTitle: concertTitle,
                   concertPlace: concertPlace,
+                  concert: concert,
+                  loadPreviewBands: loadPreviewBands,
                   performDate: performDate,
                   startTime: startTime,
                   onManagementChanged: refreshBookings,
@@ -140,6 +147,8 @@ class ConcertTicketTab extends ConsumerWidget {
             concertStart: start,
             concertTitle: concertTitle,
             concertPlace: concertPlace,
+            concert: concert,
+            loadPreviewBands: loadPreviewBands,
             onSubmit: (draft) => ref
                 .read(provider.notifier)
                 .create(draft, isHostLeader: isHostLeader),
@@ -156,12 +165,16 @@ class _CreateTicket extends StatefulWidget {
     required this.concertStart,
     required this.concertTitle,
     required this.concertPlace,
+    required this.concert,
+    required this.loadPreviewBands,
     required this.onSubmit,
   });
 
   final DateTime concertStart;
   final String? concertTitle;
   final String? concertPlace;
+  final TicketPreviewConcert concert;
+  final Future<List<TicketPreviewBand>> Function()? loadPreviewBands;
   final Future<bool> Function(LiveTicketPageDraft) onSubmit;
 
   @override
@@ -216,6 +229,8 @@ class _CreateTicketState extends State<_CreateTicket> {
             concertStart: widget.concertStart,
             concertTitle: widget.concertTitle,
             concertPlace: widget.concertPlace,
+            concert: widget.concert,
+            loadPreviewBands: widget.loadPreviewBands,
             submitting: _saving,
             onSubmit: _submit,
           ),

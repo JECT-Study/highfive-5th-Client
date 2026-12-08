@@ -11,6 +11,9 @@ import 'package:highfive/features/entry/data/repositories/live_entry_repository.
 import 'package:highfive/features/entry/data/services/live_entry_service.dart';
 import 'package:highfive/features/entry/presentation/providers/live_entry_providers.dart';
 import 'package:highfive/features/entry/presentation/views/live_concert_entry_view.dart';
+import 'package:highfive/features/lineup/data/repositories/fake_lineup_repository.dart';
+import 'package:highfive/features/lineup/models/lineup.dart';
+import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
 import 'package:highfive/features/performances/data/repositories/concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/dev_mock_concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
@@ -29,6 +32,7 @@ import 'package:highfive/features/ticketing/data/services/live_ticket_sales_serv
 import 'package:highfive/features/ticketing/presentation/providers/live_ticket_page_providers.dart';
 import 'package:highfive/features/ticketing/presentation/providers/live_ticket_sales_providers.dart';
 import 'package:highfive/features/ticketing/presentation/views/concert_ticket_tab.dart';
+import 'package:highfive/features/ticketing/presentation/widgets/concert_ticket_create_form.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_tab_list.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
@@ -49,6 +53,17 @@ class _CountingConcertRepository implements ConcertRepository {
   Future<ConcertDetail> fetchDetail(int concertId) {
     calls++;
     return _fake.fetchDetail(concertId);
+  }
+}
+
+class _CountingLineup extends FakeLineupRepository {
+  _CountingLineup(int concertId) : super(concertIds: [concertId]);
+  final requestedConcertIds = <int>[];
+
+  @override
+  Future<Lineup> getLineup(int concertId) {
+    requestedConcertIds.add(concertId);
+    return super.getLineup(concertId);
   }
 }
 
@@ -85,6 +100,7 @@ Future<GoRouter> _pumpRouter(
   FakeConcertParticipantsRepository? participants,
   LiveTicketPageRepository? tickets,
   LiveTicketSalesRepository? ticketSales,
+  FakeLineupRepository? lineup,
   LiveEntryRepository? entry,
   bool usesConcertMock = false,
 }) async {
@@ -108,6 +124,7 @@ Future<GoRouter> _pumpRouter(
         concertParticipantsRepositoryProvider.overrideWithValue(
           participants ?? FakeConcertParticipantsRepository(),
         ),
+        if (lineup != null) lineupRepositoryProvider.overrideWithValue(lineup),
         if (entry != null) liveEntryRepositoryProvider.overrideWithValue(entry),
         if (tickets != null)
           liveTicketPageRepositoryProvider.overrideWithValue(tickets),
@@ -187,11 +204,14 @@ void main() {
         isTeamLeader: true,
       ),
       startTime: '19:00:00',
+      endTime: '21:00:00',
     );
+    final lineup = _CountingLineup(sample.concertId);
     await _pumpRouter(
       tester,
       initialLocation: AppRoutes.showOf('${sample.concertId}'),
       concerts: FakeConcertRepository(concerts: [sample]),
+      lineup: lineup,
       tickets: RemoteLiveTicketPageRepository(LiveTicketPageService(dio)),
     );
     expect(http.requests, isEmpty);
@@ -206,6 +226,25 @@ void main() {
     expect(tab.isHostLeader, isTrue);
     expect(tab.performDate, sample.performDate);
     expect(tab.startTime, sample.startTime);
+    expect(tab.concert.posterImageUrl, sample.posterImageUrl);
+    expect(tab.concert.genres, sample.genreLabels);
+    expect(tab.concert.address, sample.address);
+    expect(tab.concert.endTime, sample.endTime);
+    expect(lineup.requestedConcertIds, isEmpty);
+    final result = await tab.loadPreviewBands!();
+    expect(lineup.requestedConcertIds, [sample.concertId]);
+    final source = await FakeLineupRepository(concertIds: [sample.concertId])
+        .getLineup(sample.concertId);
+    expect(
+      result.map((band) => band.name),
+      source.teams.map((team) => team.band.name),
+    );
+    for (final (index, team) in source.teams.indexed) {
+      expect(result[index].order, team.lineupOrder);
+      expect(result[index].memberCount, team.band.memberCount);
+      expect(result[index].setlistPreview, team.setlistPreview);
+      expect(result[index].setlistTotalCount, team.setlistTotalCount);
+    }
     expect(http.requests.map((req) => (req.method, req.path)), [
       ('GET', '/api/v1/concerts/${sample.concertId}/ticket-page'),
     ]);
@@ -284,6 +323,14 @@ void main() {
       } else {
         await tap(byId('concertTicket_start'));
       }
+      final tab = tester.widget<ConcertTicketTab>(
+        find.byType(ConcertTicketTab),
+      );
+      final form = tester.widget<ConcertTicketCreateForm>(
+        find.byType(ConcertTicketCreateForm),
+      );
+      expect(form.concert, same(tab.concert));
+      expect(form.loadPreviewBands, same(tab.loadPreviewBands));
       await enter('price', '15000');
       await enter('salesLimit', '20');
       await enter('bankName', '가상 은행');
