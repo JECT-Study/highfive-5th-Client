@@ -1,6 +1,6 @@
 # 라인업과 셋리스트 (JECT-165)
 
-공연에 참여한 팀원은 공연 정보 탭의 **라인업 보기**에서 팀 카드를 길게 눌러 공연 순서를 바꿀 수 있다. 저장 후 서버 목록을 다시 읽는다. 팀별 셋리스트 전체 조회·저장과 곡 검색은 개발 목업에서만 사용할 수 있다. [서버 PR #61](https://github.com/JECT-Study/highfive-5th-Server/pull/61) · [개발 서버 Swagger](https://dev-api.highfive-app.link/swagger-ui/index.html)
+공연에 참여한 팀원은 공연 정보 탭의 **라인업 보기**에서 팀 카드를 길게 눌러 공연 순서를 바꿀 수 있다. 저장 후 서버 목록을 다시 읽는다. 개발 서버에는 곡 검색 API가 배포됐다. 팀별 셋리스트 전체 조회·저장은 아직 배포 전이라, 앱에서 곡을 추가하는 화면은 현재 합성 공연에서만 열리고 목업 곡을 검색한다. [서버 PR #61](https://github.com/JECT-Study/highfive-5th-Server/pull/61) · [곡 검색 서버 PR #79](https://github.com/JECT-Study/highfive-5th-Server/pull/79) · [개발 서버 Swagger](https://dev-api.highfive-app.link/swagger-ui/index.html)
 
 | 작업 | 계약 | 앱 동작 |
 | --- | --- | --- |
@@ -8,7 +8,7 @@
 | 공연 순서 저장 | 같은 경로 `PUT {"bandIds":[7,3,12]}` → `data: {}` | 주최 팀도 옮길 수 있다. **현재 참여 중인 밴드 전부**를 한 번씩 보낸다. `409 CONCERT_014`이면 팀 구성이 바뀐 것이므로 다시 조회한다. |
 | 팀 셋리스트 조회 | `GET /api/v1/concerts/{concertId}/teams/{bandId}/setlist` → `isHost`, `canEdit`, `band`, `songs` | 팀원이면 편집할 수 있다. `isHost`는 권한 값이 아니다. |
 | 팀 셋리스트 저장 | 같은 경로 `PUT {"songs":[...]}` → `data: {}` | 완료할 때만 전체 목록을 보낸다. 빈 목록은 모든 곡 삭제, 같은 곡을 두 번 넣는 것도 허용한다. 저장용 곡에는 `externalUrl`이 없다. |
-| 곡 검색 | `GET /api/v1/songs?keyword=oasis` → `songs` | 공백 제거 후 1~50자, 최대 20곡. `503 CONCERT_013`일 때도 자작곡을 직접 입력할 수 있다. |
+| 곡 검색 | `GET /api/v1/songs?keyword=oasis` → `songs` | 로그인 후 제목·아티스트로 검색한다. 검색창은 앞뒤 공백을 빼고 서버 기준인 UTF-16 50단위 안에서 요청한다. 공백뿐이면 요청하지 않는다. 응답은 관련도순 최대 10곡이며 결과가 없으면 빈 배열, 앨범 이미지가 없으면 `albumImageUrl: null`이다. `503 CONCERT_013`이면 직접 입력으로 이어갈 수 있다. |
 
 라인업 카드와 순서 편집 화면은 `teams[].band.genres`의 순서를 유지한다. 각 밴드의 `ETC` 자리에는 같은 `band`의 `genreCustomName`에서 앞뒤 공백을 뺀 이름을 표시한다. 이름이 누락되거나 null·공백이면 `기타`로 표시한다.
 
