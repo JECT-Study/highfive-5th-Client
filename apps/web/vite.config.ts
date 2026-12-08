@@ -15,6 +15,8 @@ export default defineConfig(({ mode }) => {
   }
   return {
     plugins: [react()],
+    // dev API는 CORS 헤더를 주지 않는다. `pnpm dev`에서는 같은 출처의 /api로 보내고 여기서 넘긴다 (env.ts)
+    server: { proxy: { '/api': { target: env.VITE_API_BASE_URL, changeOrigin: true } } },
     test: { environment: 'jsdom' },
   };
 });

@@ -10,6 +10,13 @@ export class HttpError extends Error {
     this.status = status;
     this.body = body;
   }
+
+  /** 서버 오류 응답 `{ code: 'TICKET_001', ... }`의 code. 형식이 다르면 undefined */
+  get code(): string | undefined {
+    const body = this.body;
+    if (typeof body !== 'object' || body === null || !('code' in body)) return undefined;
+    return typeof body.code === 'string' ? body.code : undefined;
+  }
 }
 
 function parseBody(text: string): unknown {
