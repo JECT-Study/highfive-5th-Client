@@ -54,7 +54,7 @@ class _MessageGallerySectionState extends State<MessageGallerySection> {
   InquiryListItem _inquiry({bool showCheckbox = false}) => InquiryListItem(
     name: '밴드',
     subtitle: '공고제목',
-    tag: const MessageTag(label: '보낸 문의', statusLabel: '거절됨'),
+    tag: const MessageTag(direction: InquiryDirection.sent, statusLabel: '거절됨'),
     message: '소음공장 팀에서 단체 채팅에 초대했어요.',
     time: '오후 3:31',
     showCheckbox: showCheckbox,
@@ -76,11 +76,14 @@ class _MessageGallerySectionState extends State<MessageGallerySection> {
             spacing: AppSpacing.x2,
             children: [
               GalleryCaption('Property 1 = 보낸문의 (showTag = true)'),
-              MessageTag(label: '보낸 문의', statusLabel: '거절됨'),
+              MessageTag(direction: InquiryDirection.sent, statusLabel: '거절됨'),
               GalleryCaption('Property 1 = 받은 문의 (showTag = true)'),
-              MessageTag(label: '받은 문의', statusLabel: '거절됨'),
+              MessageTag(
+                direction: InquiryDirection.received,
+                statusLabel: '거절됨',
+              ),
               GalleryCaption('showTag = false'),
-              MessageTag(label: '보낸 문의'),
+              MessageTag(direction: InquiryDirection.sent),
             ],
           ),
         ),
@@ -277,7 +280,10 @@ class _MessageGallerySectionState extends State<MessageGallerySection> {
               InquiryListItem(
                 name: '밴드',
                 subtitle: '삭제된 공고',
-                tag: const MessageTag(label: '보낸 문의', statusLabel: '거절됨'),
+                tag: const MessageTag(
+                  direction: InquiryDirection.sent,
+                  statusLabel: '거절됨',
+                ),
                 message: '공고가 삭제됐어요. 톡방 나가기로 정리할 수 있어요.',
                 time: '오후 3:31',
                 postDeleted: true,
@@ -356,7 +362,7 @@ class _MessageGallerySectionState extends State<MessageGallerySection> {
                 type: ChatTopBarType.chat,
                 title: '오프비트',
                 subtitles: const ['1시간 내 답변'],
-                tagLabel: '보낸 문의',
+                inquiryDirection: InquiryDirection.sent,
                 backTooltip: '뒤로',
                 onBack: () {},
                 moreTooltip: '더보기',

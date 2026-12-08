@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_icon.dart';
+import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/message/message_input_bar.dart';
 
 Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
@@ -13,6 +14,33 @@ Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
 );
 
 void main() {
+  testWidgets('공연 입력창은 44pt 보내기 영역과 본문 사이의 여백을 유지한다', (tester) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    await _pump(
+      tester,
+      SizedBox(
+        width: 335,
+        child: MessageInputBar(
+          controller: controller,
+          hintText: '',
+          sendLabel: 'send',
+          onSend: () {},
+          concert: true,
+        ),
+      ),
+    );
+    final input = tester.getRect(find.byType(MessageInputBar));
+    final text = tester.getRect(find.byType(TextField));
+    final send = tester.getRect(find.byType(AppIconButton));
+    expect(input.height, 47);
+    expect(send.size, const Size.square(44));
+    // 1pt 입력 테두리를 포함한 피그마 좌표.
+    expect(text.left - input.left, 17);
+    expect(input.right - send.right, 7);
+    expect(send.left - text.right, 10);
+  });
+
   testWidgets('메시지 입력창과 보내기 아이콘은 현재 표면과 전경 역할을 따른다', (tester) async {
     final controller = TextEditingController();
     addTearDown(controller.dispose);
@@ -42,7 +70,7 @@ void main() {
       );
       expect(
         (container.decoration! as BoxDecoration).color,
-        colors.raisedSurface,
+        colors.inputSurface,
       );
       for (final input in ['', 'sample']) {
         controller.text = input;

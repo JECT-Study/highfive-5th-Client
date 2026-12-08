@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_component_tokens.dart';
+import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import 'app_button.dart';
 
@@ -17,6 +18,7 @@ Future<bool> showAppDialog(
   String? warning,
   String? notice,
   bool destructive = false,
+  bool raisedSurface = false,
 }) async {
   final result = await showDialog<bool>(
     context: context,
@@ -30,6 +32,7 @@ Future<bool> showAppDialog(
       confirmLabel: confirmLabel,
       cancelLabel: cancelLabel,
       destructive: destructive,
+      raisedSurface: raisedSurface,
     ),
   );
   return result ?? false;
@@ -49,6 +52,7 @@ class AppDialog extends StatelessWidget {
     this.warning,
     this.notice,
     this.destructive = false,
+    this.raisedSurface = false,
   });
 
   final String title;
@@ -65,6 +69,7 @@ class AppDialog extends StatelessWidget {
 
   /// 확인 버튼을 danger(빨간 바탕)로 보인다.
   final bool destructive;
+  final bool raisedSurface;
 
   @override
   Widget build(BuildContext context) {
@@ -80,12 +85,19 @@ class AppDialog extends StatelessWidget {
         Text(
           message,
           textAlign: TextAlign.center,
-          style: textStyles.body1Medium.copyWith(color: colors.labelNeutral),
+          style: textStyles.body1Medium.copyWith(
+            color: raisedSurface ? colors.labelSupporting : colors.labelNeutral,
+          ),
         ),
     ];
     return Dialog(
-      backgroundColor: colors.backgroundNormal,
-      surfaceTintColor: colors.backgroundNormal,
+      insetPadding: raisedSurface ? const EdgeInsets.all(AppSpacing.x6) : null,
+      backgroundColor: raisedSurface
+          ? colors.fillNormal
+          : colors.backgroundNormal,
+      surfaceTintColor: raisedSurface
+          ? colors.fillNormal
+          : colors.backgroundNormal,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppDialogTokens.radius),
       ),
@@ -103,7 +115,7 @@ class AppDialog extends StatelessWidget {
             spacing: AppDialogTokens.gap,
             children: [
               ?icon,
-              if (notice == null && warning == null)
+              if (!raisedSurface && notice == null && warning == null)
                 ...texts
               else
                 Column(
@@ -129,12 +141,14 @@ class AppDialog extends StatelessWidget {
                       child: AppButton(
                         label: cancelLabel!,
                         variant: AppButtonVariant.weak,
+                        onRaisedSurface: raisedSurface,
                         onPressed: () => Navigator.of(context).pop(false),
                       ),
                     ),
                   Expanded(
                     child: AppButton(
                       label: confirmLabel,
+                      onRaisedSurface: raisedSurface,
                       variant: destructive
                           ? AppButtonVariant.danger
                           : AppButtonVariant.fill,

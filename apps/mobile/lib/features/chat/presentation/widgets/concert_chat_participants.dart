@@ -4,13 +4,14 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
-import '../../../../shared/widgets/app_icon.dart';
-import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/message/chat_list_row.dart';
 import '../../models/chat_room.dart';
 
-/// Figma 1332:4123. 현재 roster를 그대로 보여 주며 역할 변경 명령은 없다.
+/// Figma 2216:138416. 375pt 화면에서 왼쪽 56pt는 닫기 영역이다.
 class ConcertChatParticipants extends StatelessWidget {
   const ConcertChatParticipants({super.key, required this.room, this.onClose});
+
+  static const _maxPanelWidth = 320.0;
 
   final ChatRoom room;
   final VoidCallback? onClose;
@@ -19,96 +20,160 @@ class ConcertChatParticipants extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final styles = context.textStyles;
-    Widget badge(String label) => Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.x1_5,
-        vertical: AppSpacing.x0_5,
-      ),
-      decoration: BoxDecoration(
-        color: colors.labelStrong,
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-      ),
-      child: Text(label, style: styles.tag2.copyWith(color: colors.onEmphasis)),
-    );
-    return Drawer(
-      // Figma 참여자 패널은 375 화면에서 왼쪽 dim 영역 60을 남긴다.
-      width: MediaQuery.sizeOf(context).width - AppSpacing.x5 * 3,
-      backgroundColor: colors.backgroundNormal,
-      shape: const RoundedRectangleBorder(),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.x5),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+    final width =
+        (MediaQuery.sizeOf(context).width - AppSpacing.x8 - AppSpacing.x6)
+            .clamp(0.0, _maxPanelWidth)
+            .toDouble();
+    final close = onClose ?? () => Navigator.of(context).pop();
+    return Row(
+      children: [
+        Expanded(
+          child: Tooltip(
+            message: '참여자 닫기',
+            excludeFromSemantics: true,
+            child: Semantics(
+              label: '참여자 닫기',
+              button: true,
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(onTap: close, child: const SizedBox.expand()),
+              ),
+            ),
+          ),
+        ),
+        Drawer(
+          width: width,
+          backgroundColor: colors.fillNormal,
+          shape: const RoundedRectangleBorder(),
+          elevation: 0,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.x5,
+                AppSpacing.x5 + AppSpacing.x0_5,
+                AppSpacing.x5,
+                AppSpacing.x5,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text(
-                      room.participants.isEmpty
-                          ? '참여 팀 ${room.teams.length}팀'
-                          : '참여자 ${room.participants.length}명',
-                      style: styles.body1Bold,
+                  Text(
+                    room.participants.isEmpty
+                        ? '참여 팀 ${room.teams.length}팀'
+                        : '참여자 ${room.participants.length}명',
+                    style: styles.title2SemiBold.copyWith(
+                      color: colors.labelNormal,
                     ),
                   ),
-                  AppIconButton(
-                    icon: const AppIcon(AppIcons.close),
-                    tooltip: '참여자 닫기',
-                    onPressed: onClose ?? () => Navigator.of(context).pop(),
+                  const SizedBox(height: AppSpacing.x7_5 / 2),
+                  Text(
+                    '대표자만 채팅 할 수 있어요.',
+                    style: styles.caption1Regular.copyWith(
+                      color: colors.labelAlternative,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.x7_5),
+                  Expanded(
+                    child: ListView.separated(
+                      padding: EdgeInsets.zero,
+                      itemCount: room.teams.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: AppSpacing.x7_5),
+                      itemBuilder: (context, index) {
+                        final team = room.teams[index];
+                        return _Team(
+                          team: team,
+                          isHost: team.id == room.target.host.id,
+                          members: room.participants.where(
+                            (member) => member.teamId == team.id,
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ],
               ),
-              Text(
-                '대표자만 채팅할 수 있어요.',
-                style: styles.caption1Regular.copyWith(
-                  color: colors.labelAssistive,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.x5),
-              Expanded(
-                child: ListView(
-                  children: [
-                    for (final team in room.teams) ...[
-                      Row(
-                        spacing: AppSpacing.x3,
-                        children: [
-                          Flexible(
-                            child: Text(team.name, style: styles.body1Bold),
-                          ),
-                          if (team.id == room.target.host.id) badge('주최'),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.x2),
-                      for (final actor in room.participants.where(
-                        (actor) => actor.teamId == team.id,
-                      ))
-                        Padding(
-                          key: ValueKey('concert_participant_${actor.id}'),
-                          padding: const EdgeInsets.only(bottom: AppSpacing.x2),
-                          child: Row(
-                            spacing: AppSpacing.x2_5,
-                            children: [
-                              CircleAvatar(
-                                radius: AppSpacing.x3_5,
-                                backgroundColor: colors.lineStrong,
-                              ),
-                              Flexible(
-                                child: Text(
-                                  actor.name,
-                                  style: styles.caption1Regular,
-                                ),
-                              ),
-                              if (actor.role == ChatRole.leader) badge('대표자'),
-                            ],
-                          ),
-                        ),
-                      const SizedBox(height: AppSpacing.x5),
-                    ],
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Team extends StatelessWidget {
+  const _Team({
+    required this.team,
+    required this.isHost,
+    required this.members,
+  });
+
+  final InquiryTeam team;
+  final bool isHost;
+  final Iterable<ChatActor> members;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: AppSpacing.x4,
+    children: [
+      Row(
+        spacing: AppSpacing.x2_5,
+        children: [
+          Flexible(
+            child: Text(
+              team.name,
+              style: context.textStyles.body1SemiBold.copyWith(
+                color: context.colors.labelNormal,
+              ),
+            ),
+          ),
+          if (isHost) const _RoleBadge(leader: false),
+        ],
+      ),
+      if (members.isNotEmpty)
+        Column(
+          spacing: AppSpacing.x2_5,
+          children: [
+            for (final member in members)
+              ChatListRow(
+                key: ValueKey('concert_participant_${member.id}'),
+                name: member.name,
+                leaderBadge: member.role == ChatRole.leader
+                    ? const _RoleBadge(leader: true)
+                    : null,
+              ),
+          ],
+        ),
+    ],
+  );
+}
+
+class _RoleBadge extends StatelessWidget {
+  const _RoleBadge({required this.leader});
+
+  final bool leader;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final styles = context.textStyles;
+    return Container(
+      constraints: BoxConstraints(
+        minHeight: leader ? AppSpacing.x5 : AppSpacing.x5 + AppSpacing.x0_5,
+      ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.x2,
+        vertical: AppSpacing.x1,
+      ),
+      decoration: BoxDecoration(
+        color: leader ? colors.actionFill : colors.fillEmphasis,
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+      ),
+      child: Text(
+        leader ? '대표자' : '주최',
+        style: (leader ? styles.tag1 : styles.tag2).copyWith(
+          color: leader ? colors.actionForeground : colors.labelNormal,
         ),
       ),
     );

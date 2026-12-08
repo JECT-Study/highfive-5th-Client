@@ -15,6 +15,7 @@ import '../providers/chat_providers.dart';
 import '../view_models/chat_command_view_model.dart';
 import '../view_models/chat_leave_view_model.dart';
 import '../widgets/chat_leave_confirmation.dart';
+import '../widgets/chat_room_actions.dart';
 import '../widgets/chat_read_boundary.dart';
 import '../widgets/chat_status.dart';
 import '../widgets/concert_chat_footer.dart';
@@ -185,6 +186,7 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
         return Scaffold(
           appBar: ChatTopBar(
             type: ChatTopBarType.jointPerformanceChat,
+            textScaler: MediaQuery.textScalerOf(context),
             title: room.target.title,
             subtitles: [
               '대표자 채팅',
@@ -195,11 +197,16 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
             ],
             backTooltip: '뒤로',
             onBack: widget.onBack,
-            moreTooltip: '채팅방 나가기',
-            showMore: room.access.canLeave,
-            onMore: room.access.canLeave && !leave.isLoading
-                ? confirmLeave
-                : null,
+            moreTooltip: '더보기',
+            onMore: leave.isLoading
+                ? null
+                : () => showChatRoomActions(
+                    context,
+                    ref,
+                    room: room,
+                    isSameRoom: () => widget.roomId == room.id,
+                    onLeave: confirmLeave,
+                  ),
             membersTooltip: '참여자 보기',
             onMembers: widget.onMembers,
           ),
@@ -209,139 +216,169 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
               if (MediaQuery.viewInsetsOf(context).bottom == 0 &&
                   widget.demoControls != null)
                 widget.demoControls!,
-              // Figma 1608:9330: 짧은 대화는 상단부터, 긴 대화는 최신 메시지부터 보인다.
               Expanded(
-                child: ChatReadBoundary(
-                  roomId: room.id,
-                  observedRows: _bubbles,
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: ListView(
-                      key: const ValueKey('concert_chat_messages'),
-                      controller: _scroll,
-                      reverse: true,
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.all(AppSpacing.x5),
-                      // 오래된 순서로 만든 뒤 reverse 목록에 맞춰 뒤집는다.
-                      children: [
-                        ..._timeline(room).reversed,
-                        if (room.hasOlder && history.hasError)
-                          ChatStatus(
-                            error: history.error!,
-                            onRetry: () => ref
-                                .read(chatHistoryProvider(room.id).notifier)
-                                .loadOlder(),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              if (command.error case final error?
-                  when !(chooseBand &&
-                      error is ChatException &&
-                      error.reason == ChatFailure.senderBandRequired))
-                ChatStatus(
-                  key: const ValueKey('concert_chat_send_error'),
-                  error: error,
-                ),
-              if (leave.hasError)
-                ChatStatus(
-                  error: leave.error!,
-                  fallbackMessage: '채팅방에서 나가지 못했어요. 다시 시도해 주세요.',
-                  onRetry: room.access.canLeave ? confirmLeave : null,
-                ),
-              if (chooseBand)
-                if (leaders!.isLoading)
-                  const LinearProgressIndicator()
-                else if (leaders.hasError)
-                  ChatStatus(
-                    error: leaders.error!,
-                    onRetry: () => ref.invalidate(leadersProvider),
-                  )
-                else if (teams.isEmpty)
-                  ErrorView(
-                    message: '이 공연에서 메시지를 보낼 수 있는 대표 밴드가 없어요.',
-                    actionLabel: '대표 권한 다시 확인',
-                    onAction: () => ref.invalidate(leadersProvider),
-                  )
-                else if (teams.length > 1)
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight:
-                          (MediaQuery.sizeOf(context).height -
-                              MediaQuery.viewInsetsOf(context).bottom) /
-                          4,
-                    ),
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.x5,
-                      ),
-                      child: AppChipGroup(
-                        title: '보낼 밴드',
-                        labels: [for (final team in teams) team.name],
-                        selectedIndexes: {
-                          for (final (index, team) in teams.indexed)
-                            if (team.id == sender) index,
-                        },
-                        onTap: command.isLoading
-                            ? null
-                            : (index) => setState(
-                                () => _senderBandId = teams[index].id,
+                child: LayoutBuilder(
+                  builder: (context, available) => Column(
+                    children: [
+                      // Figma 1608:9330: 짧은 대화는 상단부터, 긴 대화는 최신 메시지부터 보인다.
+                      Expanded(
+                        child: ChatReadBoundary(
+                          roomId: room.id,
+                          observedRows: _bubbles,
+                          child: Align(
+                            alignment: Alignment.topCenter,
+                            child: ListView(
+                              key: const ValueKey('concert_chat_messages'),
+                              controller: _scroll,
+                              reverse: true,
+                              shrinkWrap: true,
+                              padding: const EdgeInsets.fromLTRB(
+                                AppSpacing.x5,
+                                AppSpacing.x4_5,
+                                AppSpacing.x5,
+                                AppSpacing.x5,
                               ),
+                              // 오래된 순서로 만든 뒤 reverse 목록에 맞춰 뒤집는다.
+                              children: [
+                                ..._timeline(room).reversed,
+                                if (room.hasOlder && history.hasError)
+                                  ChatStatus(
+                                    error: history.error!,
+                                    onRetry: () => ref
+                                        .read(
+                                          chatHistoryProvider(room.id).notifier,
+                                        )
+                                        .loadOlder(),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      // 입력창은 키보드 위에 고정하고, 긴 안내·밴드 목록은 안에서 스크롤한다.
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: available.maxHeight * .75,
+                        ),
+                        child: ConcertChatFooter(
+                          canSend: room.access.canSend,
+                          controls: [
+                            if (command.error case final error?
+                                when !(chooseBand &&
+                                    error is ChatException &&
+                                    error.reason ==
+                                        ChatFailure.senderBandRequired))
+                              ChatStatus(
+                                key: const ValueKey('concert_chat_send_error'),
+                                error: error,
+                              ),
+                            if (leave.hasError)
+                              ChatStatus(
+                                error: leave.error!,
+                                fallbackMessage: '채팅방에서 나가지 못했어요. 다시 시도해 주세요.',
+                                onRetry: room.access.canLeave
+                                    ? confirmLeave
+                                    : null,
+                              ),
+                            if (chooseBand)
+                              if (leaders!.isLoading)
+                                const LinearProgressIndicator()
+                              else if (leaders.hasError)
+                                ChatStatus(
+                                  error: leaders.error!,
+                                  onRetry: () =>
+                                      ref.invalidate(leadersProvider),
+                                )
+                              else if (teams.isEmpty)
+                                ErrorView(
+                                  message: '이 공연에서 메시지를 보낼 수 있는 대표 밴드가 없어요.',
+                                  actionLabel: '대표 권한 다시 확인',
+                                  onAction: () =>
+                                      ref.invalidate(leadersProvider),
+                                )
+                              else if (teams.length > 1)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.x5,
+                                  ),
+                                  child: AppChipGroup(
+                                    title: '보낼 밴드',
+                                    labels: [
+                                      for (final team in teams) team.name,
+                                    ],
+                                    selectedIndexes: {
+                                      for (final (index, team) in teams.indexed)
+                                        if (team.id == sender) index,
+                                    },
+                                    onTap: command.isLoading
+                                        ? null
+                                        : (index) => setState(
+                                            () =>
+                                                _senderBandId = teams[index].id,
+                                          ),
+                                  ),
+                                ),
+                          ],
+                          controller: _draft,
+                          onSend:
+                              command.isLoading ||
+                                  (chooseBand && sender == null)
+                              ? null
+                              : () async {
+                                  if (!mounted ||
+                                      widget.roomId != room.id ||
+                                      (chooseBand &&
+                                          !identical(
+                                            leaders,
+                                            ref.read(leadersProvider),
+                                          )) ||
+                                      (teams.length > 1 &&
+                                          sender != _senderBandId) ||
+                                      !identical(
+                                        repository,
+                                        ref.read(chatRepositoryProvider),
+                                      )) {
+                                    return;
+                                  }
+                                  final submitted = _draft.text;
+                                  final sent = await ref
+                                      .read(chatCommandProvider.notifier)
+                                      .send(
+                                        room.id,
+                                        submitted,
+                                        expectedRevision:
+                                            room.access.roleRevision,
+                                        bandId: sender,
+                                      );
+                                  if (!mounted ||
+                                      widget.roomId != room.id ||
+                                      !identical(
+                                        repository,
+                                        ref.read(chatRepositoryProvider),
+                                      )) {
+                                    return;
+                                  }
+                                  if (!sent) {
+                                    final failure = ref
+                                        .read(chatCommandProvider)
+                                        .error;
+                                    if (sender != null &&
+                                        failure is ChatException &&
+                                        failure.reason ==
+                                            ChatFailure.forbidden) {
+                                      ref.invalidate(leadersProvider);
+                                    }
+                                  } else if (repository.roleRevision ==
+                                          room.access.roleRevision &&
+                                      _draft.text == submitted) {
+                                    _draft.clear();
+                                  }
+                                },
+                        ),
+                      ),
+                    ],
                   ),
-              ConcertChatFooter(
-                canSend: room.access.canSend,
-                controller: _draft,
-                onSend: command.isLoading || (chooseBand && sender == null)
-                    ? null
-                    : () async {
-                        if (!mounted ||
-                            widget.roomId != room.id ||
-                            (chooseBand &&
-                                !identical(
-                                  leaders,
-                                  ref.read(leadersProvider),
-                                )) ||
-                            (teams.length > 1 && sender != _senderBandId) ||
-                            !identical(
-                              repository,
-                              ref.read(chatRepositoryProvider),
-                            )) {
-                          return;
-                        }
-                        final submitted = _draft.text;
-                        final sent = await ref
-                            .read(chatCommandProvider.notifier)
-                            .send(
-                              room.id,
-                              submitted,
-                              expectedRevision: room.access.roleRevision,
-                              bandId: sender,
-                            );
-                        if (!mounted ||
-                            widget.roomId != room.id ||
-                            !identical(
-                              repository,
-                              ref.read(chatRepositoryProvider),
-                            )) {
-                          return;
-                        }
-                        if (!sent) {
-                          final failure = ref.read(chatCommandProvider).error;
-                          if (sender != null &&
-                              failure is ChatException &&
-                              failure.reason == ChatFailure.forbidden) {
-                            ref.invalidate(leadersProvider);
-                          }
-                        } else if (repository.roleRevision ==
-                                room.access.roleRevision &&
-                            _draft.text == submitted) {
-                          _draft.clear();
-                        }
-                      },
+                ),
               ),
             ],
           ),
@@ -350,12 +387,28 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
     );
   }
 
-  /// 합류 안내는 저장소가 기록한 대화 위치에 둔다. 첫 합류는 규칙 안내보다 먼저 보인다.
+  static const _roomRules = '대표자만 메시지를 보낼 수 있고, 팀원은 읽기만 해요.';
+
+  Widget _openingNotices(ChatRoom room) {
+    final joins = room.joins.where((join) => join.afterMessageId == null);
+    final joinWithRules = room.access.canSend && !room.hasOlder
+        ? joins.lastOrNull
+        : null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: AppSpacing.x5,
+      children: [
+        for (final join in joins)
+          _joinNotice(join, includeRules: identical(join, joinWithRules)),
+        if (!room.hasOlder && joinWithRules == null)
+          const SystemMessage(message: _roomRules, width: 317),
+      ],
+    );
+  }
+
+  /// 대화 중의 합류는 서버·저장소가 기록한 위치에 그대로 표시한다.
   List<Widget> _timeline(ChatRoom room) => [
-    for (final join in room.joins)
-      if (join.afterMessageId == null) _joinNotice(join, first: true),
-    if (!room.hasOlder)
-      const SystemMessage(message: '대표자만 메시지를 보낼 수 있고, 팀원은 읽기만 해요.'),
+    _openingNotices(room),
     for (final message in room.messages) ...[
       Padding(
         padding: const EdgeInsets.only(top: AppSpacing.x5),
@@ -370,7 +423,11 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
         ),
       ),
       for (final join in room.joins)
-        if (join.afterMessageId == message.id) _joinNotice(join, first: false),
+        if (join.afterMessageId == message.id)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.x5),
+            child: _joinNotice(join),
+          ),
     ],
   ];
 
@@ -378,6 +435,7 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
     final sent = room.isMine(message);
     return MessageBubble(
       key: ValueKey('concert_message_${message.id}'),
+      concert: true,
       direction: sent
           ? MessageBubbleDirection.sent
           : MessageBubbleDirection.received,
@@ -396,17 +454,24 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
     return team == null ? null : '${team.name} 대표';
   }
 
-  Widget _joinNotice(ConcertTeamJoin join, {required bool first}) => Padding(
-    key: ValueKey('concert_join_${join.team.id}'),
-    padding: first
-        ? const EdgeInsets.only(bottom: AppSpacing.x4)
-        : const EdgeInsets.only(top: AppSpacing.x5),
-    child: SystemMessage(
-      message:
-          '${join.team.name}가 합류했어요. ${join.team.name} 팀 '
-          '${join.memberCount}명이 들어왔어요.',
-    ),
-  );
+  Widget _joinNotice(ConcertTeamJoin join, {bool includeRules = false}) {
+    final name = join.team.name.trim();
+    final last = name.runes.lastOrNull;
+    // 한글은 종성 유무로 조사를 고르고, 영문·숫자 등의 발음은 추측하지 않는다.
+    final subject = switch (last) {
+      null => '팀이',
+      >= 0xac00 && <= 0xd7a3 => (last - 0xac00) % 28 == 0 ? '$name가' : '$name이',
+      _ => '$name 팀이',
+    };
+    final message =
+        '$subject 합류했어요. ${name.isEmpty ? '팀' : '$name 팀'} '
+        '${join.memberCount}명이 들어왔어요.';
+    return SystemMessage(
+      key: ValueKey('concert_join_${join.team.id}'),
+      // 합류 안내는 실제 밴드명에 따라 필요한 폭을 쓰고, 화면 양쪽 여백 안에서 줄바꿈한다.
+      message: includeRules ? '$message\n$_roomRules' : message,
+    );
+  }
 
   String _time(DateTime time) {
     final local = time.toLocal();

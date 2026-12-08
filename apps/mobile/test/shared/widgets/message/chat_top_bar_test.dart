@@ -15,6 +15,80 @@ Future<void> _pump(WidgetTester tester, PreferredSizeWidget bar) =>
     );
 
 void main() {
+  testWidgets('공연방 상단은 버튼 영역과 제목·부제를 시안의 간격으로 배치한다', (tester) async {
+    final theme = AppTheme.concertDark;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: theme,
+        home: Scaffold(
+          appBar: ChatTopBar(
+            type: ChatTopBarType.jointPerformanceChat,
+            title: '공연 이름',
+            subtitles: const ['구분', '인원'],
+            backTooltip: 'back',
+            onBack: () {},
+            membersTooltip: 'members',
+            onMembers: () {},
+            moreTooltip: 'more',
+            onMore: () {},
+          ),
+        ),
+      ),
+    );
+    final bar = tester.getRect(find.byType(ChatTopBar));
+    final back = tester.getRect(find.byTooltip('back'));
+    final title = tester.getRect(find.text('공연 이름'));
+    final subtitle = tester.getRect(find.text('구분'));
+    expect(bar.height, 64);
+    expect(back.size, const Size.square(44));
+    expect(back.left - bar.left, 6);
+    expect(back.top - bar.top, 10);
+    expect(title.left - back.right, 10);
+    expect(subtitle.top - title.bottom, 3);
+    final foreground = theme.extension<AppColors>()!.labelSupporting;
+    expect(tester.widget<Text>(find.text('구분')).style?.color, foreground);
+    final icons = tester.widgetList<AppIcon>(find.byType(AppIcon));
+    expect(icons.map((icon) => icon.color), everyElement(foreground));
+    expect(icons.last.icon, AppIcons.concertMore);
+  });
+
+  testWidgets('작은 화면에서 글씨를 두 배로 키워도 공연방 상단의 두 줄이 잘리지 않는다', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const scaler = TextScaler.linear(2);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.concertDark,
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: scaler),
+          child: Scaffold(
+            appBar: ChatTopBar(
+              type: ChatTopBarType.jointPerformanceChat,
+              textScaler: scaler,
+              title: '공연 이름',
+              subtitles: const ['대표자 채팅', '참여 13명'],
+              backTooltip: 'back',
+              onBack: () {},
+              membersTooltip: 'members',
+              onMembers: () {},
+              moreTooltip: 'more',
+              onMore: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    final header = tester.getRect(find.byType(ChatTopBar));
+    final title = tester.getRect(find.text('공연 이름'));
+    final subtitle = tester.getRect(find.text('대표자 채팅'));
+    expect(header.height, greaterThan(64));
+    expect(title.top, greaterThanOrEqualTo(header.top));
+    expect(subtitle.bottom, lessThanOrEqualTo(header.bottom));
+  });
+
   testWidgets('채팅 상단 아이콘은 현재 표면의 전경색을 따른다', (tester) async {
     for (final theme in [AppTheme.light, AppTheme.concertDark]) {
       await tester.pumpWidget(
@@ -75,7 +149,7 @@ void main() {
           type: type,
           title: '오프비트',
           subtitles: const ['대표자 채팅', '참여 13명'],
-          tagLabel: '보낸 문의',
+          inquiryDirection: InquiryDirection.sent,
           backTooltip: '뒤로',
           onBack: () {},
           membersTooltip: '참여자',

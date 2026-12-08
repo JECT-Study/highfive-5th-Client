@@ -4,6 +4,8 @@ import '../theme/app_colors.dart';
 import '../theme/app_component_tokens.dart';
 import '../theme/app_typography.dart';
 
+enum AppTabListStyle { standard, subtle }
+
 /// Figma `TabList`. 화면 안 상단 탭 (예: 합동공연 페이지의 정보·피드·일정·티켓 관리).
 /// 고른 탭은 굵은 글자 + 아래 진한 선. 탭 전환과 내용 교체는 화면이 [onSelected]로 한다.
 class AppTabList extends StatelessWidget {
@@ -12,8 +14,10 @@ class AppTabList extends StatelessWidget {
     required this.labels,
     required this.selectedIndex,
     required this.onSelected,
+    this.style = AppTabListStyle.standard,
   });
 
+  final AppTabListStyle style;
   final List<String> labels;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
@@ -22,9 +26,12 @@ class AppTabList extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textStyles = context.textStyles;
+    final subtle = style == AppTabListStyle.subtle;
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: colors.lineStrong)),
+        border: subtle
+            ? null
+            : Border(bottom: BorderSide(color: colors.lineStrong)),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -60,7 +67,9 @@ class AppTabList extends StatelessWidget {
                                 color: colors.labelStrong,
                               )
                             : textStyles.body1Regular.copyWith(
-                                color: colors.interactionInactive,
+                                color: subtle
+                                    ? colors.labelAlternative
+                                    : colors.interactionInactive,
                               ),
                       ),
                     ),

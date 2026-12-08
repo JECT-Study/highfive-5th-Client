@@ -14,6 +14,7 @@ class AppNotice extends StatelessWidget {
     super.key,
     required this.message,
     this.type = AppNoticeType.info,
+    this.backgroundColor,
     this.icon,
     this.trailing,
     this.actionLabel,
@@ -23,6 +24,7 @@ class AppNotice extends StatelessWidget {
 
   final String message;
   final AppNoticeType type;
+  final Color? backgroundColor;
   final Widget? icon;
   final Widget? trailing;
 
@@ -56,7 +58,7 @@ class AppNotice extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: background,
+        color: backgroundColor ?? background,
         borderRadius: BorderRadius.circular(AppNoticeTokens.radius),
       ),
       child: Padding(

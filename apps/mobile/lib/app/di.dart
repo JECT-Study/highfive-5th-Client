@@ -32,6 +32,7 @@ import '../features/bands/data/repositories/remote_band_profile_repository.dart'
 import '../features/bands/data/services/band_profile_service.dart';
 import '../features/bands/data/services/band_service.dart';
 import '../features/chat/data/repositories/chat_repository.dart';
+import '../features/chat/data/repositories/chat_room_alert_store.dart';
 import '../features/chat/data/repositories/remote_chat_repository.dart';
 import '../features/chat/data/services/chat_service.dart';
 import '../features/chat/data/services/stomp_chat_socket.dart';
@@ -164,6 +165,9 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
       () => NetworkLineupRepository(getIt<LineupService>()),
     )
     ..registerFactory(() => ChatService(getIt<Dio>()))
+    ..registerLazySingleton(
+      () => ChatRoomAlertStore(getIt<FlutterSecureStorage>(), env.flavor.name),
+    )
     // 요청 취소 토큰·캐시·소켓은 로그인 세션마다 새로 만들고 함께 폐기한다.
     ..registerFactoryParam<ChatRepository, String?, void>(
       (viewerUserId, _) => RemoteChatRepository(

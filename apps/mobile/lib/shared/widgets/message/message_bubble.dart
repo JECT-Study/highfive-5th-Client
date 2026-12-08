@@ -23,12 +23,15 @@ class MessageBubble extends StatelessWidget {
     required this.time,
     this.senderName,
     this.bandLabel,
+    this.concert = false,
   });
 
-  static const _paddingX = 18.0; // Figma: 말풍선 좌우 여백
+  // Figma 2216:138342의 본문은 넓은 화면에서도 한 줄 최대 299pt다.
+  static const _concertTextMaxWidth = 299.0;
 
   final MessageBubbleDirection direction;
   final String message;
+  final bool concert;
 
   /// 보낸 시각 (예: 오후3:31).
   final String time;
@@ -44,28 +47,26 @@ class MessageBubble extends StatelessWidget {
     final colors = context.colors;
     final textStyles = context.textStyles;
     final sent = direction == MessageBubbleDirection.sent;
-    const corner = Radius.circular(AppRadius.lg);
+    final corner = Radius.circular(concert ? AppRadius.xl : AppRadius.lg);
+    final tag = switch (bandLabel) {
+      final String label => AppTag(
+        label: label,
+        size: AppTagSize.large,
+        backgroundColor: colors.fillEmphasis,
+      ),
+      null => null,
+    };
 
     // Figma: 보낸 말풍선은 오른쪽 아래, 받은 말풍선은 왼쪽 아래 모서리만 각지다.
-    // 보낸 말풍선의 테두리는 바탕과 같은 색이라 그리지 않는다.
-    final decoration = sent
-        ? BoxDecoration(
-            color: colors.fillStrong,
-            borderRadius: const BorderRadius.only(
-              topLeft: corner,
-              topRight: corner,
-              bottomLeft: corner,
-            ),
-          )
-        : BoxDecoration(
-            color: colors.fillNormal,
-            border: Border.all(color: colors.lineNeutral),
-            borderRadius: const BorderRadius.only(
-              topLeft: corner,
-              topRight: corner,
-              bottomRight: corner,
-            ),
-          );
+    final decoration = BoxDecoration(
+      color: colors.fillEmphasis,
+      borderRadius: BorderRadius.only(
+        topLeft: corner,
+        topRight: corner,
+        bottomLeft: sent ? corner : Radius.zero,
+        bottomRight: sent ? Radius.zero : corner,
+      ),
+    );
 
     return Column(
       crossAxisAlignment: sent
@@ -90,15 +91,19 @@ class MessageBubble extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (bandLabel case final band?)
-                  AppTag(label: band, size: AppTagSize.large),
+                if (tag != null) concert ? Flexible(child: tag) : tag,
               ],
             ),
           ),
         Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: _paddingX,
-            vertical: AppSpacing.x3_5,
+          constraints: concert
+              ? const BoxConstraints(
+                  maxWidth: _concertTextMaxWidth + AppSpacing.x4_5 * 2,
+                )
+              : null,
+          padding: EdgeInsets.symmetric(
+            horizontal: AppSpacing.x4_5,
+            vertical: concert ? AppSpacing.x2_5 : AppSpacing.x3_5,
           ),
           decoration: decoration,
           child: Text(
@@ -109,7 +114,7 @@ class MessageBubble extends StatelessWidget {
         Text(
           time,
           style: textStyles.caption1Regular.copyWith(
-            color: colors.labelAlternative,
+            color: colors.labelSupporting,
           ),
         ),
       ],

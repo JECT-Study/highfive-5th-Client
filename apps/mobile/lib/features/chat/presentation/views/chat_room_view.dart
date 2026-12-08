@@ -20,6 +20,7 @@ import '../view_models/chat_command_view_model.dart';
 import '../view_models/chat_leave_view_model.dart';
 import '../widgets/chat_read_boundary.dart';
 import '../widgets/chat_leave_confirmation.dart';
+import '../widgets/chat_room_actions.dart';
 import '../widgets/chat_status.dart';
 
 /// Layout: 상단 바/공고 띠, 메시지 ListView 하나, SafeArea 안의 입력창.
@@ -176,14 +177,22 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
             type: ChatTopBarType.chat,
             title: host ? room.target.applicant.name : room.target.host.name,
             subtitles: widget.demoControls == null ? const [] : const ['FAKE'],
-            tagLabel: host ? '받은 문의' : '보낸 문의',
+            inquiryDirection: host
+                ? InquiryDirection.received
+                : InquiryDirection.sent,
             backTooltip: '뒤로',
             onBack: widget.onBack,
-            moreTooltip: widget.onMore == null ? '채팅방 나가기' : '더보기',
-            onMore: canLeave && !leave.isLoading
-                ? widget.onMore ?? confirmLeave
-                : null,
-            showMore: canLeave,
+            moreTooltip: '더보기',
+            onMore: leave.isLoading
+                ? null
+                : widget.onMore ??
+                      () => showChatRoomActions(
+                        context,
+                        ref,
+                        room: room,
+                        isSameRoom: () => widget.roomId == room.id,
+                        onLeave: confirmLeave,
+                      ),
           ),
           body: SafeArea(
             top: false,

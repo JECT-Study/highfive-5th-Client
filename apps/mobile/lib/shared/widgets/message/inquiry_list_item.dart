@@ -25,6 +25,7 @@ class InquiryListItem extends StatelessWidget {
     this.image,
     this.unreadCount = 0,
     this.postDeleted = false,
+    this.muted = false,
     this.showCheckbox = false,
     this.checked = false,
     this.onCheckedChanged,
@@ -55,6 +56,7 @@ class InquiryListItem extends StatelessWidget {
   /// 안 읽은 메시지 수. 0이면 숫자를 숨긴다.
   final int unreadCount;
   final bool postDeleted;
+  final bool muted;
   final bool showCheckbox;
   final bool checked;
   final ValueChanged<bool>? onCheckedChanged;
@@ -94,13 +96,28 @@ class InquiryListItem extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           spacing: AppSpacing.x0_5,
                           children: [
-                            Text(
-                              name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: textStyles.body1SemiBold.copyWith(
-                                color: colors.labelNormal,
-                              ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: AppSpacing.x1,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textStyles.body1SemiBold.copyWith(
+                                      color: colors.labelNormal,
+                                    ),
+                                  ),
+                                ),
+                                if (muted)
+                                  Icon(
+                                    Icons.notifications_off_outlined,
+                                    size: AppSpacing.x4,
+                                    color: colors.labelAlternative,
+                                    semanticLabel: '알림 꺼짐',
+                                  ),
+                              ],
                             ),
                             if (subtitle case final text?)
                               Text(
@@ -108,7 +125,7 @@ class InquiryListItem extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: textStyles.caption1Medium.copyWith(
-                                  color: colors.labelAlternative,
+                                  color: colors.labelSupporting,
                                 ),
                               ),
                           ],
@@ -135,7 +152,7 @@ class InquiryListItem extends StatelessWidget {
                         Text(
                           time,
                           style: textStyles.caption1Regular.copyWith(
-                            color: colors.labelAlternative,
+                            color: colors.labelSupporting,
                           ),
                         ),
                       ],

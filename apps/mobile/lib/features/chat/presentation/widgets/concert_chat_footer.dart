@@ -1,59 +1,109 @@
 import 'package:flutter/material.dart';
 
+import '../../../../shared/theme/app_colors.dart';
+import '../../../../shared/theme/app_component_tokens.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/message/message_input_bar.dart';
 
 /// 권한은 저장소가 계산하고 화면은 그 결과만 표시한다.
-/// Figma 1608:9330 / 1681:11570: 멤버에게는 입력창 자체가 없다.
+/// Figma 2216:138342 / 2216:138380: 팀원에게는 읽기 전용 안내를 표시한다.
 class ConcertChatFooter extends StatelessWidget {
   const ConcertChatFooter({
     super.key,
     required this.canSend,
     required this.controller,
     required this.onSend,
+    this.controls = const [],
   });
 
   final bool canSend;
   final TextEditingController controller;
   final VoidCallback? onSend;
+  final List<Widget> controls;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return SafeArea(
       top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.x5,
-          0,
-          AppSpacing.x5,
-          AppSpacing.x5,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (canSend) ...[
-              const AppNotice(
-                message: '확정된 내용은 정보, 피드, 일정 탭에 기록해 주세요.',
-                icon: AppIcon(AppIcons.exclamation),
+      bottom: !canSend,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              key: const ValueKey('concert_chat_controls'),
+              primary: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ...controls,
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      AppSpacing.x5,
+                      0,
+                      AppSpacing.x5,
+                      canSend ? AppSpacing.x7_5 : AppSpacing.x4,
+                    ),
+                    child: AppNotice(
+                      key: canSend
+                          ? null
+                          : const ValueKey('concert_chat_read_only'),
+                      message: canSend
+                          ? '확정된 내용은 정보, 피드, 일정 탭에 기록해 주세요.'
+                          : '대표자만 메시지를 보낼 수 있어요.\n하고 싶은 말은 우리 팀 대표자에게 전해주세요.',
+                      icon: AppIcon(
+                        canSend ? AppIcons.infoFilled : AppIcons.lock,
+                      ),
+                      backgroundColor: colors.fillStrong,
+                    ),
+                  ),
+                ],
               ),
-              MessageInputBar(
-                key: const ValueKey('concert_chat_composer'),
-                controller: controller,
-                hintText: '궁금한 점을 입력해 주세요.',
-                sendLabel: '메시지 보내기',
-                enabled: onSend != null,
-                onSend: onSend,
+            ),
+          ),
+          if (canSend)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: Theme.of(context).brightness == Brightness.dark
+                    ? LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          colors.staticBlack.withValues(alpha: 0),
+                          colors.staticBlack.withValues(alpha: .8),
+                        ],
+                        stops: const [0, .8835],
+                      )
+                    : null,
               ),
-            ] else
-              const AppNotice(
-                key: ValueKey('concert_chat_read_only'),
-                message: '대표자만 메시지를 보낼 수 있어요.\n하고 싶은 말은 우리 팀 대표자에게 전해주세요.',
-                icon: AppIcon(AppIcons.lock),
+              child: SafeArea(
+                top: false,
+                left: false,
+                right: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.x5,
+                    0,
+                    AppSpacing.x5,
+                    AppInputTokens.concertComposerBottomPadding,
+                  ),
+                  child: MessageInputBar(
+                    key: const ValueKey('concert_chat_composer'),
+                    concert: true,
+                    controller: controller,
+                    hintText: '궁금한 점을 입력해 주세요.',
+                    sendLabel: '메시지 보내기',
+                    enabled: onSend != null,
+                    onSend: onSend,
+                  ),
+                ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }

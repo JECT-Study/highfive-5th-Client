@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
@@ -7,6 +9,9 @@ import '../../theme/app_typography.dart';
 import '../app_icon.dart';
 import '../app_tag.dart';
 import '../app_top_bar.dart';
+import 'message_tag.dart';
+
+export 'message_tag.dart' show InquiryDirection;
 
 /// 채팅방 상단 바 종류 (Figma Top `Property 1`).
 /// chat = 채팅창(1:1 문의방), jointPerformanceChat = 합동공연채팅(팀 대표 단체방).
@@ -14,7 +19,7 @@ enum ChatTopBarType { chat, jointPerformanceChat }
 
 /// Figma `Top` 채팅창·합동공연채팅 (메시지). 채팅방 상단 바: 뒤로, 상대 이름과 부가 정보, 오른쪽 버튼.
 ///
-/// - chat: 프로필 사진([image]), 문의 태그([tagLabel], 예: 보낸 문의), 더보기.
+/// - chat: 프로필 사진([image]), 문의 태그([inquiryDirection], 예: 보낸 문의), 더보기.
 /// - jointPerformanceChat: 사진 없이 참여자 버튼([onMembers])과 더보기.
 ///
 /// 버튼 이름(`*Tooltip`)은 화면 읽기 프로그램이 읽는다.
@@ -29,16 +34,21 @@ class ChatTopBar extends StatelessWidget implements PreferredSizeWidget {
     required this.moreTooltip,
     required this.onMore,
     this.image,
-    this.tagLabel,
+    this.inquiryDirection,
     this.membersTooltip,
     this.onMembers,
     this.showMore = true,
+    this.textScaler = TextScaler.noScaling,
   }) : assert(
          type != ChatTopBarType.jointPerformanceChat || membersTooltip != null,
          '합동공연채팅은 참여자 버튼 이름(membersTooltip)이 필요하다.',
        );
 
-  static const _height = 65.0; // Figma: 위아래 여백 10 + 버튼 44 + 아래 선 1
+  static const _concertHeight =
+      AppTopBarTokens.iconButtonSize + AppSpacing.x2_5 * 2;
+  static const _inquiryHeight = _concertHeight + 1; // 문의방 하단 구분선
+  static const _concertSubtitleGap = 3.0; // Figma 2216:138348
+  static const _concertSubtitleLineHeight = 14 / 12;
   static const _imageSize = 40.0; // Figma: ProfileS
 
   final ChatTopBarType type;
@@ -54,47 +64,73 @@ class ChatTopBar extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback? onMore;
   final bool showMore;
 
+  /// Scaffold가 build 전에 preferredSize를 읽을 때도 현재 글자 크기를 반영한다.
+  final TextScaler textScaler;
+
   /// chat만: 상대 프로필 사진. null이면 회색 원.
   final ImageProvider? image;
 
   /// chat만: 오른쪽 태그 (예: 보낸 문의). null이면 그리지 않는다.
-  final String? tagLabel;
+  final InquiryDirection? inquiryDirection;
 
   /// jointPerformanceChat만: 참여자 버튼.
   final String? membersTooltip;
   final VoidCallback? onMembers;
 
   @override
-  Size get preferredSize => const Size.fromHeight(_height);
+  Size get preferredSize => Size.fromHeight(_heightFor(textScaler));
+
+  double _heightFor(TextScaler scaler) {
+    if (type == ChatTopBarType.chat) return _inquiryHeight;
+    final titleHeight = scaler.scale(AppFontSize.body1) * AppLineHeight.body1;
+    final subtitleHeight =
+        scaler.scale(AppFontSize.caption1) * _concertSubtitleLineHeight;
+    final lines =
+        titleHeight.ceil() + _concertSubtitleGap + subtitleHeight.ceil();
+    return math.max(AppTopBarTokens.iconButtonSize, lines) +
+        AppSpacing.x2_5 * 2;
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textStyles = context.textStyles;
     final isChat = type == ChatTopBarType.chat;
-
-    AppIconButton button(
-      AppIcons icon,
-      String tooltip,
-      VoidCallback? onPressed,
-    ) => AppIconButton(
-      icon: AppIcon(icon, color: colors.iconNormal),
-      tooltip: tooltip,
-      onPressed: onPressed,
+    final subtitleStyle = textStyles.caption1Regular.copyWith(
+      color: isChat ? colors.labelAlternative : colors.labelSupporting,
+      height: isChat ? null : _concertSubtitleLineHeight,
     );
+
+    Widget button(AppIcons icon, String tooltip, VoidCallback? onPressed) {
+      final control = AppIconButton(
+        icon: AppIcon(
+          icon,
+          color: isChat ? colors.iconNormal : colors.labelSupporting,
+        ),
+        tooltip: tooltip,
+        onPressed: onPressed,
+      );
+      if (isChat) return control;
+      return SizedBox.square(
+        dimension: AppTopBarTokens.iconButtonSize,
+        child: control,
+      );
+    }
 
     return Material(
       color: colors.backgroundNormal,
       child: SafeArea(
         bottom: false,
         child: Container(
-          height: _height,
+          height: _heightFor(MediaQuery.textScalerOf(context)),
           padding: const EdgeInsets.symmetric(
             horizontal: AppTopBarTokens.paddingX,
           ),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: colors.lineNeutral)),
-          ),
+          decoration: isChat
+              ? BoxDecoration(
+                  border: Border(bottom: BorderSide(color: colors.lineNeutral)),
+                )
+              : null,
           child: Row(
             children: [
               button(AppIcons.arrowBack, backTooltip, onBack),
@@ -111,7 +147,7 @@ class ChatTopBar extends StatelessWidget implements PreferredSizeWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: AppSpacing.x0_5,
+                  spacing: isChat ? AppSpacing.x0_5 : _concertSubtitleGap,
                   children: [
                     Text(
                       title,
@@ -130,9 +166,7 @@ class ChatTopBar extends StatelessWidget implements PreferredSizeWidget {
                               text,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: textStyles.caption1Regular.copyWith(
-                                color: colors.labelAlternative,
-                              ),
+                              style: subtitleStyle,
                             ),
                           ),
                       ],
@@ -140,13 +174,18 @@ class ChatTopBar extends StatelessWidget implements PreferredSizeWidget {
                   ],
                 ),
               ),
-              if (tagLabel case final label? when isChat) ...[
+              if (inquiryDirection case final direction? when isChat) ...[
                 const SizedBox(width: AppSpacing.x2),
-                AppRoundTag(label: label),
+                MessageTag(direction: direction, size: AppRoundTagSize.large),
               ],
               if (membersTooltip case final tooltip? when !isChat)
                 button(AppIcons.my, tooltip, onMembers),
-              if (showMore) button(AppIcons.more, moreTooltip, onMore),
+              if (showMore)
+                button(
+                  isChat ? AppIcons.more : AppIcons.concertMore,
+                  moreTooltip,
+                  onMore,
+                ),
             ],
           ),
         ),

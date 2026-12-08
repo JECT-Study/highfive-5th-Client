@@ -134,7 +134,7 @@ void main() {
     expect(received.bottom, lessThanOrEqualTo(viewport.bottom));
   });
 
-  testWidgets('공고 이동이 미연결이어도 기본 문의방에는 나가기가 있다', (tester) async {
+  testWidgets('공고 이동이 미연결이어도 기본 문의방에는 더보기가 있다', (tester) async {
     final store = FakeChatStore(actors: ChatDemoFixture.actors);
     addTearDown(store.dispose);
     final applicant = store.bind(ChatDemoFixture.applicant.id);
@@ -145,7 +145,7 @@ void main() {
       ChatRoomView(roomId: room.id, onBack: () {}),
     );
 
-    expect(find.byTooltip('채팅방 나가기'), findsOneWidget);
+    expect(find.byTooltip('더보기'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byType(PostLinkBar),

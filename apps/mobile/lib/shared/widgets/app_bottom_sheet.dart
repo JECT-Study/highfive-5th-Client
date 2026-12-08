@@ -16,6 +16,7 @@ Future<T?> showAppBottomSheet<T>(
   bool enableDrag = true,
   double horizontalPadding = AppBottomSheetTokens.paddingX,
   bool scrollable = false,
+  Color? backgroundColor,
 }) {
   return showModalBottomSheet<T>(
     context: context,
@@ -23,7 +24,7 @@ Future<T?> showAppBottomSheet<T>(
     useSafeArea: true,
     isDismissible: isDismissible,
     enableDrag: enableDrag,
-    backgroundColor: context.colors.backgroundNormal,
+    backgroundColor: backgroundColor ?? context.colors.backgroundNormal,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(
         top: Radius.circular(AppBottomSheetTokens.radius),
@@ -33,6 +34,7 @@ Future<T?> showAppBottomSheet<T>(
     builder: (context) {
       final sheet = AppBottomSheet(
         horizontalPadding: horizontalPadding,
+        backgroundColor: backgroundColor,
         child: builder(context),
       );
       return scrollable ? SingleChildScrollView(child: sheet) : sheet;
@@ -46,17 +48,19 @@ class AppBottomSheet extends StatelessWidget {
     super.key,
     required this.child,
     this.horizontalPadding = AppBottomSheetTokens.paddingX,
+    this.backgroundColor,
   });
 
   final Widget child;
   final double horizontalPadding;
+  final Color? backgroundColor;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.backgroundNormal,
+        color: backgroundColor ?? colors.backgroundNormal,
         borderRadius: const BorderRadius.vertical(
           top: Radius.circular(AppBottomSheetTokens.radius),
         ),

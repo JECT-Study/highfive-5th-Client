@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/push/push_service.dart';
 import '../features/auth/models/next_step.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
+import '../features/chat/presentation/providers/chat_room_alerts.dart';
 import '../features/notifications/presentation/providers/notification_providers.dart';
 import 'providers.dart';
 import 'router.dart';
@@ -58,7 +59,7 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding> {
   void initState() {
     super.initState();
     _subscriptions
-      ..add(_push.foregroundMessages.listen(_receive))
+      ..add(_push.foregroundMessages.listen(_receiveForeground))
       ..add(_push.openedMessages.listen(_open));
     unawaited(
       _push.initialMessage().then((message) {
@@ -121,13 +122,38 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding> {
     await _push.deleteToken();
   }
 
-  void _receive(PushMessage message) {
+  Future<void> _receiveForeground(PushMessage message) async {
     if (!_signedIn) return;
-    unawaited(
-      ref
-          .read(sessionNotificationRepositoryProvider)
-          .receive(message, DateTime.now()),
-    );
+    final session = ref.read(sessionProvider).value;
+    final repository = ref.read(sessionNotificationRepositoryProvider);
+    final roomId = switch (message.data) {
+      {'type': 'inquiry' || 'chatMessage', 'roomId': final String id}
+          when id.isNotEmpty =>
+        id,
+      {'type': 'inquiry' || 'chatMessage', 'roomId': final int id}
+          when id > 0 =>
+        id.toString(),
+      _ => null,
+    };
+    if (roomId != null && ref.read(chatAlertAccountIdProvider) != null) {
+      try {
+        final muted = await ref.read(chatRoomAlertsProvider.future);
+        if (muted.contains(roomId)) return;
+      } catch (_) {
+        // 기기 설정을 읽지 못한 경우 기존 알림 수신 동작을 유지한다.
+      }
+      if (!mounted ||
+          !_signedIn ||
+          !identical(session, ref.read(sessionProvider).value) ||
+          !identical(
+            repository,
+            ref.read(sessionNotificationRepositoryProvider),
+          ) ||
+          ref.read(chatAlertAccountIdProvider) == null) {
+        return;
+      }
+    }
+    await repository.receive(message, DateTime.now());
   }
 
   void _open(PushMessage message) {
@@ -135,7 +161,12 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding> {
       _pendingOpen = message;
       return;
     }
-    _receive(message);
+    // 사용자가 직접 누른 OS 알림은 앱이 열려 있을 때의 음소거 범위 밖이다.
+    unawaited(
+      ref
+          .read(sessionNotificationRepositoryProvider)
+          .receive(message, DateTime.now()),
+    );
     ref.read(routerProvider).push(AppRoutes.notifications);
   }
 

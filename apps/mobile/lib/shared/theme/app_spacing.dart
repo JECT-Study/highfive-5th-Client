@@ -10,7 +10,9 @@ abstract final class AppSpacing {
   static const x3 = 12.0;
   static const x3_5 = 14.0;
   static const x4 = 16.0;
+  static const x4_5 = 18.0;
   static const x5 = 20.0;
   static const x6 = 24.0;
+  static const x7_5 = 30.0;
   static const x8 = 32.0;
 }

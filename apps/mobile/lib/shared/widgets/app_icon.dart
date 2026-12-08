@@ -15,15 +15,20 @@ enum AppIcons {
   exclamation(
     'assets/icons/exclamation.svg',
   ), // emojione-v1:white-exclamation-mark
+  infoFilled('assets/icons/info_filled.svg'), // 공연 채팅 Notice의 PrefixIcon
   trashBin('assets/icons/trash_bin.svg'), // Icon: trash-bin-outline
   sendFill('assets/icons/send_fill.svg'), // Send
   personOut('assets/icons/person_out.svg'), // Icon:personOut
   personSetting('assets/icons/person_setting.svg'), // Icon:person
   more('assets/icons/more.svg'), // more
+  concertMore('assets/icons/concert_more.svg'), // 공연방 상단의 세로 더보기
   close('assets/icons/close.svg'), // Cancle
   send('assets/icons/send.svg'), // Icon:send
   settings('assets/icons/settings.svg'), // icons:settings
   bell('assets/icons/bell.svg'), // Icon:bell (홈 상단·알림 비어있음 43.2·알림 허용 팝업)
+  bellSlash('assets/icons/bell_slash.svg'),
+  report('assets/icons/report.svg'),
+  prohibition('assets/icons/prohibition.svg'),
   arrowBack('assets/icons/arrow_back.svg'), // arrow
   ticket('assets/icons/ticket.svg'), // ticket
   add('assets/icons/add.svg'), // add24

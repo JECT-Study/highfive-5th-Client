@@ -32,6 +32,13 @@
   --concert-disabled-action: #302f34;
   --concert-secondary: #a045e0;
 
+  --color-label-supporting: #6e6e73;
+  --color-fill-emphasis: #e8e8ea;
+  --color-primary-tint-surface: var(--pink-50);
+  --color-secondary-tint-surface: var(--blue-50);
+  --color-input-surface: var(--white);
+  --color-input-border: #d9d9d9;
+  --color-input-placeholder: #6e6e73;
   --color-label-normal: var(--ink);
   --color-label-strong: var(--black);
   --color-label-neutral: var(--ink-neutral);
@@ -105,6 +112,13 @@
 :root,
 [data-theme='concert-dark'] {
   color-scheme: dark;
+  --color-label-supporting: var(--concert-neutral-100);
+  --color-fill-emphasis: var(--concert-disabled-action);
+  --color-primary-tint-surface: #2e4201;
+  --color-secondary-tint-surface: #4e0e75;
+  --color-input-surface: var(--concert-neutral-800);
+  --color-input-border: var(--concert-neutral-800);
+  --color-input-placeholder: #6e6e73;
   --color-label-normal: var(--concert-neutral-50);
   --color-label-strong: var(--concert-neutral-50);
   --color-label-neutral: var(--concert-neutral-200);

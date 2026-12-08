@@ -21,11 +21,13 @@ class AppTag extends StatelessWidget {
     required this.label,
     this.style = AppTagStyle.neutral,
     this.size = AppTagSize.small,
+    this.backgroundColor,
   });
 
   final String label;
   final AppTagStyle style;
   final AppTagSize size;
+  final Color? backgroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -48,7 +50,7 @@ class AppTag extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: background,
+        color: backgroundColor ?? background,
         border: border == null ? null : Border.all(color: border),
         borderRadius: BorderRadius.circular(AppTagTokens.squareRadius),
       ),
@@ -74,10 +76,14 @@ class AppRoundTag extends StatelessWidget {
     super.key,
     required this.label,
     this.size = AppRoundTagSize.large,
+    this.backgroundColor,
+    this.foregroundColor,
   });
 
   final String label;
   final AppRoundTagSize size;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -109,12 +115,15 @@ class AppRoundTag extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.fillStrong,
+        color: backgroundColor ?? colors.fillStrong,
         borderRadius: BorderRadius.circular(AppTagTokens.roundRadius),
       ),
       child: Padding(
         padding: padding,
-        child: Text(label, style: text.copyWith(color: foreground)),
+        child: Text(
+          label,
+          style: text.copyWith(color: foregroundColor ?? foreground),
+        ),
       ),
     );
   }
