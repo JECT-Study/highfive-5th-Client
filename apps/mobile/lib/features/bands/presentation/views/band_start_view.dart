@@ -17,20 +17,24 @@ import '../widgets/band_joined_dialog.dart';
 /// (Figma `온보딩-계정생성-새밴드만들기`, node `2216:140356`; 잘못된 코드 `2216:140335`).
 ///
 /// "새 밴드 만들기"를 누르면 밴드 정보 1로 간다.
-/// 코드 4자리를 넣고 "다음"을 누르면 "이 코드로 합류할까요?" 시트를 연다
+/// 코드 4자리를 넣고 "다음"을 누르면 코드의 밴드를 찾아 "이 밴드가 맞나요?" 시트를 연다
 /// (기능명세서 5, docs/api/band-join.md).
 class BandStartView extends ConsumerStatefulWidget {
   const BandStartView({
     super.key,
     required this.onCreate,
     required this.onJoined,
+    required this.onOpenBand,
   });
 
   /// 새 밴드 만들기. 라우터가 밴드 정보 1을 위에 쌓는다.
   final VoidCallback onCreate;
 
-  /// 코드로 합류했고 완료 팝업도 닫혔다. 라우터가 홈으로 보낸다.
+  /// 코드로 합류했고 완료 팝업을 "홈으로 가기"로 닫았다. 라우터가 홈으로 보낸다.
   final VoidCallback onJoined;
+
+  /// 코드로 합류했고 완료 팝업에서 "밴드 프로필 보기"를 눌렀다. 라우터가 합류한 밴드의 프로필로 보낸다.
+  final ValueChanged<int> onOpenBand;
 
   static const createCardKey = ValueKey('band_start_create');
   static const codeFieldKey = ValueKey('band_start_code');
@@ -74,20 +78,26 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
     );
   }
 
-  /// 4자리를 넣고 "다음"을 누르면 확인 시트를 연다. 어떻게 닫히든(다시 입력하기·바깥 누르기·뒤로 가기)
+  /// 4자리를 넣고 "다음"으로 밴드를 찾으면 확인 시트를 연다. 어떻게 닫히든(다시 입력하기·바깥 누르기·뒤로 가기)
   /// 입력칸으로 돌아간다. 합류해서 닫혔으면 완료 팝업을 띄우고, "홈으로 가기"로 닫히면
-  /// [BandStartView.onJoined]를 부른다.
+  /// [BandStartView.onJoined]를, "밴드 프로필 보기"면 [BandStartView.onOpenBand]를 부른다.
   /// Figma는 팝업을 홈 위에 그렸지만 홈(다른 기능)이 밴드 팝업을 열 수 없어 여기서 띄운다 (밴드 생성과 같다).
   Future<void> _openInviteSheet() async {
-    await showBandInviteSheet(context);
+    final band = ref.read(bandJoinViewModelProvider).band;
+    if (band == null) return;
+    await showBandInviteSheet(context, band: band);
     if (!mounted) return;
     final joined = ref.read(bandJoinViewModelProvider).joined;
     if (joined == null) {
       ref.read(bandJoinViewModelProvider.notifier).cancelConfirm();
       return;
     }
-    await showBandJoinedDialog(context, band: joined);
-    widget.onJoined();
+    final openProfile = await showBandJoinedDialog(context, band: band);
+    if (openProfile) {
+      widget.onOpenBand(joined.id);
+    } else {
+      widget.onJoined();
+    }
   }
 
   @override
@@ -198,11 +208,12 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
                         onPressed: null,
                       ),
                     ),
-                    // 코드로 합류하기용. 4자리가 다 차야 켜진다.
+                    // 코드로 합류하기용. 4자리가 다 차야 켜지고, 밴드를 찾는 동안 로딩으로 보인다.
                     Expanded(
                       child: AppButton(
                         key: BandStartView.nextButtonKey,
                         label: '다음',
+                        loading: state.previewing,
                         onPressed: state.canConfirm
                             ? viewModel.confirmCode
                             : null,
