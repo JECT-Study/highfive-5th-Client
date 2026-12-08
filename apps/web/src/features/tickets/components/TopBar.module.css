@@ -1,0 +1,29 @@
+/* Figma Top (1385:22836): 높이 56, 좌우 6, 뒤로 버튼 44 */
+.bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 56px; /* Figma Top 높이 */
+  padding: 0 var(--space-1-5);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--selection-touch-size);
+  height: var(--selection-touch-size);
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font: var(--text-title2-bold);
+  color: var(--color-label-normal);
+  white-space: nowrap;
+}

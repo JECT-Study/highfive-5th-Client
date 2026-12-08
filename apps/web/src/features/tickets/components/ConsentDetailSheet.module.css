@@ -1,0 +1,50 @@
+.sheet {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  background: var(--color-background-normal);
+}
+
+.inner {
+  max-width: 480px; /* 레이아웃 폭은 토큰이 아니다 (web-architecture.md 4절) */
+  margin: 0 auto;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+
+.title {
+  font: var(--text-title1-bold);
+  color: var(--color-label-normal);
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.label {
+  font: var(--text-body1-semibold);
+  color: var(--color-label-normal);
+}
+
+.value {
+  font: var(--text-body1-regular);
+  color: var(--color-label-neutral);
+}
+
+.note {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+}

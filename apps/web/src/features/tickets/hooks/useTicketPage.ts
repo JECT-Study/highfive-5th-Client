@@ -11,7 +11,7 @@ export type TicketPageState =
 
 /**
  * 신청 링크의 공연 페이지를 읽는다. slug가 바뀌거나 화면을 떠난 뒤 도착한 응답은 버린다.
- * `reload`는 오류 화면의 다시 시도에 쓴다.
+ * `reload`는 오류 화면의 다시 시도에, `refresh`는 신청 중 최신 값이 필요할 때 쓴다.
  */
 export function useTicketPage(slug: string) {
   const [state, setState] = useState<TicketPageState>({ status: 'loading' });
@@ -39,5 +39,8 @@ export function useTicketPage(slug: string) {
     setAttempt((n) => n + 1);
   }, []);
 
-  return { state, reload };
+  /** 보이는 내용을 그대로 둔 채 다시 읽는다 (신청 중 남은 수량이 바뀌었을 때) */
+  const refresh = useCallback(() => setAttempt((n) => n + 1), []);
+
+  return { state, reload, refresh };
 }

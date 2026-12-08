@@ -1,15 +1,16 @@
 import { formatShortDate, formatTime } from '../../shared/utils/formatDate';
 import { formatMoney } from '../../shared/utils/formatMoney';
 import type { TicketPage } from './api/ticketsApi';
+import { isFree } from './applyForm';
 
 /** 1장 가격. 무료 공연은 `무료` */
 export function priceLabel(page: TicketPage): string {
-  return page.free || page.price === null ? '무료' : formatMoney(page.price);
+  return isFree(page) || page.price === null ? '무료' : formatMoney(page.price);
 }
 
 /** 수량에 맞춘 합계. 무료 공연은 `무료` */
 export function totalLabel(page: TicketPage, quantity: number): string {
-  return page.free || page.price === null ? '무료' : formatMoney(page.price * quantity);
+  return isFree(page) || page.price === null ? '무료' : formatMoney(page.price * quantity);
 }
 
 /** 신청 화면 공연 카드: `10.12 (월) 19:00 | 홍대 놀이터` */
