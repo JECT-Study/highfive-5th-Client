@@ -17,6 +17,7 @@ import 'package:highfive/features/auth/presentation/view_models/session_view_mod
 import 'package:highfive/features/bands/data/repositories/fake_band_profile_repository.dart';
 import 'package:highfive/features/bands/presentation/providers/band_profile_providers.dart';
 import 'package:highfive/features/bands/presentation/views/band_profile_view.dart';
+import 'package:highfive/features/bands/presentation/widgets/band_member_menu_sheet.dart';
 import 'package:highfive/features/chat/data/repositories/remote_chat_repository.dart';
 import 'package:highfive/features/chat/data/services/chat_service.dart';
 import 'package:highfive/features/chat/presentation/views/chat_room_view.dart';
@@ -24,11 +25,14 @@ import 'package:highfive/features/performances/data/repositories/dev_mock_concer
 import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
+import 'package:highfive/features/performances/data/repositories/host_band_repository.dart';
+import 'package:highfive/features/performances/presentation/providers/concert_creation_providers.dart';
 import 'package:highfive/features/performances/presentation/views/concert_band_profile_view.dart';
 import 'package:highfive/features/recruitments/models/recruit_band_summary.dart';
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_dialog.dart';
 
 import '../features/chat/data/chat_api_stub.dart';
 import '../features/recruitments/fake_recruit_post_list_repository.dart';
@@ -126,6 +130,9 @@ Future<ProviderContainer> _mountRoute(
       overrides: [
         bandProfileRepositoryProvider.overrideWithValue(
           FakeBandProfileRepository(),
+        ),
+        hostBandRepositoryProvider.overrideWithValue(
+          const FakeHostBandRepository(),
         ),
         if (recruitments != null)
           recruitPostListRepositoryProvider.overrideWithValue(recruitments),
@@ -426,6 +433,71 @@ void main() {
     expect(api.requestsTo(_inquire), isEmpty);
     expect(opened, isEmpty);
     expect(_open, findsNothing);
+  });
+
+  testWidgets('팀 검색을 열어 둔 채 마지막 대표 권한을 위임하면 돌아왔을 때 문의 버튼이 사라진다', (
+    tester,
+  ) async {
+    final api = ChatApiStub()
+      ..reply(_memberships, {
+        'bands': [_band(3)],
+      });
+    final teams = FakeRecruitPostListRepository(
+      bands: const [
+        RecruitBandSummary(
+          bandId: 9001,
+          name: '상대 밴드',
+          profileImageUrl: null,
+          genres: [],
+          careerLabel: null,
+          regionCode: null,
+          memberCount: 2,
+        ),
+      ],
+    );
+    final container = await _mountRoute(
+      tester,
+      api,
+      location: AppRoutes.recruitSearch,
+      recruitments: teams,
+    );
+    await tester.enterText(find.byType(EditableText), '상대');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('팀 1'));
+    await tester.pumpAndSettle();
+    expect(_open, findsOneWidget);
+
+    final router = container.read(routerProvider);
+    router.push<void>(AppRoutes.bandOf('3'));
+    await tester.pumpAndSettle();
+    final menu = find.byTooltip('임선우 관리');
+    await tester.scrollUntilVisible(menu, 200);
+    await tester.ensureVisible(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(BandMemberMenuSheet.delegateKey));
+    await tester.pumpAndSettle();
+    api.reply(_memberships, {
+      'bands': [_band(3, leader: false)],
+    });
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(AppDialog),
+            matching: find.byType(AppButton),
+          )
+          .last,
+    );
+    await tester.pumpAndSettle();
+    expect(menu, findsNothing);
+
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('상대 밴드'), findsOneWidget);
+    expect(_open, findsNothing);
+    expect(api.requestsTo(_inquire), isEmpty);
   });
 
   testWidgets('응답 대기 중 로그인 세션이 교체되면 이전 방으로 이동하지 않는다', (tester) async {

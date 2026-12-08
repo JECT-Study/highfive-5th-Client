@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/bands/presentation/providers/band_profile_providers.dart';
 import '../features/chat/data/repositories/band_inquiry_repository.dart';
 import '../features/chat/data/repositories/chat_repository.dart';
 import '../features/chat/models/chat_room.dart';
@@ -26,11 +27,13 @@ final inquiryMembershipsProvider =
 
 class InquiryMemberships extends AsyncNotifier<List<InquiryBandMembership>> {
   @override
-  FutureOr<List<InquiryBandMembership>> build() =>
-      switch (ref.watch(chatRemoteRepositoryProvider)) {
-        BandInquiryRepository bands => bands.fetchInquiryBands(),
-        _ => const [],
-      };
+  FutureOr<List<InquiryBandMembership>> build() {
+    ref.watch(bandMembersRevisionProvider);
+    return switch (ref.watch(chatRemoteRepositoryProvider)) {
+      BandInquiryRepository bands => bands.fetchInquiryBands(),
+      _ => const [],
+    };
+  }
 
   void updateFromSelection(BandInquirySelectionRequired selection) {
     state = AsyncData(selection.memberships);
