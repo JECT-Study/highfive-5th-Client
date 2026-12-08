@@ -151,6 +151,33 @@
   opacity: 0.4;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .dot {
+    animation: loading-dot 900ms linear infinite;
+  }
+
+  .dot:nth-child(2) {
+    animation-delay: -600ms;
+  }
+
+  .dot:nth-child(3) {
+    animation-delay: -300ms;
+  }
+}
+
+@keyframes loading-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  33.333% {
+    opacity: 0.4;
+  }
+  66.667% {
+    opacity: 0.7;
+  }
+}
+
 .visuallyHidden {
   position: absolute;
   width: 1px;

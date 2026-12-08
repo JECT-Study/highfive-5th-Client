@@ -142,13 +142,21 @@ Finder _stepperButtons() => find.descendant(
 );
 
 /// 제목을 바꾸고 수정 완료 → 확인 팝업의 수정하기까지 누른다.
-Future<void> _saveTitle(WidgetTester tester, String title) async {
+Future<void> _saveTitle(
+  WidgetTester tester,
+  String title, {
+  bool waitForSave = true,
+}) async {
   await tester.enterText(_field('title'), title);
   await tester.pump();
   await tester.tap(find.byKey(const ValueKey('concertEdit_save')));
   await tester.pumpAndSettle();
   await tester.tap(_popupButtons().last);
-  await tester.pumpAndSettle();
+  if (waitForSave) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
 }
 
 void main() {
@@ -352,7 +360,7 @@ void main() {
   testWidgets('다른 경로 위에서 끝난 저장은 복귀 후에만 한 번 완료 처리한다', (tester) async {
     final response = Completer<void>();
     final callbacks = await _open(tester, edits: _Edits(() => response.future));
-    await _saveTitle(tester, '새 제목');
+    await _saveTitle(tester, '새 제목', waitForSave: false);
     final navigator = Navigator.of(
       tester.element(find.byType(ConcertEditView)),
     );
@@ -380,7 +388,7 @@ void main() {
         throw const ConcertEditFailure(ConcertEditFailureReason.forbidden);
       }),
     );
-    await _saveTitle(tester, '새 제목');
+    await _saveTitle(tester, '새 제목', waitForSave: false);
     final navigator = Navigator.of(
       tester.element(find.byType(ConcertEditView)),
     );
@@ -754,7 +762,7 @@ void main() {
     final response = Completer<void>();
     final callbacks = await _open(tester, edits: _Edits(() => response.future));
 
-    await _saveTitle(tester, '새 제목');
+    await _saveTitle(tester, '새 제목', waitForSave: false);
 
     expect(_save(tester).loading, isTrue);
     expect(_text(tester, 'title').enabled, isFalse);

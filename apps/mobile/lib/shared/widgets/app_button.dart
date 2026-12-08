@@ -285,31 +285,68 @@ class _ButtonStyle {
   };
 }
 
-/// Figma `loader`: 점 3개, 앞에서부터 점점 옅어진다.
-class _LoadingDots extends StatelessWidget {
+/// 로딩 중에는 점 세 개의 밝기가 왼쪽부터 한 칸씩 이동한다.
+class _LoadingDots extends StatefulWidget {
   const _LoadingDots({required this.color});
 
   final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    const opacities = [1.0, 0.7, 0.4];
-    return Row(
+  State<_LoadingDots> createState() => _LoadingDotsState();
+}
+
+class _LoadingDotsState extends State<_LoadingDots>
+    with SingleTickerProviderStateMixin {
+  static const _opacities = [1.0, 0.7, 0.4];
+  late final _cycle = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _cycle.reset();
+    } else if (!_cycle.isAnimating) {
+      _cycle.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _cycle.dispose();
+    super.dispose();
+  }
+
+  double _dotOpacity(int index) {
+    final count = _opacities.length;
+    final phase = (index - _cycle.value * count) % count;
+    final current = phase.floor();
+    final start = _opacities[current];
+    final end = _opacities[(current + 1) % count];
+    return start + (end - start) * (phase - current);
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _cycle,
+    builder: (context, _) => Row(
       key: const ValueKey('appButton_loader'),
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (var i = 0; i < opacities.length; i++) ...[
+        for (var i = 0; i < _opacities.length; i++) ...[
           if (i > 0) const SizedBox(width: AppButtonTokens.loaderDotGap),
           Container(
             width: AppButtonTokens.loaderDotSize,
             height: AppButtonTokens.loaderDotSize,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: opacities[i]),
+              color: widget.color.withValues(alpha: _dotOpacity(i)),
               shape: BoxShape.circle,
             ),
           ),
         ],
       ],
-    );
-  }
+    ),
+  );
 }
