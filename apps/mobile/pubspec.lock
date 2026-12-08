@@ -1090,6 +1090,14 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  social_signin_kit:
+    dependency: "direct main"
+    description:
+      name: social_signin_kit
+      sha256: fb87d99d9d95d585637c9a87ae268030c8b0f29c9a08a59e9a4ba7c975f0952d
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.2.1"
   source_gen:
     dependency: transitive
     description:

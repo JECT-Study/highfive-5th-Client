@@ -435,7 +435,7 @@ Figma `디자인` 파일 `디자인시스템_v4` 페이지(`107:315`)의 `디자
 
 **로그인 (`계정-회원가입`, Figma node `1372:6594`, JECT-180)** — 기존 라이트 화면의 측정값과 당시 가장 가까웠던 공통 토큰이다. 색상은 위 역할 표에서 관리하며 `_Draft`에는 배치·글자 치수만 둔다.
 
-| 자리 | Figma 화면 값 (지금 쓰는 것) | 가장 가까운 토큰 |
+| 자리 | 기존 라이트 시안 값 | 당시 가장 가까운 토큰 |
 | --- | --- | --- |
 | 제목 "음악이 통하는 순간…" | 26 Bold, 행간 1.3 | head (24 SemiBold, 행간 1.3) |
 | 카카오 버튼 바탕 | `#1A1A1A` | AppButton fill → label.strong (black) |
@@ -449,11 +449,12 @@ Figma `디자인` 파일 `디자인시스템_v4` 페이지(`107:315`)의 `디자
 | 상태 표시줄 → 로고 / 마지막 버튼 → 홈 인디케이터 | 119 위 고정 / 110 아래 고정 (시안 top 163 - 44, bottom 144 - 34) | 토큰 없음. 부제목 ↔ 버튼은 남는 높이라 화면마다 다르다 (812 화면 약 79, iPhone 17 Pro 약 120) |
 | 짧은 화면 (시안 없음) | — | 로고 위 119부터 줄이고, 부제목 ↔ 버튼은 최소 spacing.x8 (32). 그래도 모자라면 스크롤 (iPhone SE 등). 최소값은 디자이너 확인 필요 |
 
-로그인 버튼은 `_LoginButtonTheme`에서 현재 팔레트의 소셜 버튼 색과 SemiBold 글꼴을 `AppButton`에 전달한다. 아이콘 크기·간격은 AppButton의 `iconSize`·`iconGap`으로 넘긴다.
+현재 로그인 화면의 카카오·Apple·Google 버튼은 `social_signin_kit`의 제공자별 기본 색상과 앱의 `assets/brand/login_*.png` 로고를 사용한다. 버튼을 누르면 해당 제공자만 공통 점 세 개 모션을 표시한다. [패키지 문서](https://pub.dev/packages/social_signin_kit/versions/0.2.1)
+
+카카오 로고는 로그인 디자인 가이드의 심볼, Google 로고는 다색 G다. Apple 버튼에는 검은 배경용 흰색 웹 로고를 사용했다. Apple 네이티브 로그인 연동 시 텍스트형 버튼용 아트워크도 함께 확인한다. [카카오](https://developers.kakao.com/docs/latest/ko/kakaologin/design-guide) · [Google](https://developers.google.com/identity/branding-guidelines) · [Apple](https://developer.apple.com/design/human-interface-guidelines/sign-in-with-apple)
 
 정해지지 않은 것:
 
-- 로고와 버튼 아이콘 3개는 시안도 회색 자리 표시다. 같은 크기 자리만 둔다 (로고 100, 아이콘 26).
 - "로그인에 문제가 있으신가요?"를 누르면 어디로 갈지 정해지지 않아 글자만 둔다.
 - 로그인 오류 안내 시안이 없다. Figma에 있는 로그인 오류는 "다른 기기에서 로그인했어요" 팝업(node `1739:8767`)뿐이라 같은 모양(가운데 Dialog)으로 띄운다. 문구는 `docs/api/auth-login.md` "에러".
   - `AUTH_006`(소셜 인증 실패): 임시 문구 "소셜 로그인 인증에 실패했어요. 다시 시도해 주세요."
