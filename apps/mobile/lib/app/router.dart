@@ -46,6 +46,7 @@ import '../features/performances/presentation/providers/concert_creation_provide
 import '../features/performances/presentation/providers/my_concerts_providers.dart';
 import '../features/performances/presentation/view_models/my_concerts_view_model.dart';
 import '../features/feeds/presentation/views/feed_notice_list_view.dart';
+import '../features/feeds/presentation/views/feed_post_detail_view.dart';
 import '../features/feeds/presentation/views/feed_post_write_view.dart';
 import '../features/feeds/presentation/widgets/feed_tab.dart';
 import '../features/performances/presentation/views/concert_band_profile_view.dart';
@@ -318,6 +319,15 @@ GoRoute concertShowRoute({
               )
               ? () => context.push<void>(AppRoutes.showFeedNoticesOf(showId))
               : null,
+          onOpenPost:
+              hasRoutePath(
+                GoRouter.of(context).configuration,
+                AppRoutes.showFeedPost,
+              )
+              ? (feedId) => context.push<void>(
+                  AppRoutes.showFeedPostOf(showId, '$feedId'),
+                )
+              : null,
         ),
         onWriteFeedPost:
             hasRoutePath(
@@ -338,12 +348,8 @@ GoRoute feedPostWriteRoute({required bool editing}) => GoRoute(
   builder: (context, state) {
     final showId = state.pathParameters['showId']!;
     final concertId = _positiveIdFrom(showId);
-    // 목업 공연·예시 글은 음수 ID라 수정 주소의 글 ID는 0이 아닌 정수를 받는다.
     final feedId = editing
-        ? switch (int.tryParse(state.pathParameters['postId']!, radix: 10)) {
-            final id? when id != 0 => id,
-            _ => null,
-          }
+        ? _positiveIdFrom(state.pathParameters['postId']!)
         : null;
     void close() {
       if (context.canPop()) {
@@ -392,7 +398,61 @@ GoRoute feedNoticeListRoute() => GoRoute(
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) back();
       },
-      child: FeedNoticeListView(concertId: concertId, onBack: back),
+      child: FeedNoticeListView(
+        concertId: concertId,
+        onBack: back,
+        onOpenPost:
+            hasRoutePath(
+              GoRouter.of(context).configuration,
+              AppRoutes.showFeedPost,
+            )
+            ? (feedId) => context.push<void>(
+                AppRoutes.showFeedPostOf(showId, '$feedId'),
+              )
+            : null,
+      ),
+    );
+  },
+);
+
+/// 피드 카드·공지에서 push하는 글 상세(댓글). 글을 지우거나 닫으면 이전 화면으로 돌아간다.
+/// 직접 연 주소도 닫으면 공연 페이지로 간다.
+GoRoute feedPostDetailRoute() => GoRoute(
+  path: AppRoutes.showFeedPost,
+  builder: (context, state) {
+    final showId = state.pathParameters['showId']!;
+    final concertId = _positiveIdFrom(showId);
+    final feedId = _positiveIdFrom(state.pathParameters['postId']!);
+    void back() {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(
+          concertId == null ? AppRoutes.home : AppRoutes.showOf(showId),
+        );
+      }
+    }
+
+    return PopScope(
+      canPop: context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) back();
+      },
+      child: FeedPostDetailView(
+        key: ValueKey((showId, feedId)),
+        concertId: concertId,
+        feedId: feedId,
+        onBack: back,
+        onEditPost:
+            hasRoutePath(
+              GoRouter.of(context).configuration,
+              AppRoutes.showFeedPostEdit,
+            )
+            ? (id) => context.push<void>(
+                AppRoutes.showFeedPostEditOf(showId, '$id'),
+              )
+            : null,
+      ),
     );
   },
 );
@@ -1397,6 +1457,8 @@ final routerProvider = Provider<GoRouter>(
         feedPostWriteRoute(editing: false),
         feedNoticeListRoute(),
         feedPostWriteRoute(editing: true),
+        // 글쓰기(`/feed/new`)·공지사항(`/feed/notices`)을 상세(`/feed/:postId`)보다 먼저 맞춘다.
+        feedPostDetailRoute(),
         recruitPostEditRoute(usesConcertMock: env.usesConcertMock),
         recruitPostDetailRoute(usesConcertMock: env.usesConcertMock),
       ],

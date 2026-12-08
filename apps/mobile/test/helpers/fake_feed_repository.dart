@@ -47,7 +47,7 @@ FeedPost feedPostSample(
 FeedComment feedCommentSample(int commentId, {bool mine = false}) =>
     FeedComment(
       commentId: commentId,
-      body: '댓글 $commentId',
+      body: '시간 맞춰 갈게요 $commentId',
       author: FeedAuthor(nickname: mine ? '나' : '임선우'),
       isMine: mine,
       createdAt: DateTime.utc(2026, 12, 3, 1),
@@ -103,10 +103,31 @@ class FakeFeedRepository implements FeedRepository {
     );
   }
 
-  /// 목록 응답은 본문 앞 100자와 대표 사진만 준다.
-  FeedPost _listItem(FeedPost post) => FeedPost(
+  /// 상세 응답. 서버처럼 요청한 공연 ID를 담는다.
+  FeedPost _detail(FeedPost post, int concertId) => FeedPost(
     feedId: post.feedId,
-    concertId: post.concertId,
+    concertId: concertId,
+    author: post.author,
+    isMine: post.isMine,
+    isNotice: post.isNotice,
+    visibility: post.visibility,
+    bands: post.bands,
+    title: post.title,
+    body: post.body,
+    createdAt: post.createdAt,
+    isDetail: true,
+    thumbnailUrl: post.images.firstOrNull?.url,
+    images: post.images,
+    attachments: post.attachments,
+    linkUrls: post.linkUrls,
+    reactionCount: post.reactionCount,
+    reacted: post.reacted,
+  );
+
+  /// 목록 응답은 본문 앞 100자와 대표 사진만 준다.
+  FeedPost _listItem(FeedPost post, int concertId) => FeedPost(
+    feedId: post.feedId,
+    concertId: concertId,
     author: post.author,
     isMine: post.isMine,
     isNotice: post.isNotice,
@@ -137,7 +158,7 @@ class FakeFeedRepository implements FeedRepository {
     final items = [
       for (final post in posts)
         if (!post.isNotice && (scope == FeedScope.all || isTeamPost(post)))
-          _listItem(post),
+          _listItem(post, concertId),
     ];
     items.sort(
       (a, b) => sort == FeedSort.latest
@@ -158,7 +179,7 @@ class FakeFeedRepository implements FeedRepository {
     final items = [
       for (final post in posts)
         if (post.isNotice && (scope == FeedScope.all || isTeamPost(post)))
-          _listItem(post),
+          _listItem(post, concertId),
     ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return _page(items, page, size);
   }
@@ -166,9 +187,12 @@ class FakeFeedRepository implements FeedRepository {
   @override
   Future<FeedPost> fetchPost(int concertId, int feedId) async {
     await _read('detail $feedId');
-    return posts.firstWhere(
-      (post) => post.feedId == feedId,
-      orElse: () => throw const FeedFailure(FeedFailureReason.postMissing),
+    return _detail(
+      posts.firstWhere(
+        (post) => post.feedId == feedId,
+        orElse: () => throw const FeedFailure(FeedFailureReason.postMissing),
+      ),
+      concertId,
     );
   }
 

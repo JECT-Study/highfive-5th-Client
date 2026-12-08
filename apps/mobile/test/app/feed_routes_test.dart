@@ -9,9 +9,11 @@ import 'package:highfive/app/routes.dart';
 import 'package:highfive/features/feeds/models/feed_failure.dart';
 import 'package:highfive/features/feeds/presentation/providers/feed_providers.dart';
 import 'package:highfive/features/feeds/presentation/views/feed_notice_list_view.dart';
+import 'package:highfive/features/feeds/presentation/views/feed_post_detail_view.dart';
 import 'package:highfive/features/feeds/presentation/views/feed_post_write_view.dart';
 import 'package:highfive/features/feeds/presentation/widgets/feed_post_card.dart';
 import 'package:highfive/features/feeds/presentation/widgets/feed_post_form.dart';
+import 'package:highfive/features/feeds/presentation/widgets/feed_post_manage_sheet.dart';
 import 'package:highfive/features/feeds/presentation/widgets/feed_tab.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
@@ -34,7 +36,12 @@ GoRoute _showRoute() => GoRoute(
             child: const Text('글쓰기'),
           ),
         ),
-        const FeedTab(concertId: 12, isHostLeader: true),
+        FeedTab(
+          concertId: 12,
+          isHostLeader: true,
+          onOpenPost: (feedId) =>
+              context.push(AppRoutes.showFeedPostOf(_showId, '$feedId')),
+        ),
       ],
     ),
   ),
@@ -52,6 +59,7 @@ Future<GoRouter> _pump(
       feedPostWriteRoute(editing: false),
       feedNoticeListRoute(),
       feedPostWriteRoute(editing: true),
+      feedPostDetailRoute(),
     ],
   );
   addTearDown(router.dispose);
@@ -173,5 +181,69 @@ void main() {
     expect(find.text('글을 올리지 못했어요'), findsNothing);
     expect(find.byType(FeedTab), findsOneWidget);
     expect(find.byType(FeedPostCard), findsNothing);
+  });
+
+  testWidgets('글 상세 주소로 바로 열어도 시스템 뒤로 가기는 공연 페이지로 간다', (tester) async {
+    await _pump(
+      tester,
+      FakeFeedRepository([feedPostSample(2)]),
+      initialLocation: AppRoutes.showFeedPostOf(_showId, '2'),
+    );
+    expect(find.byType(FeedPostDetailView), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FeedPostDetailView), findsNothing);
+    expect(find.byType(FeedTab), findsOneWidget);
+  });
+
+  testWidgets('글 상세 주소의 글 ID가 숫자가 아니면 요청 없이 안내한다', (tester) async {
+    final repository = FakeFeedRepository([feedPostSample(2)]);
+    await _pump(
+      tester,
+      repository,
+      initialLocation: AppRoutes.showFeedPostOf(_showId, 'abc'),
+    );
+    expect(find.text('글을 찾을 수 없어요.'), findsOneWidget);
+    expect(repository.reads, isEmpty);
+  });
+
+  testWidgets('카드를 눌러 연 글을 상세에서 지우면 피드로 돌아오고 카드가 빠진다', (tester) async {
+    final repository = FakeFeedRepository([feedPostSample(2)]);
+    await _pump(tester, repository, initialLocation: AppRoutes.showOf(_showId));
+
+    await tester.tap(find.byKey(FeedTab.cardKey(2)));
+    await tester.pumpAndSettle();
+    expect(find.byType(FeedPostDetailView), findsOneWidget);
+
+    await tester.tap(find.byKey(FeedPostDetailView.moreKey));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(FeedPostManageSheet.choiceKey(FeedPostManageChoice.delete)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(InkWell, '삭제').last);
+    await tester.pumpAndSettle();
+
+    expect(repository.calls, ['delete 2']);
+    expect(find.byType(FeedPostDetailView), findsNothing);
+    expect(find.byKey(FeedTab.cardKey(2)), findsNothing);
+  });
+
+  testWidgets('글 상세에서 시스템 뒤로 가기를 누르면 피드로 돌아온다', (tester) async {
+    await _pump(
+      tester,
+      FakeFeedRepository([feedPostSample(2)]),
+      initialLocation: AppRoutes.showOf(_showId),
+    );
+    await tester.tap(find.byKey(FeedTab.cardKey(2)));
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FeedPostDetailView), findsNothing);
+    expect(find.byKey(FeedTab.cardKey(2)), findsOneWidget);
   });
 }
