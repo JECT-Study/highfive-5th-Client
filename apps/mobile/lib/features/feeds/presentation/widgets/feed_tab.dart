@@ -6,6 +6,7 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/utils/date_format.dart';
 import '../../../../shared/widgets/app_bottom_sheet.dart';
+import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_icon.dart';
@@ -23,9 +24,10 @@ import 'feed_post_manage_sheet.dart';
 
 /// 공연 페이지의 피드 탭 내용 (Figma `피드 탭-수정` 1372:9547). 공연 페이지 스크롤 안에 들어가는 sliver다.
 ///
-/// 위에서부터 전체·우리 팀 칩과 정렬(최신순·오래된순), 공지사항(가로로 넘김, 더보기), 글 카드. 글쓰기 버튼은 공연 페이지가 띄운다.
-/// 내 글은 카드 더보기로, 내 공지는 공지 줄을 눌러 공지(대표자만)·수정·삭제를 고른다.
-/// 공지는 위 공지사항에만 보이고 아래 카드에는 없다.
+/// 위에서부터 전체·우리 팀 칩과 정렬(최신순·오래된순), 공지사항(최신 2개를 가로로 넘김, 더 있으면 더보기), 글 카드.
+/// 글쓰기 버튼은 공연 페이지가 띄운다. 카드·공지를 누르면 글 상세가 열린다.
+/// 카드 더보기는 내 글이면 공지(대표자만)·수정·삭제, 남의 글이면 신고다.
+/// 공지는 위 공지사항에만 보이고 아래 카드에는 없다 (서버 글 목록이 공지를 뺀다). 카드는 끝에 닿으면 다음 페이지를 읽는다.
 class FeedTab extends ConsumerWidget {
   const FeedTab({
     super.key,
@@ -47,7 +49,7 @@ class FeedTab extends ConsumerWidget {
   /// 공지사항 전체 목록을 연다. null이면 더보기를 보이지 않는다.
   final VoidCallback? onOpenNotices;
 
-  /// 글 상세(댓글)를 연다. Figma가 나오기 전이라 null이면 카드가 눌리지 않는다.
+  /// 글 상세(댓글)를 연다. null이면 카드·공지가 눌리지 않는다.
   final ValueChanged<int>? onOpenPost;
 
   /// 아래 글쓰기 버튼에 마지막 카드가 가리지 않도록 남기는 여백.
@@ -55,6 +57,7 @@ class FeedTab extends ConsumerWidget {
 
   static ValueKey<String> cardKey(int feedId) =>
       ValueKey('feedTab_card_$feedId');
+  static const loadMoreRetryKey = ValueKey('feedTab_loadMoreRetry');
   static const allChipKey = ValueKey('feedTab_all');
   static const teamChipKey = ValueKey('feedTab_team');
   static const sortKey = ValueKey('feedTab_sort');
@@ -88,7 +91,7 @@ class FeedTab extends ConsumerWidget {
     }
 
     final notices = state.notices;
-    final feed = state.feed;
+    final feed = posts;
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.x5,
@@ -113,8 +116,11 @@ class FeedTab extends ConsumerWidget {
                 child: _Notices(
                   notices: notices,
                   now: now,
-                  onMore: onOpenNotices,
-                  onTap: (notice) => _onNoticeTap(context, ref, notice),
+                  onMore: state.hasMoreNotices ? onOpenNotices : null,
+                  onTap: (notice) => switch (onOpenPost) {
+                    final open? => () => open(notice.feedId),
+                    null => null,
+                  },
                 ),
               ),
             ),
@@ -123,7 +129,7 @@ class FeedTab extends ConsumerWidget {
               hasScrollBody: false,
               child: EmptyView.inline(
                 message: state.scope == FeedScope.team
-                    ? '우리 팀에만 공개한 글이 없어요.'
+                    ? '우리 팀 글이 아직 없어요.'
                     : '아직 글이 없어요. 첫 글을 남겨 보세요.',
               ),
             )
@@ -131,10 +137,12 @@ class FeedTab extends ConsumerWidget {
             SliverPadding(
               padding: const EdgeInsets.only(top: AppSpacing.x4),
               sliver: SliverList.separated(
-                itemCount: feed.length,
+                // 카드들 + 맨 아래 다음 페이지 표시.
+                itemCount: feed.length + 1,
                 separatorBuilder: (_, _) =>
                     const SizedBox(height: AppSpacing.x3),
                 itemBuilder: (context, index) {
+                  if (index == feed.length) return _footer(state, notifier);
                   final post = feed[index];
                   return FeedPostCard(
                     key: cardKey(post.feedId),
@@ -144,7 +152,7 @@ class FeedTab extends ConsumerWidget {
                     onReact: () => notifier.toggleReaction(post),
                     onMore: post.isMine
                         ? () => _manage(context, ref, post)
-                        : null,
+                        : () => reportFeedContent(context),
                     onTap: switch (onOpenPost) {
                       final open? => () => open(post.feedId),
                       null => null,
@@ -158,25 +166,39 @@ class FeedTab extends ConsumerWidget {
     );
   }
 
-  Future<void> _manage(BuildContext context, WidgetRef ref, FeedPost post) =>
-      manageFeedPost(
-        context,
-        ref,
-        post: post,
-        isHostLeader: isHostLeader,
-        onEditPost: onEditPost,
-      );
+  Future<void> _manage(BuildContext context, WidgetRef ref, FeedPost post) {
+    final notifier = ref.read(feedListProvider(concertId).notifier);
+    return manageFeedPost(
+      context,
+      post: post,
+      isHostLeader: isHostLeader,
+      onEditPost: onEditPost,
+      onSetNotice: (notice) => notifier.setNotice(post, notice: notice),
+      onDelete: () => notifier.delete(post),
+    );
+  }
 
-  /// 공지 줄을 누르면: 내 공지는 관리 시트(공지 줄엔 더보기가 없다), 남의 공지는 글 상세.
-  /// 글 상세 Figma가 나오면 내 공지도 상세로 열고 거기서 관리한다.
-  VoidCallback? _onNoticeTap(
-    BuildContext context,
-    WidgetRef ref,
-    FeedPost notice,
-  ) {
-    if (notice.isMine) return () => _manage(context, ref, notice);
-    final open = onOpenPost;
-    return open == null ? null : () => open(notice.feedId);
+  /// 마지막 카드 아래. 다음 페이지가 있으면 보일 때 읽고, 실패하면 `더 불러오기`.
+  Widget _footer(FeedListState state, FeedListViewModel notifier) {
+    if (state.loadMoreFailed) {
+      return Center(
+        child: AppButton(
+          key: loadMoreRetryKey,
+          label: '더 불러오기',
+          onPressed: notifier.retryLoadMore,
+          variant: AppButtonVariant.weak,
+          size: AppButtonSize.medium,
+        ),
+      );
+    }
+    if (!state.hasNext) return const SizedBox.shrink();
+    return _LoadMoreTrigger(
+      onVisible: notifier.loadMore,
+      child: const Padding(
+        padding: EdgeInsets.all(AppSpacing.x4),
+        child: LoadingView(),
+      ),
+    );
   }
 
   void _showFailure(
@@ -201,6 +223,40 @@ class FeedTab extends ConsumerWidget {
       }
     });
   }
+}
+
+/// 목록 끝 표시. 화면 가까이 만들어지면(공연 페이지 스크롤이 끝에 닿으면) [onVisible]을 부른다.
+/// 피드 탭은 공연 페이지 스크롤 안의 sliver라 스크롤 알림을 직접 받지 못해 이렇게 한다.
+class _LoadMoreTrigger extends StatefulWidget {
+  const _LoadMoreTrigger({required this.onVisible, required this.child});
+
+  final VoidCallback onVisible;
+  final Widget child;
+
+  @override
+  State<_LoadMoreTrigger> createState() => _LoadMoreTriggerState();
+}
+
+class _LoadMoreTriggerState extends State<_LoadMoreTrigger> {
+  @override
+  void initState() {
+    super.initState();
+    _schedule();
+  }
+
+  @override
+  void didUpdateWidget(_LoadMoreTrigger oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 다음 페이지를 붙인 뒤에도 끝 표시가 아직 보이면 이어서 읽는다. 겹친 요청은 ViewModel이 거른다.
+    _schedule();
+  }
+
+  void _schedule() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) widget.onVisible();
+  });
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// 전체·우리 팀 칩과 정렬 버튼 (`∨ 최신순`, 누르면 최신순·오래된순 시트).

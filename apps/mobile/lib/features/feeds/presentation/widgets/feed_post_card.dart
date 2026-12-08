@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../../../../shared/theme/app_colors.dart';
@@ -37,7 +35,7 @@ class FeedPostCard extends StatelessWidget {
   final bool reacting;
   final VoidCallback? onReact;
 
-  /// 내 글이면 더보기(점 3개)를 보이고 누르면 부른다.
+  /// 더보기(점 3개). 내 글은 관리, 남의 글은 신고. null이면 보이지 않는다.
   final VoidCallback? onMore;
   final VoidCallback? onTap;
 
@@ -51,7 +49,7 @@ class FeedPostCard extends StatelessWidget {
     final colors = context.colors;
     final textStyles = context.textStyles;
     final profile = post.author.profileImageUrl;
-    final photo = post.photoPaths.firstOrNull;
+    final photo = post.thumbnailUrl;
     final details = [
       if (post.bands.isNotEmpty) post.bands.map((band) => band.name).join(', '),
       formatRelativeTime(post.createdAt, now),
@@ -132,7 +130,7 @@ class FeedPostCard extends StatelessWidget {
                           color: colors.labelAlternative,
                         ),
                       ),
-                      tooltip: '글 관리',
+                      tooltip: '더보기',
                       onPressed: onMore,
                     )
                   else
@@ -175,8 +173,8 @@ class FeedPostCard extends StatelessWidget {
                         child: Container(
                           height: _imageHeight,
                           color: colors.fillStrong,
-                          child: Image.file(
-                            File(photo),
+                          child: Image.network(
+                            photo,
                             fit: BoxFit.cover,
                             errorBuilder: (_, _, _) => const SizedBox(),
                           ),

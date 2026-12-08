@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/di/locator.dart';
 import '../../../../core/error/app_exception.dart';
-import '../../../../core/sdk/photo_picker.dart';
 import '../../../performances/data/repositories/concert_participants_repository.dart';
 import '../../../performances/data/repositories/concert_repository.dart';
 import '../../data/repositories/feed_repository.dart';
@@ -27,11 +26,6 @@ final feedParticipantsRepositoryProvider =
       (ref) => getIt<ConcertParticipantsRepository>(),
       dependencies: const [],
     );
-
-final feedPhotoPickerProvider = Provider<PhotoPicker>(
-  (ref) => getIt<PhotoPicker>(),
-  dependencies: const [],
-);
 
 /// 지금 시각. "10분 전" 같은 글 시간에 쓰고, 테스트는 고정 시각으로 바꿔 끼운다.
 final feedClockProvider = Provider<DateTime Function()>(

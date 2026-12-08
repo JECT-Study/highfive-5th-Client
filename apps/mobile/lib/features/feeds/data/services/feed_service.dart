@@ -4,6 +4,7 @@ import '../../../../core/error/app_exception.dart';
 import '../../../../core/network/api_error_mapper.dart';
 import '../dto/feed_comment_dto.dart';
 import '../dto/feed_error_dto.dart';
+import '../dto/feed_post_dto.dart';
 import '../dto/feed_write_request_dto.dart';
 
 /// 공연 피드 글·하트·댓글 API 호출. 인증·토큰 갱신은 앱 공용 Dio가 담당한다.
@@ -12,6 +13,48 @@ class FeedService {
   FeedService(this._dio);
 
   final Dio _dio;
+
+  /// 공지를 뺀 글 한 페이지. [scope]는 `ALL`/`TEAM`, [sort]는 `LATEST`/`OLDEST`, [page]는 1부터.
+  Future<FeedListPageDto> fetchFeeds(
+    int concertId, {
+    required String scope,
+    required String sort,
+    required int page,
+    required int size,
+  }) => _read(
+    () => _dio.get<Object?>(
+      '/api/v1/concerts/$concertId/feeds',
+      queryParameters: {
+        'scope': scope,
+        'sort': sort,
+        'page': page,
+        'size': size,
+      },
+      options: _options,
+    ),
+    FeedListPageDto.fromJson,
+  );
+
+  /// 공지 한 페이지 (늘 최신순).
+  Future<FeedNoticePageDto> fetchNotices(
+    int concertId, {
+    required String scope,
+    required int page,
+    required int size,
+  }) => _read(
+    () => _dio.get<Object?>(
+      '/api/v1/concerts/$concertId/feeds/notices',
+      queryParameters: {'scope': scope, 'page': page, 'size': size},
+      options: _options,
+    ),
+    FeedNoticePageDto.fromJson,
+  );
+
+  /// 글 한 건 (본문 전체, 사진·파일·링크). 댓글은 [fetchComments]로 따로 읽는다.
+  Future<FeedDetailDto> fetchDetail(int feedId) => _read(
+    () => _dio.get<Object?>('/api/v1/feeds/$feedId', options: _options),
+    FeedDetailDto.fromJson,
+  );
 
   /// 공연 피드에 글을 쓰고 새 글 ID를 돌려준다.
   Future<int> create(int concertId, FeedWriteRequestDto request) => _read(
@@ -87,12 +130,6 @@ class FeedService {
       '/api/v1/feeds/$feedId/comments/$commentId',
       options: _options,
     ),
-  );
-
-  /// 내 닉네임·사진 (`GET /api/v1/users/me`). 내가 쓴 글을 목록에 보일 때 쓴다.
-  Future<FeedAuthorDto> fetchMe() => _read(
-    () => _dio.get<Object?>('/api/v1/users/me', options: _options),
-    FeedAuthorDto.fromJson,
   );
 
   static Options get _options => Options(followRedirects: false);

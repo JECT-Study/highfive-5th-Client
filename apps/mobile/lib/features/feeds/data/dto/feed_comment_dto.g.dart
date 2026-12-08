@@ -11,8 +11,8 @@ FeedCommentPageDto _$FeedCommentPageDtoFromJson(Map<String, dynamic> json) =>
       content: (json['content'] as List<dynamic>)
           .map((e) => FeedCommentDto.fromJson(e as Map<String, dynamic>))
           .toList(),
-      page: (json['page'] as num).toInt(),
       hasNext: json['hasNext'] as bool,
+      totalElements: (json['totalElements'] as num?)?.toInt() ?? 0,
     );
 
 FeedCommentDto _$FeedCommentDtoFromJson(Map<String, dynamic> json) =>

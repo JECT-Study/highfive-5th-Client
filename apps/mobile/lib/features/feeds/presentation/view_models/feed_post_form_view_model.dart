@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/sdk/photo_picker.dart';
 import '../../models/feed_failure.dart';
 import '../../models/feed_post.dart';
 import '../../models/feed_post_draft.dart';
@@ -16,7 +15,6 @@ class FeedPostFormState {
     this.submitting = false,
     this.failure,
     this.saved = false,
-    this.photoDenied,
   });
 
   final FeedPostDraft draft;
@@ -35,9 +33,6 @@ class FeedPostFormState {
 
   /// 저장했다. 화면이 닫힌다.
   final bool saved;
-
-  /// 사진 접근을 거부했다. 화면이 설정 안내를 띄운다.
-  final PhotoSource? photoDenied;
 
   /// 다시 보낼 수 없다: 보내는 중이거나 이미 저장했다.
   bool get locked => submitting || saved;
@@ -61,7 +56,7 @@ abstract class FeedPostFormViewModel extends Notifier<FeedPostFormState> {
 
   /// 검증을 통과한 [draft]를 서버에 보낸다.
   @protected
-  Future<void> send(FeedPostDraft draft, List<FeedBand> bands);
+  Future<void> send(FeedPostDraft draft);
 
   void setNotice(bool notice) {
     if (state.locked) return;
@@ -100,42 +95,23 @@ abstract class FeedPostFormViewModel extends Notifier<FeedPostFormState> {
     );
   }
 
-  /// 사진을 하나 골라 뒤에 붙인다. 최대 장수면 묻지 않는다.
-  Future<void> addPhoto(PhotoSource source) async {
-    if (state.locked ||
-        state.draft.photoPaths.length >= FeedPostDraft.photoMaxCount) {
-      return;
-    }
-    final operation = ref;
-    try {
-      final photo = await ref.read(feedPhotoPickerProvider).pick(source);
-      if (!operation.mounted || photo == null || state.locked) return;
-      if (state.draft.photoPaths.length >= FeedPostDraft.photoMaxCount) return;
-      state = state._editing(
-        state.draft.copyWith(
-          photoPaths: [...state.draft.photoPaths, photo.path],
-        ),
-        FeedPostField.photos,
-      );
-    } on PhotoAccessDenied catch (denied) {
-      if (!operation.mounted) return;
-      state = FeedPostFormState(
-        draft: state.draft,
-        issues: state.issues,
-        serverReasons: state.serverReasons,
-        photoDenied: denied.source,
-      );
-    } catch (error) {
-      if (kDebugMode) debugPrint('[FeedPostForm] 사진 고르기 실패: $error');
-    }
-  }
-
+  /// 이미 올린 사진을 뺀다. 새 사진은 업로드 API가 없어 붙일 수 없다.
   void removePhoto(int index) {
     if (state.locked) return;
-    final photos = [...state.draft.photoPaths]..removeAt(index);
+    final images = [...state.draft.images]..removeAt(index);
     state = state._editing(
-      state.draft.copyWith(photoPaths: photos),
+      state.draft.copyWith(images: images),
       FeedPostField.photos,
+    );
+  }
+
+  /// 이미 올린 파일을 뺀다.
+  void removeAttachment(int index) {
+    if (state.locked) return;
+    final files = [...state.draft.attachments]..removeAt(index);
+    state = state._editing(
+      state.draft.copyWith(attachments: files),
+      FeedPostField.files,
     );
   }
 
@@ -163,14 +139,8 @@ abstract class FeedPostFormViewModel extends Notifier<FeedPostFormState> {
     );
   }
 
-  /// 사진 접근 거부 안내를 닫았다.
-  void acknowledgePhotoDenied() {
-    if (state.photoDenied == null) return;
-    state = state._editing(state.draft);
-  }
-
-  /// 입력값을 검사하고, 통과하면 보낸다. [myBands]는 이 공연에 참여한 내 밴드다.
-  Future<void> submit(List<FeedBand> myBands) async {
+  /// 입력값을 검사하고, 통과하면 보낸다.
+  Future<void> submit() async {
     if (state.locked) return;
     final draft = state.draft;
     final issues = draft.validate();
@@ -178,17 +148,10 @@ abstract class FeedPostFormViewModel extends Notifier<FeedPostFormState> {
       state = FeedPostFormState(draft: draft, issues: issues);
       return;
     }
-    final bands = switch (draft.visibility) {
-      FeedVisibility.all => myBands,
-      FeedVisibility.team => [
-        for (final band in myBands)
-          if (draft.bandIds.contains(band.bandId)) band,
-      ],
-    };
     state = FeedPostFormState(draft: draft, submitting: true);
     final operation = ref;
     try {
-      await send(draft, bands);
+      await send(draft);
       if (!operation.mounted) return;
       state = FeedPostFormState(draft: draft, saved: true);
     } on FeedFailure catch (failure) {
@@ -231,7 +194,7 @@ abstract class FeedPostFormViewModel extends Notifier<FeedPostFormState> {
 final feedPostCreateProvider = NotifierProvider.autoDispose
     .family<FeedPostCreateViewModel, FeedPostFormState, int>(
       FeedPostCreateViewModel.new,
-      dependencies: [feedRepositoryProvider, feedPhotoPickerProvider],
+      dependencies: [feedRepositoryProvider],
     );
 
 class FeedPostCreateViewModel extends FeedPostFormViewModel {
@@ -244,29 +207,24 @@ class FeedPostCreateViewModel extends FeedPostFormViewModel {
   FeedPostFormState build() => const FeedPostFormState();
 
   @override
-  Future<void> send(FeedPostDraft draft, List<FeedBand> bands) =>
-      ref.read(feedRepositoryProvider).create(concertId, draft, bands: bands);
+  Future<void> send(FeedPostDraft draft) =>
+      ref.read(feedRepositoryProvider).create(concertId, draft);
 }
 
-/// 수정할 글. 화면은 글을 찾은 뒤에만 [feedPostEditProvider]를 쓴다.
+/// 수정할 글 (상세: 본문 전체와 사진·파일·링크). 화면은 글을 읽은 뒤에만 [feedPostEditProvider]를 쓴다.
+/// 없거나 볼 수 없으면 [FeedFailure]로 실패한다.
 final feedPostEditableProvider = FutureProvider.autoDispose
-    .family<FeedPost?, (int, int)>((ref, ids) async {
-      final (concertId, feedId) = ids;
-      final posts = await ref
-          .watch(feedRepositoryProvider)
-          .fetchFeed(concertId);
-      return posts.where((post) => post.feedId == feedId).firstOrNull;
-    }, dependencies: [feedRepositoryProvider]);
+    .family<FeedPost, (int, int)>(
+      (ref, ids) => ref.watch(feedRepositoryProvider).fetchPost(ids.$1, ids.$2),
+      dependencies: [feedRepositoryProvider],
+      retry: (_, _) => null,
+    );
 
 /// (공연 ID, 글 ID)별 수정. 같은 내용으로 다시 보내도 결과가 같다 (PUT).
 final feedPostEditProvider = NotifierProvider.autoDispose
     .family<FeedPostEditViewModel, FeedPostFormState, (int, int)>(
       FeedPostEditViewModel.new,
-      dependencies: [
-        feedRepositoryProvider,
-        feedPhotoPickerProvider,
-        feedPostEditableProvider,
-      ],
+      dependencies: [feedRepositoryProvider, feedPostEditableProvider],
     );
 
 class FeedPostEditViewModel extends FeedPostFormViewModel {
@@ -277,12 +235,12 @@ class FeedPostEditViewModel extends FeedPostFormViewModel {
   @override
   int get concertId => ids.$1;
 
-  FeedPost get _post => ref.read(feedPostEditableProvider(ids)).requireValue!;
+  FeedPost get _post => ref.read(feedPostEditableProvider(ids)).requireValue;
 
   @override
   FeedPostFormState build() => FeedPostFormState(draft: _post.toDraft());
 
   @override
-  Future<void> send(FeedPostDraft draft, List<FeedBand> bands) =>
-      ref.read(feedRepositoryProvider).update(_post, draft, bands: bands);
+  Future<void> send(FeedPostDraft draft) =>
+      ref.read(feedRepositoryProvider).update(_post, draft);
 }

@@ -2,13 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/error/app_exception.dart';
-import '../../../../core/sdk/app_settings.dart';
-import '../../../../core/sdk/photo_picker.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
@@ -82,10 +81,25 @@ class FeedPostWriteView extends ConsumerWidget {
         );
       case AsyncValue(value: final writer?, isLoading: false):
         if (editable != null) {
-          if (editable.isLoading) return scaffold(const LoadingView());
-          final post = editable.value;
-          if (post == null || !post.isMine) {
-            return scaffold(_unavailable('고칠 수 있는 글을 찾지 못했어요.'));
+          switch (editable) {
+            case AsyncValue(isLoading: true):
+              return scaffold(const LoadingView());
+            case AsyncValue(
+              error: FeedFailure(reason: FeedFailureReason.failed),
+            ):
+              return scaffold(
+                ErrorView(
+                  message: '글을 불러오지 못했어요. 다시 시도해 주세요.',
+                  actionLabel: '다시 시도',
+                  onAction: () => ref.invalidate(
+                    feedPostEditableProvider((concertId, feedId!)),
+                  ),
+                ),
+              );
+            case AsyncValue(value: final post?) when post.isMine:
+              break;
+            default:
+              return scaffold(_unavailable('고칠 수 있는 글을 찾지 못했어요.'));
           }
         }
         final provider = editing
@@ -111,7 +125,7 @@ class FeedPostWriteView extends ConsumerWidget {
   );
 }
 
-/// 공연·글을 읽은 뒤의 폼. 저장·실패·사진 권한을 듣고 안내한다.
+/// 공연·글을 읽은 뒤의 폼. 저장·실패를 듣고 안내한다.
 class _Form extends ConsumerWidget {
   const _Form({
     required this.provider,
@@ -134,9 +148,6 @@ class _Form extends ConsumerWidget {
       if (next.failure != null && previous?.failure == null) {
         _showFailure(context, ref, next.failure!);
       }
-      if (next.photoDenied != null && previous?.photoDenied == null) {
-        _showPhotoDenied(context, ref, next.photoDenied!);
-      }
     });
     final state = ref.watch(provider);
     final viewModel = ref.read(provider.notifier);
@@ -149,9 +160,7 @@ class _Form extends ConsumerWidget {
       trailing: _SubmitButton(
         label: editing ? '저장' : '올리기',
         loading: state.submitting,
-        onPressed: state.canSubmit
-            ? () => viewModel.submit(writer.bands)
-            : null,
+        onPressed: state.canSubmit ? viewModel.submit : null,
       ),
     );
   }
@@ -161,6 +170,18 @@ class _Form extends ConsumerWidget {
     WidgetRef ref,
     FeedFailureReason reason,
   ) {
+    if (reason == FeedFailureReason.invalid) {
+      // Figma 2654:58422: 칸 아래 빨간 글자와 함께 아래 안내를 띄운다. 문구는 서버 이유(금지어 등)를 쓴다.
+      final reasons = ref.read(provider).serverReasons.values;
+      showAppToast(
+        context,
+        reasons.isEmpty
+            ? '입력한 내용을 다시 확인해 주세요.'
+            : reasons.first.split('\n').first,
+      );
+      ref.read(provider.notifier).dismissFailure();
+      return;
+    }
     final message = switch (reason) {
       FeedFailureReason.invalid => '입력한 내용을 다시 확인해 주세요.',
       FeedFailureReason.forbidden =>
@@ -181,23 +202,6 @@ class _Form extends ConsumerWidget {
     ).then((_) {
       if (context.mounted) ref.read(provider.notifier).dismissFailure();
     });
-  }
-
-  Future<void> _showPhotoDenied(
-    BuildContext context,
-    WidgetRef ref,
-    PhotoSource source,
-  ) async {
-    final camera = source == PhotoSource.camera;
-    final openSettings = await showAppDialog(
-      context,
-      title: camera ? '카메라 권한이 필요해요' : '사진 접근 권한이 필요해요',
-      message: camera ? '설정에서 카메라 접근을 허용해 주세요.' : '설정에서 사진 접근을 허용해 주세요.',
-      confirmLabel: '설정 열기',
-      cancelLabel: '닫기',
-    );
-    if (context.mounted) ref.read(provider.notifier).acknowledgePhotoDenied();
-    if (openSettings) await openAppSettings();
   }
 }
 

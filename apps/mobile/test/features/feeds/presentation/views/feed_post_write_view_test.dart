@@ -99,7 +99,6 @@ void main() {
     expect(repository.lastDraft!.visibility, FeedVisibility.team);
     // 공연 12의 내 밴드는 3(새벽세시) 하나다.
     expect(repository.lastDraft!.bandIds, {3});
-    expect(repository.lastBands!.single.name, '새벽세시');
     expect(events, ['close']);
   });
 
@@ -119,10 +118,14 @@ void main() {
     expect(find.text('youtube.com/watch?v=rehearsal'), findsNothing);
   });
 
-  testWidgets('파일 첨부는 준비 중이라고 알린다', (tester) async {
+  testWidgets('사진·파일 첨부는 준비 중이라고 알린다', (tester) async {
     await _pump(tester, FakeFeedRepository([]));
+    await _tap(tester, find.byKey(FeedPostForm.addPhotoKey));
+    expect(find.text('사진 첨부는 준비 중이에요.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
     await _tap(tester, find.byKey(FeedPostForm.addFileKey));
-    expect(find.text('파일 첨부는 준비 중이에요'), findsOneWidget);
+    expect(find.textContaining('파일 첨부는 준비 중이에요.'), findsOneWidget);
   });
 
   testWidgets('실패하면 안내하고 입력값을 남긴다', (tester) async {

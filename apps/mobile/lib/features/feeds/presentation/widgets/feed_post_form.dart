@@ -1,9 +1,6 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/sdk/photo_picker.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
@@ -11,13 +8,12 @@ import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip.dart';
-import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_form_section.dart';
 import '../../../../shared/widgets/app_icon.dart';
-import '../../../../shared/widgets/app_list_row.dart';
 import '../../../../shared/widgets/app_selection_controls.dart';
 import '../../../../shared/widgets/app_text_area.dart';
 import '../../../../shared/widgets/app_text_field.dart';
+import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../models/feed_post.dart';
 import '../../models/feed_post_draft.dart';
@@ -83,27 +79,8 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
     }
   }
 
-  Future<void> _addPhoto() => _once(() async {
-    final source = await showAppBottomSheet<PhotoSource>(
-      context,
-      builder: (context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppListRow(
-            title: '앨범에서 선택',
-            onTap: () => Navigator.of(context).pop(PhotoSource.album),
-          ),
-          AppListRow(
-            title: '사진 찍기',
-            onTap: () => Navigator.of(context).pop(PhotoSource.camera),
-          ),
-        ],
-      ),
-    );
-    if (source == null || !mounted) return;
-    await ref.read(widget.provider.notifier).addPhoto(source);
-  });
+  /// 업로드 API에 피드 용도가 없어 안내만 한다 (docs/api/concert-feed.md).
+  void _addPhoto() => showAppToast(context, '사진 첨부는 준비 중이에요.');
 
   Future<void> _addLink() => _once(() async {
     final link = await showAppBottomSheet<String>(
@@ -115,14 +92,7 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
   });
 
   /// 파일 고르기 패키지와 업로드 API가 아직 없어 안내만 한다 (docs/api/concert-feed.md).
-  Future<void> _addFile() => _once(
-    () => showAppDialog(
-      context,
-      title: '파일 첨부는 준비 중이에요',
-      message: '지금은 링크로 공유해 주세요.',
-      confirmLabel: '확인',
-    ),
-  );
+  void _addFile() => showAppToast(context, '파일 첨부는 준비 중이에요. 지금은 링크로 공유해 주세요.');
 
   @override
   Widget build(BuildContext context) {
@@ -243,10 +213,9 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
           hint: '최대 ${FeedPostDraft.photoMaxCount}장',
           children: [
             _Photos(
-              paths: draft.photoPaths,
+              urls: [for (final image in draft.images) image.url],
               onAdd:
-                  enabled &&
-                      draft.photoPaths.length < FeedPostDraft.photoMaxCount
+                  enabled && draft.images.length < FeedPostDraft.photoMaxCount
                   ? _addPhoto
                   : null,
               onRemove: enabled ? viewModel.removePhoto : null,
@@ -279,6 +248,16 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
                 ),
               ],
             ),
+            for (final (index, file) in draft.attachments.indexed)
+              _AttachmentRow(
+                key: ValueKey('feedPostForm_file_$index'),
+                label: file.fileName,
+                kind: '파일',
+                onRemove: enabled
+                    ? () => viewModel.removeAttachment(index)
+                    : null,
+              ),
+            ?error(FeedPostField.files, (_) => '파일을 다시 확인해 주세요.'),
             for (final (index, url) in draft.linkUrls.indexed)
               _AttachmentRow(
                 key: ValueKey('feedPostForm_link_$index'),
@@ -351,15 +330,15 @@ class _NoticeSwitch extends StatelessWidget {
   }
 }
 
-/// 사진 추가 칸(점선, n/10)과 고른 사진. 첫 사진에 "대표" 표시, 오른쪽 위 ✕로 뺀다.
+/// 사진 추가 칸(점선, n/10)과 글에 붙은 사진. 첫 사진에 "대표" 표시, 오른쪽 위 ✕로 뺀다.
 class _Photos extends StatelessWidget {
   const _Photos({
-    required this.paths,
+    required this.urls,
     required this.onAdd,
     required this.onRemove,
   });
 
-  final List<String> paths;
+  final List<String> urls;
   final VoidCallback? onAdd;
   final ValueChanged<int>? onRemove;
 
@@ -398,7 +377,7 @@ class _Photos extends StatelessWidget {
                           color: colors.labelNeutral,
                         ),
                         Text(
-                          '${paths.length}/${FeedPostDraft.photoMaxCount}',
+                          '${urls.length}/${FeedPostDraft.photoMaxCount}',
                           style: textStyles.tag2.copyWith(
                             color: colors.labelAlternative,
                           ),
@@ -410,7 +389,7 @@ class _Photos extends StatelessWidget {
               ),
             ),
           ),
-          for (final (index, path) in paths.indexed)
+          for (final (index, url) in urls.indexed)
             Padding(
               key: ValueKey('feedPostForm_photo_$index'),
               padding: const EdgeInsets.only(
@@ -427,8 +406,8 @@ class _Photos extends StatelessWidget {
                       width: _size,
                       height: _size,
                       color: colors.fillStrong,
-                      child: Image.file(
-                        File(path),
+                      child: Image.network(
+                        url,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => const SizedBox(),
                       ),

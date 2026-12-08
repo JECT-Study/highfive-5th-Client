@@ -34,7 +34,10 @@ void main() {
     final draft = _valid.copyWith(
       title: 'a' * (FeedPostDraft.titleMaxLength + 1),
       body: 'b' * (FeedPostDraft.bodyMaxLength + 1),
-      photoPaths: List.filled(FeedPostDraft.photoMaxCount + 1, 'p.jpg'),
+      images: List.filled(
+        FeedPostDraft.photoMaxCount + 1,
+        const FeedImage(fileKey: 'k', url: 'https://img'),
+      ),
       linkUrls: List.filled(FeedPostDraft.linkMaxCount + 1, 'https://a.b'),
     );
     expect(draft.validate(), {
@@ -62,7 +65,7 @@ void main() {
     expect(post('  ').headline, '리허설 3시');
   });
 
-  test('글을 수정 폼 값으로 옮기면 공개 대상 밴드 ID가 남는다', () {
+  test('글 상세를 수정 폼 값으로 옮기면 공개 대상 밴드 ID와 사진·파일이 남는다', () {
     final post = FeedPost(
       feedId: 3,
       concertId: 5,
@@ -74,30 +77,17 @@ void main() {
       title: '제목',
       body: '본문',
       createdAt: DateTime(2026, 12, 3),
+      isDetail: true,
+      images: const [FeedImage(fileKey: 'k1', url: 'https://img/1')],
+      attachments: const [FeedAttachment(fileKey: 'f1', fileName: 'a.pdf')],
       linkUrls: const ['https://a.b'],
     );
     final draft = post.toDraft();
+    expect(draft.images.single.fileKey, 'k1');
+    expect(draft.attachments.single.fileName, 'a.pdf');
     expect(draft.isNotice, isTrue);
     expect(draft.visibility, FeedVisibility.team);
     expect(draft.bandIds, {7});
     expect(draft.linkUrls, ['https://a.b']);
-  });
-
-  test('우리 팀 칩은 팀 공개 글만 보인다', () {
-    FeedPost post(FeedVisibility visibility) => FeedPost(
-      feedId: 1,
-      concertId: 5,
-      author: const FeedAuthor(nickname: '코코'),
-      isMine: false,
-      isNotice: false,
-      visibility: visibility,
-      bands: const [],
-      title: '제목',
-      body: '본문',
-      createdAt: DateTime(2026, 12, 3),
-    );
-    expect(post(FeedVisibility.all).matches(FeedScope.team), isFalse);
-    expect(post(FeedVisibility.team).matches(FeedScope.team), isTrue);
-    expect(post(FeedVisibility.all).matches(FeedScope.all), isTrue);
   });
 }

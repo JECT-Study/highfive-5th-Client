@@ -72,7 +72,7 @@ final sessionScheduleRepositoryProvider = Provider<ScheduleRepository>((ref) {
   return getIt<ScheduleRepository>();
 });
 
-/// 로그인 세션마다 새 피드 저장소. 목록 API가 없어 앱이 기억하는 글을 다른 계정에 보이지 않게 한다.
+/// 피드 저장소. 로그인 세션이 바뀌면 다시 만들어 이전 계정의 피드 화면 상태를 함께 버린다.
 final sessionFeedRepositoryProvider = Provider<FeedRepository>((ref) {
   ref.watch(
     sessionProvider.select(
@@ -80,7 +80,5 @@ final sessionFeedRepositoryProvider = Provider<FeedRepository>((ref) {
           state.isLoading || state.hasError ? null : state.value?.accessToken,
     ),
   );
-  final repository = getIt<FeedRepository>();
-  if (repository is SessionFeedRepository) ref.onDispose(repository.close);
-  return repository;
+  return getIt<FeedRepository>();
 });

@@ -1,3 +1,5 @@
+import 'feed_post.dart';
+
 /// 피드 글의 공개 대상. 서버 `visibility` 값과 1:1.
 enum FeedVisibility {
   /// 전체 참여 팀
@@ -12,7 +14,7 @@ enum FeedVisibility {
 }
 
 /// 글쓰기 폼에서 고칠 수 있는 항목. 순서는 화면 위에서 아래 순서다.
-enum FeedPostField { bands, title, body, photos, links }
+enum FeedPostField { bands, title, body, photos, files, links }
 
 /// 항목을 고쳐야 하는 이유. 안내 문구는 화면이 정한다.
 enum FeedPostIssue {
@@ -29,7 +31,7 @@ enum FeedPostIssue {
 /// 피드 글쓰기·수정 폼의 입력값. Swagger `FeedWriteRequest` 검증과 같은 규칙으로 [validate]한다.
 /// 최종 판단은 서버가 한다.
 ///
-/// 사진·첨부 파일은 아직 업로드 API가 없어 기기 안 경로·이름만 들고 있고 서버에 보내지 않는다.
+/// 사진·파일 업로드 API가 아직 없어 새로 붙일 수 없다. 수정할 때 이미 있는 사진·파일만 남기거나 뺀다.
 class FeedPostDraft {
   const FeedPostDraft({
     this.isNotice = false,
@@ -37,9 +39,9 @@ class FeedPostDraft {
     this.bandIds = const {},
     this.title = '',
     this.body = '',
-    this.photoPaths = const [],
+    this.images = const [],
+    this.attachments = const [],
     this.linkUrls = const [],
-    this.fileNames = const [],
   });
 
   static const titleMaxLength = 100;
@@ -56,10 +58,12 @@ class FeedPostDraft {
   final String title;
   final String body;
 
-  /// 고른 사진의 기기 안 경로. 첫 번째가 대표(목록 썸네일)다.
-  final List<String> photoPaths;
+  /// 글에 남길 사진. 첫 번째가 대표(목록 썸네일)다.
+  final List<FeedImage> images;
+
+  /// 글에 남길 파일.
+  final List<FeedAttachment> attachments;
   final List<String> linkUrls;
-  final List<String> fileNames;
 
   FeedPostDraft copyWith({
     bool? isNotice,
@@ -67,18 +71,18 @@ class FeedPostDraft {
     Set<int>? bandIds,
     String? title,
     String? body,
-    List<String>? photoPaths,
+    List<FeedImage>? images,
+    List<FeedAttachment>? attachments,
     List<String>? linkUrls,
-    List<String>? fileNames,
   }) => FeedPostDraft(
     isNotice: isNotice ?? this.isNotice,
     visibility: visibility ?? this.visibility,
     bandIds: bandIds ?? this.bandIds,
     title: title ?? this.title,
     body: body ?? this.body,
-    photoPaths: photoPaths ?? this.photoPaths,
+    images: images ?? this.images,
+    attachments: attachments ?? this.attachments,
     linkUrls: linkUrls ?? this.linkUrls,
-    fileNames: fileNames ?? this.fileNames,
   );
 
   /// 고쳐야 할 항목. 비어 있으면 보낼 수 있다.
@@ -97,7 +101,7 @@ class FeedPostDraft {
     } else if (bodyText.length > bodyMaxLength) {
       issues[FeedPostField.body] = FeedPostIssue.tooLong;
     }
-    if (photoPaths.length > photoMaxCount) {
+    if (images.length > photoMaxCount) {
       issues[FeedPostField.photos] = FeedPostIssue.tooLong;
     }
     if (linkUrls.length > linkMaxCount) {

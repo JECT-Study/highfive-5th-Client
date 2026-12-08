@@ -2,6 +2,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import '../../models/feed_comment.dart';
 import '../../models/feed_post.dart';
+import 'feed_post_dto.dart';
 
 part 'feed_comment_dto.g.dart';
 
@@ -10,21 +11,21 @@ part 'feed_comment_dto.g.dart';
 class FeedCommentPageDto {
   const FeedCommentPageDto({
     required this.content,
-    required this.page,
     required this.hasNext,
+    this.totalElements = 0,
   });
 
   factory FeedCommentPageDto.fromJson(Map<String, dynamic> json) =>
       _$FeedCommentPageDtoFromJson(json);
 
   final List<FeedCommentDto> content;
-  final int page;
   final bool hasNext;
+  final int totalElements;
 
-  FeedCommentPage toModel() => FeedCommentPage(
-    comments: [for (final comment in content) comment.toModel()],
-    page: page,
+  FeedPage<FeedComment> toModel() => FeedPage(
+    items: [for (final comment in content) comment.toModel()],
     hasNext: hasNext,
+    totalCount: totalElements,
   );
 }
 
@@ -55,11 +56,11 @@ class FeedCommentDto {
     body: body,
     author: author.toModel(),
     isMine: isMine,
-    createdAt: DateTime.parse(createdAt),
+    createdAt: feedServerTime(createdAt),
   );
 }
 
-/// 글쓴이 (`Author`·`MyInfoResponse`의 닉네임·사진).
+/// 글쓴이 (`FeedAuthorResponse`의 닉네임·사진).
 @JsonSerializable(createToJson: false)
 class FeedAuthorDto {
   const FeedAuthorDto({required this.nickname, this.profileImageUrl});
