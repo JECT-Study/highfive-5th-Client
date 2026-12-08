@@ -1,17 +1,20 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/app/chat_composition.dart';
 import 'package:highfive/app/env.dart';
 import 'package:highfive/app/providers.dart';
+import 'package:highfive/core/di/locator.dart';
 import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/models/next_step.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart';
+import 'package:highfive/features/chat/data/repositories/chat_repository.dart';
 import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
-import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 
 class _Session extends SessionViewModel {
   @override
@@ -30,6 +33,44 @@ AppEnv _env(Flavor flavor, bool fake) => AppEnv(
 );
 
 void main() {
+  test('로그인 계정 변경 시 현재 access token의 사용자 ID로 채팅 저장소를 생성한다', () async {
+    final owners = <String?>[];
+    final store = FakeChatStore(actors: ChatDemoFixture.actors);
+    addTearDown(store.dispose);
+    getIt.registerFactoryParam<ChatRepository, String?, void>((id, _) {
+      owners.add(id);
+      return store.bind(ChatDemoFixture.applicant.id);
+    });
+    addTearDown(() => getIt.unregister<ChatRepository>());
+    final scope = ProviderContainer(
+      overrides: [
+        appEnvProvider.overrideWithValue(_env(Flavor.prod, false)),
+        sessionProvider.overrideWith(_Session.new),
+        sessionExpiryProvider.overrideWithValue(SessionExpiry()),
+      ],
+    );
+    addTearDown(scope.dispose);
+    await scope.read(sessionProvider.future);
+    final account = scope.read(sessionProvider.notifier) as _Session;
+    String token(String type, String subject) {
+      final body = base64Url
+          .encode(utf8.encode(jsonEncode({'type': type, 'sub': subject})))
+          .replaceAll('=', '');
+      return 'header.$body.signature';
+    }
+
+    for (final access in [
+      token('ACCESS', '17'),
+      token('ACCESS', '42'),
+      token('REFRESH', '7'),
+      'opaque',
+    ]) {
+      account.replace(Session(accessToken: access));
+      expect(scope.read(chatRemoteRepositoryProvider), isNotNull);
+    }
+    expect(owners, ['17', '42', null, null]);
+  });
+
   test('서버 만료 신호를 받으면 세션 삭제 완료 전 채팅을 차단한다', () async {
     final expiry = SessionExpiry();
     final container = ProviderContainer(

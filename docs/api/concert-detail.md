@@ -16,7 +16,7 @@ POST·PUT DTO, 티켓 계약, 라인업·피드·일정, 화면·경로는 이�
 403·404는 자동 재시도하지 않고 즉시 오류로 전달한다.
 실서버 경로는 Service가 응답 `data`를 `ConcertDetailDto.fromJson`으로 읽고
 Repository가 `toModel()`로 변환한다.
-내 공연 목록 API는 미배포다. 합성 목록 ID를 실제 상세 GET·수정 PUT으로 보내지 않으며, 테스트에서만 목록·상세·참여 밴드 샘플을 함께 주입한다.
+마이페이지의 내 공연과 공연 이력은 목록 API가 돌려준 `concertId`로 이 상세를 연다. 두 밴드가 같은 공연에 참여해도 목록 행과 상세 진입점은 하나다. [내 공연 목록 계약](./my-concerts.md)
 
 ## 응답
 
@@ -29,6 +29,7 @@ DTO는 envelope가 아닌 `data`를 받는다.
 | concertId, hostBandId, version | int | 불가 |
 | title, updatedAt | String | 불가 |
 | genres / myBandIds | List\<String\> / List\<int\> | 불가 |
+| genreCustomName | String? | 누락·null 허용 |
 | recruitTeamCount | int | 불가 |
 | performDate, startTime, endTime | String? | 미정이면 null |
 | place, address, region, posterImageUrl | String? | 가능 |
@@ -36,6 +37,8 @@ DTO는 envelope가 아닌 `data`를 받는다.
 | status | ConcertStatus | 불가 |
 | myPermissions | ConcertPermissions | 불가 |
 | recruitment | ConcertRecruitment? | 공고 없으면 null |
+
+공연 상세 헤더는 `data.genres`의 `ETC` 자리에 `data.genreCustomName`의 앞뒤 공백을 뺀 이름을 표시한다. 이름이 누락되거나 null·공백이면 `기타`로 표시한다.
 
 배포된 공연 상태는 PREPARING / SELLING / ENDED이며 모두 지원한다.
 BEFORE_RECRUIT / RECRUITING / SALE_PAUSED / SALE_CLOSED는 이전 초안 응답과의

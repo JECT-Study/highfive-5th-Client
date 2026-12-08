@@ -175,7 +175,7 @@ void main() {
     expect(page.hasNext, isFalse);
     expect(page.content.first.chatRoomId, 3);
     expect(page.content.first.direction, 'RECEIVED');
-    expect(page.content.first.counterpartBand.name, '소음공장');
+    expect(page.content.first.counterpartBand?.name, '소음공장');
     expect(page.content.first.lastMessage!.content, '안녕하세요');
     expect(page.content.first.lastActivityAt, DateTime(2026, 11, 29, 14));
     expect(page.content.last.inquiryStatus, 'ACCEPTED');
@@ -194,8 +194,8 @@ void main() {
     expect(detail.inquiryStatus, 'PENDING');
     expect(detail.recruitPostId, 11);
     expect(detail.concertId, 7);
-    expect(detail.targetBand.bandId, 3);
-    expect(detail.inquirerBand.name, '소음공장');
+    expect(detail.targetBand?.bandId, 3);
+    expect(detail.inquirerBand?.name, '소음공장');
     expect(detail.myBandIds, [3]);
     expect(detail.canWrite, isFalse);
     expect(detail.canAnswer, isTrue);

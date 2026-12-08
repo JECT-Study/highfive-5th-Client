@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/bands/presentation/providers/band_profile_providers.dart';
 import '../features/chat/data/repositories/band_inquiry_repository.dart';
 import '../features/chat/data/repositories/chat_repository.dart';
 import '../features/chat/models/chat_room.dart';
@@ -17,13 +20,25 @@ import 'chat_composition.dart';
 
 /// 한 화면의 밴드 행들이 같은 세션의 소속 목록을 공유한다. MEMBER도 자신의 밴드다.
 final inquiryMembershipsProvider =
-    FutureProvider.autoDispose<List<InquiryBandMembership>>((ref) {
-      final repository = ref.watch(chatRemoteRepositoryProvider);
-      return switch (repository) {
-        BandInquiryRepository bands => bands.fetchInquiryBands(),
-        _ => const [],
-      };
-    }, retry: (_, _) => null);
+    AsyncNotifierProvider.autoDispose<
+      InquiryMemberships,
+      List<InquiryBandMembership>
+    >(InquiryMemberships.new, retry: (_, _) => null);
+
+class InquiryMemberships extends AsyncNotifier<List<InquiryBandMembership>> {
+  @override
+  FutureOr<List<InquiryBandMembership>> build() {
+    ref.watch(bandMembersRevisionProvider);
+    return switch (ref.watch(chatRemoteRepositoryProvider)) {
+      BandInquiryRepository bands => bands.fetchInquiryBands(),
+      _ => const [],
+    };
+  }
+
+  void updateFromSelection(BandInquirySelectionRequired selection) {
+    state = AsyncData(selection.memberships);
+  }
+}
 
 class BandProfileInquiryButton extends ConsumerStatefulWidget {
   const BandProfileInquiryButton({
@@ -45,12 +60,13 @@ class BandProfileInquiryButton extends ConsumerStatefulWidget {
 class _BandProfileInquiryButtonState
     extends ConsumerState<BandProfileInquiryButton> {
   var _picking = false;
+  var _retryLookup = false;
 
   @override
   Widget build(BuildContext context) {
     if (widget.targetBandId <= 0) return const SizedBox.shrink();
     final memberships = ref.watch(inquiryMembershipsProvider);
-    if (memberships.hasError && widget.showRetry) {
+    if (memberships.hasError && (widget.showRetry || _retryLookup)) {
       return AppButton(
         label: '문의 권한 다시 확인',
         variant: AppButtonVariant.weak,
@@ -61,51 +77,122 @@ class _BandProfileInquiryButtonState
     if (bands == null || !_canInquire(bands, widget.targetBandId)) {
       return const SizedBox.shrink();
     }
-    return AppButton(
-      key: const ValueKey('bandInquiry_open'),
-      label: '밴드에 문의하기',
-      onPressed: _open,
+    final repository = ref.watch(chatRemoteRepositoryProvider);
+    if (repository == null || repository is! BandInquiryRepository) {
+      return const SizedBox.shrink();
+    }
+    return ProviderScope(
+      key: ValueKey((repository, widget.targetBandId)),
+      overrides: [chatRepositoryProvider.overrideWithValue(repository)],
+      child: Consumer(
+        builder: (context, commandRef, _) {
+          final command = commandRef.watch(chatCommandProvider);
+          final button = AppButton(
+            key: const ValueKey('bandInquiry_open'),
+            label: '밴드에 문의하기',
+            loading: command.isLoading || (_picking && memberships.isLoading),
+            onPressed: () => _open(commandRef, repository),
+          );
+          if (command.error case final error?
+              when error is! BandInquirySelectionRequired) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ChatStatus(error: error),
+                button,
+              ],
+            );
+          }
+          return button;
+        },
+      ),
     );
   }
 
-  Future<void> _open() async {
+  Future<void> _open(WidgetRef commandRef, ChatRepository repository) async {
     if (_picking) return;
     final target = widget.targetBandId;
-    final repository = ref.read(chatRemoteRepositoryProvider);
-    if (repository == null || repository is! BandInquiryRepository) return;
     final page = ModalRoute.of(context);
     final tabVisibility = TickerMode.getValuesNotifier(context);
 
-    bool isSameTarget() =>
+    bool isSamePage() =>
         mounted &&
         widget.targetBandId == target &&
         page?.isActive != false &&
-        identical(repository, ref.read(chatRemoteRepositoryProvider)) &&
+        identical(repository, ref.read(chatRemoteRepositoryProvider));
+    bool isSameTarget() =>
+        isSamePage() &&
         _canInquire(
           ref.read(inquiryMembershipsProvider).asData?.value ?? const [],
           target,
         );
+    bool visible() => page?.isCurrent != false && tabVisibility.value.enabled;
 
     _picking = true;
     try {
-      final id = await showAppBottomSheet<String>(
-        context,
-        scrollable: true,
-        builder: (_) => ProviderScope(
-          overrides: [chatRepositoryProvider.overrideWithValue(repository)],
-          child: _SenderSheet(
-            target: target,
-            session: repository,
-            isSameTarget: isSameTarget,
-          ),
-        ),
-      );
-      if (id != null &&
-          isSameTarget() &&
-          page?.isCurrent != false &&
-          tabVisibility.value.enabled) {
-        widget.onOpenRoom(id);
+      // 목록을 본 뒤 대표자가 바뀌거나 상대 밴드에 합류했을 수 있다.
+      // 전송 권한은 저장소와 서버도 각각 확인한다.
+      final List<InquiryBandMembership> memberships;
+      try {
+        memberships = await ref.refresh(inquiryMembershipsProvider.future);
+      } catch (_) {
+        // 팀 목록에서는 문의를 누른 행에만 재조회 버튼을 보인다.
+        if (isSamePage()) setState(() => _retryLookup = true);
+        return;
       }
+      if (!isSamePage() || !visible()) return;
+      if (!_canInquire(memberships, target)) {
+        final reason = memberships.any((band) => band.bandId == target)
+            ? ChatFailure.ownBand
+            : ChatFailure.forbidden;
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: ChatStatus(error: ChatException(reason))),
+        );
+        return;
+      }
+      if (!mounted || !commandRef.context.mounted) return;
+      final leaders = memberships.where((band) => band.isLeader);
+      String? id;
+      var needsSelection = leaders.length > 1;
+      if (!needsSelection) {
+        id = await commandRef
+            .read(chatCommandProvider.notifier)
+            .createBandInquiry(
+              targetBandId: target,
+              bandId: leaders.single.bandId,
+              requireSingleLeader: true,
+              canSubmit: () => isSameTarget() && visible(),
+            );
+        if (!isSamePage() || !commandRef.context.mounted) return;
+        if (commandRef.read(chatCommandProvider).error
+            case final BandInquirySelectionRequired selection) {
+          ref
+              .read(inquiryMembershipsProvider.notifier)
+              .updateFromSelection(selection);
+          needsSelection = true;
+        } else if (commandRef.read(chatCommandProvider).error
+            case ChatException(
+              reason: ChatFailure.ownBand || ChatFailure.forbidden,
+            )) {
+          ref.invalidate(inquiryMembershipsProvider);
+        }
+      }
+      if (needsSelection && mounted && visible()) {
+        id = await showAppBottomSheet<String>(
+          context,
+          scrollable: true,
+          builder: (_) => ProviderScope(
+            overrides: [chatRepositoryProvider.overrideWithValue(repository)],
+            child: _SenderSheet(
+              target: target,
+              session: repository,
+              isSameTarget: isSameTarget,
+            ),
+          ),
+        );
+      }
+      if (id != null && isSameTarget() && visible()) widget.onOpenRoom(id);
     } finally {
       _picking = false;
     }
@@ -210,9 +297,19 @@ class _SenderSheetState extends ConsumerState<_SenderSheet> {
       Navigator.of(context).pop();
       return;
     }
+    final sheet = ModalRoute.of(context);
+    final visibility = TickerMode.getValuesNotifier(context);
     final id = await ref
         .read(chatCommandProvider.notifier)
-        .createBandInquiry(targetBandId: widget.target, bandId: bandId);
+        .createBandInquiry(
+          targetBandId: widget.target,
+          bandId: bandId,
+          canSubmit: () =>
+              mounted &&
+              sheet?.isCurrent == true &&
+              visibility.value.enabled &&
+              widget.isSameTarget(),
+        );
     if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
     if (id != null) {
       Navigator.of(context).pop(id);

@@ -1,13 +1,12 @@
 import '../../../../core/error/app_exception.dart';
 import '../../models/band_draft.dart';
 import '../../models/band_failure.dart';
-import '../../models/band_name_check_result.dart';
 import '../../models/band_options.dart';
 import '../../models/created_band.dart';
 import '../dto/band_create_dto.dart';
 import '../services/band_service.dart';
 
-/// 밴드 선택지를 받고, 이름을 확인하고, 밴드를 만든다. 서버 오류는 [BandFailure]로 바꿔 던진다.
+/// 밴드 선택지를 조회하고 밴드를 만든다. 서버 오류는 [BandFailure]로 바꿔 던진다.
 class BandRepository {
   BandRepository(this._service);
 
@@ -26,10 +25,11 @@ class BandRepository {
     }
   }
 
-  /// 결과는 참고용이다. 최종 판단은 [createBand]의 `nameTaken`.
-  Future<BandNameCheckResult> checkName(String name) async {
+  /// 선택한 시·도의 시·군·구를 서버가 내려준 순서대로 돌려준다.
+  Future<List<BandOption>> fetchDistricts(String regionCode) async {
     try {
-      return (await _service.checkName(name)).toModel();
+      final response = await _service.fetchDistricts(regionCode);
+      return [for (final district in response.districts) district.toModel()];
     } on AppException catch (error) {
       throw BandFailure(_reasonOf(error), error);
     }
@@ -39,7 +39,7 @@ class BandRepository {
   Future<CreatedBand> createBand(BandDraft draft) async {
     final introduction = draft.introduction?.trim();
     final request = BandCreateRequestDto(
-      name: draft.name,
+      name: draft.name.trim(),
       genreCodes: draft.genreCodes,
       genreCustomName: _customName(
         draft.genreCodes,
@@ -53,8 +53,10 @@ class BandRepository {
         draft.positionCustomName,
       ),
       careerLevel: draft.careerLevel,
-      memberCount: draft.memberCount,
+      // 생성 시 가입된 팀원은 대표자 본인 한 명이다.
+      memberCount: 1,
       regionCode: draft.regionCode,
+      districtCodes: draft.districtCodes,
       introduction: (introduction?.isEmpty ?? true) ? null : introduction,
       profileImageUrl: draft.profileImageUrl,
     );
@@ -76,7 +78,6 @@ class BandRepository {
   /// 서버 오류 코드 → 실패 이유 (docs/api/band-create.md "에러").
   static BandFailureReason _reasonOf(AppException error) => switch (error) {
     NetworkException() => BandFailureReason.network,
-    ApiException(code: 'BAND_001') => BandFailureReason.nameTaken,
     ApiException(code: 'COMMON_004') => BandFailureReason.invalidInput,
     ApiException(code: 'USER_005') => BandFailureReason.userNotFound,
     ApiException() || UnknownApiException() => BandFailureReason.unknown,

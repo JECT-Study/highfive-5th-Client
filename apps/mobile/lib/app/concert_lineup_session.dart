@@ -1,3 +1,4 @@
+import '../core/error/app_exception.dart';
 import '../features/lineup/data/repositories/lineup_repository.dart';
 import '../features/lineup/data/repositories/network_lineup_repository.dart';
 import '../features/lineup/data/services/lineup_service.dart';
@@ -12,19 +13,58 @@ class ConcertLineupSession extends FakeConcertManagementRepository {
   late final _remote = _SessionLineupRepository(_service, this);
   LineupRepository get lineup => _remote;
 
+  // 화면에 보낸 목록과 서버가 요구하는 전체 참여 팀 목록이 같은지 확인하는 용도다.
+  final _serverBands = <int, Set<int>>{};
+
+  bool _canReorder(int concertId) {
+    final ids = _serverBands[concertId];
+    return ids != null && ids.isNotEmpty && canSeeAllTeams(concertId, ids);
+  }
+
   Future<Lineup> _readVisibleLineup(
     int concertId,
     Future<Lineup> Function(int) fetch,
   ) async {
     checkAvailable(concertId);
+    // 새 조회가 시작되면 이전 권한을 버린다. 늦은 응답은 자기 집합만 채운다.
+    final ids = <int>{};
+    _serverBands[concertId] = ids;
     final result = await fetch(concertId);
     final teams = result.teams;
     final visible = visibleTeams(concertId, teams, (team) => team.band.bandId);
+    ids.addAll(teams.map((team) => team.band.bandId));
+    if (ids.length != teams.length || ids.any((id) => id <= 0)) {
+      ids.clear();
+    }
     if (identical(visible, teams)) return result;
     return result.copyWith(
       teams: visible,
       emptySlotCount: result.emptySlotCount + teams.length - visible.length,
     );
+  }
+
+  Future<void> _saveOrder(
+    int concertId,
+    List<int> bandIds,
+    Future<void> Function(int, List<int>) save,
+  ) async {
+    checkAvailable(concertId);
+    final ids = _serverBands[concertId];
+    if (ids == null ||
+        ids.isEmpty ||
+        !canSeeAllTeams(concertId, ids) ||
+        bandIds.length != ids.length ||
+        !bandIds.toSet().containsAll(ids)) {
+      throw const ApiException(statusCode: 409, code: 'CONCERT_014');
+    }
+    await save(concertId, bandIds);
+    checkAvailable(concertId);
+  }
+
+  @override
+  void endSession() {
+    _serverBands.clear();
+    super.endSession();
   }
 }
 
@@ -35,4 +75,13 @@ class _SessionLineupRepository extends NetworkLineupRepository {
   @override
   Future<Lineup> getLineup(int concertId) =>
       _session._readVisibleLineup(concertId, super.getLineup);
+
+  @override
+  bool supportsEditing(int concertId, {int? bandId}) =>
+      super.supportsEditing(concertId, bandId: bandId) &&
+      _session._canReorder(concertId);
+
+  @override
+  Future<void> saveLineup(int concertId, List<int> bandIds) =>
+      _session._saveOrder(concertId, bandIds, super.saveLineup);
 }

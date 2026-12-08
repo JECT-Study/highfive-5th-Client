@@ -130,7 +130,7 @@ class _AppTextFieldState extends State<AppTextField> {
 
     // Figma에는 포커스 상태가 없어 기본 테두리와 같게 둔다.
     final normal = border(
-      widget.invalid ? colors.statusDestructive : colors.lineStrong,
+      widget.invalid ? colors.statusDestructive : colors.controlBorder,
     );
 
     final field = TextField(
@@ -167,7 +167,7 @@ class _AppTextFieldState extends State<AppTextField> {
               hintStyle: textStyle.copyWith(color: colors.labelAlternative),
               filled: true,
               fillColor: widget.enabled
-                  ? colors.backgroundNormal
+                  ? colors.raisedSurface
                   : colors.interactionDisable,
               constraints: const BoxConstraints.tightFor(
                 height: AppInputTokens.height,
@@ -217,7 +217,7 @@ class _AppTextFieldState extends State<AppTextField> {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: widget.enabled
-                ? colors.backgroundNormal
+                ? colors.raisedSurface
                 : colors.interactionDisable,
             border: Border.all(color: normal.borderSide.color),
             borderRadius: BorderRadius.circular(AppInputTokens.radius),

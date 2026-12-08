@@ -1,15 +1,21 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/push/push_service.dart';
 import '../core/di/locator.dart';
 import '../core/network/auth_interceptor.dart';
 import '../core/network/dio_client.dart';
 import '../core/network/session_expiry.dart';
+import '../core/sdk/link_opener.dart';
 import '../core/sdk/photo_picker.dart';
 import '../core/sdk/share_sheet.dart';
 import '../core/storage/secure_store.dart';
+import '../features/account/data/repositories/account_repository.dart';
+import '../features/account/data/repositories/dev_mock_account_repository.dart';
+import '../features/account/data/services/account_service.dart';
 import '../features/auth/data/repositories/auth_repository.dart';
 import '../features/auth/data/repositories/session_repository.dart';
 import '../features/auth/data/repositories/profile_repository.dart';
@@ -19,7 +25,11 @@ import '../features/auth/data/services/google_auth_service.dart';
 import '../features/auth/data/services/kakao_auth_service.dart';
 import '../features/auth/data/services/profile_service.dart';
 import '../features/auth/data/services/terms_service.dart';
+import '../features/bands/data/repositories/band_join_repository.dart';
+import '../features/bands/data/repositories/band_profile_repository.dart';
 import '../features/bands/data/repositories/band_repository.dart';
+import '../features/bands/data/repositories/remote_band_profile_repository.dart';
+import '../features/bands/data/services/band_profile_service.dart';
 import '../features/bands/data/services/band_service.dart';
 import '../features/chat/data/repositories/chat_repository.dart';
 import '../features/chat/data/repositories/remote_chat_repository.dart';
@@ -43,11 +53,27 @@ import '../features/performances/data/repositories/my_concerts_repository.dart';
 import '../features/performances/data/services/concert_detail_service.dart';
 import '../features/performances/data/services/concert_creation_service.dart';
 import '../features/performances/data/services/host_band_service.dart';
+import '../features/performances/data/services/my_concerts_service.dart';
 import '../features/performances/data/services/concert_edit_service.dart';
 import '../features/recruitments/data/repositories/dev_mock_recruit_post_repository.dart';
+import '../features/recruitments/data/repositories/recruit_favorite_repository.dart';
 import '../features/recruitments/data/repositories/recruit_post_list_repository.dart';
 import '../features/recruitments/data/repositories/recruit_post_repository.dart';
 import '../features/recruitments/data/services/recruit_post_service.dart';
+import '../features/notifications/data/repositories/dev_notification_samples.dart';
+import '../features/notifications/data/repositories/notification_preferences_repository.dart';
+import '../features/notifications/data/repositories/notification_repository.dart';
+import '../features/notifications/data/repositories/push_token_repository.dart';
+import '../features/schedules/data/repositories/schedule_repository.dart';
+import '../features/schedules/data/services/schedule_service.dart';
+import '../features/ticketing/data/repositories/booking_management_repository.dart';
+import '../features/entry/data/repositories/live_entry_repository.dart';
+import '../features/entry/data/services/live_entry_service.dart';
+import '../features/ticketing/data/repositories/live_ticket_page_repository.dart';
+import '../features/ticketing/data/repositories/live_ticket_sales_repository.dart';
+import '../features/ticketing/data/services/booking_management_service.dart';
+import '../features/ticketing/data/services/live_ticket_page_service.dart';
+import '../features/ticketing/data/services/live_ticket_sales_service.dart';
 import '../features/uploads/data/repositories/upload_repository.dart';
 import '../features/uploads/data/services/upload_service.dart';
 import 'concert_lineup_session.dart';
@@ -59,9 +85,20 @@ import 'env.dart';
 /// - 앱 전체가 공유하는 Service·Repository 등만 등록한다.
 /// - ViewModel(Notifier)은 Riverpod이 관리하므로 등록하지 않는다.
 /// - 다른 코드는 getIt을 직접 조회하지 않고 연결 Provider를 거친다.
-void setupDi(AppEnv env) {
+///
+/// [pushReady]는 Firebase를 시작했는지다. 아니면 푸시 없이 앱 안 알림만 쓴다.
+void setupDi(AppEnv env, {bool pushReady = false}) {
+  // dev MOCK_ACCOUNT면 실제 계정을 지우지 않고 탈퇴를 흉내 낸다. 모르는 이름이면 여기서 바로 실패한다.
+  final accountScenario = env.usesAccountMock
+      ? DevAccountScenario.values.byName(env.accountMock)
+      : null;
   getIt
     ..registerSingleton<AppEnv>(env)
+    ..registerLazySingleton<PushService>(
+      () => pushReady
+          ? FirebasePushService(FirebaseMessaging.instance)
+          : const UnavailablePushService(),
+    )
     ..registerSingleton<FlutterSecureStorage>(const FlutterSecureStorage())
     ..registerSingleton<SharedPreferencesAsync>(SharedPreferencesAsync());
   getIt
@@ -102,10 +139,20 @@ void setupDi(AppEnv env) {
     )
     ..registerLazySingleton(() => TermsService(getIt<Dio>()))
     ..registerLazySingleton(() => TermsRepository(getIt<TermsService>()))
+    ..registerLazySingleton(() => AccountService(getIt<Dio>()))
+    ..registerLazySingleton<AccountRepository>(() {
+      final remote = RemoteAccountRepository(getIt<AccountService>());
+      return accountScenario == null
+          ? remote
+          : DevMockAccountRepository(accountScenario, remote);
+    })
     ..registerLazySingleton(() => ProfileService(getIt<Dio>()))
     ..registerLazySingleton(() => ProfileRepository(getIt<ProfileService>()))
     ..registerLazySingleton(() => BandService(getIt<Dio>()))
     ..registerLazySingleton(() => BandRepository(getIt<BandService>()))
+    ..registerLazySingleton(
+      () => BandJoinRepository(getIt<BandService>(), getIt<BandRepository>()),
+    )
     ..registerLazySingleton(() => PhotoPicker(ImagePicker()))
     ..registerLazySingleton(ShareSheet.new)
     ..registerLazySingleton(
@@ -118,8 +165,9 @@ void setupDi(AppEnv env) {
     )
     ..registerFactory(() => ChatService(getIt<Dio>()))
     // 요청 취소 토큰·캐시·소켓은 로그인 세션마다 새로 만들고 함께 폐기한다.
-    ..registerFactory<ChatRepository>(
-      () => RemoteChatRepository(
+    ..registerFactoryParam<ChatRepository, String?, void>(
+      (viewerUserId, _) => RemoteChatRepository(
+        viewerUserId: viewerUserId,
         service: getIt<ChatService>(),
         myBands: MyBandMembershipRepository(getIt<HostBandService>()),
         socket: StompChatSocket(url: env.chatSocketUrl),
@@ -135,8 +183,23 @@ void setupDi(AppEnv env) {
     ..registerLazySingleton<ConcertRepository>(
       () => RemoteConcertRepository(getIt<ConcertDetailService>()),
     )
+    // 알림 목록 API 미배포: 로그인 세션마다 새 메모리 목록 (app/providers.dart).
+    ..registerFactory<NotificationRepository>(
+      () => env.usesNotificationMock
+          ? SessionNotificationRepository(
+              devNotificationSamples(DateTime.now()),
+            )
+          : SessionNotificationRepository(),
+    )
+    ..registerLazySingleton<NotificationPreferencesRepository>(
+      () => LocalNotificationPreferencesRepository(
+        getIt<SharedPreferencesAsync>(),
+      ),
+    )
+    ..registerLazySingleton<PushTokenRepository>(PendingPushTokenRepository.new)
+    ..registerLazySingleton(() => MyConcertsService(getIt<Dio>()))
     ..registerLazySingleton<MyConcertsRepository>(
-      UnavailableMyConcertsRepository.new,
+      () => RemoteMyConcertsRepository(getIt<MyConcertsService>()),
     )
     ..registerLazySingleton(() => ConcertEditService(getIt<Dio>()))
     ..registerLazySingleton<ConcertEditRepository>(
@@ -147,6 +210,24 @@ void setupDi(AppEnv env) {
       () => RemoteRecruitPostRepository(getIt<RecruitPostService>()),
     )
     ..registerLazySingleton(DevMockRecruitPostIds.new)
+    ..registerLazySingleton(() => BookingManagementService(getIt<Dio>()))
+    ..registerFactory(
+      () => BookingManagementRepository(getIt<BookingManagementService>()),
+    )
+    ..registerLazySingleton(() => LiveTicketSalesService(getIt<Dio>()))
+    ..registerFactory(
+      () => LiveTicketSalesRepository(getIt<LiveTicketSalesService>()),
+    )
+    ..registerLazySingleton(() => LiveEntryService(getIt<Dio>()))
+    ..registerFactory(() => LiveEntryRepository(getIt<LiveEntryService>()))
+    ..registerLazySingleton(() => LiveTicketPageService(getIt<Dio>()))
+    ..registerFactory<LiveTicketPageRepository>(
+      () => RemoteLiveTicketPageRepository(getIt<LiveTicketPageService>()),
+    )
+    ..registerLazySingleton(() => ScheduleService(getIt<Dio>()))
+    ..registerLazySingleton<ScheduleRepository>(
+      () => RemoteScheduleRepository(getIt<ScheduleService>()),
+    )
     // 삭제 기록과 명시적 dev 목업의 공연·공고는 로그인 세션 단위로 만든다.
     ..registerFactory<ConcertManagementRepository>(
       () => env.usesConcertMock
@@ -181,6 +262,9 @@ void setupDi(AppEnv env) {
     ..registerLazySingleton<RecruitPostListRepository>(
       () => RemoteRecruitPostListRepository(getIt<RecruitPostService>()),
     )
+    ..registerLazySingleton<RecruitFavoriteRepository>(
+      () => RemoteRecruitFavoriteRepository(getIt<RecruitPostService>()),
+    )
     ..registerLazySingleton(() => HostBandService(getIt<Dio>()))
     ..registerLazySingleton(
       () => RemoteHostBandRepository(getIt<HostBandService>()),
@@ -201,7 +285,16 @@ void setupDi(AppEnv env) {
               getIt<ConcertCreationService>(),
               getIt<RemoteHostBandRepository>(),
             ),
-    );
+    )
+    // 밴드 프로필·내 밴드 목록 (docs/api/band-profile.md). 코드 표시 이름은 BandRepository의 선택지를 같이 쓴다.
+    ..registerLazySingleton(() => BandProfileService(getIt<Dio>()))
+    ..registerLazySingleton<BandProfileRepository>(
+      () => RemoteBandProfileRepository(
+        getIt<BandProfileService>(),
+        getIt<BandRepository>(),
+      ),
+    )
+    ..registerLazySingleton(LinkOpener.new);
 }
 
 /// 재설치 후 첫 실행이면 키체인에 남은 세션을 지운다. `setupDi` 다음, 화면을 띄우기 전에 부른다.

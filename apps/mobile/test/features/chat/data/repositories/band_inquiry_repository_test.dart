@@ -101,6 +101,29 @@ void main() {
     expect(api.requestsTo(_create), hasLength(2));
   });
 
+  test('같은 조회를 기다리는 화면 중 닫힌 문의만 취소한다', () async {
+    final memberships = api.hold(_memberships);
+    api.reply(_create, {'chatRoomId': 42, 'created': true});
+    var firstOpen = true;
+    final first = repository.createBandInquiry(
+      targetBandId: 3,
+      bandId: 2,
+      canSubmit: () => firstOpen,
+    );
+    final second = repository.createBandInquiry(
+      targetBandId: 3,
+      bandId: 2,
+      canSubmit: () => true,
+    );
+    firstOpen = false;
+    memberships.complete({
+      'bands': [_band(2, leader: true)],
+    });
+    expect(await Future.wait([first, second]), [null, '42']);
+    expect(api.requestsTo(_memberships), hasLength(1));
+    expect(api.requestsTo(_create), hasLength(1));
+  });
+
   test('없는 밴드·자기 밴드의 서버 결정을 그대로 알린다', () async {
     api
       ..reply(_memberships, {

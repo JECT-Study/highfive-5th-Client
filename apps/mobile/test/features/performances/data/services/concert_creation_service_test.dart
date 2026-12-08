@@ -77,7 +77,8 @@ Map<String, Object?> _created(
 const _request = ConcertCreateRequestDto(
   bandId: 3,
   title: '겨울 합동공연',
-  genres: ['ROCK', 'INDIE'],
+  genres: ['ROCK', 'ETC'],
+  genreCustomName: '시티팝',
   recruitTeamCount: 3,
   performDate: '2026-12-20',
   rentalFee: null,
@@ -181,7 +182,8 @@ void main() {
       expect(jsonDecode(await utf8.decoder.bind(request).join()), {
         'bandId': 3,
         'title': '겨울 합동공연',
-        'genres': ['ROCK', 'INDIE'],
+        'genres': ['ROCK', 'ETC'],
+        'genreCustomName': '시티팝',
         'recruitTeamCount': 3,
         'performDate': '2026-12-20',
         'rentalFee': null,
@@ -208,7 +210,8 @@ void main() {
     expect(adapter.request?.data, {
       'bandId': 3,
       'title': '겨울 합동공연',
-      'genres': ['ROCK', 'INDIE'],
+      'genres': ['ROCK', 'ETC'],
+      'genreCustomName': '시티팝',
       'recruitTeamCount': 3,
       'performDate': '2026-12-20',
       'rentalFee': null,

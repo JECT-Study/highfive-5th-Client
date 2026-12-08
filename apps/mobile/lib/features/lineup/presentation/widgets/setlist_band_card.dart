@@ -54,7 +54,7 @@ class SetlistBandCard extends StatelessWidget {
                   ),
                   Text(
                     [
-                      if (band.genres.isNotEmpty) genreNames(band.genres),
+                      if (band.genres.isNotEmpty) genreNames(band),
                       '${band.memberCount}명',
                     ].join(' / '),
                     maxLines: 1,

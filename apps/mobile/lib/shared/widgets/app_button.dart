@@ -10,8 +10,8 @@ enum AppButtonVariant { fill, weak, danger }
 
 /// 버튼 크기 (Figma Btn `Property`).
 /// large(XL) = 화면·시트 하단, medium(XS) = 나란히 두는 버튼, small(Mini) = 메시지 안,
-/// floating = 화면 위에 떠 있는 대표 행동 (예: + 글쓰기).
-enum AppButtonSize { large, medium, small, floating }
+/// compactLarge = 가로로 나란히 두는 50px 하단 버튼, floating = 화면 위에 떠 있는 대표 행동.
+enum AppButtonSize { large, compactLarge, medium, small, floating }
 
 /// Figma `Btn` 공통 버튼.
 ///
@@ -59,7 +59,7 @@ class AppButton extends StatelessWidget {
       size: size,
       enabled: _enabled,
     );
-    final metrics = _ButtonMetrics.of(size);
+    final metrics = _ButtonMetrics.of(size, variant);
 
     final Widget content = loading
         ? _LoadingDots(color: style.foreground)
@@ -147,12 +147,22 @@ class _ButtonMetrics {
   final double radius;
   final double iconSize;
 
-  static _ButtonMetrics of(AppButtonSize size) => switch (size) {
-    AppButtonSize.large => const _ButtonMetrics(
-      height: AppButtonTokens.largeHeight,
-      padding: EdgeInsets.symmetric(horizontal: AppButtonTokens.largePaddingX),
+  static _ButtonMetrics of(
+    AppButtonSize size,
+    AppButtonVariant variant,
+  ) => switch (size) {
+    AppButtonSize.large || AppButtonSize.compactLarge => _ButtonMetrics(
+      height: size == AppButtonSize.compactLarge
+          ? AppButtonTokens.compactLargeHeight
+          : AppButtonTokens.largeHeight,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppButtonTokens.largePaddingX,
+      ),
       gap: AppButtonTokens.largeGap,
-      radius: AppButtonTokens.largeRadius,
+      radius:
+          size == AppButtonSize.compactLarge && variant == AppButtonVariant.weak
+          ? AppButtonTokens.mediumRadius
+          : AppButtonTokens.largeRadius,
       iconSize: AppButtonTokens.iconSize,
     ),
     AppButtonSize.medium => const _ButtonMetrics(
@@ -207,7 +217,9 @@ class _ButtonStyle {
   }) {
     // Figma: danger는 XL만 빨간 바탕이고, XS·Mini는 빨간 테두리 + 빨간 글자다.
     final outlinedDanger =
-        variant == AppButtonVariant.danger && size != AppButtonSize.large;
+        variant == AppButtonVariant.danger &&
+        size != AppButtonSize.large &&
+        size != AppButtonSize.compactLarge;
     final filled =
         variant == AppButtonVariant.fill ||
         (variant == AppButtonVariant.danger && !outlinedDanger);
@@ -217,8 +229,8 @@ class _ButtonStyle {
     if (!enabled) {
       return filled
           ? _ButtonStyle(
-              background: colors.interactionInactive,
-              foreground: colors.staticWhite,
+              background: colors.disabledActionFill,
+              foreground: colors.disabledActionForeground,
               text: text,
             )
           : _ButtonStyle(
@@ -238,8 +250,8 @@ class _ButtonStyle {
     }
     return switch (variant) {
       AppButtonVariant.fill => _ButtonStyle(
-        background: colors.labelStrong,
-        foreground: colors.staticWhite,
+        background: colors.actionFill,
+        foreground: colors.actionForeground,
         text: text,
       ),
       AppButtonVariant.danger => _ButtonStyle(
@@ -248,12 +260,12 @@ class _ButtonStyle {
         text: text,
       ),
       AppButtonVariant.weak => _ButtonStyle(
-        background: colors.backgroundNormal,
+        background: colors.raisedSurface,
         // Figma: 떠 있는 Weak만 본문색, 나머지 Weak는 보조 본문색.
         foreground: size == AppButtonSize.floating
             ? colors.labelNormal
-            : colors.labelNeutral,
-        border: colors.lineNeutral,
+            : colors.weakActionForeground,
+        border: colors.weakActionBorder,
         text: text,
       ),
     };
@@ -267,36 +279,74 @@ class _ButtonStyle {
   }) => switch (size) {
     AppButtonSize.large ||
     AppButtonSize.floating => emphasized ? s.title2Bold : s.title2Regular,
+    AppButtonSize.compactLarge => emphasized ? s.title2Bold : s.body1Medium,
     AppButtonSize.medium => emphasized ? s.body1Bold : s.body1Medium,
     AppButtonSize.small => emphasized ? s.body1SemiBold : s.body1Medium,
   };
 }
 
-/// Figma `loader`: 점 3개, 앞에서부터 점점 옅어진다.
-class _LoadingDots extends StatelessWidget {
+/// 로딩 중에는 점 세 개의 밝기가 왼쪽부터 한 칸씩 이동한다.
+class _LoadingDots extends StatefulWidget {
   const _LoadingDots({required this.color});
 
   final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    const opacities = [1.0, 0.7, 0.4];
-    return Row(
+  State<_LoadingDots> createState() => _LoadingDotsState();
+}
+
+class _LoadingDotsState extends State<_LoadingDots>
+    with SingleTickerProviderStateMixin {
+  static const _opacities = [1.0, 0.7, 0.4];
+  late final _cycle = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _cycle.reset();
+    } else if (!_cycle.isAnimating) {
+      _cycle.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _cycle.dispose();
+    super.dispose();
+  }
+
+  double _dotOpacity(int index) {
+    final count = _opacities.length;
+    final phase = (index - _cycle.value * count) % count;
+    final current = phase.floor();
+    final start = _opacities[current];
+    final end = _opacities[(current + 1) % count];
+    return start + (end - start) * (phase - current);
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _cycle,
+    builder: (context, _) => Row(
       key: const ValueKey('appButton_loader'),
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (var i = 0; i < opacities.length; i++) ...[
+        for (var i = 0; i < _opacities.length; i++) ...[
           if (i > 0) const SizedBox(width: AppButtonTokens.loaderDotGap),
           Container(
             width: AppButtonTokens.loaderDotSize,
             height: AppButtonTokens.loaderDotSize,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: opacities[i]),
+              color: widget.color.withValues(alpha: _dotOpacity(i)),
               shape: BoxShape.circle,
             ),
           ),
         ],
       ],
-    );
-  }
+    ),
+  );
 }

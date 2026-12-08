@@ -142,13 +142,21 @@ Finder _stepperButtons() => find.descendant(
 );
 
 /// 제목을 바꾸고 수정 완료 → 확인 팝업의 수정하기까지 누른다.
-Future<void> _saveTitle(WidgetTester tester, String title) async {
+Future<void> _saveTitle(
+  WidgetTester tester,
+  String title, {
+  bool waitForSave = true,
+}) async {
   await tester.enterText(_field('title'), title);
   await tester.pump();
   await tester.tap(find.byKey(const ValueKey('concertEdit_save')));
   await tester.pumpAndSettle();
   await tester.tap(_popupButtons().last);
-  await tester.pumpAndSettle();
+  if (waitForSave) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
 }
 
 void main() {
@@ -352,7 +360,7 @@ void main() {
   testWidgets('다른 경로 위에서 끝난 저장은 복귀 후에만 한 번 완료 처리한다', (tester) async {
     final response = Completer<void>();
     final callbacks = await _open(tester, edits: _Edits(() => response.future));
-    await _saveTitle(tester, '새 제목');
+    await _saveTitle(tester, '새 제목', waitForSave: false);
     final navigator = Navigator.of(
       tester.element(find.byType(ConcertEditView)),
     );
@@ -380,7 +388,7 @@ void main() {
         throw const ConcertEditFailure(ConcertEditFailureReason.forbidden);
       }),
     );
-    await _saveTitle(tester, '새 제목');
+    await _saveTitle(tester, '새 제목', waitForSave: false);
     final navigator = Navigator.of(
       tester.element(find.byType(ConcertEditView)),
     );
@@ -428,6 +436,70 @@ void main() {
       isFalse,
     );
     expect(_save(tester).onPressed, isNull);
+  });
+
+  testWidgets('장르명만 변경하면 확인 팝업에 전후 이름이 보이고 상세에 저장된다', (tester) async {
+    final repository = FakeConcertEditRepository(
+      concerts: [
+        _sample.copyWith(genres: ['INDIE', 'ETC'], genreCustomName: '퓨전'),
+      ],
+    );
+    final callbacks = await _open(tester, repository: repository);
+    expect(_text(tester, 'genreCustomName').controller!.text, '퓨전');
+    expect(_save(tester).onPressed, isNull);
+
+    await tester.enterText(_field('genreCustomName'), '시티팝');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('concertEdit_save')));
+    await tester.pumpAndSettle();
+    final row = tester
+        .widget<ShowConfirmPopup>(find.byType(ShowConfirmPopup))
+        .details
+        .single;
+    expect(row.value, contains('퓨전'));
+    expect(row.value, contains('시티팝'));
+    await tester.tap(_popupButtons().last);
+    await tester.pumpAndSettle();
+    expect(callbacks.saved, 1);
+    final saved = await repository.fetchDetail(12);
+    expect(saved.genreCustomName, '시티팝');
+    expect(saved.version, _sample.version + 1);
+  });
+
+  testWidgets('기타 장르명 없이 저장을 시도하면 입력을 안내하고 해제하면 이름도 비운다', (tester) async {
+    final repository = FakeConcertEditRepository(
+      concerts: [
+        _sample.copyWith(genres: ['ROCK', 'ETC']),
+      ],
+    );
+    await _open(tester, repository: repository);
+    await tester.enterText(_field('title'), '새 제목');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('concertEdit_save')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ShowConfirmPopup), findsNothing);
+    expect(
+      find.byKey(const ValueKey('concertEdit_genreCustomName_error')),
+      findsOneWidget,
+    );
+
+    final etc = find.byKey(const ValueKey('concertEdit_genre_ETC'));
+    await tester.enterText(_field('genreCustomName'), '시티팝');
+    await tester.tap(etc);
+    await tester.pump();
+    expect(_field('genreCustomName'), findsNothing);
+    await tester.tap(etc);
+    await tester.pump();
+    expect(_text(tester, 'genreCustomName').controller!.text, isEmpty);
+    await tester.tap(etc);
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('concertEdit_save')));
+    await tester.pumpAndSettle();
+    await tester.tap(_popupButtons().last);
+    await tester.pumpAndSettle();
+    final saved = await repository.fetchDetail(12);
+    expect(saved.genres, ['ROCK']);
+    expect(saved.genreCustomName, isNull);
   });
 
   testWidgets('제목을 바꾸고 확인 팝업에서 수정하면 저장하고 onSaved를 부른다', (tester) async {
@@ -690,7 +762,7 @@ void main() {
     final response = Completer<void>();
     final callbacks = await _open(tester, edits: _Edits(() => response.future));
 
-    await _saveTitle(tester, '새 제목');
+    await _saveTitle(tester, '새 제목', waitForSave: false);
 
     expect(_save(tester).loading, isTrue);
     expect(_text(tester, 'title').enabled, isFalse);

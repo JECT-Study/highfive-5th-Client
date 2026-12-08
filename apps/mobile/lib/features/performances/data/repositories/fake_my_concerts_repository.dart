@@ -1,5 +1,7 @@
 import '../../../../core/error/app_exception.dart';
+import '../../../../shared/utils/date_format.dart';
 import '../../models/concert_detail.dart';
+import '../../models/concert_edit_form.dart';
 import '../../models/concert_participant.dart';
 import '../../models/concert_status.dart';
 import '../../models/my_concert.dart';
@@ -9,23 +11,54 @@ import 'fake_concert_participants_repository.dart';
 import 'fake_concert_repository.dart';
 import 'my_concerts_repository.dart';
 
-/// 목록 API가 생기기 전 메모리 구현. 네트워크·세션·저장소를 쓰지 않는다.
+/// 테스트와 명시적 개발 목업에서 상세 변경을 반영하는 메모리 목록.
 ///
 /// 테스트는 [samples]와 [participantSamples]를 목록·상세·참여 밴드에 함께 주입한다.
 /// 합성 ID가 실제 서버로 나가지 않도록 기본 앱에는 등록하지 않는다.
 class FakeMyConcertsRepository implements MyConcertsRepository {
-  FakeMyConcertsRepository(this._concerts, {Iterable<int>? concertIds})
-    : _concertIds = List.unmodifiable(
-        concertIds ?? samples.map((concert) => concert.concertId),
-      );
+  FakeMyConcertsRepository(
+    this._concerts, {
+    Iterable<int>? concertIds,
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now,
+       _concertIds = List.unmodifiable(
+         concertIds ?? samples.map((concert) => concert.concertId),
+       );
 
   final ConcertRepository _concerts;
   final List<int> _concertIds;
+  final DateTime Function() _clock;
 
   @override
-  Future<List<MyConcert>> fetchMyConcerts() async {
-    final concerts = await Future.wait(_concertIds.map(_fetchVisibleConcert));
-    return concerts.nonNulls.toList();
+  Future<MyConcertPage> fetchPage(
+    MyConcertType type, {
+    required int page,
+  }) async {
+    const size = 10;
+    RangeError.checkNotNegative(page - 1, 'page');
+    final today = concertBusinessDate(_clock());
+    final all = await Future.wait(_concertIds.map(_fetchVisibleConcert));
+    final past = type == MyConcertType.past;
+    final matches =
+        [
+          for (final concert in all.nonNulls)
+            if (((daysUntilLocalDate(concert.performDate, today) ?? 0) < 0) ==
+                past)
+              past ? concert.copyWith(status: ConcertStatus.ended) : concert,
+        ]..sort((a, b) {
+          final aDate = a.performDate;
+          final bDate = b.performDate;
+          if (aDate == null && bDate != null) return 1;
+          if (aDate != null && bDate == null) return -1;
+          final dates = (aDate ?? '').compareTo(bDate ?? '');
+          final order = dates == 0 ? a.concertId.compareTo(b.concertId) : dates;
+          return past ? -order : order;
+        });
+    final offset = (page - 1) * size;
+    return (
+      items: matches.skip(offset).take(size).toList(),
+      hasNext: offset + size < matches.length,
+    );
   }
 
   /// 예시 ID 목록은 삭제·탈퇴 뒤에도 남을 수 있다. 확인된 두 코드만 건너뛰고,
@@ -162,29 +195,18 @@ class FakeMyConcertsRepository implements MyConcertsRepository {
   );
 }
 
-/// 상세 응답을 카드 값으로 바꾼다. 목록 API가 생기면 그 응답의 DTO가 이 일을 맡는다.
+/// 개발 예시 상세를 서버 목록과 같은 카드 값으로 바꾼다.
 MyConcert _toMyConcert(ConcertDetail detail) => MyConcert(
   concertId: detail.concertId,
   title: detail.title,
   status: detail.status,
   performDate: detail.performDate,
   startTime: detail.startTime,
-  area:
-      _area(detail.address) ??
-      switch (detail.place?.trim()) {
-        null || '' => null,
-        final place => place,
-      },
+  area: switch (detail.place?.trim()) {
+    null || '' => null,
+    final place => place,
+  },
   // 대표자 권한(myPermissions)이 아니라 내 밴드가 주최 팀인지로 본다.
   isHost: detail.myBandIds.contains(detail.hostBandId),
   posterImageUrl: detail.posterImageUrl,
 );
-
-/// 명세 없음: 카드의 지역 글자. 주소 앞 두 단어(시·구)로 만든다
-/// (예: `서울 마포구 어울마당로 35` → `서울 마포구`).
-String? _area(String? address) {
-  final words =
-      address?.trim().split(RegExp(r'\s+')).where((word) => word.isNotEmpty) ??
-      const <String>[];
-  return words.isEmpty ? null : words.take(2).join(' ');
-}

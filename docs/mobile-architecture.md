@@ -32,7 +32,8 @@ lib/
 │   ├── storage/
 │   │   ├── secure_store.dart        (있음) FlutterSecureStorage 래퍼 + 키 상수 (토큰)
 │   │   └── prefs_store.dart         SharedPreferencesAsync 래퍼 + 키 상수 (설정)
-│   ├── sdk/                         소셜 로그인·지도·푸시·QR 스캔 SDK 래퍼 (각 1파일)
+│   ├── push/push_service.dart       (있음) 푸시 권한·토큰·수신 (Firebase Cloud Messaging). 어떤 알림인지는 모른다
+│   ├── sdk/                         소셜 로그인·지도·QR 스캔 SDK 래퍼 (각 1파일)
 │   │   ├── photo_picker.dart        (있음) 앨범·카메라 사진 고르기 (image_picker)
 │   │   └── app_settings.dart        (있음) 이 앱의 iOS 설정 화면 열기 (거부한 권한 다시 켜기)
 │   └── webview/app_bridge.dart      웹 → 앱 명령 수신·검증 (출처·명령·버전)
@@ -66,6 +67,7 @@ lib/
     └── <feature>/                   auth · bands · performances · recruitments · venues
         │                            · ticketing · payments · settlements · chat
         │                            · uploads (사진을 저장소에 올리기. 개인·밴드 프로필이 repositories를 같이 쓴다)
+        │                            · schedules (공연 일정, docs/api/concert-schedule.md)
         ├── models/                  도메인 모델. 화면이 쓰는 모양
         │   ├── performance.dart           freezed 클래스
         │   └── performance_status.dart    enum
@@ -156,6 +158,7 @@ View ── 사용자 명령 ──► ViewModel ──► Repository ──► 
 - 결과가 남는 명령(신청·예매·결제·입금 확인)은 Provider `build()`에서 실행하지 않는다. 버튼 → ViewModel 메서드. ViewModel은 `state.isLoading`이면 무시한다. 서버 멱등성 키가 있으면 같은 작업에 같은 키를 쓴다. 타임아웃은 실패 확정이 아니므로 결과를 먼저 조회한다.
 - 로그인·로그아웃을 시작하면 `SecureStore`가 세션 번호를 바꾼다. Dio는 요청을 만들 때 번호를 보관한다. 응답·재시도·만료 알림·토큰 저장은 현재 세션과 번호가 맞을 때만 처리한다. 같은 세션의 동시 만료 요청은 재발급 결과를 공유한다.
 - 계정이 바뀌면 이전 계정의 Repository 캐시와 소켓을 정리한다. dev의 `MOCK_CONCERT=true`에서는 공연 990100의 목록·상세·정보 수정·공고가 같은 로그인 세션의 메모리를 사용한다. 목업 삭제·계정 전환은 실제 `setupDi`와 `ConcertSessionScope`를 거쳐 확인한다.
+- 알림 목록도 로그인 세션마다 새로 만든다(`sessionNotificationRepositoryProvider`). 로그아웃하면 `PushSessionBinding`이 푸시 토큰을 해제·삭제하고, 해제 뒤 늦게 끝난 등록 결과는 버린다.
 
 ## 5. 흐름 예시: 공연 상세
 
@@ -312,11 +315,13 @@ dev와 prod는 네이티브 flavor로 나눈다. 앱 ID가 달라서 두 앱이 
 | 카카오 네이티브 앱 키 | Dev 키 (`8f7351ff…`) | Default 키 (`68320ddf…`) |
 | Google iOS 클라이언트 ID | `620350281095-0h5cs8o8…` | `620350281095-gadtuaqo…` |
 | Google 서버(웹) 클라이언트 ID | `620350281095-d3ubpmrm…` (같음) | 같음 |
+| Firebase(푸시) 앱 | `highfive-514104`의 `com.ject.highfive.dev` 앱 | 같은 프로젝트의 `com.ject.highfive` 앱 |
 
 - 값이 정해지는 순서: `--flavor dev`를 주면 Flutter가 `FLUTTER_APP_FLAVOR=dev`를 넣고, `AppEnv.fromEnvironment()`가 그 값을 먼저 읽는다. 없으면 `--dart-define=FLAVOR`(flavor 없이 도는 테스트·도구용)를, 그것도 없으면 dev를 쓴다. 모르는 값이면 시작할 때 바로 실패한다.
 - 설정 위치: Android는 `android/app/build.gradle.kts`의 `productFlavors`다. 앱 이름은 `resValue("string", "app_name", ...)`로 넣고, AGP 9는 이 기능이 기본으로 꺼져 있어 `buildFeatures.resValues = true`가 필요하다. iOS는 빌드 구성 `Debug-dev`·`Release-dev`·`Profile-dev`(prod도 같은 셋)와 공유 스킴 `dev`·`prod`다. Flutter는 스킴 이름이 flavor 이름과 같아야 찾는다. iOS 앱 이름은 빌드 설정 `APP_DISPLAY_NAME`이 `Info.plist`의 `CFBundleDisplayName`으로 들어간다.
 - 카카오 네이티브 앱 키는 한 카카오 앱의 키 두 개다(dev → Dev, prod → Default). Android 키 해시도 같은 키에 등록한다. 같은 값이 세 곳에 있어 바꿀 때 셋 다 바꾼다: `lib/app/env.dart`(`KakaoSdk.init`), iOS 빌드 설정 `KAKAO_NATIVE_APP_KEY`(`Info.plist`의 URL 스킴 `kakao$(KAKAO_NATIVE_APP_KEY)`), Android `build.gradle.kts`의 `manifestPlaceholders["kakaoNativeAppKey"]`(`AndroidManifest.xml`의 리다이렉트 스킴).
 - Google 로그인: iOS 클라이언트 ID는 `lib/app/env.dart`(`googleIosClientId`)와 iOS 빌드 설정 `GOOGLE_REVERSED_CLIENT_ID`(뒤집은 값, `Info.plist` URL 스킴) 두 곳에 있다. Android는 코드에 ID가 없고 Google Cloud 콘솔의 Android 클라이언트(패키지명 + SHA-1)로 알아본다. 그래서 서명 키가 늘면(다른 개발자 Mac의 debug 키, release 키, Play 앱 서명 키) 그 SHA-1로 Android 클라이언트를 추가해야 한다. 서버(웹) 클라이언트 ID는 ID 토큰의 대상이고 BE가 검증에 쓴다.
+- Firebase(푸시)는 네이티브 설정 파일 없이 `lib/app/env.dart`의 `firebaseOptions`로 시작한다(`app/firebase_setup.dart`). 시작하지 못하면 푸시 없이 앱 안 알림만 쓴다. 알림 화면 예시는 `--dart-define=MOCK_NOTIFICATIONS=true`(dev만).
 - **명령에는 항상 `--flavor`를 붙인다.** Android는 flavor 없이 빌드하면 `Gradle build failed to produce an .apk file` 오류로 실패한다. iOS는 원래 `Runner` 스킴이 남아 있어 flavor 없이도 빌드되지만, 결과는 prod 앱 ID에 dev 환경(DEV 배너·dev API)이 섞인 앱이다. 이 빌드는 배포에 쓰지 않는다.
 - Xcode에서 직접 빌드할 때 Dart 쪽 flavor는 빌드 구성 이름에서 정해진다. `Debug-dev`처럼 `-` 뒤 이름이 스킴 이름과 같으면 그 flavor를 쓴다(flutter_tools `parseFlavorFromConfiguration`). 그래서 `dev`·`prod` 스킴을 고르면 맞게 들어간다. `Runner` 스킴(구성 `Debug`)은 구성 이름에 flavor가 없어서 마지막 `fvm flutter` 명령이 `ios/Flutter/Generated.xcconfig`에 남긴 `FLAVOR` 값을 쓴다. 그러니 Xcode에서는 `Runner` 스킴으로 빌드하지 않는다.
 - CocoaPods를 쓰게 되면 `ios/Podfile`의 `project 'Runner', {...}`에 새 구성 6개를 매핑해야 한다(`Debug-dev`는 `:debug`, `Release-dev`·`Profile-dev`는 `:release`, prod도 같게). 각 구성의 Pods xcconfig도 include해야 한다. 지금은 SwiftPM을 써서 Podfile이 없다.
@@ -326,7 +331,7 @@ dev와 prod는 네이티브 flavor로 나눈다. 앱 ID가 달라서 두 앱이 
 Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까지` 기준으로 정한 지도다. 경로 상수는 `app/routes.dart`의 `AppRoutes`에 미리 두고, `GoRoute`는 그 화면을 만드는 PR에서 `app/router.dart`에 등록한다(빈 화면을 미리 만들지 않는다). 바꿀 때는 이 표와 `AppRoutes`를 같은 PR에서 고친다.
 
 - 하단 탭 4개: 홈 · 팀 모집 · 메시지 · 마이페이지 (`app/main_shell.dart`). `StatefulShellRoute.indexedStack`이라 탭을 바꿔도 각 탭의 스택·스크롤이 남는다. 지금 탭을 다시 누르면 그 탭 첫 화면으로 간다. 탭 안에서 이어지는 화면은 해당 branch 아래에 등록한다.
-- 하단 탭 라벨·아이콘: Figma 화면마다 라벨이 달라(채팅/메세지/티켓 관리, 내 프로필/마이페이지) 기능명세(기능 53) 기준으로 정했다. 아이콘은 Figma Icon 컴포넌트(Icon: home, search, message, Icon:my). 크기·간격·색은 Figma NavEX 그대로(아이콘 24, 라벨 선택 Caption-1(SB)/아니면 Caption-1(R), 아이콘-라벨 간격 2, 눌림 효과 없음). 크기·간격은 컴포넌트 토큰 `AppBottomNavTokens`, 그리는 위젯은 `AppBottomNavBar`(shared), 탭 목록은 `MainShell.tabs`. 색은 토큰: 선택 아이콘 `gray800`(Figma 아이콘 기본색)·라벨 `labelStrong`, 선택 안 됨 `interactionInactive`, 구분선 `lineNeutral`. 글꼴은 Pretendard.
+- 하단 탭 라벨·아이콘: Figma 화면마다 라벨이 달라(채팅/메세지/티켓 관리, 내 프로필/마이페이지) 기능명세(기능 53) 기준으로 정했다. 아이콘은 Figma Icon 컴포넌트(Icon: home, search, message, Icon:my). 크기·간격·색은 Figma NavEX 그대로(아이콘 24, 라벨 선택 Caption-1(SB)/아니면 Caption-1(R), 아이콘-라벨 간격 2, 눌림 효과 없음). 크기·간격은 컴포넌트 토큰 `AppBottomNavTokens`, 그리는 위젯은 `AppBottomNavBar`(shared), 탭 목록은 `MainShell.tabs`. 색은 토큰: 선택 아이콘 `navSelectedIcon`·라벨 `labelStrong`, 선택 안 됨 `navInactive`, 구분선 `lineNeutral`. 글꼴은 Pretendard.
 - 화면 안의 탭(공연 페이지의 정보·피드·일정·티켓 관리, 메시지함의 전체·받은 문의·보낸 문의·공연 채팅, 마이의 내 공연·찜한 공연)은 경로를 나누지 않고 화면 상태로 둔다.
 - 팝업·바텀시트·토스트·확인창은 경로가 아니다. 띄운 화면의 ViewModel이 연다.
 - 고정 하위 경로(`/recruit/new`, `/recruit/search`, `/shows/new`)는 `:id` 경로보다 먼저 등록한다. 아니면 `new`가 id로 잡힌다.
@@ -346,8 +351,8 @@ Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까�
 | `/onboarding/profile` | 프로필 정보 입력 (닉네임·장르·포지션). `nextStep` profile인 동안 이 화면과 사진 화면만 열린다 | 온보딩-프로필정보 입력1 (2216:139626) |
 | `/onboarding/profile/photo` | 프로필 사진 (건너뛰기 가능). 정보 입력 위에 push, 여기서 한 번에 저장 | 온보딩-프로필정보 입력1 (2216:139829) |
 | `/onboarding/band` | 밴드 시작 (새 밴드 만들기·코드로 합류하기 고르기). `nextStep` bandStart인 동안 이 화면과 새 밴드 화면만 열린다. 코드로 합류하기는 합류 작업 전까지 꺼 둔다 | 온보딩-계정생성-새밴드만들기 (2216:140356) |
-| `/onboarding/band/new` | 새 밴드 만들기 1 (이름 중복 확인·장르·연주 기간·팀원 수). 밴드 시작 위에 push | 온보딩-밴드정보 입력1 (2216:140161) |
-| `/onboarding/band/new/details` | 새 밴드 만들기 2 (포지션·활동 지역(시·도)·소개). 1 위에 push | 온보딩-밴드정보 입력2 (2216:139667) |
+| `/onboarding/band/new` | 새 밴드 만들기 1 (이름 형식 확인·장르·연주 기간). 밴드 시작 위에 push | 온보딩-밴드정보 입력1 (2216:140161) |
+| `/onboarding/band/new/details` | 새 밴드 만들기 2 (포지션·활동 시·도와 시·군·구·소개). 1 위에 push | 온보딩-밴드정보 입력2 (2216:139667) |
 | `/onboarding/band/new/details/photo` | 밴드 사진. 2 위에 push, 여기서 만든다. 업로드 용도가 없어 건너뛰기만 된다. 만들면 방 코드 팝업(복사·공유) → "다음"으로 `nextStep` home이 되어 홈으로 | 온보딩 `popup` |
 | `/onboarding/band/join` | 코드로 밴드 합류 | 온보딩-계정생성-코드로합류, 온보딩-코드합류-밴드확인 |
 
@@ -357,7 +362,7 @@ Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까�
 | --- | --- | --- |
 | `/home` | 홈 (공연 없음·판매 전·판매 중·공연 당일 상태) | 홈 화면, 합동공연을 만들기 전, 티켓판매 전, 티켓 판매중인 공연이 있음, 공연 당일 |
 | `/recruit` | 팀 모집 공고 목록 | 팀 모집 탭-공고목록 |
-| `/chat` | 전체·받은 문의·보낸 문의를 서버에서 조회하는 메시지함 | 메세지함-공통 |
+| `/chat` | 전체·받은 문의·보낸 문의·공연 채팅을 조회하는 메시지함. 내 공고에서 `/chat?tab=received`로 열면 받은 문의를 선택한다. | 메세지함-공통 |
 | `/my` | 마이페이지 | 마이페이지, 마이페이지-찜한공연탭 |
 
 ### 팀 모집 · 채팅 · 마이
@@ -370,14 +375,14 @@ Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까�
 | `/chat/:roomId` | 공고·밴드 문의방. 공고 없이 팀 검색·프로필에서 시작한 대화에서는 메시지를 보내거나 내 메시지함에서 방을 숨길 수 있다. 대표자 단체 채팅은 개발용 예시에서 제공한다 | 문의채팅-*, 캐주얼 문의, 합동공연 대표자 채팅 |
 | `/chat/:roomId/members` | 채팅 참여자 목록 | 합동공연 대표자 채팅-참여자 목록 |
 | `/my/profile/edit` | 내 프로필 수정 | 내 프로필 수정 |
-| `/settings` | 설정 (계정·탈퇴·고객지원) | 설정 |
-| `/notifications` | 알림 목록 | 알림-목록, 알림-비어있음 |
+| `/settings` | 설정 (알림 토글·안내·고객지원·로그아웃). 홈 상단 톱니에서 연다 | 설정 |
+| `/notifications` | 알림 목록. 홈 상단 종과 푸시 알림을 누르면 연다 (docs/api/notifications.md) | 알림-목록 1698:8123, 알림-비어있음 1698:8023 |
 
 ### 합동공연
 
 | 경로 | 화면 | Figma 프레임 |
 | --- | --- | --- |
-| `/shows/new` | 홈·내 공연에서 대표 밴드 선택 → 생성 폼 → 생성된 공연 상세. 대표자 목록은 `GET /api/v1/users/me/bands`에서 받고 서버가 돌려준 공연 ID로 이동한다. 개발용 공연 목업은 임시 ID를 반환하고 폼을 닫는다 | 공연열고 팀 모집 (2217:123040), 마이페이지-공연추가_밴드선택시트 (2216:138580) |
+| `/shows/new` | 홈·내 공연에서 대표 밴드가 하나면 바로 생성 폼을 열고, 둘 이상이면 주최 밴드를 고른다. 대표자 목록은 `GET /api/v1/users/me/bands`에서 받고 서버가 돌려준 공연 ID로 이동한다. 개발용 공연 목업은 임시 ID를 반환하고 폼을 닫는다 | 공연열고 팀 모집 (2217:123040), 마이페이지-공연추가_밴드선택시트 (2216:138580) |
 | `/shows/new/place` | 장소 검색·위치 확인 | 합동공연생성-장소검색, 합동공연생성-위치확인 |
 | `/shows/:showId` | 공연 페이지 (정보·피드·일정·티켓 관리 탭) | 정보탭_*, 공고상세_피드, 공고상세_일정, N팀 모집 상태 |
 | `/shows/:showId/edit` | 공연 정보 수정 | 공연정보수정 |
@@ -385,8 +390,9 @@ Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까�
 | `/shows/:showId/feed/notices` | 공지사항 전체 (피드 탭 더보기) | 공지사항 |
 | `/shows/:showId/feed/:postId/edit` | 피드 글 수정 (글쓰기와 같은 화면) | 피드-글쓰기_대표자용·팀원용 |
 | `/shows/:showId/feed/:postId` | 게시글 상세·댓글 | 피드-게시글상세_댓글 |
-| `/shows/:showId/schedule/new` | 일정 등록 | 일정-등록v2, 일정-날짜선택 v2 |
-| `/shows/:showId/schedule/:scheduleId` | 일정 상세·수정 | 일정 상세-* |
+| `/shows/:showId/schedule/new` | 일정 등록. 공연 페이지 일정 탭의 "일정 등록"에서 push | 일정등록 (1372:5913·1959:19602·1742:17703) |
+| `/shows/:showId/schedule/:scheduleId` | 일정 상세. 등록한 본인만 삭제·수정 | 일정 (1742:17390·1946:17003), 삭제 시트 (1702:15553) |
+| `/shows/:showId/schedule/:scheduleId/edit` | 일정 수정. 상세의 "수정하기"에서 push | 일정등록 수정 완료 (1959:19926) |
 | `/shows/:showId/setlist/:bandId` | 목업 공연의 팀별 셋리스트 편집. 실제 공연은 읽을 수 있는 라인업으로 이동 | 라인업-각 밴드 셋리스트 페이지, 셋리스트-편집, 라인업-곡추가 |
 | `/shows/:showId/lineup` | 실제 공연의 참여 순서·팀별 셋리스트 미리보기. 명시적 개발 목업의 공연은 순서 편집도 가능 | 라인업-설정, 라인업-밴드불러오기 |
 | `/shows/:showId/bands/:bandId` | 정보 탭 참여 밴드의 읽기 전용 프로필. 알려진 참여자 값만 표시하며 밴드 소유자 화면과 분리 | 내밴드프로필 (2217:124048) |
@@ -406,7 +412,7 @@ Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까�
 ### 아직 안 정한 것
 
 - 관객 쪽(공유 링크로 공연 보기·예매·현장 신청·내 티켓·환불)은 확정 영역 밖이다. 앱인지 웹(`apps/web`)인지부터 정한다.
-- 공유 링크·푸시 알림이 여는 딥링크 형식.
+- 공유 링크가 여는 딥링크 형식. 푸시 알림은 지금 종류와 무관하게 `/notifications`를 연다.
 
 ## 12. 화면 크기·방향
 

@@ -19,13 +19,13 @@ abstract class BandDraft with _$BandDraft {
 
     required String careerLevel,
 
-    /// 1~20.
-    required int memberCount,
-
     /// 시·도 코드.
     required String regionCode,
 
-    /// 화면에서는 필수(기능명세서 4). 서버는 선택이라 비어 있으면 null로 보낸다.
+    /// 고른 시·도의 시·군·구 코드. 시·도 전체는 ALL 하나로 담는다.
+    required List<String> districtCodes,
+
+    /// 밴드 소개. 생성 화면에서 비어 있는 값으로는 진행할 수 없다.
     String? introduction,
 
     /// 업로드한 사진 주소. 건너뛰면 null (기본 이미지).

@@ -8,6 +8,7 @@ import 'app_radius.dart';
 /// Button (Figma `Btn`). 크기 이름은 Figma Property: XL → large, XS → medium, Mini → small.
 abstract final class AppButtonTokens {
   static const largeHeight = 52.0;
+  static const compactLargeHeight = 50.0;
   static const mediumHeight = 42.0;
   static const smallHeight = 32.0;
 
@@ -129,6 +130,10 @@ abstract final class AppDialogTokens {
   static const gap = 20.0;
   static const buttonGap = 8.0;
   static const radius = AppRadius.xxl;
+
+  /// 안내 띠가 있을 때 제목 · 설명 · 띠 사이 (Figma 탈퇴 팝업 2183:18359).
+  static const contentGap = 10.0;
+  static const noticeWidth = 280.0;
 }
 
 /// BottomSheet (Figma `BottomSheet`)와 그 안의 ModalHeader.
@@ -190,6 +195,7 @@ abstract final class AppProgressTokens {
   static const barPaddingBottom = 18.0;
   static const segmentHeight = 4.0;
   static const segmentGap = 4.0;
+  static const compactSegmentGap = 6.0;
   static const segmentRadius = 2.0;
 }
 

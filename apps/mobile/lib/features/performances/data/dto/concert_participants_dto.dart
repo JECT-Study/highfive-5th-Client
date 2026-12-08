@@ -45,6 +45,7 @@ class ConcertParticipantDto {
     isHost: isHost,
     profileImageUrl: band.profileImageUrl,
     genres: List.unmodifiable(band.genres),
+    genreCustomName: band.genreCustomName,
     memberCount: band.memberCount,
   );
 }
@@ -56,6 +57,7 @@ class ConcertParticipantBandDto {
     required this.name,
     required this.profileImageUrl,
     required this.genres,
+    this.genreCustomName,
     required this.memberCount,
   });
 
@@ -71,6 +73,7 @@ class ConcertParticipantBandDto {
   final String? profileImageUrl;
   @JsonKey(required: true, disallowNullValue: true)
   final List<String> genres;
+  final String? genreCustomName;
   @JsonKey(required: true, disallowNullValue: true, fromJson: _integer)
   final int memberCount;
 }

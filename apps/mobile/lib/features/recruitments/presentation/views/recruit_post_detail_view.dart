@@ -36,6 +36,8 @@ class RecruitPostDetailView extends ConsumerStatefulWidget {
     required this.onBack,
     required this.onEdit,
     this.onInquire,
+    this.onOpenReceivedInquiries,
+    this.onOpenBand,
   });
 
   /// 주소의 공고 ID. null이면 주소가 잘못된 것으로 보고 요청 없이 없는 공고 안내를 보인다.
@@ -46,6 +48,10 @@ class RecruitPostDetailView extends ConsumerStatefulWidget {
   final Future<void> Function(int concertId, int recruitPostId) onEdit;
 
   final Future<void> Function(RecruitPostDetail)? onInquire;
+  final VoidCallback? onOpenReceivedInquiries;
+
+  /// 참여 밴드를 누르면 그 밴드의 프로필을 연다. null이면 눌리지 않는다.
+  final ValueChanged<int>? onOpenBand;
 
   static const manageKey = ValueKey('recruitPostDetail_manage');
   static const inquiriesKey = ValueKey('recruitPostDetail_inquiries');
@@ -89,7 +95,10 @@ class _RecruitPostDetailViewState extends ConsumerState<RecruitPostDetailView> {
       ),
       body: switch (state) {
         null => _missing(),
-        RecruitPostDetailState(:final post?) => _Body(post: post),
+        RecruitPostDetailState(:final post?) => _Body(
+          post: post,
+          onOpenBand: widget.onOpenBand,
+        ),
         RecruitPostDetailState(
           loadFailure: RecruitPostFailureReason.postMissing,
         ) =>
@@ -107,6 +116,7 @@ class _RecruitPostDetailViewState extends ConsumerState<RecruitPostDetailView> {
           ? null
           : _BottomBar(
               post: post,
+              onOpenReceivedInquiries: widget.onOpenReceivedInquiries,
               onInquire:
                   post.acceptsInquiry && widget.onInquire != null && !_inquiring
                   ? () => _inquire(post)
@@ -221,9 +231,10 @@ class _RecruitPostDetailViewState extends ConsumerState<RecruitPostDetailView> {
 
 /// 포스터부터 참여 밴드까지. 구역 사이는 Figma `Divider`.
 class _Body extends ConsumerWidget {
-  const _Body({required this.post});
+  const _Body({required this.post, this.onOpenBand});
 
   final RecruitPostDetail post;
+  final ValueChanged<int>? onOpenBand;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -237,7 +248,7 @@ class _Body extends ConsumerWidget {
         const AppSectionDivider(),
         _ConcertInfo(post: post),
         const AppSectionDivider(),
-        _Bands(teams: post.teams),
+        _Bands(teams: post.teams, onOpenBand: onOpenBand),
       ],
     );
   }
@@ -545,12 +556,12 @@ class _InfoRow extends StatelessWidget {
   }
 }
 
-/// 참여 밴드 (Figma 1957:11391). 주최 팀에 `주최` 배지.
-/// 밴드 프로필 화면(JECT-186)이 아직 없어 눌러도 아무것도 하지 않는다.
+/// 참여 밴드 (Figma 1957:11391). 주최 팀에 `주최` 배지. 누르면 [onOpenBand]로 밴드 프로필을 연다.
 class _Bands extends StatelessWidget {
-  const _Bands({required this.teams});
+  const _Bands({required this.teams, this.onOpenBand});
 
   final List<RecruitPostTeam> teams;
+  final ValueChanged<int>? onOpenBand;
 
   @override
   Widget build(BuildContext context) {
@@ -578,10 +589,21 @@ class _Bands extends StatelessWidget {
           runSpacing: AppSpacing.x4,
           children: [
             for (final team in teams)
-              ShowTeamAvatar(
-                name: team.name,
-                image: _imageOf(team.profileImageUrl),
-                hostLabel: team.host ? '주최' : null,
+              Semantics(
+                button: onOpenBand != null,
+                label: '${team.name} 밴드 프로필',
+                child: InkWell(
+                  key: ValueKey('recruitPostDetail_band_${team.bandId}'),
+                  onTap: switch (onOpenBand) {
+                    final open? => () => open(team.bandId),
+                    null => null,
+                  },
+                  child: ShowTeamAvatar(
+                    name: team.name,
+                    image: _imageOf(team.profileImageUrl),
+                    hostLabel: team.host ? '주최' : null,
+                  ),
+                ),
               ),
           ],
         ),
@@ -612,6 +634,7 @@ class _BottomBar extends StatelessWidget {
     required this.post,
     required this.favoritePending,
     required this.onInquire,
+    required this.onOpenReceivedInquiries,
     required this.onManage,
     required this.onToggleFavorite,
   });
@@ -619,6 +642,7 @@ class _BottomBar extends StatelessWidget {
   final RecruitPostDetail post;
   final bool favoritePending;
   final VoidCallback? onInquire;
+  final VoidCallback? onOpenReceivedInquiries;
   final VoidCallback onManage;
   final VoidCallback onToggleFavorite;
 
@@ -639,9 +663,8 @@ class _BottomBar extends StatelessWidget {
             Expanded(
               child: AppButton(
                 key: RecruitPostDetailView.inquiriesKey,
-                // 받은 문의 수를 주는 API가 없어 수를 빼고, 메시지함이 생기기 전까지 아무것도 하지 않는다.
-                label: '받은 문의 보기',
-                onPressed: () {},
+                label: '받은 문의 전체 보기',
+                onPressed: onOpenReceivedInquiries,
               ),
             ),
           ]

@@ -159,7 +159,13 @@ class _Profile extends StatelessWidget {
     final colors = context.colors;
     final band = profile.band;
     final imageUrl = band.profileImageUrl;
-    final genres = band.genres.map(concertGenreLabel).nonNulls.toList();
+    final genres = band.genres
+        .map(
+          (code) =>
+              concertGenreLabel(code, genreCustomName: band.genreCustomName),
+        )
+        .nonNulls
+        .toList();
     return ListView(
       // Figma: 상단 바 아래 4, 좌우 20.
       padding: const EdgeInsets.fromLTRB(
@@ -251,7 +257,7 @@ class _ProfileNotice extends StatelessWidget {
         child: Row(
           spacing: AppSpacing.x2,
           children: [
-            // Figma: 이름표 #858586 → 가장 가까운 의미 색, 값 #0B0B0C = gray800.
+            // 라이트 시안의 이름표는 보조 글자색, 값은 안내문 전경색을 쓴다.
             Text(
               label,
               style: textStyles.caption1Regular.copyWith(
@@ -264,7 +270,7 @@ class _ProfileNotice extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: textStyles.caption1SemiBold.copyWith(
-                  color: colors.gray800,
+                  color: colors.infoForeground,
                 ),
               ),
             ),

@@ -49,7 +49,7 @@
 		<string>kakaokompassauth</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>프로필 사진을 찍으려면 카메라 접근이 필요해요.</string>
+	<string>프로필 사진을 찍거나 공연 입장권의 QR 코드를 스캔할 때 카메라를 사용해요.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>프로필 사진을 고르려면 사진 보관함 접근이 필요해요.</string>
 	<key>LSRequiresIPhoneOS</key>
@@ -84,6 +84,10 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
 	</array>
 </dict>
 </plist>

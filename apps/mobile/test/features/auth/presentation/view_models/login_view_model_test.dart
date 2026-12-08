@@ -119,7 +119,11 @@ void main() {
 
     expect(
       container.read(sessionProvider).value,
-      const Session(accessToken: 'a', refreshToken: 'r'),
+      const Session(
+        accessToken: 'a',
+        refreshToken: 'r',
+        provider: SocialProvider.kakao,
+      ),
     );
     final state = container.read(loginViewModelProvider);
     expect(state.pending, isNull);

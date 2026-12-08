@@ -14,12 +14,15 @@ import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/show/show_lineup_item.dart';
 
 class _ControlledRepository implements LineupRepository {
+  bool editingEnabled = true;
+
   @override
-  bool supportsEditing(int concertId, {int? bandId}) => true;
+  bool supportsEditing(int concertId, {int? bandId}) => editingEnabled;
 
   final lineups = <Completer<Lineup>>[];
   final setlists = <Completer<BandSetlist>>[];
   final searches = <Completer<List<LineupSong>>>[];
+  final searchKeywords = <String>[];
 
   @override
   Future<Lineup> getLineup(int concertId) {
@@ -37,6 +40,7 @@ class _ControlledRepository implements LineupRepository {
 
   @override
   Future<List<LineupSong>> searchSongs(String keyword) {
+    searchKeywords.add(keyword);
     final request = Completer<List<LineupSong>>();
     searches.add(request);
     return request.future;
@@ -114,14 +118,13 @@ Future<void> _submitSearch(WidgetTester tester) async {
 
 void main() {
   testWidgets('조회 전용 라인업은 서버 순번과 미정 팀을 표시하고 편집 동작을 노출하지 않는다', (tester) async {
-    final repository = _ControlledRepository();
+    final repository = _ControlledRepository()..editingEnabled = false;
     var opens = 0;
     await _open(
       tester,
       repository,
       LineupView(
         concertId: 5,
-        readOnly: true,
         onOpenSetlist: (_) async {
           opens++;
         },
@@ -160,6 +163,42 @@ void main() {
     expect(find.byKey(LineupView.positionKey(0)), findsNothing);
     await tester.tap(card);
     expect(opens, 0);
+  });
+
+  testWidgets('각 밴드 카드의 ETC 자리에 그 밴드가 입력한 장르를 보인다', (tester) async {
+    final repository = _ControlledRepository();
+    await _open(
+      tester,
+      repository,
+      LineupView(concertId: 5, onOpenSetlist: (_) async {}),
+    );
+    final bands = [
+      _band.copyWith(genres: ['ROCK', 'ETC'], genreCustomName: ' 슈게이즈 '),
+      _band.copyWith(
+        bandId: 18,
+        genres: ['ETC', 'POP'],
+        genreCustomName: '시티팝',
+      ),
+    ];
+    repository.lineups.single.complete(
+      Lineup(
+        teams: [
+          for (final (index, band) in bands.indexed)
+            _team.copyWith(
+              concertTeamId: index + 1,
+              lineupOrder: index + 1,
+              band: band,
+            ),
+        ],
+        emptySlotCount: 0,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final cards = tester.widgetList<ShowLineupItem>(
+      find.byType(ShowLineupItem),
+    );
+    expect(cards.map((card) => card.details.first), ['록, 슈게이즈', '시티팝, 팝']);
   });
 
   for (final empty in [true, false]) {
@@ -313,6 +352,25 @@ void main() {
       },
     );
   }
+
+  testWidgets('검색창은 UTF-16 길이 50 안에서 온전한 검색어만 보낸다', (tester) async {
+    final repository = _ControlledRepository();
+    await _openSearch(tester, repository);
+    final query = find.byKey(SongAddSheet.queryKey);
+    for (final (input, expected) in [
+      ('  ${'한' * 49}A  ', '${'한' * 49}A'),
+      ('A' * 51, 'A' * 50),
+      ('🎵' * 26, '🎵' * 25),
+      ('${'한' * 49}🎵끝', '한' * 49),
+      ('${'가' * 48}🎵끝', '${'가' * 48}🎵'),
+    ]) {
+      await tester.enterText(query, input);
+      await _submitSearch(tester);
+      expect(repository.searchKeywords.last, expected);
+      repository.searches.last.complete([]);
+      await tester.pumpAndSettle();
+    }
+  });
 
   testWidgets('failed search can still add the entered original to the draft', (
     tester,

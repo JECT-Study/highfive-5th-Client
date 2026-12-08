@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/app/dev_home_demo.dart';
 import 'package:highfive/app/env.dart';
+import 'package:highfive/app/live_home_operations_section.dart';
 import 'package:highfive/app/main_shell.dart';
 import 'package:highfive/app/providers.dart';
 import 'package:highfive/app/router.dart';
@@ -22,6 +23,10 @@ import 'package:highfive/features/entry/presentation/view_models/onsite_applicat
 import 'package:highfive/features/entry/presentation/views/entry_demo_view.dart';
 import 'package:highfive/features/entry/presentation/views/onsite_application_view.dart';
 import 'package:highfive/features/home/models/home_show_phase.dart';
+import 'package:highfive/features/home/presentation/providers/home_providers.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_my_concerts_repository.dart';
+import 'package:highfive/features/performances/presentation/providers/my_concerts_providers.dart';
 import 'package:highfive/features/home/presentation/widgets/home_concert_card.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_bottom_nav_bar.dart';
@@ -71,11 +76,27 @@ Future<ProviderContainer> start(
   WidgetTester tester, {
   Flavor flavor = Flavor.dev,
   Session? session,
+  bool useConcertMock = true,
   String location = AppRoutes.devHome,
 }) async {
   final container = ProviderContainer(
     overrides: [
-      appEnvProvider.overrideWithValue(AppEnv.forFlavorName(flavor.name)),
+      appEnvProvider.overrideWithValue(
+        AppEnv(
+          flavor: flavor,
+          concertMockEnabled: useConcertMock,
+          apiBaseUrl: '',
+          kakaoNativeAppKey: '',
+          googleIosClientId: '',
+          googleServerClientId: '',
+        ),
+      ),
+      myConcertsRepositoryProvider.overrideWithValue(
+        FakeMyConcertsRepository(FakeConcertRepository(), concertIds: const []),
+      ),
+      homeRecruitPostRepositoryProvider.overrideWithValue(
+        FakeRecruitPostListRepository(),
+      ),
       sessionExpiryProvider.overrideWithValue(SessionExpiry()),
       sessionProvider.overrideWith(() => _Session(session)),
       recruitPostListRepositoryProvider.overrideWithValue(
@@ -267,10 +288,13 @@ void main() {
   });
 
   for (final flavor in Flavor.values) {
-    testWidgets('$flavor 일반 홈은 인증을 유지하고 합성 카드는 dev 홈에만 나타난다', (tester) async {
+    testWidgets('$flavor 일반 홈은 인증을 유지하고 합성 카드는 dev 프리뷰에서만 나타난다', (
+      tester,
+    ) async {
       final container = await start(
         tester,
         flavor: flavor,
+        useConcertMock: false,
         session: const Session(accessToken: 'synthetic-home'),
         location: AppRoutes.home,
       );
@@ -278,10 +302,8 @@ void main() {
       await tap(tester, shellTab(1));
       await tap(tester, shellTab(1));
       await tap(tester, shellTab(0));
-      expect(
-        find.byType(HomeConcertCard),
-        flavor == Flavor.dev ? findsOneWidget : findsNothing,
-      );
+      expect(find.byType(DevHomeDemo), findsNothing);
+      expect(find.byType(LiveHomeOperationsSection), findsOneWidget);
       container.read(routerProvider).go(AppRoutes.devHome);
       await tester.pumpAndSettle();
       expect(

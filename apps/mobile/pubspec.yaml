@@ -29,6 +29,10 @@ dependencies:
   url_launcher: ^6.3.3
   stomp_dart_client: ^3.0.1
   share_plus: ^13.3.1
+  package_info_plus: ^10.2.2
+  firebase_core: ^4.0.0
+  firebase_messaging: ^16.7.0
+  mobile_scanner: ^7.5.0
 
 dev_dependencies:
   flutter_test:
@@ -48,8 +52,14 @@ flutter:
   assets:
     - shorebird.yaml
     - assets/icons/
+    - assets/brand/
   # Pretendard 1.3.9 (SIL OFL 1.1, assets/fonts/pretendard/LICENSE.txt). 디자인에 쓰는 굵기만 넣는다.
   fonts:
+    # 시작 모션의 고정 워드마크 다섯 글자만 포함한 Noto Sans KR Bold (SIL OFL 1.1).
+    - family: HighfiveWordmark
+      fonts:
+        - asset: assets/fonts/highfive-wordmark/HighfiveWordmark.otf
+          weight: 700
     - family: Pretendard
       fonts:
         - asset: assets/fonts/pretendard/Pretendard-Regular.otf

@@ -3,7 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 /// Figma Icon 컴포넌트 (`와이어프레임 New/컴포넌트` → Icon → IconList24 · IconList20 등).
 /// 파일은 `assets/icons/`. 주석은 Figma 레이어 이름이다. 이름 뒤 숫자(add20)는 20 크기 목록의 아이콘.
-/// Figma에서 여러 조각으로 그려진 아이콘(menu, bell, camera 등)은 아직 없다. 쓸 때 Figma에서 SVG로 내보내 추가한다.
+/// Figma에서 여러 조각으로 그려진 아이콘(menu 등)은 아직 없다. 쓸 때 Figma에서 SVG로 내보내 추가한다.
 enum AppIcons {
   home('assets/icons/home.svg'), // Icon: home
   search('assets/icons/search.svg'), // search
@@ -23,10 +23,12 @@ enum AppIcons {
   close('assets/icons/close.svg'), // Cancle
   send('assets/icons/send.svg'), // Icon:send
   settings('assets/icons/settings.svg'), // icons:settings
+  bell('assets/icons/bell.svg'), // Icon:bell (홈 상단·알림 비어있음 43.2·알림 허용 팝업)
   arrowBack('assets/icons/arrow_back.svg'), // arrow
   ticket('assets/icons/ticket.svg'), // ticket
   add('assets/icons/add.svg'), // add24
   share('assets/icons/share.svg'), // share
+  play('assets/icons/play.svg'), // play (Weight=Fill, 영상 썸네일)
   closeCircle(
     'assets/icons/close_circle.svg',
     keepsOwnColors: true,
@@ -55,6 +57,9 @@ enum AppIcons {
     'assets/icons/empty_menu_search.svg',
   ), // boxicons:menu-search (64)
   emptySearchX('assets/icons/empty_search_x.svg'), // boxicons:search-x (64)
+  emptyBookmark(
+    'assets/icons/empty_bookmark.svg',
+  ), // Icon:bookmark (64, 저장한 공고 없음)
   heart('assets/icons/heart.svg'), // 피드 카드 하트 (18, 꺼짐)
   heartFill('assets/icons/heart_fill.svg'), // 피드 카드 하트 (18, 눌림)
   comment('assets/icons/comment.svg'), // 피드 카드 댓글 (16)

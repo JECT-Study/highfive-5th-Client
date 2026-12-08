@@ -226,6 +226,37 @@ void main() {
     expect(find.byType(ConcertBandProfileView), findsNothing);
   });
 
+  for (final (codes, customName, expected) in [
+    (['POP', 'ETC', 'UNKNOWN'], ' 드림팝 ', ['팝', '드림팝']),
+    (['ETC'], '  ', ['기타']),
+    (['ETC'], null, ['기타']),
+    (['PUNK'], '드림팝', ['펑크']),
+  ]) {
+    testWidgets('참여 밴드 프로필 장르 $codes · "$customName" → $expected', (
+      tester,
+    ) async {
+      final band = FakeConcertParticipantsRepository.sample.last.copyWith(
+        genres: codes,
+        genreCustomName: customName,
+      );
+      await _mount(
+        tester,
+        location: AppRoutes.showBandOf('12', '${band.bandId}'),
+        participants: FakeConcertParticipantsRepository(
+          participants: {
+            12: [band],
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final metadata = tester.widgetList<ShowMetaText>(
+        find.byType(ShowMetaText),
+      );
+      expect(metadata.first.items, expected);
+    });
+  }
+
   testWidgets('직접 연 프로필은 닫으면 공연 정보로 이동한다', (tester) async {
     final router = await _mount(
       tester,

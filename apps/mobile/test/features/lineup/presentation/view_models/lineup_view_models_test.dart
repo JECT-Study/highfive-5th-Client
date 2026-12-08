@@ -333,7 +333,7 @@ void main() {
 
   test('409 message precedes refresh and survives refresh failure', () async {
     final repository = _Repository()
-      ..saveError = const ApiException(statusCode: 409);
+      ..saveError = const ApiException(statusCode: 409, code: 'CONCERT_014');
     final container = _container(repository);
     container.listen(lineupProvider(1), (_, _) {});
     final initial = await container.read(lineupProvider(1).future);
@@ -355,6 +355,26 @@ void main() {
     repository.loadGate = null;
     container.read(lineupProvider(1).notifier).retry();
     await container.read(lineupProvider(1).future);
+  });
+
+  test('순서 저장 권한이 없어지면 이전 목록을 숨기고 새 권한으로 다시 조회한다', () async {
+    const forbidden = ApiException(statusCode: 403, code: 'AUTH_005');
+    final repository = _Repository()..saveError = forbidden;
+    final container = _container(repository);
+    container.listen(lineupProvider(1), (_, _) {});
+    await container.read(lineupProvider(1).future);
+    repository.loadGate = Completer<Lineup>();
+    final started = repository.lineupLoadStarted = Completer<void>();
+    final notifier = container.read(lineupProvider(1).notifier);
+    final pending = notifier.reorder(0, 1);
+    await started.future;
+    expect(container.read(lineupProvider(1)).error, same(forbidden));
+    await notifier.reorder(0, 1);
+    repository.loadGate!.completeError(forbidden);
+    await pending;
+    expect(repository.orders, hasLength(1));
+    expect(repository.lineupLoads, 2);
+    expect(container.read(lineupProvider(1)).hasError, isTrue);
   });
 
   test('setlist load failure retries and canEdit blocks writes', () async {

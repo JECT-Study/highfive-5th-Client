@@ -10,7 +10,7 @@ enum ConcertGenre {
   pop('POP', '팝'),
   jazz('JAZZ', '재즈'),
 
-  /// 서버가 직접 입력 값(`customGenre`)을 아직 받지 않아 코드만 보낸다 (Notion 명세 [합의 필요], JECT-252).
+  /// 직접입력 코드는 장르명(`genreCustomName`)과 함께 보낸다.
   etc('ETC', '직접입력');
 
   const ConcertGenre(this.code, this.label);

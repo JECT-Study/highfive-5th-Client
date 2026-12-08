@@ -24,11 +24,11 @@ import '../widgets/concert_management_feedback.dart';
 import '../widgets/recruit_post_load_sheet.dart';
 
 /// 합동공연 페이지 안의 탭. 경로를 나누지 않고 화면 상태로 둔다 (docs/mobile-architecture.md 11절).
-/// Figma의 `티켓 관리` 탭은 티켓 기능에서 값을 더한다.
 enum ConcertPageTab {
   info('정보'),
   feed('피드'),
-  schedule('일정');
+  schedule('일정'),
+  tickets('티켓 관리');
 
   const ConcertPageTab(this.label);
 
@@ -48,12 +48,17 @@ class ConcertDetailView extends ConsumerStatefulWidget {
     required this.onEdit,
     this.onDeleted,
     this.onBandTap,
+    this.chatAction,
     this.onViewLineup,
     this.onCreateRecruitPost,
     this.onEditRecruitPost,
     this.onViewRecruitPost,
     this.feedTabBuilder,
     this.onWriteFeedPost,
+    this.scheduleTabBuilder,
+    this.onAddSchedule,
+    this.ticketTabBuilder,
+    this.initialTab = ConcertPageTab.info,
     this.clock,
   });
 
@@ -65,6 +70,9 @@ class ConcertDetailView extends ConsumerStatefulWidget {
   /// 공연 정보 수정 화면으로 간다. 라우트 표에 수정 화면이 없으면 null이고, 정보 수정 버튼은 비활성이다.
   final VoidCallback? onEdit;
   final ValueChanged<int>? onBandTap;
+
+  /// 참여 권한이 확인된 공연 페이지에만 표시하는 채팅 바로가기.
+  final Widget? chatAction;
   final VoidCallback? onViewLineup;
 
   /// 모집 공고 작성 화면을 열고, 닫힐 때 끝나는 Future를 돌려준다. 라우트 표에 작성 화면이 없으면 null이고,
@@ -84,6 +92,19 @@ class ConcertDetailView extends ConsumerStatefulWidget {
   /// 피드 글쓰기 화면을 연다. null이면 피드 탭에 글쓰기 버튼을 보이지 않는다.
   final VoidCallback? onWriteFeedPost;
 
+  /// 일정 탭 내용(sliver). 일정 기능이 채운다 (공연 기능은 일정을 import하지 않는다).
+  /// null이면 "일정은 준비 중이에요"를 보인다.
+  final Widget Function(ConcertDetail concert)? scheduleTabBuilder;
+
+  /// 일정 등록 화면을 연다. null이면 일정 탭에 일정 등록 버튼을 보이지 않는다.
+  final VoidCallback? onAddSchedule;
+
+  /// 현재 공연의 티켓 관리 화면. 예시 공연에는 실제 티켓 요청을 연결하지 않는다.
+  final Widget Function(ConcertDetail concert)? ticketTabBuilder;
+
+  /// 홈의 티켓 관리 바로가기에서 들어오면 티켓 탭을 먼저 연다.
+  final ConcertPageTab initialTab;
+
   /// 지금 시각(D-day 기준). 없으면 기기 시각이다. 테스트·골든에서 날짜를 정할 때만 넘긴다.
   final DateTime Function()? clock;
 
@@ -91,13 +112,14 @@ class ConcertDetailView extends ConsumerStatefulWidget {
   static const notFoundKey = ValueKey('concertDetail_notFound');
   static const failureKey = ValueKey('concertDetail_failure');
   static const writeFeedPostKey = ValueKey('concertDetail_writeFeedPost');
+  static const addScheduleKey = ValueKey('concertDetail_addSchedule');
 
   @override
   ConsumerState<ConcertDetailView> createState() => _ConcertDetailViewState();
 }
 
 class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
-  var _tab = ConcertPageTab.info;
+  late var _tab = widget.initialTab;
 
   /// 다시 시도로 보낸 요청의 결과를 기다리는 중. 자동 재시도 대기와 상태 값이 같아 화면이 따로 기억한다.
   var _retrying = false;
@@ -108,38 +130,47 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
   @override
   Widget build(BuildContext context) {
     final concertId = widget.concertId;
-    return Scaffold(
-      // Figma 오른쪽 메시지 아이콘(대표자 채팅)은 열 채팅방을 알려 주는 명세가 없어 아직 두지 않는다.
-      appBar: AppTopBar(
-        title: '합동 공연',
-        leading: AppIconButton(
-          icon: const AppIcon(AppIcons.arrowBack),
-          tooltip: '뒤로',
-          onPressed: widget.onBack,
-        ),
-      ),
-      // Figma 1372:9547 오른쪽 아래 "글쓰기". 피드 탭에서만 보인다.
-      floatingActionButton:
-          _tab == ConcertPageTab.feed && widget.onWriteFeedPost != null
-          ? AppButton(
-              key: ConcertDetailView.writeFeedPostKey,
-              label: '글쓰기',
-              size: AppButtonSize.floating,
-              icon: const AppIcon(AppIcons.add),
-              onPressed: widget.onWriteFeedPost,
-            )
-          : null,
-      body: concertId == null
-          ? _notFound()
-          : ConcertManagementFeedback(
-              key: ValueKey(concertId),
-              concertId: concertId,
-              onDeleted: widget.onDeleted ?? widget.onBack,
-              onUnavailable: widget.onBack,
-              child: _body(concertId),
-            ),
+    if (concertId == null) return _scaffold(_notFound());
+    return ConcertManagementFeedback(
+      key: ValueKey(concertId),
+      concertId: concertId,
+      onDeleted: widget.onDeleted ?? widget.onBack,
+      onUnavailable: widget.onBack,
+      child: _body(concertId),
     );
   }
+
+  Widget _scaffold(Widget body, {Widget? chatAction}) => Scaffold(
+    appBar: AppTopBar(
+      title: '합동 공연',
+      trailing: chatAction,
+      leading: AppIconButton(
+        icon: const AppIcon(AppIcons.arrowBack),
+        tooltip: '뒤로',
+        onPressed: widget.onBack,
+      ),
+    ),
+    // Figma 1372:5818 오른쪽 아래 "일정 등록". 일정 탭에서만 보인다.
+    floatingActionButton: switch (_tab) {
+      // Figma 1372:9547 오른쪽 아래 "글쓰기". 피드 탭에서만 보인다.
+      ConcertPageTab.feed when widget.onWriteFeedPost != null => AppButton(
+        key: ConcertDetailView.writeFeedPostKey,
+        label: '글쓰기',
+        size: AppButtonSize.floating,
+        icon: const AppIcon(AppIcons.add),
+        onPressed: widget.onWriteFeedPost,
+      ),
+      ConcertPageTab.schedule when widget.onAddSchedule != null => AppButton(
+        key: ConcertDetailView.addScheduleKey,
+        label: '일정 등록',
+        size: AppButtonSize.floating,
+        icon: const AppIcon(AppIcons.add),
+        onPressed: widget.onAddSchedule,
+      ),
+      _ => null,
+    },
+    body: body,
+  );
 
   Widget _body(int concertId) {
     final detailProvider = concertDetailProvider(concertId);
@@ -155,31 +186,35 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
     });
     final detail = ref.watch(detailProvider);
     // 없는 공연·참여하지 않은 공연은 이전 값이 있어도 더 보여 주지 않는다 (삭제·빼기 뒤 다시 불러온 경우).
-    if (_isForbidden(detail.error)) return _forbidden();
-    if (_isNotFound(detail.error)) return _notFound();
+    if (_isForbidden(detail.error)) return _scaffold(_forbidden());
+    if (_isNotFound(detail.error)) return _scaffold(_notFound());
     if (detail.hasError) {
       // 자동 재시도를 기다리는 동안과 갱신이 실패한 뒤에도 이전 값 대신 실패를 알리고 다시 시도하게 한다.
-      return ErrorView(
-        key: ConcertDetailView.failureKey,
-        message: '공연 정보를 불러오지 못했어요. 다시 시도해 주세요.',
-        actionLabel: '다시 시도',
-        loading: _retrying,
-        onAction: () {
-          setState(() => _retrying = true);
-          ref.invalidate(detailProvider);
-        },
+      return _scaffold(
+        ErrorView(
+          key: ConcertDetailView.failureKey,
+          message: '공연 정보를 불러오지 못했어요. 다시 시도해 주세요.',
+          actionLabel: '다시 시도',
+          loading: _retrying,
+          onAction: () {
+            setState(() => _retrying = true);
+            ref.invalidate(detailProvider);
+          },
+        ),
       );
     }
     final concert = detail.value;
-    if (concert == null || detail.isReloading) return const LoadingView();
-    if (concert.myBandIds.isEmpty) return _forbidden();
+    if (concert == null || detail.isReloading) {
+      return _scaffold(const LoadingView());
+    }
+    if (concert.myBandIds.isEmpty) return _scaffold(_forbidden());
     // 참여 밴드 조회도 같은 접근 규칙(참여 팀 멤버)을 따른다. 403·404면 이전 목록이 있어도 내용을 막는다.
     final participantsError = ref
         .watch(concertParticipantsProvider(concertId))
         .error;
-    if (_isForbidden(participantsError)) return _forbidden();
-    if (_isNotFound(participantsError)) return _notFound();
-    return _page(concert);
+    if (_isForbidden(participantsError)) return _scaffold(_forbidden());
+    if (_isNotFound(participantsError)) return _scaffold(_notFound());
+    return _scaffold(_page(concert), chatAction: widget.chatAction);
   }
 
   /// 공연 정보 불러오기 시트를 거쳐 공고 작성 또는 공연 정보 수정으로 간다 (Figma 1372:4560).
@@ -292,6 +327,12 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
   );
 
   Widget _page(ConcertDetail concert) {
+    final tabs = [
+      for (final tab in ConcertPageTab.values)
+        if (tab != ConcertPageTab.tickets || widget.ticketTabBuilder != null)
+          tab,
+    ];
+    final selected = tabs.contains(_tab) ? _tab : ConcertPageTab.info;
     return CustomScrollView(
       slivers: [
         SliverPadding(
@@ -312,15 +353,14 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
         ),
         SliverToBoxAdapter(
           child: AppTabList(
-            labels: [for (final tab in ConcertPageTab.values) tab.label],
-            selectedIndex: _tab.index,
-            onSelected: (index) =>
-                setState(() => _tab = ConcertPageTab.values[index]),
+            labels: [for (final tab in tabs) tab.label],
+            selectedIndex: tabs.indexOf(selected),
+            onSelected: (index) => setState(() => _tab = tabs[index]),
           ),
         ),
         // 탭 왕복 중에도 진행 중인 재시도의 비활성 상태를 보존한다.
         SliverVisibility(
-          visible: _tab == ConcertPageTab.info,
+          visible: selected == ConcertPageTab.info,
           maintainState: true,
           sliver: SliverSafeArea(
             top: false,
@@ -357,7 +397,7 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
           ),
         ),
         // 피드·일정 탭의 내용은 피드·일정 기능(리자 담당)이 채운다.
-        ...switch (_tab) {
+        ...switch (selected) {
           ConcertPageTab.info => const <Widget>[],
           ConcertPageTab.feed => [
             SliverSafeArea(
@@ -370,13 +410,23 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
                   ),
             ),
           ],
-          ConcertPageTab.schedule => const [
+          ConcertPageTab.tickets => [
             SliverSafeArea(
               top: false,
-              sliver: SliverFillRemaining(
-                hasScrollBody: false,
-                child: EmptyView(message: '일정은 준비 중이에요'),
+              sliver: SliverToBoxAdapter(
+                child: widget.ticketTabBuilder?.call(concert),
               ),
+            ),
+          ],
+          ConcertPageTab.schedule => [
+            SliverSafeArea(
+              top: false,
+              sliver:
+                  widget.scheduleTabBuilder?.call(concert) ??
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: EmptyView(message: '일정은 준비 중이에요'),
+                  ),
             ),
           ],
         },

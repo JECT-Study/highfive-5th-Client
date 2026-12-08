@@ -70,6 +70,8 @@ Future<void> _pump(
   Widget Function(ConcertDetail concert)? feedTabBuilder,
   VoidCallback? onWriteFeedPost,
   VoidCallback? onViewLineup,
+  Widget Function(ConcertDetail concert)? scheduleTabBuilder,
+  VoidCallback? onAddSchedule,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -97,6 +99,8 @@ Future<void> _pump(
           feedTabBuilder: feedTabBuilder,
           onWriteFeedPost: onWriteFeedPost,
           onViewLineup: onViewLineup,
+          scheduleTabBuilder: scheduleTabBuilder,
+          onAddSchedule: onAddSchedule,
           clock: () => DateTime(2026, 11, 28),
         ),
       ),
@@ -118,14 +122,46 @@ Finder _tab(ConcertPageTab tab) => find
     .at(tab.index);
 
 void main() {
+  testWidgets('일정 탭은 일정 기능이 준 내용을 보이고, 그 탭에서만 일정 등록 버튼을 띄운다', (tester) async {
+    const tabKey = ValueKey('scheduleTab');
+    var added = 0;
+    await _pump(
+      tester,
+      scheduleTabBuilder: (concert) =>
+          const SliverToBoxAdapter(child: SizedBox(key: tabKey, height: 10)),
+      onAddSchedule: () => added++,
+    );
+    expect(find.byKey(ConcertDetailView.addScheduleKey), findsNothing);
+
+    await tester.tap(_tab(ConcertPageTab.schedule));
+    // 떠 있는 버튼이 나타나는 애니메이션이 끝나야 눌린다.
+    await tester.pumpAndSettle();
+    expect(find.byKey(tabKey), findsOneWidget);
+    await tester.tap(find.byKey(ConcertDetailView.addScheduleKey));
+    expect(added, 1);
+
+    await tester.tap(_tab(ConcertPageTab.feed));
+    await tester.pumpAndSettle();
+    expect(find.byKey(tabKey), findsNothing);
+    expect(find.byKey(ConcertDetailView.addScheduleKey), findsNothing);
+  });
+
+  testWidgets('일정 등록 화면이 없으면 일정 탭에 버튼을 띄우지 않는다', (tester) async {
+    await _pump(tester);
+    await tester.tap(_tab(ConcertPageTab.schedule));
+    await tester.pump();
+    expect(find.byKey(ConcertDetailView.addScheduleKey), findsNothing);
+  });
+
   testWidgets('참여자는 머리·탭과 정보 탭의 공연 정보·참여 밴드를 본다', (tester) async {
     await _pump(tester);
 
     expect(find.byType(ConcertPageHeader), findsOneWidget);
-    expect(
-      tester.widget<AppTabList>(find.byType(AppTabList)).labels,
-      hasLength(ConcertPageTab.values.length),
-    );
+    expect(tester.widget<AppTabList>(find.byType(AppTabList)).labels, [
+      ConcertPageTab.info.label,
+      ConcertPageTab.feed.label,
+      ConcertPageTab.schedule.label,
+    ]);
     expect(find.byType(ConcertInfoTab), findsOneWidget);
     expect(
       tester

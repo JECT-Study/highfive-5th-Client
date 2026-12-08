@@ -24,10 +24,11 @@ import 'package:highfive/features/chat/presentation/widgets/chat_status.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/core/network/session_expiry.dart';
+import 'package:highfive/features/my_page/presentation/views/settings_view.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
-import 'package:highfive/features/performances/data/repositories/my_concerts_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_my_concerts_repository.dart';
 import 'package:highfive/features/performances/presentation/providers/my_concerts_providers.dart';
 import 'package:highfive/features/performances/presentation/views/concert_detail_view.dart';
 import 'package:highfive/features/performances/models/host_band.dart';
@@ -39,16 +40,21 @@ import 'package:highfive/features/recruitments/models/recruit_post_detail.dart';
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
 import 'package:highfive/features/recruitments/presentation/views/recruit_post_detail_view.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_dialog.dart';
 import 'package:highfive/shared/widgets/app_bottom_nav_bar.dart';
 import 'package:highfive/shared/widgets/app_tab_list.dart';
+import 'package:highfive/shared/widgets/message/post_link_bar.dart';
 
 import '../features/chat/data/chat_api_stub.dart';
 import '../helpers/recruit_post_detail_sample.dart';
 
 class _Posts extends Fake implements RecruitPostRepository {
+  _Posts({this.mine = false});
+  final bool mine;
+
   @override
   Future<RecruitPostDetail> fetchDetail(int id) async =>
-      recruitPostDetailSample(recruitPostId: id);
+      recruitPostDetailSample(recruitPostId: id, mine: mine);
 }
 
 class _Session extends SessionViewModel {
@@ -161,6 +167,64 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('직접 연 문의방에서 연결된 공고를 보고 같은 방과 메시지함으로 돌아간다', (tester) async {
+    const postId = 41;
+    final api = ChatApiStub()
+      ..reply('GET /api/v1/chat-rooms', {'content': [], 'hasNext': false})
+      ..reply('GET /api/v1/chat-rooms/3', {
+        ...chatDetailJson(),
+        'recruitPostId': postId,
+      })
+      ..reply('GET /api/v1/chat-rooms/3/messages', chatPageJson([]));
+    final container = await startRemote(
+      tester,
+      api,
+      overrides: [recruitPostRepositoryProvider.overrideWithValue(_Posts())],
+    );
+    final router = container.read(routerProvider);
+    final room = AppRoutes.chatRoomOf('3');
+    router.go(room);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(PostLinkBar));
+    await tester.pumpAndSettle();
+    expect(router.state.matchedLocation, AppRoutes.recruitDetailOf('$postId'));
+    expect(
+      tester
+          .widget<RecruitPostDetailView>(find.byType(RecruitPostDetailView))
+          .recruitPostId,
+      postId,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(router.state.matchedLocation, room);
+    expect(tester.widget<ChatRoomView>(find.byType(ChatRoomView)).roomId, '3');
+    await tester.tap(find.byTooltip('뒤로'));
+    await tester.pumpAndSettle();
+    expect(router.state.matchedLocation, AppRoutes.chat);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final postId in [null, 0, -1]) {
+    testWidgets('문의방의 공고 번호가 $postId 이면 공고 이동을 제공하지 않는다', (tester) async {
+      final api = ChatApiStub()
+        ..reply('GET /api/v1/chat-rooms', {'content': [], 'hasNext': false})
+        ..reply('GET /api/v1/chat-rooms/3', {
+          ...chatDetailJson(),
+          'recruitPostId': postId,
+        })
+        ..reply('GET /api/v1/chat-rooms/3/messages', chatPageJson([]));
+      final container = await startRemote(tester, api);
+      final router = container.read(routerProvider)
+        ..go(AppRoutes.chatRoomOf('3'));
+      await tester.pumpAndSettle();
+      final link = tester.widget<PostLinkBar>(find.byType(PostLinkBar));
+      expect(link.showAction, isFalse);
+      expect(link.onTap, isNull);
+      expect(router.state.matchedLocation, AppRoutes.chatRoomOf('3'));
+    });
+  }
+
   for (final systemBack in [false, true]) {
     testWidgets('공고에서 연 문의방은 ${systemBack ? '시스템' : '앱바'} 뒤로 가면 같은 공고로 돌아간다', (
       tester,
@@ -191,8 +255,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(RecruitPostDetailView.inquireKey));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(HostBandPickerSheet.nextKey));
-      await tester.pumpAndSettle();
+      expect(find.byKey(HostBandPickerSheet.nextKey), findsNothing);
       expect(
         tester.widget<ChatRoomView>(find.byType(ChatRoomView)).roomId,
         '3',
@@ -264,6 +327,62 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('내 공고에서 열 때마다 기존 메시지함의 받은 문의 탭을 선택한다', (tester) async {
+    const inbox = 'GET /api/v1/chat-rooms';
+    final api = ChatApiStub()..reply(inbox, {'content': [], 'hasNext': false});
+    final container = await startRemote(
+      tester,
+      api,
+      overrides: [
+        recruitPostRepositoryProvider.overrideWithValue(_Posts(mine: true)),
+      ],
+    );
+    final router = container.read(routerProvider)..go(AppRoutes.chat);
+    await tester.pumpAndSettle();
+    for (final id in ['5', '9']) {
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(AppTabList),
+              matching: find.byType(InkWell),
+            )
+            .at(ChatInboxTab.sent.index),
+      );
+      await tester.pumpAndSettle();
+      expect(api.requestsTo(inbox).last.queryParameters['tab'], 'SENT');
+      unawaited(router.push<void>(AppRoutes.recruitDetailOf(id)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(RecruitPostDetailView.inquiriesKey));
+      await tester.pumpAndSettle();
+      expect(router.state.matchedLocation, AppRoutes.chat);
+      expect(
+        tester.widget<AppTabList>(find.byType(AppTabList)).selectedIndex,
+        ChatInboxTab.received.index,
+      );
+      final query = api.requestsTo(inbox).last.queryParameters;
+      expect(query['tab'], 'RECEIVED');
+      expect(query.containsKey('recruitPostId'), isFalse);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('받은 문의함 주소로 처음 들어가면 처음부터 받은 문의만 조회한다', (tester) async {
+    const inbox = 'GET /api/v1/chat-rooms';
+    final api = ChatApiStub()..reply(inbox, {'content': [], 'hasNext': false});
+    final container = await startRemote(tester, api);
+    container.read(routerProvider).go(AppRoutes.chatReceived);
+    await tester.pumpAndSettle();
+    expect(
+      api.requestsTo(inbox).map((request) => request.queryParameters['tab']),
+      ['RECEIVED'],
+    );
+    expect(
+      tester.widget<AppTabList>(find.byType(AppTabList)).selectedIndex,
+      ChatInboxTab.received.index,
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('늦게 도착한 받은 문의가 현재 보낸 문의 탭을 덮지 않는다', (tester) async {
     const inbox = 'GET /api/v1/chat-rooms';
@@ -485,7 +604,10 @@ void main() {
           sessionProvider.overrideWith(_Session.new),
           sessionExpiryProvider.overrideWithValue(SessionExpiry()),
           myConcertsRepositoryProvider.overrideWithValue(
-            UnavailableMyConcertsRepository(),
+            FakeMyConcertsRepository(
+              FakeConcertRepository(),
+              concertIds: const [],
+            ),
           ),
         ],
         child: const HighfiveApp(),
@@ -521,6 +643,10 @@ void main() {
       tester.widget<ChatRoomView>(find.byType(ChatRoomView)).roomId,
       roomId,
     );
+    expect(
+      tester.widget<PostLinkBar>(find.byType(PostLinkBar)).showAction,
+      isFalse,
+    );
     expect(find.byType(TextField), findsOneWidget);
     expect(find.byType(AppBottomNavBar), findsNothing);
     final host = container
@@ -543,9 +669,20 @@ void main() {
     await tester.tap(find.byTooltip('뒤로'));
     await tester.pumpAndSettle();
     expect(find.byType(ChatRoomView), findsOneWidget);
-    container.read(routerProvider).go(AppRoutes.my);
+    // 로그아웃은 설정에만 있다. 확인 팝업의 로그아웃을 누르는 순간 채팅을 막는다.
+    container.read(routerProvider).push(AppRoutes.settings);
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(OutlinedButton));
+    await tester.scrollUntilVisible(find.byKey(SettingsView.signOutKey), 100);
+    await tester.tap(find.byKey(SettingsView.signOutKey));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(AppDialog),
+            matching: find.byType(AppButton),
+          )
+          .last,
+    );
     expect(container.read(sessionProvider).value, isNotNull);
     await expectLater(old.send(roomId, 'late'), throwsA(isA<ChatException>()));
     (container.read(sessionProvider.notifier) as _Session).logoutGate

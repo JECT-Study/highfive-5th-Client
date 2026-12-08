@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:math' show max;
 
 import '../../../../core/error/app_exception.dart';
 import '../../../../core/network/session_expiry.dart';
@@ -17,6 +18,10 @@ import 'chat_dto_mapper.dart';
 import 'chat_realtime.dart';
 import 'chat_repository.dart';
 
+class _BandInquiryCancelled implements Exception {
+  const _BandInquiryCancelled();
+}
+
 /// 실서버 채팅 저장소 (docs/api/chat.md). 로그인 세션마다 하나 만들고 세션이 끝나면 [dispose]한다.
 ///
 /// - 조회·보내기·수락·거절은 REST, 새 메시지는 열려 있는 방의 WebSocket 구독으로 받는다.
@@ -25,10 +30,12 @@ import 'chat_repository.dart';
 /// - 폐기된 뒤 도착한 이전 세션의 응답은 버린다.
 ///
 /// 안 읽은 수는 서버 목록에서 읽는다. 읽음 PATCH가 확인되면 목록을 다시 조회한다.
-class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
+class RemoteChatRepository
+    implements ChatRepository, BandInquiryRepository, ConcertChatLookup {
   RemoteChatRepository({
     required this._service,
     required this._myBands,
+    this._viewerUserId,
     required ChatSocket socket,
     required Future<String?> Function() readAccessToken,
     required SessionExpiry expiry,
@@ -40,8 +47,12 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
       refreshToken: _refreshOpenRooms,
       expiry: expiry,
       onConnected: () {
+        final reconnecting = _hasConnected;
+        _hasConnected = true;
         for (final room in _rooms.values) {
-          if (room.unsubscribe != null) _refill(room);
+          if (room.unsubscribe != null) {
+            unawaited(_syncConnectedRoom(room, reconnecting: reconnecting));
+          }
         }
       },
       delay: delay,
@@ -50,11 +61,15 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
 
   final ChatService _service;
   final MyBandMembershipRepository _myBands;
-  final _bandInquiries = <(int, int), Future<String>>{};
+  final String? _viewerUserId;
+  Future<List<InquiryBandMembership>>? _checkingInquiryBands;
+  final _bandInquiries = <(int, int), Future<String?>>{};
   late final ChatRealtime _realtime;
 
   /// 메시지 한 쪽 크기 (서버 기본값).
   static const messagePageSize = 30;
+
+  static const _concertReadInterval = Duration(seconds: 2);
 
   /// 메시지함 한 쪽 크기 (서버 최대값).
   static const roomPageSize = 100;
@@ -67,11 +82,26 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
   final _rooms = <String, _OpenRoom>{};
   final _inboxes = <ChatInboxTab, _InboxSubscription>{};
   bool _disposed = false;
+  bool _hasConnected = false;
+  int _roleRevision = 0;
 
   @override
   int get roleRevision {
     _ensureActive();
-    return 0;
+    return _roleRevision;
+  }
+
+  @override
+  Future<String> findConcertRoom(int concertId) async {
+    _ensureActive();
+    if (concertId <= 0) throw const ChatException(ChatFailure.concertMissing);
+    final detail = await _guard(() => _service.fetchConcertRoom(concertId));
+    if (detail.type != 'CONCERT' ||
+        detail.concertId != concertId ||
+        detail.chatRoomId <= 0) {
+      throw const FormatException('요청한 공연의 채팅방이 아닙니다.');
+    }
+    return '${detail.chatRoomId}';
   }
 
   @override
@@ -94,36 +124,53 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
       _guard(_myBands.fetch);
 
   @override
-  Future<String> createBandInquiry({
+  Future<String?> createBandInquiry({
     required int targetBandId,
     required int bandId,
+    bool requireSingleLeader = false,
+    bool Function()? canSubmit,
   }) async {
     _ensureActive();
     if (targetBandId <= 0) throw const ChatException(ChatFailure.bandMissing);
     if (bandId <= 0) throw const ChatException(ChatFailure.forbidden);
     if (bandId == targetBandId) throw const ChatException(ChatFailure.ownBand);
+    // 동시에 열린 화면은 조회만 공유하고, 각각의 선택과 취소 여부는 따로 확인한다.
+    final bands = await (_checkingInquiryBands ??= fetchInquiryBands()
+        .whenComplete(() => _checkingInquiryBands = null));
+    if (canSubmit?.call() == false) return null;
+    if (bands.any((band) => band.bandId == targetBandId)) {
+      throw const ChatException(ChatFailure.ownBand);
+    }
+    final leaders = bands.where((band) => band.isLeader);
+    if (requireSingleLeader && leaders.length > 1) {
+      throw BandInquirySelectionRequired(bands);
+    }
+    if (!leaders.any((band) => band.bandId == bandId)) {
+      throw const ChatException(ChatFailure.forbidden);
+    }
     final pair = (targetBandId, bandId);
-    return _bandInquiries[pair] ??= _openBandInquiry(targetBandId, bandId)
-        .whenComplete(() {
+    return _bandInquiries[pair] ??=
+        _sendBandInquiry(targetBandId, bandId, canSubmit).whenComplete(() {
           _bandInquiries.remove(pair);
         });
   }
 
-  Future<String> _openBandInquiry(int targetBandId, int bandId) async {
-    final bands = await fetchInquiryBands();
-    if (bands.any((band) => band.bandId == targetBandId)) {
-      throw const ChatException(ChatFailure.ownBand);
-    }
-    if (!bands.any((band) => band.bandId == bandId && band.isLeader)) {
-      throw const ChatException(ChatFailure.forbidden);
-    }
+  Future<String?> _sendBandInquiry(
+    int targetBandId,
+    int bandId,
+    bool Function()? canSubmit,
+  ) async {
     try {
-      return await _openInquiry(
-        () => _service.createBandInquiry(
+      return await _openInquiry(() {
+        // 충돌 응답 뒤의 재시도도 화면을 떠났으면 보내지 않는다.
+        if (canSubmit?.call() == false) throw const _BandInquiryCancelled();
+        return _service.createBandInquiry(
           targetBandId: targetBandId,
           bandId: bandId,
-        ),
-      );
+        );
+      });
+    } on _BandInquiryCancelled {
+      return null;
     } on ChatException catch (error) {
       if (error.reason == ChatFailure.ownPost) {
         throw const ChatException(ChatFailure.ownBand);
@@ -173,7 +220,16 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
   Future<void> leaveRoom(String roomId) async {
     _ensureActive();
     final serverId = _serverIdOf(roomId);
-    await _guard(() => _service.leaveRoom(serverId));
+    final room = _rooms[roomId];
+    try {
+      await _guard(() => _service.leaveRoom(serverId));
+    } on ChatException catch (error) {
+      if (error.reason == ChatFailure.concertNotEnded) {
+        _refreshInbox();
+        if (room != null && _isOpen(room)) unawaited(_loadDetail(room));
+      }
+      rethrow;
+    }
     _refreshInbox();
   }
 
@@ -195,7 +251,8 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
             }
             final existing = _rooms[roomId];
             final room =
-                existing ?? (_rooms[roomId] = _OpenRoom(roomId, serverId));
+                existing ??
+                (_rooms[roomId] = _OpenRoom(roomId, serverId, _viewerUserId));
             room.listeners.add(sink);
             sink.onCancel = () {
               room.listeners.remove(sink);
@@ -236,13 +293,20 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
     }
     final open = _rooms[roomId];
     final detail = open?.detail;
+    if (open != null &&
+        (open.accessLost ||
+            open.permissionsPending ||
+            open.checkingSendAccess ||
+            detail?.canWrite == false)) {
+      throw const ChatException(ChatFailure.forbidden);
+    }
     final band = bandId == null ? null : int.tryParse(bandId);
     if (bandId != null &&
         (band == null ||
             band <= 0 ||
             detail == null ||
-            (band != detail.targetBand.bandId &&
-                band != detail.inquirerBand.bandId))) {
+            !detail.myBandIds.contains(band) ||
+            !chatTeamsOf(detail).any((team) => team.id == bandId))) {
       throw const ChatException(ChatFailure.invalidInput);
     }
     final ChatMessageDto message;
@@ -251,16 +315,29 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
         () => _service.sendMessage(serverId, content: content, bandId: band),
       );
     } on ChatException catch (error) {
-      if (error.reason == ChatFailure.senderBandRequired && open != null) {
-        open.senderBandRequired = true;
-        _emit(open);
+      if (open != null && _isOpen(open) && !open.accessLost) {
+        if (error.reason == ChatFailure.senderBandRequired) {
+          open.senderBandRequired = true;
+          _emit(open);
+        } else if (error.reason == ChatFailure.forbidden) {
+          // 선택한 밴드로 거절돼도 이 계정의 방 작성 권한은 남아 있을 수 있다.
+          // 새 전송은 막고 상세에서 역할 변경이 확인될 때 초안을 폐기한다.
+          open.checkingSendAccess = true;
+          try {
+            await _loadDetail(open);
+          } finally {
+            open.checkingSendAccess = false;
+          }
+        } else if (error.reason == ChatFailure.roomMissing) {
+          _fail(open, error, StackTrace.current);
+        }
       }
       rethrow;
     }
     _ensureActive();
-    if (_rooms[roomId] case final room? when !room.accessLost) {
-      room.merge([message]);
-      _emit(room);
+    if (open != null && _isOpen(open) && !open.accessLost) {
+      open.merge([message]);
+      _emit(open);
     }
     _refreshInbox();
   }
@@ -279,12 +356,17 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
       return;
     }
     // 소켓·전송 응답의 단일 ID는 그 앞에 빠진 메시지가 없다는 증거가 아니다.
-    if (id > (room.filledThrough ?? 0)) _refill(room);
+    if (room.detail?.type != 'CONCERT' && id > (room.filledThrough ?? 0)) {
+      _refill(room);
+    }
     _scheduleRead(room);
   }
 
   void _scheduleRead(_OpenRoom room) {
-    if (room.read.busy ||
+    if (_disposed ||
+        room.accessLost ||
+        room.read.cooldown != null ||
+        room.read.busy ||
         room.read.blocked ||
         room.detail == null ||
         room.read.seen.isEmpty) {
@@ -296,21 +378,38 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
   }
 
   Future<void> _flushRead(_OpenRoom room) async {
+    final concert = room.detail?.type == 'CONCERT';
     try {
-      while (_isOpen(room) && !room.accessLost && !room.read.blocked) {
-        final target = room.read.nextTarget(room.messages);
+      // 공연방을 닫아도 마지막으로 실제 확인한 위치는 현재 세션에서 전송한다.
+      while (!_disposed &&
+          (concert || _isOpen(room)) &&
+          !room.accessLost &&
+          !room.read.blocked &&
+          room.read.cooldown == null) {
+        final target = concert
+            ? room.read.pendingConcertTarget
+            : room.read.nextTarget(room.messages);
         if (target == null) return;
+        if (concert) {
+          room.read.lastConcertAttempt = target;
+          if (_isOpen(room)) {
+            room.read.cooldown = Timer(_concertReadInterval, () {
+              room.read.cooldown = null;
+              _scheduleRead(room);
+            });
+          }
+        }
         await _service.markRead(room.serverId, target);
         if (_disposed) return;
         _refreshInbox();
-        if (!_isOpen(room) || room.accessLost) return;
         room.read.confirm(target);
       }
     } on AppException catch (error, stack) {
-      if (!_isOpen(room) || room.accessLost) return;
+      if (_disposed || room.accessLost) return;
       final failure = chatFailureOf(error);
       if (failure == ChatFailure.forbidden ||
           failure == ChatFailure.roomMissing) {
+        room.read.blocked = true;
         _fail(room, ChatException(failure!), stack);
       } else if (error is ApiException && error.code == 'CHAT_007') {
         // 현재 방에 속하지 않는 ID: 같은 관찰을 반복 전송하지 않는다.
@@ -323,6 +422,9 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
       // 필수 응답 필드가 없었던 경우도 읽음 위치를 올리지 않는다.
     } finally {
       room.read.busy = false;
+      if (concert && room.read.pendingConcertTarget != null) {
+        _scheduleRead(room);
+      }
     }
   }
 
@@ -334,12 +436,15 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
   ) async {
     _ensureActive();
     final room = _rooms[roomId];
-    if (room == null || room.snapshot() == null) {
+    if (room == null || room.snapshot(_roleRevision) == null) {
       throw const ChatException(ChatFailure.roomMissing);
     }
     if (room.detail?.inquiryStatus == null ||
         decision == InquiryDecision.pending) {
       throw const ChatException(ChatFailure.decisionConflict);
+    }
+    if (room.permissionsPending) {
+      throw const ChatException(ChatFailure.forbidden);
     }
     try {
       final message = await _guard(
@@ -357,6 +462,11 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
           !room.accessLost) {
         unawaited(_loadDetail(room));
         _refill(room);
+      } else if (error.reason == ChatFailure.forbidden &&
+          _isOpen(room) &&
+          !room.accessLost) {
+        _withholdPermissions(room);
+        unawaited(_loadDetail(room));
       }
       rethrow;
     }
@@ -365,13 +475,13 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
     } else {
       _refreshInbox();
     }
-    return room.snapshot()!;
+    return room.snapshot(_roleRevision)!;
   }
 
   @override
   Future<ConcertMembershipGrant?> membershipGrant(String roomId) async {
     _ensureActive();
-    return _rooms[roomId]?.snapshot()?.membershipGrant;
+    return _rooms[roomId]?.snapshot(_roleRevision)?.membershipGrant;
   }
 
   @override
@@ -387,6 +497,7 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
       for (final inbox in _inboxes.values) ...inbox.listeners,
     ];
     for (final room in _rooms.values) {
+      room.read.cancelCooldown();
       room
         ..messages.clear()
         ..latest = null
@@ -436,6 +547,8 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
   void _leave(_OpenRoom room) {
     if (!_isOpen(room)) return;
     _rooms.remove(room.id);
+    room.read.cancelCooldown();
+    if (room.detail?.type == 'CONCERT') _scheduleRead(room);
     room.unsubscribe?.call();
     // 방에서 주고받은 메시지·결정이 메시지함에 보이게 한다.
     _refreshInbox();
@@ -443,7 +556,9 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
 
   void _emit(_OpenRoom room) {
     if (!_isOpen(room) || room.accessLost) return;
-    final snapshot = room.snapshot();
+    // 수신 메시지가 권한 재조회 실패와 화면의 재시도 동작을 지우면 안 된다.
+    if (room.permissionsPending && room.error != null) return;
+    final snapshot = room.snapshot(_roleRevision);
     if (snapshot == null) return;
     room
       ..error = null
@@ -457,6 +572,7 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
   void _fail(_OpenRoom room, Object error, StackTrace stack) {
     if (!_isOpen(room) || room.accessLost) return;
     if (_accessLost(error)) {
+      room.read.cancelCooldown();
       room.unsubscribe?.call();
       room
         ..accessLost = true
@@ -477,18 +593,71 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
       (error.reason == ChatFailure.forbidden ||
           error.reason == ChatFailure.roomMissing);
 
-  Future<void> _loadDetail(_OpenRoom room) async {
+  Future<void> _syncConnectedRoom(
+    _OpenRoom room, {
+    required bool reconnecting,
+  }) async {
+    if (reconnecting) {
+      await _loadDetail(room, notify: false);
+      if (room.permissionsPending) return;
+    }
+    _refill(room);
+  }
+
+  // 이전 화면이나 밴드 선택 시트에서 잡아 둔 쓰기 권한을 폐기한다.
+  // roleRevision은 세션 전체 값이므로 다른 열린 방도 최신 번호로 내보낸다.
+  void _advanceRevision(_OpenRoom changedRoom) {
+    _roleRevision++;
+    for (final room in _rooms.values) {
+      if (!identical(room, changedRoom) && room.error == null) _emit(room);
+    }
+  }
+
+  void _withholdPermissions(_OpenRoom room, {bool notify = true}) {
+    room.permissionsPending = true;
+    room.senderBandRequired = false;
+    _advanceRevision(room);
+    if (notify) _emit(room);
+  }
+
+  Future<void> _loadDetail(
+    _OpenRoom room, {
+    bool notify = true,
+    bool refreshingToken = false,
+  }) async {
+    final request = ++room.detailRequest;
     try {
       final detail = await _guard(() => _service.fetchRoom(room.serverId));
-      // 상세 조회가 시작된 뒤 권한을 잃었으면 이 구독에서는 다시 열지 않는다.
-      if (!_isOpen(room) || room.accessLost) return;
+      if (!_isOpen(room) || room.accessLost || request != room.detailRequest) {
+        return;
+      }
+      if (detail.chatRoomId != room.serverId) {
+        throw const FormatException('요청한 채팅방의 상세가 아닙니다.');
+      }
+      final previous = room.detail;
+      final accessChanged =
+          previous != null &&
+          (previous.canWrite != detail.canWrite ||
+              previous.myBandIds.length != detail.myBandIds.length ||
+              !detail.myBandIds.every(previous.myBandIds.contains));
+      if (accessChanged && !room.permissionsPending) {
+        room.senderBandRequired = false;
+        _advanceRevision(room);
+      }
+      final recovered = room.permissionsPending;
+      room.permissionsPending = false;
       room.setDetail(detail);
       room.unsubscribe ??= _realtime.watch(
         room.id,
         (body) => _onSocketMessage(room, body),
       );
-      _emit(room);
+      if (notify || accessChanged || recovered) _emit(room);
     } on Object catch (error, stack) {
+      if (!_isOpen(room) || room.accessLost || request != room.detailRequest) {
+        return;
+      }
+      if (refreshingToken && !_accessLost(error)) rethrow;
+      room.permissionsPending = true;
       _fail(room, error, stack);
     }
   }
@@ -497,19 +666,9 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
   /// 방 상세를 다시 받으므로 그 사이 바뀐 권한·상태도 반영된다.
   Future<void> _refreshOpenRooms() async {
     final rooms = _rooms.values.where((room) => room.unsubscribe != null);
-    await Future.wait(rooms.map(_refreshRoom));
-  }
-
-  Future<void> _refreshRoom(_OpenRoom room) async {
-    try {
-      final detail = await _guard(() => _service.fetchRoom(room.serverId));
-      if (!_isOpen(room) || room.unsubscribe == null) return;
-      room.setDetail(detail);
-      _emit(room);
-    } on Object catch (error, stack) {
-      if (!_accessLost(error)) rethrow;
-      _fail(room, error, stack);
-    }
+    await Future.wait(
+      rooms.map((room) => _loadDetail(room, refreshingToken: true)),
+    );
   }
 
   /// 최신 메시지를 다시 받아 빈 곳을 채운다. 처음 들어올 때와 (재)연결될 때 부른다.
@@ -548,8 +707,8 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
     room.read.recordPage(page);
     if (!room.loaded) {
       // 처음 받은 쪽이다: 여기서부터 위로 올라가며 더 불러온다.
+      _mergeLatest(room, incoming);
       room
-        ..merge(incoming)
         ..loaded = true
         ..filledThrough = page.messages.firstOrNull?.messageId
         ..olderFrom(page);
@@ -581,11 +740,37 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
       room.read.recordPage(page, before: before);
     }
     // 모든 쪽을 성공적으로 읽은 뒤에만 다음 재연결의 기준을 앞으로 옮긴다.
-    room.merge(incoming);
+    _mergeLatest(room, incoming);
     if (incoming.firstOrNull?.messageId case final newest?
         when filledThrough == null || newest > filledThrough) {
       room.filledThrough = newest;
     }
+  }
+
+  // REST 보충과 실시간 구독이 같은 안내를 받아도 권한은 한 번만 다시 조회한다.
+  void _mergeLatest(_OpenRoom room, List<ChatMessageDto> incoming) {
+    final handovers = incoming
+        .where(
+          (message) =>
+              message.type == 'SYSTEM' &&
+              message.systemType == 'LEADER_CHANGED' &&
+              !room.messages.containsKey(message.messageId),
+        )
+        .toList();
+    room.merge(incoming);
+    if (handovers.isEmpty) return;
+    final myBands = room.detail?.myBandIds;
+    if (room.latest == null) {
+      room.permissionsPending = true;
+    } else if (handovers.any(
+      (message) =>
+          message.subjectBandId == null ||
+          myBands == null ||
+          myBands.contains(message.subjectBandId),
+    )) {
+      _withholdPermissions(room, notify: false);
+    }
+    unawaited(_loadDetail(room));
   }
 
   Future<void> _loadOlder(_OpenRoom room) async {
@@ -624,7 +809,7 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
     }
     if (message.chatRoomId != room.serverId) return;
     if (room.messages.containsKey(message.messageId)) return;
-    room.merge([message]);
+    _mergeLatest(room, [message]);
     _emit(room);
   }
 
@@ -666,8 +851,6 @@ class RemoteChatRepository implements ChatRepository, BandInquiryRepository {
     ChatInboxTab tab,
     _InboxSubscription inbox,
   ) async {
-    // 전용 공연 채팅 API는 아직 없다.
-    if (tab == ChatInboxTab.concert) return const [];
     final rooms = <ChatRoomSummary>[];
     for (var page = 1; ; page++) {
       final result = await _guard(
@@ -701,6 +884,19 @@ class _RoomReadProgress {
   final _predecessor = <int, int>{};
   bool busy = false;
   bool blocked = false;
+  Timer? cooldown;
+  int lastConcertAttempt = 0;
+
+  int? get pendingConcertTarget {
+    if (seen.isEmpty) return null;
+    final highest = seen.reduce(max);
+    return highest > lastConcertAttempt ? highest : null;
+  }
+
+  void cancelCooldown() {
+    cooldown?.cancel();
+    cooldown = null;
+  }
 
   bool observe(int id) => id > _confirmed && seen.add(id);
 
@@ -742,10 +938,11 @@ class _RoomReadProgress {
 
 /// 열려 있는 방 하나의 캐시. 메시지는 `messageId` 순서로 한 번씩만 담는다.
 class _OpenRoom {
-  _OpenRoom(this.id, this.serverId);
+  _OpenRoom(this.id, this.serverId, this.viewerUserId);
 
   final String id;
   final int serverId;
+  final String? viewerUserId;
   final listeners = <MultiStreamController<void>>{};
   final messages = SplayTreeMap<int, ChatMessageDto>();
   final read = _RoomReadProgress();
@@ -754,6 +951,9 @@ class _OpenRoom {
   ConcertMembershipGrant? grant;
   ChatRoom? latest;
   bool accessLost = false;
+  bool permissionsPending = false;
+  bool checkingSendAccess = false;
+  int detailRequest = 0;
   bool senderBandRequired = false;
 
   /// 첫 메시지 쪽을 받았다.
@@ -800,13 +1000,19 @@ class _OpenRoom {
   }
 
   /// 방 상세와 첫 메시지 쪽을 모두 받기 전에는 null.
-  ChatRoom? snapshot() {
+  ChatRoom? snapshot(int roleRevision) {
     final detail = this.detail;
     if (detail == null || !loaded) return null;
     final target = inquiryTargetOf(detail);
+    final kind = chatRoomKindOf(detail.type);
+    final teams = chatTeamsOf(detail);
     final history = [
       for (final message in messages.values)
-        chatMessageOf(message, inquirerName: detail.inquirerBand.name),
+        chatMessageOf(
+          message,
+          inquirerName: detail.inquirerBand?.name,
+          concertTeams: kind == ChatRoomKind.performance ? teams : const [],
+        ),
     ];
     final postDecision = detail.inquiryStatus == null ? null : decision;
     if (postDecision == InquiryDecision.accepted &&
@@ -820,20 +1026,33 @@ class _OpenRoom {
     return ChatRoom(
       id: id,
       target: target,
-      kind: ChatRoomKind.inquiry,
+      kind: kind,
+      teams: teams,
       messages: history,
       access: ChatRoomAccess(
-        canSend: detail.canWrite,
+        canSend: !permissionsPending && detail.canWrite,
+        roleRevision: roleRevision,
+        canLeave: chatCanLeave(detail.type, detail.canLeave),
         senderBandRequired: senderBandRequired,
-        canDecide: detail.canAnswer && postDecision == InquiryDecision.pending,
+        canDecide:
+            !permissionsPending &&
+            detail.canAnswer &&
+            postDecision == InquiryDecision.pending,
       ),
       decision: postDecision,
       membershipGrant: postDecision == InquiryDecision.accepted ? grant : null,
       decisionAfterMessageId: history
-          .where((message) => message.kind != ChatMessageKind.text)
+          .where(
+            (message) =>
+                message.kind == ChatMessageKind.invitation ||
+                message.kind == ChatMessageKind.rejection,
+          )
           .lastOrNull
           ?.id,
-      viewer: ChatViewer(teamIds: {for (final id in detail.myBandIds) '$id'}),
+      viewer: ChatViewer(
+        teamIds: {for (final id in detail.myBandIds) '$id'},
+        userId: viewerUserId,
+      ),
       hasOlder: hasOlder,
     );
   }

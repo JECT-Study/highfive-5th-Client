@@ -11,7 +11,7 @@ import 'package:highfive/features/lineup/models/lineup.dart';
 
 class _Adapter implements HttpClientAdapter {
   int status = 200;
-  Map<String, Object?> data = {};
+  Object? data = <String, Object?>{};
   String code = 'COMMON_000';
   late RequestOptions request;
 
@@ -99,21 +99,30 @@ void main() {
   });
 
   test('공연 순서가 미정인 팀도 서버 배열 위치와 미리보기를 유지한다', () async {
-    Map<String, Object?> team(int id, int? order) => {
+    Map<String, Object?> team(int id, int? order, String? customGenre) => {
       'concertTeamId': id,
       'lineupOrder': order,
       'isHost': false,
-      'band': {..._band, 'bandId': id},
+      'band': {
+        ..._band,
+        'bandId': id,
+        'genres': ['ROCK', 'ETC'],
+        'genreCustomName': customGenre,
+      },
       'setlistPreview': ['미리보기'],
       'setlistTotalCount': 4,
     };
     adapter.data = {
-      'teams': [team(11, null), team(22, 2)],
+      'teams': [team(11, null, '슈게이즈'), team(22, 2, null)],
       'emptySlotCount': 1,
     };
     final lineup = await repository.getLineup(84);
     expect(lineup.teams.map((team) => team.band.bandId), [11, 22]);
     expect(lineup.teams.map((team) => team.lineupOrder), [null, 2]);
+    expect(lineup.teams.map((team) => team.band.genreCustomName), [
+      '슈게이즈',
+      null,
+    ]);
     expect(lineup.teams.first.setlistTotalCount, 4);
     expect(lineup.emptySlotCount, 1);
   });
@@ -127,14 +136,37 @@ void main() {
     );
   });
 
+  test('실공연에서 라인업 순서 변경을 지원한다', () {
+    expect(repository.supportsEditing(84), isTrue);
+    expect(repository.supportsEditing(84, bandId: 3), isFalse);
+    expect(repository.supportsEditing(0), isFalse);
+  });
+
   test('라인업 변경은 bandIds 전체를 PUT으로 전송한다', () async {
     await repository.saveLineup(2, [7, 3, 12]);
     expect(adapter.request.method, 'PUT');
     expect(adapter.request.path, '/api/v1/concerts/2/lineup');
+    expect(adapter.request.followRedirects, isFalse);
     expect(adapter.request.data, {
       'bandIds': [7, 3, 12],
     });
   });
+
+  for (final (status, code, data) in [
+    (202, 'COMMON_000', <String, Object?>{}),
+    (200, 'COMMON_005', <String, Object?>{}),
+    (200, 'COMMON_000', null),
+  ]) {
+    test('라인업 저장 응답의 HTTP $status · $code · data $data 조합을 거부한다', () async {
+      adapter.status = status;
+      adapter.code = code;
+      adapter.data = data;
+      await expectLater(
+        repository.saveLineup(2, [7, 3, 12]),
+        throwsA(isA<UnknownApiException>()),
+      );
+    });
+  }
 
   test('셋리스트 응답에서 자작곡 nullable 필드와 검색 곡 재생 링크를 유지한다', () async {
     adapter.data = {

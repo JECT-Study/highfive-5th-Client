@@ -1,7 +1,7 @@
 import '../../models/lineup.dart';
 
 abstract interface class LineupRepository {
-  /// 이 공연에서 순서 변경과 전체 셋리스트 기능을 지원하는지.
+  /// 공연 전체 순서를 바꿀 수 있는지, [bandId]가 있으면 그 팀의 설정을 열 수 있는지.
   bool supportsEditing(int concertId, {int? bandId});
 
   Future<Lineup> getLineup(int concertId);

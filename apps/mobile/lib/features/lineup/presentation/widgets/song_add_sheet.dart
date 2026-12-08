@@ -88,10 +88,17 @@ class _SongAddSheetState extends ConsumerState<SongAddSheet> {
   }
 
   void _search(String text) {
-    // 50자를 넘는 검색어는 서버가 거절하므로 앞 50자로 찾는다.
-    final keyword = String.fromCharCodes(
-      text.trim().runes.take(_keywordMaxLength),
-    );
+    var keyword = text.trim();
+    if (keyword.length > _keywordMaxLength) {
+      // 서버가 세는 UTF-16 단위로 자르되 서로게이트 쌍은 함께 남기거나 뺀다.
+      final splitsPair = TextPainter.isHighSurrogate(
+        keyword.codeUnitAt(_keywordMaxLength - 1),
+      );
+      keyword = keyword.substring(
+        0,
+        splitsPair ? _keywordMaxLength - 1 : _keywordMaxLength,
+      );
+    }
     if (keyword.isEmpty) return;
     if (keyword == _keyword) {
       // 같은 말을 다시 찾으면(실패 뒤 다시 찾기 포함) 새로 받는다.
@@ -244,7 +251,7 @@ class _AddTag extends StatelessWidget {
     final colors = context.colors;
     final (background, foreground) = added
         ? (colors.fillStrong, colors.labelAssistive)
-        : (colors.labelNormal, colors.staticWhite);
+        : (colors.labelNormal, colors.onEmphasis);
     final label = added ? '추가됨' : '추가';
     return Semantics(
       button: true,

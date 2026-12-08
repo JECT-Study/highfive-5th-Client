@@ -4,11 +4,17 @@ on:
   pull_request:
     paths:
       - "apps/web/**"
+      - "design/colors.json"
+      - "tools/generate-colors.mjs"
+      - "apps/mobile/lib/shared/theme/app_color_palettes.generated.dart"
       - ".github/workflows/web.yml"
   push:
     branches: [main, develop]
     paths:
       - "apps/web/**"
+      - "design/colors.json"
+      - "tools/generate-colors.mjs"
+      - "apps/mobile/lib/shared/theme/app_color_palettes.generated.dart"
       - ".github/workflows/web.yml"
 
 concurrency:
@@ -33,6 +39,9 @@ jobs:
           node-version-file: apps/web/.nvmrc
           cache: pnpm
           cache-dependency-path: apps/web/pnpm-lock.yaml
+
+      - name: 앱·웹 색상 팔레트가 원본과 일치하는지 검사
+        run: node ../../tools/generate-colors.mjs --check
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check

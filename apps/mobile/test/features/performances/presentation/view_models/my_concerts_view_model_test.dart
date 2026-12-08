@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/performances/data/repositories/my_concerts_repository.dart';
@@ -6,26 +8,23 @@ import 'package:highfive/features/performances/models/my_concert.dart';
 import 'package:highfive/features/performances/presentation/providers/my_concerts_providers.dart';
 import 'package:highfive/features/performances/presentation/view_models/my_concerts_view_model.dart';
 
-/// 서버 대신 목록을 돌려주고 읽은 횟수를 센다. [error]가 있으면 실패한다.
-class _FakeMyConcertsRepository implements MyConcertsRepository {
-  _FakeMyConcertsRepository(this.concerts, {this.error});
+class _Repository implements MyConcertsRepository {
+  _Repository(this.respond);
 
-  final List<MyConcert> concerts;
-  Object? error;
-  int fetchCount = 0;
+  final Future<MyConcertPage> Function(MyConcertType, int) respond;
+  final calls = <(MyConcertType, int)>[];
 
   @override
-  Future<List<MyConcert>> fetchMyConcerts() async {
-    fetchCount++;
-    if (error case final error?) throw error;
-    return concerts;
+  Future<MyConcertPage> fetchPage(MyConcertType type, {required int page}) {
+    calls.add((type, page));
+    return respond(type, page);
   }
 }
 
-MyConcert _concert(int id, String? performDate) => MyConcert(
+MyConcert _concert(int id, [String? performDate]) => MyConcert(
   concertId: id,
   title: '공연 $id',
-  status: ConcertStatus.recruiting,
+  status: ConcertStatus.preparing,
   performDate: performDate,
   startTime: null,
   area: null,
@@ -33,115 +32,131 @@ MyConcert _concert(int id, String? performDate) => MyConcert(
   posterImageUrl: null,
 );
 
-/// 상세 헤더와 같은 기기 날짜.
-final _now = DateTime(2026, 11, 28, 12);
+final _ongoing = myConcertsViewModelProvider(MyConcertType.ongoing);
+final _past = myConcertsViewModelProvider(MyConcertType.past);
 
-List<int> _ids(List<MyConcert> concerts) => [
-  for (final concert in concerts) concert.concertId,
-];
-
-ProviderContainer _container(_FakeMyConcertsRepository repository) {
+ProviderContainer _container(_Repository repository) {
   final container = ProviderContainer(
-    overrides: [
-      myConcertsRepositoryProvider.overrideWithValue(repository),
-      myConcertsClockProvider.overrideWithValue(() => _now),
-    ],
+    overrides: [myConcertsRepositoryProvider.overrideWithValue(repository)],
   );
   addTearDown(container.dispose);
-  // autoDispose라 테스트 동안 구독해 둔다.
-  container.listen(myConcertsViewModelProvider, (_, _) {});
+  container.listen(_ongoing, (_, _) {});
+  container.listen(_past, (_, _) {});
   return container;
 }
 
 void main() {
-  group('MyConcertsState.split', () {
-    test('공연 날짜가 기기 날짜 기준 오늘보다 앞이면 지난 공연이고, 오늘·이후·미정은 진행 중이다', () {
-      final state = MyConcertsState.split([
-        _concert(1, '2026-11-27'),
-        _concert(2, '2026-11-28'),
-        _concert(3, '2026-12-01'),
-        _concert(4, null),
-        _concert(5, '2026/12/20'),
-      ], now: _now);
-
-      expect(_ids(state.current), [2, 3, 4, 5]);
-      expect(_ids(state.past), [1]);
-    });
-
-    test('진행 중은 가까운 날짜부터(같은 날은 받은 순서, 미정은 맨 뒤), 지난 공연은 최근부터 둔다', () {
-      final state = MyConcertsState.split([
-        _concert(1, null),
-        _concert(2, '2026-12-24'),
-        _concert(3, '2026-10-02'),
-        _concert(4, '2026-12-01'),
-        _concert(5, '2026-11-01'),
-        _concert(6, '2026-12-01'),
-      ], now: _now);
-
-      expect(_ids(state.current), [4, 6, 2, 1]);
-      expect(_ids(state.past), [5, 3]);
-    });
-
-    test('기기 자정이 지나면 전날 공연은 지난 공연이 된다', () {
-      final concerts = [_concert(1, '2026-11-28')];
-
-      final before = MyConcertsState.split(
-        concerts,
-        now: DateTime(2026, 11, 28, 23, 59),
-      );
-      final after = MyConcertsState.split(
-        concerts,
-        now: DateTime(2026, 11, 29),
-      );
-
-      expect(_ids(before.current), [1]);
-      expect(_ids(after.past), [1]);
-    });
-
-    test('남은 날은 오늘 공연이면 0, 날짜 미정이면 null이다', () {
-      final today = _concert(1, '2026-11-28');
-      final later = _concert(2, '2026-12-20');
-      final undecided = _concert(3, null);
-
-      final state = MyConcertsState.split([today, later, undecided], now: _now);
-
-      expect(state.daysUntil(today), 0);
-      expect(state.daysUntil(later), 22);
-      expect(state.daysUntil(undecided), isNull);
-    });
-  });
-
-  test('처음 읽는 동안 로딩이고, 받으면 기기 날짜로 진행 중·지난 공연을 나눈다', () async {
-    final container = _container(
-      _FakeMyConcertsRepository([
-        _concert(1, '2026-10-02'),
-        _concert(2, '2026-12-20'),
-      ]),
+  test('두 첫 페이지를 동시에 읽고 날짜를 다시 비교하거나 서버 순서를 바꾸지 않는다', () async {
+    final ongoing = Completer<MyConcertPage>();
+    final past = Completer<MyConcertPage>();
+    final repository = _Repository(
+      (type, _) => type == MyConcertType.ongoing ? ongoing.future : past.future,
     );
-
-    expect(container.read(myConcertsViewModelProvider).isLoading, isTrue);
-    final state = await container.read(myConcertsViewModelProvider.future);
-
-    expect(_ids(state.current), [2]);
-    expect(_ids(state.past), [1]);
-  });
-
-  test('목록을 못 받으면 오류이고, 다시 읽으면 다시 받는다', () async {
-    final repository = _FakeMyConcertsRepository([
-      _concert(1, '2026-12-20'),
-    ], error: Exception('network'));
     final container = _container(repository);
+    expect(repository.calls, [
+      (MyConcertType.ongoing, 1),
+      (MyConcertType.past, 1),
+    ]);
 
-    await expectLater(
-      container.read(myConcertsViewModelProvider.future),
-      throwsA(isA<Exception>()),
+    final history = [_concert(4, '2099-01-01')];
+    past.complete((items: history, hasNext: false));
+    expect((await container.read(_past.future)).items, history);
+    expect(container.read(_ongoing).isLoading, isTrue);
+
+    final current = [
+      _concert(3, '2000-01-02'),
+      _concert(1, '2000-01-01'),
+      _concert(2),
+    ];
+    ongoing.complete((items: current, hasNext: true));
+    expect((await container.read(_ongoing.future)).items, current);
+  });
+
+  test('hasNext가 있는 목록만 더 읽고 연속 탭과 겹친 공연 ID를 한 번만 반영한다', () async {
+    final page2 = Completer<MyConcertPage>();
+    final repository = _Repository((type, page) async {
+      if (type == MyConcertType.past) {
+        return (items: <MyConcert>[], hasNext: false);
+      }
+      if (page == 2) return page2.future;
+      return (items: [_concert(1)], hasNext: true);
+    });
+    final container = _container(repository);
+    await container.read(_ongoing.future);
+    await container.read(_past.future);
+
+    final active = container.read(_ongoing.notifier);
+    final more = active.loadMore();
+    await active.loadMore();
+    await container.read(_past.notifier).loadMore();
+    expect(container.read(_ongoing).requireValue.more.isLoading, isTrue);
+    page2.complete((items: [_concert(1), _concert(2)], hasNext: false));
+    await more;
+    await active.loadMore();
+
+    expect(repository.calls, [
+      (MyConcertType.ongoing, 1),
+      (MyConcertType.past, 1),
+      (MyConcertType.ongoing, 2),
+    ]);
+    final state = container.read(_ongoing).requireValue;
+    expect(state.items.map((value) => value.concertId), [1, 2]);
+    expect(state.page, 2);
+    expect(state.hasNext, isFalse);
+  });
+
+  test('다음 페이지 실패 시 기존 항목을 유지하고 같은 페이지에서 재시도한다', () async {
+    var failMore = true;
+    final repository = _Repository((type, page) async {
+      if (page == 2 && failMore) throw Exception('network');
+      return (items: [_concert(page)], hasNext: page == 1);
+    });
+    final container = _container(repository);
+    await container.read(_ongoing.future);
+    await container.read(_past.future);
+
+    final history = container.read(_past.notifier);
+    await history.loadMore();
+    final failed = container.read(_past).requireValue;
+    expect(failed.page, 1);
+    expect(failed.items.single.concertId, 1);
+    expect(failed.more.hasError, isTrue);
+
+    failMore = false;
+    await history.loadMore();
+    expect(
+      repository.calls
+          .where((call) => call.$1 == MyConcertType.past)
+          .map((call) => call.$2),
+      [1, 2, 2],
     );
+    expect(container.read(_past).requireValue.items.map((c) => c.concertId), [
+      1,
+      2,
+    ]);
+    expect(container.read(_ongoing).requireValue.page, 1);
+  });
 
-    repository.error = null;
-    container.read(myConcertsViewModelProvider.notifier).refresh();
-    final state = await container.read(myConcertsViewModelProvider.future);
+  test('첫 페이지를 새로 읽은 후 뒤늦게 받은 이전 세대의 다음 페이지를 버린다', () async {
+    final oldPage2 = Completer<MyConcertPage>();
+    var first = _concert(1);
+    final repository = _Repository((type, page) async {
+      if (page == 2) return oldPage2.future;
+      return (items: [first], hasNext: true);
+    });
+    final container = _container(repository);
+    await container.read(_ongoing.future);
+    await container.read(_past.future);
 
-    expect(_ids(state.current), [1]);
-    expect(repository.fetchCount, 2);
+    final pending = container.read(_ongoing.notifier).loadMore();
+    first = _concert(7);
+    await container.refresh(_ongoing.future);
+    oldPage2.complete((items: [_concert(9)], hasNext: false));
+    await pending;
+
+    final state = container.read(_ongoing).requireValue;
+    expect(state.items.single.concertId, 7);
+    expect(state.page, 1);
+    expect(state.hasNext, isTrue);
   });
 }

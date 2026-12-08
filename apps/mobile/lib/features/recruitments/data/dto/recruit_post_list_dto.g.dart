@@ -25,6 +25,7 @@ RecruitPostSummaryDto _$RecruitPostSummaryDtoFromJson(
       (json['genres'] as List<dynamic>?)?.map((e) => e as String).toList() ??
       const [],
   region: json['region'] as String?,
+  performDate: json['performDate'] as String?,
   status: json['status'] as String,
   deadline: json['deadline'] as String?,
   wantedCareerLevel: json['wantedCareerLevel'] as String?,

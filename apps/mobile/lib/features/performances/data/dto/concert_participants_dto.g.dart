@@ -37,6 +37,7 @@ ConcertParticipantBandDto _$ConcertParticipantBandDtoFromJson(
     name: json['name'] as String,
     profileImageUrl: json['profileImageUrl'] as String?,
     genres: (json['genres'] as List<dynamic>).map((e) => e as String).toList(),
+    genreCustomName: json['genreCustomName'] as String?,
     memberCount: _integer(json['memberCount'] as Object),
   );
 }

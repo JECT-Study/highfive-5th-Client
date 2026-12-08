@@ -3,13 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/models/next_step.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
+import '../features/notifications/presentation/providers/notification_providers.dart';
 import '../features/performances/presentation/providers/concert_creation_providers.dart';
 import '../shared/theme/app_theme.dart';
 import 'chat_composition.dart';
 import 'concert_session_scope.dart';
 import 'providers.dart';
+import 'push_session_binding.dart';
 import 'router.dart';
 import 'routes.dart';
+import 'startup_splash.dart';
 
 /// 왼쪽 위 DEV 띠를 누르는 영역 (띠가 걸친 모서리 정사각형). 화면 크기와 무관한 dev 전용 값.
 const _devBannerHitSize = 56.0;
@@ -21,9 +24,10 @@ class HighfiveApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final env = ref.watch(appEnvProvider);
     final router = ref.watch(routerProvider);
+    final pushAvailable = ref.watch(pushAvailableProvider);
     return MaterialApp.router(
       title: 'highfive',
-      theme: AppTheme.light,
+      theme: AppTheme.appDefault,
       routerConfig: router,
       builder: (context, child) {
         // 기기의 글자 크기 설정을 따르지 않는다. 디자인 토큰 크기 그대로 보인다 (docs/design-tokens.md 글자).
@@ -43,10 +47,12 @@ class HighfiveApp extends ConsumerWidget {
             child: MediaQuery.withNoTextScaling(child: child!),
           ),
         );
-        if (!env.isDev) return child;
+        // 로그인 세션과 푸시(토큰 등록·알림 열기)를 잇는다.
+        if (pushAvailable) child = PushSessionBinding(child: child);
+        if (!env.isDev) return StartupSplash(child: child);
         // dev 빌드는 release 모드로도 배포하므로 DEBUG 배너와 별개로 표시한다.
         // DEV 띠를 길게 누르면 공통 위젯 모음을 연다.
-        return Stack(
+        child = Stack(
           children: [
             Banner(
               message: 'DEV',
@@ -66,6 +72,7 @@ class HighfiveApp extends ConsumerWidget {
             ),
           ],
         );
+        return StartupSplash(child: child);
       },
     );
   }

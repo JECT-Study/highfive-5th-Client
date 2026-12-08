@@ -178,7 +178,7 @@ class FakeLineupRepository implements LineupRepository {
   @override
   Future<List<LineupSong>> searchSongs(String keyword) async {
     final query = keyword.trim();
-    if (query.isEmpty || query.runes.length > 50) {
+    if (query.isEmpty || query.length > 50) {
       throw const ApiException(statusCode: 400, code: 'COMMON_004');
     }
     return [

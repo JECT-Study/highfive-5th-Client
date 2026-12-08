@@ -9,7 +9,7 @@
 
 ## 진입·임시 데이터의 경계
 
-- 공용 진입: `context.push<int>(AppRoutes.showNew)`. `extra`가 없으면 밴드 선택 시트를 연 뒤 생성 폼으로 간다. 취소하면 이전 화면으로 돌아온다. JECT-154의 추가 버튼도 이 주소만 사용한다.
+- 홈과 내 공연은 `context.push<int>(AppRoutes.showNew)`로 진입한다. 주최 밴드가 지정되지 않았으면 내 대표 밴드를 조회한다. 대표 밴드가 하나면 바로 생성 폼을 열고, 둘 이상이면 선택 시트를 연다. 대표 밴드가 없으면 안내를 표시한다.
 - `GET /api/v1/users/me/bands`가 반환한 `data.bands`에서 `role == LEADER`인 밴드만 선택할 수 있다. 선택에 쓰는 값은 `bandId`와 `name`이다. 방 코드와 응답 본문은 로그에 남기지 않는다.
 - 폼에서 저장하면 현재 계정의 목록으로 대표 자격을 다시 확인하고 공연을 생성한다. 서버가 반환한 양수 ID의 상세 화면으로 이동한다. 대표 여부의 최종 판단은 서버가 한다.
 - 개발 빌드에서 `--dart-define=MOCK_CONCERT=true`를 지정하면 샘플 밴드와 메모리 저장소를 쓴다. 임시 공연은 음수 ID를 반환하며 생성 폼을 닫는다.
@@ -20,20 +20,22 @@
 | --- | --- | --- | --- | --- |
 | bandId | Long | O | | 현재 세션의 대표 밴드 목록에서 고른 ID |
 | title | String | O | 공백 불가, 최대 30자 | 앞뒤 공백을 빼고 보낸다 |
-| genres | String[] | O | 1개 이상, `ROCK`·`INDIE`·`METAL`·`PUNK`·`POP`·`JAZZ`·`ETC` | Figma 칩 7개. "직접입력"은 `ETC` (직접 입력 값은 서버가 아직 받지 않는다) |
+| genres | String[] | O | 1개 이상, `ROCK`·`INDIE`·`METAL`·`PUNK`·`POP`·`JAZZ`·`ETC` | 직접입력을 고르면 `ETC`를 포함한다 |
+| genreCustomName | String | `ETC` 선택 시 | 한글·영문·숫자, 최대 10자. `ETC` 미선택 시 null | 앞뒤 공백을 뺀 뒤 1~10자인지 확인해 보낸다 |
 | recruitTeamCount | Integer | O | 1 이상 | 주최 팀 제외, 1부터 |
 | performDate | LocalDate | - | 오늘보다 이전이면 거절, null = 미정 | 생성 시안에서 필수 정보라 꼭 고르게 한다 |
 | startTime · endTime | LocalTime | - | 함께 보내거나 함께 null | 생성 시안에 없어 보내지 않는다 |
 | place · address | String | - | 100자 · 200자 | 장소 검색 계약이 없어 보내지 않는다 (미정) |
-| region | String | - | 지역 코드 | 코드 목록이 `/api/v1/codes`에 아직 없어 보내지 않는다 |
+| region | String | - | 시·도 코드 (예: `SEOUL`) | `GET /api/v1/codes?types=REGION`으로 시·도 목록을 조회할 수 있다. 생성 폼에서는 장소 검색과 지역 선택을 제공하지 않아 생략한다 |
 | rentalFee | Integer | - | 0 이상, null = 미정 | "아직 미정이에요"면 null |
-| posterImageUrl | String | - | 업로드 API의 `fileUrl` | 업로드 용도(`purpose`)가 `USER_PROFILE`뿐이라 보내지 않는다 |
+| posterImageUrl | String | - | 업로드 API의 `fileUrl` | 업로드 API는 `USER_PROFILE`, `BAND_PROFILE`, `BAND_PHOTO`를 지원한다. 공연 포스터 용도가 추가될 때까지 생략한다 |
 
 ```json
 {
   "bandId": 1,
   "title": "겨울 합동공연",
-  "genres": ["ROCK", "INDIE"],
+  "genres": ["ROCK", "ETC"],
+  "genreCustomName": "슈게이즈",
   "recruitTeamCount": 3,
   "performDate": "2026-12-20",
   "rentalFee": null
@@ -66,5 +68,5 @@
 
 ## 아직 없는 것
 
-- 밴드 프로필의 "공연 추가하기" 연결: 실제 프로필 화면이 아직 없어 이번 범위에서 추가하지 않는다.
-- 포스터 업로드 용도, 장소 검색(Figma `합동공연생성-장소검색` 2217:123484), 지역 코드 형식, 장르 직접 입력·최대 개수 [합의 필요].
+- 현재 공연 생성은 홈과 마이페이지의 내 공연에서 `/shows/new`로 진입한다. 밴드 프로필에는 공연 생성 버튼이 없다.
+- 장소명과 주소로 공연장을 찾는 검색 API(Figma `합동공연생성-장소검색` 2217:123484)와 공연 포스터 업로드 용도가 필요하다. 선택할 수 있는 장르의 최대 개수는 합의가 필요하다.

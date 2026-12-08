@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/storage/secure_store.dart';
 import '../../models/next_step.dart';
 import '../../models/session.dart';
+import '../../models/social_provider.dart';
 
 /// 세션을 secure storage에 저장·복원·삭제한다.
 ///
@@ -34,10 +35,12 @@ class SessionRepository {
     if (accessToken == null || accessToken.isEmpty) return null;
     final refreshToken = await _store.read(SecureStore.refreshTokenKey);
     final nextStep = await _store.read(SecureStore.nextStepKey);
+    final provider = await _store.read(SecureStore.providerKey);
     return Session(
       accessToken: accessToken,
       refreshToken: refreshToken,
       nextStep: NextStep.values.asNameMap()[nextStep] ?? NextStep.home,
+      provider: SocialProvider.values.asNameMap()[provider],
     );
   });
 
@@ -51,6 +54,12 @@ class SessionRepository {
       await _store.write(SecureStore.refreshTokenKey, refreshToken);
     }
     await _store.write(SecureStore.nextStepKey, session.nextStep.name);
+    final provider = session.provider;
+    if (provider == null) {
+      await _store.delete(SecureStore.providerKey);
+    } else {
+      await _store.write(SecureStore.providerKey, provider.name);
+    }
     await _store.write(SecureStore.accessTokenKey, session.accessToken);
   });
 
@@ -63,5 +72,6 @@ class SessionRepository {
     await _store.delete(SecureStore.accessTokenKey);
     await _store.delete(SecureStore.refreshTokenKey);
     await _store.delete(SecureStore.nextStepKey);
+    await _store.delete(SecureStore.providerKey);
   });
 }

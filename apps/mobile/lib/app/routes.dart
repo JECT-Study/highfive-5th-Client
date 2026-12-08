@@ -19,7 +19,7 @@ abstract final class AppRoutes {
   static const onboardingProfilePhoto = '/onboarding/profile/photo';
   // 밴드 시작: 새 밴드 만들기·코드로 합류하기 고르기.
   static const onboardingBand = '/onboarding/band';
-  // 새 밴드 만들기 1(이름·장르·연주 기간·팀원 수). 밴드 시작 위에 쌓는다 (push).
+  // 새 밴드 만들기 1(이름·장르·연주 기간). 밴드 시작 위에 쌓는다 (push).
   static const onboardingBandNew = '/onboarding/band/new';
   // 새 밴드 만들기 2(포지션·지역·소개). 1 위에 쌓는다 (push).
   static const onboardingBandNewDetails = '/onboarding/band/new/details';
@@ -33,6 +33,11 @@ abstract final class AppRoutes {
   static const chat = '/chat';
   static const my = '/my';
 
+  /// 마이페이지를 `저장한 공고` 탭으로 연다 (팀 모집 탭의 저장 아이콘).
+  static const myTabQuery = 'tab';
+  static const mySavedPostsTab = 'saved';
+  static const mySavedPosts = '$my?$myTabQuery=$mySavedPostsTab';
+
   // 팀 모집
   static const recruitSearch = '/recruit/search';
 
@@ -43,6 +48,9 @@ abstract final class AppRoutes {
   static String recruitDetailOf(String postId) => '/recruit/$postId';
 
   // 채팅
+  static const chatTabQuery = 'tab';
+  static const chatReceivedTab = 'received';
+  static const chatReceived = '$chat?$chatTabQuery=$chatReceivedTab';
   static const chatRoom = '/chat/:roomId';
   static const chatRoomSegment = ':roomId';
   static String chatRoomOf(String roomId) =>
@@ -55,6 +63,10 @@ abstract final class AppRoutes {
   // 마이·설정·알림
   static const myProfileEdit = '/my/profile/edit';
   static const settings = '/settings';
+  // 설정 > 이용약관·개인정보 처리방침. :code는 약관 종류 (SERVICE·PRIVACY).
+  static const settingsTerm = '/settings/terms/:code';
+  static const settingsTermSegment = 'terms/:code';
+  static String settingsTermOf(String code) => '/settings/terms/$code';
   static const notifications = '/notifications';
 
   // 합동공연
@@ -85,6 +97,9 @@ abstract final class AppRoutes {
   static const showScheduleNew = '/shows/:showId/schedule/new';
   static String showScheduleNewOf(String showId) =>
       '/shows/$showId/schedule/new';
+  static const showScheduleEdit = '/shows/:showId/schedule/:scheduleId/edit';
+  static String showScheduleEditOf(String showId, String scheduleId) =>
+      '/shows/$showId/schedule/$scheduleId/edit';
   static const showSchedule = '/shows/:showId/schedule/:scheduleId';
   static String showScheduleOf(String showId, String scheduleId) =>
       '/shows/$showId/schedule/$scheduleId';

@@ -12,6 +12,7 @@ Map<String, dynamic> _$ConcertCreateRequestDtoToJson(
   'bandId': instance.bandId,
   'title': instance.title,
   'genres': instance.genres,
+  'genreCustomName': instance.genreCustomName,
   'recruitTeamCount': instance.recruitTeamCount,
   'performDate': instance.performDate,
   'rentalFee': instance.rentalFee,
