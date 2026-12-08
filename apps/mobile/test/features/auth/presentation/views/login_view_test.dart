@@ -19,8 +19,8 @@ import 'package:highfive/features/auth/presentation/providers/session_providers.
 import 'package:highfive/features/auth/presentation/views/login_view.dart';
 import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
-import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
+import 'package:social_signin_kit/social_signin_kit.dart';
 
 /// 응답 시점을 테스트가 정하고 받은 제공자 값을 기록한다.
 class _FakeAuthService extends AuthService {
@@ -94,13 +94,10 @@ Future<void> _pump(
 Finder _buttonFinder(SocialProvider provider) =>
     find.byKey(LoginView.buttonKey(provider));
 
-AppButton _button(WidgetTester tester, SocialProvider provider) =>
-    tester.widget<AppButton>(
-      find.descendant(
-        of: _buttonFinder(provider),
-        matching: find.byType(AppButton),
-      ),
-    );
+Finder _loader(SocialProvider provider) => find.descendant(
+  of: _buttonFinder(provider),
+  matching: find.byKey(const ValueKey('appButton_loader')),
+);
 
 const _response = LoginResponseDto(
   accessToken: 'a',
@@ -111,7 +108,7 @@ const _response = LoginResponseDto(
 
 void main() {
   for (final theme in [AppTheme.light, AppTheme.concertDark]) {
-    testWidgets('로그인 버튼과 안내 글자가 ${theme.brightness.name} 테마의 역할 색을 쓴다', (
+    testWidgets('${theme.brightness.name} 테마에서 버튼은 제공자 색, 안내 글자는 앱 테마 색을 쓴다', (
       tester,
     ) async {
       await _pump(tester, _FakeAuthService(), theme: theme);
@@ -122,18 +119,10 @@ void main() {
         final material = tester.widget<Material>(
           find.descendant(of: button, matching: find.byType(Material)),
         );
-        final label = tester.widget<Text>(
-          find.descendant(of: button, matching: find.byType(Text)),
-        );
-        if (provider == SocialProvider.kakao) {
-          expect(material.color, colors.brandedActionFill);
-          expect(label.style!.color, colors.brandedActionForeground);
-        } else {
-          expect(material.color, colors.raisedSurface);
-          expect(label.style!.color, colors.outlinedActionText);
-          final shape = material.shape! as RoundedRectangleBorder;
-          expect(shape.side.color, colors.outlinedActionBorder);
-        }
+        final palette = socialLoginProviderData(
+          Social.values.byName(provider.name),
+        ).appearanceStyle(SocialButtonAppearance.providerDefault);
+        expect(material.color, palette.backgroundColor, reason: provider.name);
       }
       expect(
         find.byWidgetPredicate(
@@ -154,7 +143,7 @@ void main() {
     ];
     expect(tops, orderedEquals([...tops]..sort()));
     for (final provider in SocialProvider.values) {
-      expect(_button(tester, provider).loading, isFalse, reason: '$provider');
+      expect(_loader(provider), findsNothing);
     }
   });
 
@@ -184,15 +173,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('작은 화면에서도 넘치지 않는다', (tester) async {
-    tester.view.physicalSize = const Size(320, 480);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('320 화면에서 글자 배율 $scale배로 마지막 로그인 버튼까지 접근할 수 있다', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 480);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-    await _pump(tester, _FakeAuthService());
+      await _pump(tester, _FakeAuthService());
+      final lastButton = _buttonFinder(SocialProvider.values.last);
+      await tester.ensureVisible(lastButton);
+      await tester.pumpAndSettle();
 
-    expect(tester.takeException(), isNull);
-  });
+      expect(lastButton.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final provider in SocialProvider.values) {
     testWidgets('$provider 버튼을 누르면 그 제공자로 한 번만 요청하고 그 버튼만 로딩이다', (
@@ -200,6 +199,19 @@ void main() {
     ) async {
       final service = _FakeAuthService();
       await _pump(tester, service);
+
+      final button = _buttonFinder(provider);
+      final size = tester.getSize(button);
+      final label = tester
+          .widget<Text>(
+            find.descendant(of: button, matching: find.byType(Text)),
+          )
+          .data!;
+      final accessibleButton = find.bySemanticsLabel(label);
+      expect(
+        tester.getSemantics(accessibleButton),
+        isSemantics(isButton: true, hasTapAction: true),
+      );
 
       await tester.tap(_buttonFinder(provider));
       await tester.pump();
@@ -211,15 +223,29 @@ void main() {
       expect(service.providers, [provider.name]);
       for (final other in SocialProvider.values) {
         expect(
-          _button(tester, other).loading,
-          other == provider,
-          reason: '$other',
+          _loader(other),
+          other == provider ? findsOneWidget : findsNothing,
         );
       }
+      expect(tester.getSize(button), size);
+      expect(
+        tester.getSemantics(accessibleButton),
+        isSemantics(
+          value: '로딩 중',
+          isButton: true,
+          isEnabled: false,
+          hasTapAction: false,
+          isLiveRegion: true,
+        ),
+      );
 
       service.response.complete(_response);
       await tester.pumpAndSettle();
-      expect(_button(tester, provider).loading, isFalse);
+      expect(_loader(provider), findsNothing);
+      expect(
+        tester.getSemantics(accessibleButton),
+        isSemantics(hasTapAction: true),
+      );
     });
   }
 
@@ -230,7 +256,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AppDialog), findsNothing);
-    expect(_button(tester, SocialProvider.kakao).loading, isFalse);
+    expect(_loader(SocialProvider.kakao), findsNothing);
   });
 
   testWidgets('로그인에 실패하면 오류 안내를 띄우고 버튼 로딩이 풀린다', (tester) async {
@@ -243,6 +269,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AppDialog), findsOneWidget);
-    expect(_button(tester, SocialProvider.kakao).loading, isFalse);
+    expect(_loader(SocialProvider.kakao), findsNothing);
   });
 }

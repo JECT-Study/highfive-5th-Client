@@ -62,7 +62,7 @@ class AppButton extends StatelessWidget {
     final metrics = _ButtonMetrics.of(size, variant);
 
     final Widget content = loading
-        ? _LoadingDots(color: style.foreground)
+        ? AppButtonLoadingDots(color: style.foreground)
         : Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -286,16 +286,16 @@ class _ButtonStyle {
 }
 
 /// 로딩 중에는 점 세 개의 밝기가 왼쪽부터 한 칸씩 이동한다.
-class _LoadingDots extends StatefulWidget {
-  const _LoadingDots({required this.color});
+class AppButtonLoadingDots extends StatefulWidget {
+  const AppButtonLoadingDots({super.key, required this.color});
 
   final Color color;
 
   @override
-  State<_LoadingDots> createState() => _LoadingDotsState();
+  State<AppButtonLoadingDots> createState() => _LoadingDotsState();
 }
 
-class _LoadingDotsState extends State<_LoadingDots>
+class _LoadingDotsState extends State<AppButtonLoadingDots>
     with SingleTickerProviderStateMixin {
   static const _opacities = [1.0, 0.7, 0.4];
   late final _cycle = AnimationController(
