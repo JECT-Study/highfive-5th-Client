@@ -180,6 +180,76 @@ void main() {
     });
   });
 
+  group('preview', () {
+    test('GET bands/preview에 방 코드를 쿼리로 보내고 밴드 요약을 읽는다', () async {
+      final (service, adapter) = _service(
+        200,
+        _ok(200, {
+          'bandId': 12,
+          'name': '소음공장',
+          'profileImageUrl': 'https://example.com/band.png',
+          'leaderNickname': '김스피커',
+          'genreCodes': ['ROCK', 'ETC'],
+          'genreCustomName': '시티팝',
+          'careerLevel': 'Y1_TO_3',
+          'introduction': '홍대에서 활동하는 4인조 락 밴드예요.',
+        }),
+      );
+
+      final response = await service.preview('K7QX');
+
+      expect(adapter.request?.method, 'GET');
+      expect(adapter.request?.path, '/api/v1/bands/preview');
+      expect(adapter.request?.queryParameters, {'inviteCode': 'K7QX'});
+      expect(response.bandId, 12);
+      expect(response.name, '소음공장');
+      expect(response.profileImageUrl, 'https://example.com/band.png');
+      expect(response.leaderNickname, '김스피커');
+      expect(response.genreCodes, ['ROCK', 'ETC']);
+      expect(response.genreCustomName, '시티팝');
+      expect(response.careerLevel, 'Y1_TO_3');
+      expect(response.introduction, '홍대에서 활동하는 4인조 락 밴드예요.');
+    });
+
+    test('사진·대표자·장르가 비어 와도 읽는다', () async {
+      final (service, _) = _service(
+        200,
+        _ok(200, {
+          'bandId': 12,
+          'name': '소음공장',
+          'profileImageUrl': null,
+          'leaderNickname': null,
+          'genreCustomName': null,
+          'careerLevel': 'UNDER_1Y',
+          'introduction': '소개',
+        }),
+      );
+
+      final response = await service.preview('K7QX');
+
+      expect(response.profileImageUrl, isNull);
+      expect(response.leaderNickname, isNull);
+      expect(response.genreCodes, isEmpty);
+    });
+
+    test('이미 합류한 밴드면 ApiException으로 던진다', () async {
+      final (service, _) = _service(409, {
+        'status': 409,
+        'code': 'BAND_003',
+        'message': '이미 합류한 밴드입니다.',
+      });
+
+      await expectLater(
+        service.preview('K7QX'),
+        throwsA(
+          isA<ApiException>()
+              .having((error) => error.statusCode, 'statusCode', 409)
+              .having((error) => error.code, 'code', 'BAND_003'),
+        ),
+      );
+    });
+  });
+
   group('join', () {
     test('POST bands/join에 방 코드를 보내고 밴드 ID·이름을 읽는다', () async {
       final (service, adapter) = _service(

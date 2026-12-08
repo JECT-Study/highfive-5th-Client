@@ -1,36 +1,41 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../shared/theme/app_colors.dart';
-import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
-import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_dialog.dart';
 import '../../models/band_failure.dart';
+import '../../models/band_preview.dart';
 import '../view_models/band_join_view_model.dart';
+import 'band_preview_summary.dart';
 
-/// 합류 확인 시트를 띄운다 (Figma `2216:139970`).
-/// Figma는 밴드 요약을 보이지만 코드로 밴드를 찾는 API가 없어 입력한 코드만 보인다.
+/// 합류 확인 시트 "이 밴드가 맞나요?"를 띄운다 (Figma `2216:139970`).
 /// 닫히면(다시 입력하기·바깥 누르기·뒤로 가기) 입력칸으로 돌아간다.
 ///
 /// 합류하는 중에는 닫히지 않는다. 끌어내리기는 `PopScope`가 막지 못해 끈다.
-Future<void> showBandInviteSheet(BuildContext context) =>
-    showAppBottomSheet<void>(
-      context,
-      enableDrag: false,
-      builder: (_) => const BandInviteSheet(),
-    );
+/// 소개가 길면(최대 200자) 작은 화면에서 넘치지 않게 시트 안에서 스크롤한다.
+Future<void> showBandInviteSheet(
+  BuildContext context, {
+  required BandPreview band,
+}) => showAppBottomSheet<void>(
+  context,
+  enableDrag: false,
+  scrollable: true,
+  builder: (_) => BandInviteSheet(band: band),
+);
 
-/// 시트 내용: 입력한 코드와 [다시 입력하기]·[다음(합류)].
-/// [BandJoinState.confirming]이 꺼지면(없는 코드·이미 합류) 스스로 닫는다.
+/// 시트 내용: 코드로 찾은 밴드 요약과 [다시 입력하기]·[다음(합류)].
+/// [BandJoinState.confirming]이 꺼지면(확인 뒤 밴드가 사라짐·이미 합류) 스스로 닫는다.
+///
+/// [band]는 열 때 받은 값이다. 닫히는 동안 ViewModel이 찾은 밴드를 지워도 내용이 그대로 남는다.
 class BandInviteSheet extends ConsumerWidget {
-  const BandInviteSheet({super.key});
+  const BandInviteSheet({super.key, required this.band});
+
+  final BandPreview band;
 
   static const retryButtonKey = ValueKey('band_invite_retry');
   static const joinButtonKey = ValueKey('band_invite_join');
-  static const codeKey = ValueKey('band_invite_code');
 
   /// 합류 실패 안내. 없는 코드·이미 합류는 입력칸 아래로 옮기고, 회원 없음은 세션이 끝나 라우터가 옮긴다.
   static String? _joinFailureMessage(BandFailureReason reason) =>
@@ -72,7 +77,6 @@ class BandInviteSheet extends ConsumerWidget {
     });
     final state = ref.watch(bandJoinViewModelProvider);
     final viewModel = ref.read(bandJoinViewModelProvider.notifier);
-    final colors = context.colors;
     final busy = state.joining || state.joined != null;
 
     return PopScope(
@@ -82,25 +86,12 @@ class BandInviteSheet extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.x4,
         children: [
+          // Figma 문구는 "밴드에요"지만 맞춤법(밴드예요)대로 쓴다 (docs/api/band-join.md "확인 필요").
           const AppModalHeader(
-            title: '이 코드로 합류할까요?',
-            subtitle: '합류하면 바로 팀원이 돼요.',
+            title: '이 밴드가 맞나요?',
+            subtitle: '입력한 코드의 밴드예요. 합류하면 바로 팀원이 돼요.',
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.x5),
-            decoration: BoxDecoration(
-              color: colors.fillAlternative,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Text(
-              state.code,
-              key: codeKey,
-              textAlign: TextAlign.center,
-              style: context.textStyles.title1Bold.copyWith(
-                color: colors.labelNormal,
-              ),
-            ),
-          ),
+          BandPreviewSummary(band: band),
           Row(
             spacing: AppSpacing.x2,
             children: [

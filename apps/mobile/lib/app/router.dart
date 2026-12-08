@@ -825,6 +825,15 @@ final routerProvider = Provider<GoRouter>(
             onJoined: () => ref
                 .read(sessionProvider.notifier)
                 .updateNextStep(NextStep.home),
+            // 팝업에서 밴드 프로필 보기: 홈 대신 프로필을 연다. 밑에 쌓인 화면이 없어
+            // 프로필의 닫기·뒤로 가기는 홈으로 간다 (bandProfileRoute).
+            onOpenBand: (bandId) async {
+              final router = GoRouter.of(context);
+              await ref
+                  .read(sessionProvider.notifier)
+                  .updateNextStep(NextStep.home);
+              router.go(AppRoutes.bandOf('$bandId'));
+            },
           ),
           routes: [
             GoRoute(

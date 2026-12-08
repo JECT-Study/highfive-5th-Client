@@ -39,6 +39,7 @@ import 'package:highfive/features/bands/data/services/band_service.dart';
 import 'package:highfive/features/bands/models/band_draft.dart';
 import 'package:highfive/features/bands/models/band_options.dart';
 import 'package:highfive/features/bands/models/created_band.dart';
+import 'package:highfive/features/bands/models/band_preview.dart';
 import 'package:highfive/features/bands/models/joined_band.dart';
 import 'package:highfive/features/bands/presentation/providers/band_profile_providers.dart';
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
@@ -166,6 +167,17 @@ class _HeldDeletionRepository extends FakeConcertManagementRepository {
 /// 서버 대신 바로 로그인 응답을 돌려준다.
 /// 서버 대신 어떤 코드든 합류시킨다.
 class _FakeBandJoinRepository implements BandJoinRepository {
+  @override
+  Future<BandPreview> preview(String inviteCode) async => (
+    id: 1,
+    name: '소음공장',
+    profileImageUrl: null,
+    leaderNickname: null,
+    genres: const <String>[],
+    careerLevel: null,
+    introduction: '',
+  );
+
   @override
   Future<JoinedBand> join(String inviteCode) async => (id: 1, name: '소음공장');
 }
@@ -617,6 +629,36 @@ void main() {
       await const FlutterSecureStorage().read(key: SecureStore.nextStepKey),
       NextStep.home.name,
     );
+  });
+
+  testWidgets('코드로 합류하고 팝업에서 밴드 프로필 보기를 누르면 그 밴드, 뒤로 가면 홈이다', (tester) async {
+    await _start(tester, {
+      SecureStore.accessTokenKey: 'a',
+      SecureStore.nextStepKey: NextStep.bandStart.name,
+    });
+
+    await tester.enterText(find.byKey(BandStartView.codeFieldKey), 'K7QX');
+    await tester.pump();
+    await tester.tap(find.byKey(BandStartView.nextButtonKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(BandInviteSheet.joinButtonKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(BandJoinedPopup.profileButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<BandProfileView>(find.byType(BandProfileView)).bandId,
+      1,
+    );
+    expect(find.byType(BandStartView), findsNothing);
+    expect(
+      await const FlutterSecureStorage().read(key: SecureStore.nextStepKey),
+      NextStep.home.name,
+    );
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeView), findsOneWidget);
   });
 
   testWidgets('저장된 세션이 없으면 앱을 다시 켰을 때 로그인으로 간다', (tester) async {
