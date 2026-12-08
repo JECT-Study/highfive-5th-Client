@@ -16,6 +16,12 @@ develop → main 머지 → 모바일 변경이 있으면 자동 prod 빌드·�
 - TestFlight만 배포할 때는 수동 실행에서 **iOS TestFlight만 업로드**를 선택한다. PR을 기기에서 확인할 때는 해당 브랜치를 선택하면 dev 앱으로 올라간다. 빌드 번호는 App Release 실행 번호를 사용한다.
 - App Store 심사 제출 · Google Play 출시는 **prod만, 콘솔에서 수동 승인**.
 
+## 스토어 등록 이미지
+
+한국어 iPhone 이미지는 [App Store 스크린샷](../apps/mobile/fastlane/screenshots/ko), Play의 휴대전화·태블릿 스크린샷, 아이콘과 배너는 [Google Play 이미지](../apps/mobile/fastlane/metadata/android/ko-KR/images)에 있다. [폴더블 3장](../apps/mobile/fastlane/manual/google-play/ko-KR/foldable)은 콘솔 등록용이고 [iPad 시안](../apps/mobile/fastlane/reference/ios/ko)은 iPad 지원 시 참고한다.
+
+현재 Figma에는 Play 휴대전화용 이미지가 1장 있다. Figma의 ‘휴대전화 세로 최소 2장’ 기준을 채우려면 같은 기기용 시안이 한 장 더 필요하다. 셋리스트 편집과 관객 티켓 신청·조회가 등장하는 시안은 제출할 빌드에서 해당 흐름을 확인한 뒤 사용한다. [Figma App Store 원본](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2754-54045) · [Figma Google Play 원본](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2754-55132)
+
 ## 배포가 기대는 앱 설정 (`apps/mobile`)
 
 - flavor `dev`, `prod`: [mobile-architecture.md](./mobile-architecture.md) 참고. 진입점은 `lib/main.dart` 하나 (`--flavor`로 환경 결정)

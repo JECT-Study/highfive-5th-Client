@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/home/presentation/views/home_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/highfive_brand_mark.dart';
 
 import '../../../../support/capture.dart';
 
@@ -53,6 +54,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.byType(HighfiveBrandMark), findsOneWidget);
+    expect(find.byType(HighfiveWordmark), findsOneWidget);
     expect(find.byKey(HomeView.createConcertKey), findsOneWidget);
   });
 

@@ -50,6 +50,8 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.disabledActionFill,
     required this.disabledActionForeground,
     required this.brandLink,
+    required this.brandCanvas,
+    required this.brandOnCanvas,
     required this.accentSubtle,
     required this.accentStrong,
     required this.accentText,
@@ -122,6 +124,8 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color disabledActionFill;
   final Color disabledActionForeground;
   final Color brandLink;
+  final Color brandCanvas;
+  final Color brandOnCanvas;
   final Color accentSubtle;
   final Color accentStrong;
   final Color accentText;
@@ -191,6 +195,8 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? disabledActionFill,
     Color? disabledActionForeground,
     Color? brandLink,
+    Color? brandCanvas,
+    Color? brandOnCanvas,
     Color? accentSubtle,
     Color? accentStrong,
     Color? accentText,
@@ -261,6 +267,8 @@ class AppColors extends ThemeExtension<AppColors> {
       disabledActionForeground:
           disabledActionForeground ?? this.disabledActionForeground,
       brandLink: brandLink ?? this.brandLink,
+      brandCanvas: brandCanvas ?? this.brandCanvas,
+      brandOnCanvas: brandOnCanvas ?? this.brandOnCanvas,
       accentSubtle: accentSubtle ?? this.accentSubtle,
       accentStrong: accentStrong ?? this.accentStrong,
       accentText: accentText ?? this.accentText,
@@ -387,6 +395,8 @@ class AppColors extends ThemeExtension<AppColors> {
         t,
       )!,
       brandLink: Color.lerp(brandLink, other.brandLink, t)!,
+      brandCanvas: Color.lerp(brandCanvas, other.brandCanvas, t)!,
+      brandOnCanvas: Color.lerp(brandOnCanvas, other.brandOnCanvas, t)!,
       accentSubtle: Color.lerp(accentSubtle, other.accentSubtle, t)!,
       accentStrong: Color.lerp(accentStrong, other.accentStrong, t)!,
       accentText: Color.lerp(accentText, other.accentText, t)!,

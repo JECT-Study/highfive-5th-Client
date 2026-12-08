@@ -7,6 +7,7 @@ import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_dialog.dart';
+import '../../../../shared/widgets/highfive_brand_mark.dart';
 import '../../models/login_failure.dart';
 import '../../models/next_step.dart';
 import '../../models/social_provider.dart';
@@ -287,10 +288,9 @@ class _Intro extends StatelessWidget {
     final textStyles = context.textStyles;
     return Column(
       children: [
-        // 로고가 나오기 전 자리 표시 (Figma도 회색 상자).
-        SizedBox.square(
+        const SizedBox.square(
           dimension: _logoSize,
-          child: ColoredBox(color: context.colors.lineStrong),
+          child: FittedBox(child: HighfiveBrandMark()),
         ),
         const SizedBox(height: _Draft.logoGap),
         Text(
