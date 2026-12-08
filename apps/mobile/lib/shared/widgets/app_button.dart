@@ -29,6 +29,7 @@ class AppButton extends StatelessWidget {
     this.icon,
     this.iconGap,
     this.iconSize,
+    this.onRaisedSurface = false,
     this.loading = false,
   });
 
@@ -45,6 +46,9 @@ class AppButton extends StatelessWidget {
 
   /// 아이콘 크기. 없으면 크기별 토큰 값이다. 화면 시안이 다를 때만 넘긴다.
   final double? iconSize;
+
+  /// 강조된 다크 시트와 팝업에서 보조 버튼과 바탕을 구분한다.
+  final bool onRaisedSurface;
   final bool loading;
 
   bool get _enabled => onPressed != null;
@@ -58,6 +62,8 @@ class AppButton extends StatelessWidget {
       variant: variant,
       size: size,
       enabled: _enabled,
+      raisedDark:
+          onRaisedSurface && Theme.of(context).brightness == Brightness.dark,
     );
     final metrics = _ButtonMetrics.of(size, variant);
 
@@ -214,6 +220,7 @@ class _ButtonStyle {
     required AppButtonVariant variant,
     required AppButtonSize size,
     required bool enabled,
+    required bool raisedDark,
   }) {
     // Figma: danger는 XL만 빨간 바탕이고, XS·Mini는 빨간 테두리 + 빨간 글자다.
     final outlinedDanger =
@@ -256,16 +263,16 @@ class _ButtonStyle {
       ),
       AppButtonVariant.danger => _ButtonStyle(
         background: colors.statusDestructive,
-        foreground: colors.staticWhite,
+        foreground: raisedDark ? colors.labelStrong : colors.staticWhite,
         text: text,
       ),
       AppButtonVariant.weak => _ButtonStyle(
-        background: colors.raisedSurface,
+        background: raisedDark ? colors.fillStrong : colors.raisedSurface,
         // Figma: 떠 있는 Weak만 본문색, 나머지 Weak는 보조 본문색.
         foreground: size == AppButtonSize.floating
             ? colors.labelNormal
             : colors.weakActionForeground,
-        border: colors.weakActionBorder,
+        border: raisedDark ? null : colors.weakActionBorder,
         text: text,
       ),
     };

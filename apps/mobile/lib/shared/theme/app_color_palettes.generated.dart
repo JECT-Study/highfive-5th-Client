@@ -4,6 +4,13 @@ part of 'app_colors.dart';
 const appDefaultBrightness = Brightness.dark;
 
 const _lightColors = AppColors(
+  labelSupporting: Color(0xFF6E6E73),
+  fillEmphasis: Color(0xFFE8E8EA),
+  primaryTintSurface: Color(0xFFFFD6E9),
+  secondaryTintSurface: Color(0xFFE9F4FF),
+  inputSurface: Color(0xFFFFFFFF),
+  inputBorder: Color(0xFFD9D9D9),
+  inputPlaceholder: Color(0xFF6E6E73),
   labelNormal: Color(0xFF171719),
   labelStrong: Color(0xFF000000),
   labelNeutral: Color(0xFF47484C),
@@ -75,6 +82,13 @@ const _lightColors = AppColors(
 );
 
 const _concertDarkColors = AppColors(
+  labelSupporting: Color(0xFFBFBFC0),
+  fillEmphasis: Color(0xFF302F34),
+  primaryTintSurface: Color(0xFF2E4201),
+  secondaryTintSurface: Color(0xFF4E0E75),
+  inputSurface: Color(0xFF1A1A1D),
+  inputBorder: Color(0xFF1A1A1D),
+  inputPlaceholder: Color(0xFF6E6E73),
   labelNormal: Color(0xFFEAEAEB),
   labelStrong: Color(0xFFEAEAEB),
   labelNeutral: Color(0xFFA09FA2),

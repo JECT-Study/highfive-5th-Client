@@ -143,7 +143,8 @@ class _NotificationList extends StatelessWidget {
   }
 
   static AppIcons _iconOf(NotificationCategory category) => switch (category) {
-    NotificationCategory.inquiry => AppIcons.message,
+    NotificationCategory.inquiry ||
+    NotificationCategory.chat => AppIcons.message,
     NotificationCategory.concert => AppIcons.megaphone,
     NotificationCategory.ticket => AppIcons.ticket,
     NotificationCategory.role => AppIcons.personSetting,

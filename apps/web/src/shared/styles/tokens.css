@@ -9,8 +9,10 @@
   --space-3: 12px;
   --space-3-5: 14px;
   --space-4: 16px;
+  --space-4-5: 18px;
   --space-5: 20px;
   --space-6: 24px;
+  --space-7-5: 30px;
   --space-8: 32px;
   /* radius — Figma 디자인 시스템 v3 공통 컴포넌트 */
   --radius-xs: 6px;
@@ -53,6 +55,7 @@
   --button-loader-dot-gap: 8px;
   --progress-compact-segment-gap: var(--space-1-5);
   --input-height: 47px;
+  --input-concert-composer-bottom-padding: 19px;
   --input-subtext-height: 56px;
   --input-subtext-line-height: 17px;
   --input-subtext-gap: 4px;
@@ -85,6 +88,7 @@
   --dialog-gap: 20px;
   --dialog-button-gap: 8px;
   --dialog-radius: var(--radius-xxl);
+  --dialog-alert-icon-radius: 30px;
   --form-section-gap: 8px;
   --section-divider-thickness: 10px;
 

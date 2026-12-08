@@ -1,16 +1,13 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 
-/// Figma `MessageSwipeRow` (메시지). 목록 한 줄을 왼쪽으로 밀면 오른쪽에 빨간 행동 버튼(예: 나가기)이 나온다.
-///
-/// 열림 여부 [revealed]는 쓰는 쪽이 가진다 (Figma `Property 1`: Default = 닫힘, Swipe = 열림).
-/// 왼쪽으로 밀면 `onRevealedChanged(true)`, 오른쪽으로 밀면 `false`를 부른다.
-/// 손가락을 따라 움직이지는 않고 열림·닫힘 사이를 짧게 움직인다.
-/// 밀기를 못 쓰는 화면 읽기 프로그램 사용자를 위해 같은 행동을 화면의 다른 메뉴에도 둔다.
-class MessageSwipeRow extends StatelessWidget {
+/// 왼쪽으로 밀면 오른쪽에 행동 버튼이 나타난다. 목록이 열린 행을 하나만 유지한다.
+class MessageSwipeRow extends StatefulWidget {
   const MessageSwipeRow({
     super.key,
     required this.actionLabel,
@@ -19,8 +16,6 @@ class MessageSwipeRow extends StatelessWidget {
     this.revealed = false,
     this.onRevealedChanged,
   });
-
-  static const _actionWidth = 128.0; // Figma: 나가기 버튼 폭
 
   /// 오른쪽 빨간 버튼 글자 (예: 나가기).
   final String actionLabel;
@@ -32,41 +27,106 @@ class MessageSwipeRow extends StatelessWidget {
   final ValueChanged<bool>? onRevealedChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final onChanged = onRevealedChanged;
-    // Figma: 줄과 버튼 사이 10.
-    const shift = _actionWidth + AppSpacing.x2_5;
+  State<MessageSwipeRow> createState() => _MessageSwipeRowState();
+}
 
-    return GestureDetector(
-      onHorizontalDragEnd: onChanged == null
-          ? null
-          : (details) {
-              final velocity = details.primaryVelocity ?? 0;
-              if (velocity != 0) onChanged(velocity < 0);
-            },
-      child: ClipRect(
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(end: revealed ? 1 : 0),
-          duration: kThemeAnimationDuration,
-          curve: Curves.easeOut,
-          builder: (context, progress, row) => Stack(
-            children: [
-              if (progress > 0)
-                Positioned(
-                  top: 0,
-                  right: 0,
-                  bottom: 0,
-                  width: _actionWidth,
-                  child: _SwipeAction(label: actionLabel, onTap: onAction),
-                ),
-              Transform.translate(
-                offset: Offset(-shift * progress, 0),
-                child: row,
+class _MessageSwipeRowState extends State<MessageSwipeRow>
+    with SingleTickerProviderStateMixin {
+  static const _actionWidth = 128.0;
+  static const _travel = _actionWidth + AppSpacing.x2_5;
+  bool _dragCancelled = false;
+  late final _progress = AnimationController(
+    vsync: this,
+    value: widget.revealed ? 1 : 0,
+    duration: kThemeAnimationDuration,
+  );
+
+  void _settle() =>
+      _progress.animateTo(widget.revealed ? 1 : 0, curve: Curves.easeOut);
+
+  @override
+  void didUpdateWidget(MessageSwipeRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.revealed != oldWidget.revealed ||
+        widget.onRevealedChanged == null) {
+      _dragCancelled = true;
+      _settle();
+    }
+  }
+
+  void _endDrag(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    final open = velocity == 0 ? _progress.value >= 0.5 : velocity < 0;
+    if (!_dragCancelled && open != widget.revealed) {
+      widget.onRevealedChanged?.call(open);
+    }
+    // 부모가 변경을 수락하면 didUpdateWidget에서 새 위치로 정착한다.
+    _settle();
+  }
+
+  @override
+  void dispose() {
+    _progress.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final draggable = widget.onRevealedChanged != null;
+    final action = widget.onAction;
+    return Semantics(
+      customSemanticsActions: !widget.revealed && action != null && draggable
+          ? {CustomSemanticsAction(label: widget.actionLabel): action}
+          : null,
+      child: Listener(
+        // 인식된 드래그는 시스템이 포인터를 취소해도 DragEnd로 전달된다.
+        onPointerCancel: (_) => _dragCancelled = true,
+        child: GestureDetector(
+          dragStartBehavior: DragStartBehavior.down,
+          excludeFromSemantics: true,
+          onHorizontalDragStart: draggable
+              ? (_) {
+                  _dragCancelled = false;
+                  _progress.stop();
+                }
+              : null,
+          onHorizontalDragUpdate: draggable
+              ? (details) => _progress.value =
+                    (_progress.value - details.delta.dx / _travel).clamp(0, 1)
+              : null,
+          onHorizontalDragEnd: draggable ? _endDrag : null,
+          onHorizontalDragCancel: draggable ? _settle : null,
+          child: ClipRect(
+            child: AnimatedBuilder(
+              animation: _progress,
+              builder: (context, row) => Stack(
+                children: [
+                  if (_progress.value > 0)
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      bottom: 0,
+                      width: _actionWidth,
+                      child: IgnorePointer(
+                        ignoring: !widget.revealed,
+                        child: _SwipeAction(
+                          label: widget.actionLabel,
+                          onTap: action,
+                        ),
+                      ),
+                    ),
+                  Transform.translate(
+                    offset: Offset(-_travel * _progress.value, 0),
+                    child: row,
+                  ),
+                ],
               ),
-            ],
+              child: Material(
+                color: context.colors.backgroundNormal,
+                child: widget.child,
+              ),
+            ),
           ),
-          // 닫혀 있을 때 뒤의 버튼을 가린다. Material이라 줄의 눌림 효과도 보인다.
-          child: Material(color: context.colors.backgroundNormal, child: child),
         ),
       ),
     );
@@ -97,7 +157,9 @@ class _SwipeAction extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: context.textStyles.body1Medium.copyWith(
-                  color: colors.staticWhite,
+                  color: Theme.brightnessOf(context) == Brightness.dark
+                      ? colors.labelNormal
+                      : colors.staticWhite,
                 ),
               ),
             ),

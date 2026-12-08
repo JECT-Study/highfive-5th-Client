@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/app/app.dart';
 import 'package:highfive/app/env.dart';
 import 'package:highfive/app/providers.dart';
+import 'package:highfive/app/push_session_binding.dart';
 import 'package:highfive/app/router.dart';
 import 'package:highfive/app/routes.dart';
 import 'package:highfive/core/di/locator.dart';
@@ -17,6 +18,8 @@ import 'package:highfive/features/auth/data/repositories/session_repository.dart
 import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
+import 'package:highfive/features/chat/data/repositories/chat_room_alert_store.dart';
+import 'package:highfive/features/chat/presentation/providers/chat_room_alerts.dart';
 import 'package:highfive/features/notifications/data/repositories/notification_preferences_repository.dart';
 import 'package:highfive/features/notifications/data/repositories/notification_repository.dart';
 import 'package:highfive/features/notifications/data/repositories/push_token_repository.dart';
@@ -125,9 +128,11 @@ Future<ProviderContainer> _open(
   _Preferences? preferences,
   NotificationRepository? notifications,
   bool signedIn = true,
+  String accessToken = 'test-token',
+  ChatRoomAlertStore? roomAlerts,
 }) async {
   FlutterSecureStorage.setMockInitialValues({
-    if (signedIn) SecureStore.accessTokenKey: 'test-token',
+    if (signedIn) SecureStore.accessTokenKey: accessToken,
   });
   if (notifications == null) {
     getIt.registerFactory<NotificationRepository>(
@@ -138,6 +143,8 @@ Future<ProviderContainer> _open(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        if (roomAlerts != null)
+          chatRoomAlertStoreProvider.overrideWithValue(roomAlerts),
         pushAvailableProvider.overrideWithValue(true),
         pushServiceProvider.overrideWithValue(push),
         pushTokenRepositoryProvider.overrideWithValue(
@@ -297,6 +304,45 @@ void main() {
   });
 
   group('푸시 열기', () {
+    testWidgets('음소거한 방에서 받은 앱 내 채팅 알림만 거르고 다른 알림과 직접 연 푸시는 유지한다', (
+      tester,
+    ) async {
+      final push = _FakePushService();
+      final notifications = SessionNotificationRepository();
+      // 사용자 ID 7인 합성 세션.
+      const jwt = 'x.eyJ0eXBlIjoiQUNDRVNTIiwic3ViIjoiNyJ9.x';
+      await _open(
+        tester,
+        push: push,
+        notifications: notifications,
+        accessToken: jwt,
+        roomAlerts: ChatRoomAlertStore(const FlutterSecureStorage(), 'test'),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PushSessionBinding)),
+      );
+      await container.read(chatRoomAlertsProvider.future);
+      await container.read(chatRoomAlertsProvider.notifier).setMuted({
+        '42',
+      }, true);
+      PushMessage event(String type, String id, [String? roomId]) =>
+          PushMessage(
+            data: {'type': type, 'notificationId': id, 'roomId': ?roomId},
+          );
+
+      push.foreground.add(event('chatMessage', 'hidden', '42'));
+      push.foreground.add(event('inquiry', 'other', '43'));
+      push.foreground.add(event('ticketCanceled', 'ticket', '42'));
+      push.foreground.add(event('inquiry', 'unknown'));
+      await tester.pumpAndSettle();
+      expect(
+        (await notifications.fetchNotifications()).map((item) => item.id),
+        unorderedEquals(['other', 'ticket', 'unknown']),
+      );
+      push.opened.add(event('chatMessage', 'opened', '42'));
+      await tester.pumpAndSettle();
+      expect(_row('opened'), findsOneWidget);
+    });
     testWidgets('푸시를 누르면 알림 화면이 열리고 그 알림이 목록에 있다', (tester) async {
       final push = _FakePushService();
       final container = await _open(

@@ -55,7 +55,7 @@ class SettingsView extends StatelessWidget {
   final Future<bool> Function(String address) openMail;
 
   /// 문의하기 받는 곳 (명세).
-  static const supportEmail = 'highfive.jjak@gmail.com';
+  static const supportEmail = supportEmailAddress;
 
   static const signOutKey = ValueKey('settings_signOut');
   static const versionKey = ValueKey('settings_version');

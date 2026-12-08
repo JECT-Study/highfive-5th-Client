@@ -14,6 +14,7 @@ class AppListRow extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.destructive = false,
+    this.enabled = true,
   });
 
   final String title;
@@ -22,12 +23,19 @@ class AppListRow extends StatelessWidget {
   final VoidCallback? onTap;
   final bool destructive;
 
+  /// false면 누를 수 없는 메뉴로 표시하고 화면 읽기에도 비활성 상태를 알린다.
+  final bool enabled;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final color = destructive ? colors.statusDestructive : colors.labelNormal;
-    return InkWell(
-      onTap: onTap,
+    final color = !enabled
+        ? colors.labelAlternative
+        : destructive
+        ? colors.statusDestructive
+        : colors.labelNormal;
+    final row = InkWell(
+      onTap: enabled ? onTap : null,
       child: SizedBox(
         height: AppListRowTokens.height,
         child: Padding(
@@ -67,6 +75,14 @@ class AppListRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (enabled) return row;
+    return Semantics(
+      label: title,
+      button: true,
+      enabled: false,
+      excludeSemantics: true,
+      child: row,
     );
   }
 }

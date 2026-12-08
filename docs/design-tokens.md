@@ -116,11 +116,17 @@ Pink·Blue는 Figma 라이트 팔레트의 브랜드 색이고 Gray-800은 기�
 
 `defaultTheme`은 `light` 또는 `concertDark`로 지정한다. 앱의 `AppTheme.appDefault`와 웹의 `:root`가 같은 설정을 읽는다. 라이트를 유지하면서 다크 시안을 미리 확인할 때는 앱을 `MaterialApp(theme: AppTheme.concertDark, ...)`로 열거나 웹 루트에 `data-theme="concert-dark"`를 지정한다. 이 설정은 Flutter 화면과 웹 CSS에 적용된다. 앱이 그려지기 전의 Android·iOS 시작 화면은 네이티브 리소스에서 색을 정한다. 홈 배경과 하단 탭 배경, 본문 글자와 채움 버튼 바탕은 각기 다른 역할을 읽는다. 밝은 시안에서 같은 색이어도 다음 테마에서 각각 지정할 수 있다.
 
+메시지함의 문의 방향·미읽음 표시와 채팅방 표면은 [메시지함](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2216-138108)과 [문의 채팅방](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2216-138207) 시안을 따른다. 선택 탭의 밑줄은 일반 메시지함 시안에 맞춰 밝은색으로 유지한다.
+
 | 용도 | 역할 | 라이트 | 다크 |
 | --- | --- | --- | --- |
 | 기본 화면 / 하단 탭·보조 버튼 바탕 | `backgroundNormal` / `raisedSurface` | 흰색 / 흰색 | `#141416` / `#222125` |
 | 공용 채움 버튼의 바탕 / 글자 | `actionFill` / `actionForeground` | 검정 / 흰색 | `#C4FD5E` / `#141416` |
 | 선택 칩의 바탕 / 글자 | `selectionBackground` / `selectionForeground` | `#171719` / 흰색 | `#C4FD5E` / `#141416` |
+| 부가 정보·시각 | `labelSupporting` | `#6E6E73` | `#BFBFC0` |
+| 강조 표면 (채팅 말풍선 등) | `fillEmphasis` | `#E8E8EA` | `#302F34` |
+| 두 종류의 색상 태그 바탕 (보낸 문의 / 받은 문의) | `primaryTintSurface` / `secondaryTintSurface` | `pink.50` / `blue.50` | `#2E4201` / `#4E0E75` |
+| 채팅 입력창 바탕 / 테두리 / 안내 글자 | `inputSurface` / `inputBorder` / `inputPlaceholder` | 흰색 / `#D9D9D9` / `#6E6E73` | `#1A1A1D` / `#1A1A1D` / `#6E6E73` |
 | 입력·칩 테두리 | `controlBorder` | `#D9D9D9` | `#222125` |
 | 보조 버튼 테두리 / 글자 | `weakActionBorder` / `weakActionForeground` | `#E8E8EA` / `#47484C` | `#222125` / `#BFBFC0` |
 | 비활성 버튼 바탕 / 글자 | `disabledActionFill` / `disabledActionForeground` | `#989BA2` / 흰색 | `#302F34` / `#A09FA2` |
@@ -153,8 +159,10 @@ Pink·Blue는 Figma 라이트 팔레트의 브랜드 색이고 Gray-800은 기�
 | space.3 | 12 | `AppSpacing.x3` | `--space-3` |
 | space.3.5 | 14 | `AppSpacing.x3_5` | `--space-3-5` |
 | space.4 | 16 | `AppSpacing.x4` | `--space-4` |
+| space.4.5 | 18 | `AppSpacing.x4_5` | `--space-4-5` |
 | space.5 | 20 | `AppSpacing.x5` | `--space-5` |
 | space.6 | 24 | `AppSpacing.x6` | `--space-6` |
+| space.7.5 | 30 | `AppSpacing.x7_5` | `--space-7-5` |
 | space.8 | 32 | `AppSpacing.x8` | `--space-8` |
 
 ### 모서리
@@ -355,6 +363,10 @@ Figma 아이콘이 없어 Material 아이콘으로 대신한 곳: `ShowActionRow
 | Filter | 여백 12 · 8, 간격 2, radius.full | 테두리 line.neutral, 글자 Body-1(M) label.normal, 걸림: 바탕 fill.strong |
 | Notice | 여백 12 · 10, 간격 4, 아이콘 24, radius.md | info: background.alternative + Body-1(R) infoForeground, warning: background.warning + Title-2(SB) status.destructive |
 | Dialog | 폭 323, 여백 위 30 · 옆·아래 10, 간격 20, radius.xxl. 안내 띠가 있으면 제목·설명·띠 간격 10, 띠 폭 280 | 제목 Title-1(B) label.normal, 설명 Body-1(M) label.neutral, 빨간 글자 Caption-1(M) status.destructive, 안내 띠 background.alternative + Caption-1(M) label.alternative 가운데 정렬, 뒤 material.dimmer, 버튼은 weak + fill(또는 danger) large |
+
+채팅방 나가기 팝업은 강조 표면(fill.normal), 지름 60의 원형 경고 아이콘, 설명(label.supporting)과 빨간 확인 버튼(status.destructive)을 사용한다. 아이콘 반지름은 앱의 `AppDialogTokens.alertIconRadius`와 웹의 `--dialog-alert-icon-radius`에 정의한다. [Figma 나가기 팝업](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2216-138263)
+
+공연 채팅방에서 대표자가 보는 기록 안내와 입력창 사이는 30이다. 입력창 아래에는 기기의 안전 영역에 19를 더한다. 앱의 `AppInputTokens.concertComposerBottomPadding`과 웹의 `--input-concert-composer-bottom-padding`이 이 여백이다. 팀원 화면에는 읽기 전용 안내를 안전 영역에서 16 위에 표시한다. [대표자 화면](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2216-138342) · [팀원 화면](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2216-138380)
 | BottomSheet | 여백 위 12 · 옆 20 · 아래 34, 간격 16, 위쪽 radius.xxl, 손잡이 40 × 4 | 바탕 background.normal, 손잡이 line.strong. ModalHeader: 제목 Title-1(B) label.normal, 보조 Body-1(R) label.neutral, 간격 8 |
 | ListRow | 높이 44, 여백 10, 간격 10, 뒤 요소 폭 52 | 글자 Title-2(SB) label.normal. destructive(예: 내보내기)면 글자·앞 아이콘 status.destructive |
 | TabList | 탭 높이 44, 여백 12, 밑줄 2 | 아래 선 line.strong. 고름: Body-1(B) label.strong + 밑줄, 안 고름: Body-1(R) interaction.inactive |

@@ -7,12 +7,26 @@ import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart'
 import 'package:highfive/features/chat/data/repositories/chat_repository.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
+import 'package:highfive/features/chat/presentation/providers/chat_room_alerts.dart';
 import 'package:highfive/features/chat/presentation/views/chat_room_view.dart';
 import 'package:highfive/features/chat/presentation/widgets/chat_status.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
 import 'package:highfive/shared/widgets/message/chat_top_bar.dart';
+
+class _RoomAlerts extends ChatRoomAlerts {
+  @override
+  Future<Set<String>> build() async => {};
+
+  @override
+  Future<void> setMuted(Set<String> roomIds, bool muted) async {
+    final previous = state.requireValue;
+    state = AsyncData(
+      muted ? previous.union(roomIds) : previous.difference(roomIds),
+    );
+  }
+}
 
 class _RoomRepository extends Fake implements ChatRepository {
   final leaves = <String>[];
@@ -69,6 +83,8 @@ Future<void> _openConfirmation(WidgetTester tester) async {
   expect(topBar.showMore, isTrue);
   await tester.tap(find.byTooltip(topBar.moreTooltip));
   await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('chat_room_menu_leave')));
+  await tester.pumpAndSettle();
   expect(find.byType(AppDialog), findsOneWidget);
 }
 
@@ -82,6 +98,43 @@ Future<void> _respond(WidgetTester tester, {required bool confirm}) async {
 }
 
 void main() {
+  testWidgets('방별 알림을 바꿀 수 있고 차단은 비활성 상태로 표시한다', (tester) async {
+    final repository = _RoomRepository();
+    final container = ProviderContainer(
+      overrides: [
+        chatRepositoryProvider.overrideWithValue(repository),
+        chatRoomAlertsProvider.overrideWith(_RoomAlerts.new),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pump(tester, container, () {});
+    Future<void> menu() async {
+      await tester.tap(find.byTooltip('더보기'));
+      await tester.pumpAndSettle();
+    }
+
+    final toggle = find.byKey(const ValueKey('chat_room_menu_alerts'));
+    await menu();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(container.read(chatRoomAlertsProvider).requireValue, {'1'});
+    await menu();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(container.read(chatRoomAlertsProvider).requireValue, isEmpty);
+    await menu();
+    final block = find.byKey(const ValueKey('chat_room_menu_block'));
+    expect(
+      tester.getSemantics(block),
+      isSemantics(isButton: true, hasEnabledState: true, isEnabled: false),
+    );
+    await tester.tap(block);
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsNothing);
+    expect(find.byKey(const ValueKey('chat_room_menu_report')), findsOneWidget);
+    expect(repository.leaves, isEmpty);
+  });
+
   testWidgets('나가기 취소는 요청하지 않고, 실패 후 재시도 성공 시에만 방을 닫는다', (tester) async {
     final repository = _RoomRepository();
     final container = ProviderContainer(
@@ -118,7 +171,7 @@ void main() {
     expect(backs, 1);
   });
 
-  testWidgets('방 나가기 권한을 잃으면 메뉴가 숨고 열어 둔 확인창으로도 나갈 수 없다', (tester) async {
+  testWidgets('방 나가기 권한을 잃어도 더보기는 열리며 열어 둔 확인창으로 나갈 수 없다', (tester) async {
     final repository = _RoomRepository();
     final container = ProviderContainer(
       overrides: [chatRepositoryProvider.overrideWithValue(repository)],
@@ -130,10 +183,10 @@ void main() {
     container.invalidate(chatRoomProvider('1'));
     await tester.pumpAndSettle();
     await _respond(tester, confirm: true);
-    expect(
-      tester.widget<ChatTopBar>(find.byType(ChatTopBar)).showMore,
-      isFalse,
-    );
+    await tester.tap(find.byTooltip('더보기'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat_room_menu_leave')), findsNothing);
+    expect(find.byKey(const ValueKey('chat_room_menu_report')), findsOneWidget);
     expect(repository.leaves, isEmpty);
   });
 

@@ -43,7 +43,7 @@ class _NotificationPermissionPromptState
       context,
       icon: const _BellCircle(),
       title: '알림을 받아볼까요?',
-      message: '문의, 공연 소식, 티켓 소식을 바로 알려드려요.',
+      message: '새 문의와 채팅 메시지, 공연·티켓 소식을 알려드려요.',
       cancelLabel: '나중에',
       confirmLabel: '허용',
     );

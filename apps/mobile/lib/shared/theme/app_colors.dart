@@ -6,6 +6,13 @@ part 'app_color_palettes.generated.dart';
 @immutable
 class AppColors extends ThemeExtension<AppColors> {
   const AppColors({
+    required this.labelSupporting,
+    required this.fillEmphasis,
+    required this.primaryTintSurface,
+    required this.secondaryTintSurface,
+    required this.inputSurface,
+    required this.inputBorder,
+    required this.inputPlaceholder,
     required this.labelNormal,
     required this.labelStrong,
     required this.labelNeutral,
@@ -79,6 +86,13 @@ class AppColors extends ThemeExtension<AppColors> {
   static const light = _lightColors;
   static const concertDark = _concertDarkColors;
 
+  final Color labelSupporting;
+  final Color fillEmphasis;
+  final Color primaryTintSurface;
+  final Color secondaryTintSurface;
+  final Color inputSurface;
+  final Color inputBorder;
+  final Color inputPlaceholder;
   final Color labelNormal;
   final Color labelStrong;
   final Color labelNeutral;
@@ -151,6 +165,13 @@ class AppColors extends ThemeExtension<AppColors> {
 
   @override
   AppColors copyWith({
+    Color? labelSupporting,
+    Color? fillEmphasis,
+    Color? primaryTintSurface,
+    Color? secondaryTintSurface,
+    Color? inputSurface,
+    Color? inputBorder,
+    Color? inputPlaceholder,
     Color? labelNormal,
     Color? labelStrong,
     Color? labelNeutral,
@@ -221,6 +242,13 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? brandedActionForeground,
   }) {
     return AppColors(
+      labelSupporting: labelSupporting ?? this.labelSupporting,
+      fillEmphasis: fillEmphasis ?? this.fillEmphasis,
+      primaryTintSurface: primaryTintSurface ?? this.primaryTintSurface,
+      secondaryTintSurface: secondaryTintSurface ?? this.secondaryTintSurface,
+      inputSurface: inputSurface ?? this.inputSurface,
+      inputBorder: inputBorder ?? this.inputBorder,
+      inputPlaceholder: inputPlaceholder ?? this.inputPlaceholder,
       labelNormal: labelNormal ?? this.labelNormal,
       labelStrong: labelStrong ?? this.labelStrong,
       labelNeutral: labelNeutral ?? this.labelNeutral,
@@ -299,6 +327,25 @@ class AppColors extends ThemeExtension<AppColors> {
   AppColors lerp(AppColors? other, double t) {
     if (other == null) return this;
     return AppColors(
+      labelSupporting: Color.lerp(labelSupporting, other.labelSupporting, t)!,
+      fillEmphasis: Color.lerp(fillEmphasis, other.fillEmphasis, t)!,
+      primaryTintSurface: Color.lerp(
+        primaryTintSurface,
+        other.primaryTintSurface,
+        t,
+      )!,
+      secondaryTintSurface: Color.lerp(
+        secondaryTintSurface,
+        other.secondaryTintSurface,
+        t,
+      )!,
+      inputSurface: Color.lerp(inputSurface, other.inputSurface, t)!,
+      inputBorder: Color.lerp(inputBorder, other.inputBorder, t)!,
+      inputPlaceholder: Color.lerp(
+        inputPlaceholder,
+        other.inputPlaceholder,
+        t,
+      )!,
       labelNormal: Color.lerp(labelNormal, other.labelNormal, t)!,
       labelStrong: Color.lerp(labelStrong, other.labelStrong, t)!,
       labelNeutral: Color.lerp(labelNeutral, other.labelNeutral, t)!,

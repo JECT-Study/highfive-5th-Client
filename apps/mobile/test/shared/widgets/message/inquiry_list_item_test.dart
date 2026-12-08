@@ -57,6 +57,18 @@ void main() {
     expect(taps, 0);
   });
 
+  testWidgets('음소거한 방에만 알림 상태를 읽을 수 있는 아이콘을 표시한다', (tester) async {
+    for (final muted in [false, true]) {
+      await _pump(
+        tester,
+        InquiryListItem(name: '밴드', message: '', time: '', muted: muted),
+      );
+      final icon = find.byIcon(Icons.notifications_off_outlined);
+      expect(icon, muted ? findsOneWidget : findsNothing);
+      if (muted) expect(tester.widget<Icon>(icon).semanticLabel, isNotEmpty);
+    }
+  });
+
   testWidgets('공고가 삭제된 줄만 흐리게 그린다', (tester) async {
     for (final deleted in [false, true]) {
       await _pump(

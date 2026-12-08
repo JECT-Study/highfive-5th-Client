@@ -12,7 +12,8 @@ class ChatListRow extends StatelessWidget {
     required this.name,
     this.image,
     this.leaderLabel,
-  });
+    this.leaderBadge,
+  }) : assert(leaderLabel == null || leaderBadge == null);
 
   static const _imageSize = 38.0; // Figma: 참여자 프로필
 
@@ -23,6 +24,9 @@ class ChatListRow extends StatelessWidget {
 
   /// 이름 옆 태그 (예: 대표자). null이면 그리지 않는다 (Figma showLeaderTag).
   final String? leaderLabel;
+
+  /// 채팅방 종류별 대표자 배지를 제공할 때 사용한다.
+  final Widget? leaderBadge;
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +49,7 @@ class ChatListRow extends StatelessWidget {
             ),
           ),
         ),
+        ?leaderBadge,
         if (leaderLabel case final label?) AppRoundTag(label: label),
       ],
     );

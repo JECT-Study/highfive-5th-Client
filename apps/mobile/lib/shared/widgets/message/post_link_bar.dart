@@ -38,13 +38,13 @@ class PostLinkBar extends StatelessWidget {
     final colors = context.colors;
     final textStyles = context.textStyles;
     final detailStyle = textStyles.caption1Regular.copyWith(
-      color: colors.labelAlternative,
+      color: colors.labelSupporting,
     );
     final dot = Container(
       width: _dotSize,
       height: _dotSize,
       decoration: BoxDecoration(
-        color: colors.labelAlternative,
+        color: colors.accentStrong,
         shape: BoxShape.circle,
       ),
     );
@@ -52,7 +52,7 @@ class PostLinkBar extends StatelessWidget {
     return Semantics(
       button: showAction && onTap != null,
       child: Material(
-        color: colors.backgroundAlternative,
+        color: colors.fillStrong,
         child: InkWell(
           onTap: showAction ? onTap : null,
           child: Container(
@@ -119,7 +119,7 @@ class PostLinkBar extends StatelessWidget {
                         child: AppIcon(
                           AppIcons.chevronLeft,
                           size: _chevronSize,
-                          color: colors.labelStrong,
+                          color: colors.labelSupporting,
                         ),
                       ),
                     ],

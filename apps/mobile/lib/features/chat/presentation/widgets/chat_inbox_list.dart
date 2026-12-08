@@ -13,12 +13,30 @@ class ChatInboxList extends StatefulWidget {
     super.key,
     required this.items,
     required this.onOpenRoom,
+    this.mutedRoomIds = const {},
     this.onLeaveRoom,
     this.tab = ChatInboxTab.all,
-  });
+  }) : selection = null,
+       onToggle = null,
+       selectingAlerts = false;
+
+  const ChatInboxList.editing({
+    super.key,
+    required this.items,
+    required this.tab,
+    required this.selection,
+    required this.selectingAlerts,
+    required this.onToggle,
+    required this.mutedRoomIds,
+  }) : onOpenRoom = null,
+       onLeaveRoom = null;
 
   final List<ChatInboxItem> items;
-  final ValueChanged<String> onOpenRoom;
+  final ValueChanged<String>? onOpenRoom;
+  final Set<String>? selection;
+  final Set<String> mutedRoomIds;
+  final bool selectingAlerts;
+  final ValueChanged<String>? onToggle;
   final ValueChanged<String>? onLeaveRoom;
   final ChatInboxTab tab;
 
@@ -65,30 +83,41 @@ class _ChatInboxListState extends State<ChatInboxList> {
             ? 12
             : local.hour % 12;
         final minute = local?.minute.toString().padLeft(2, '0');
+        final selection = widget.selection;
+        final toggle = widget.selectingAlerts || item.canLeave
+            ? widget.onToggle
+            : null;
+        final open = widget.onOpenRoom;
         final row = InquiryListItem(
           key: ValueKey('chat_inbox_room_${item.roomId}'),
           name: item.name,
           subtitle: item.subtitle.isEmpty ? null : item.subtitle,
           message: item.message,
+          muted: widget.mutedRoomIds.contains(item.roomId),
           time: local == null
               ? ''
               : '${local.hour < 12 ? '오전' : '오후'} $hour:$minute',
           unreadCount: item.unreadCount ?? 0,
           tag: switch (item.tab) {
             ChatInboxTab.received => MessageTag(
-              label: '받은 문의',
+              direction: InquiryDirection.received,
               statusLabel: item.statusLabel,
             ),
             ChatInboxTab.sent => MessageTag(
-              label: '보낸 문의',
+              direction: InquiryDirection.sent,
               statusLabel: item.statusLabel,
             ),
             ChatInboxTab.concert || ChatInboxTab.all => null,
           },
-          onTap: () => widget.onOpenRoom(item.roomId),
+          showCheckbox: selection != null,
+          checked: selection?.contains(item.roomId) ?? false,
+          onCheckedChanged: toggle == null ? null : (_) => toggle(item.roomId),
+          onTap: selection != null
+              ? (toggle == null ? null : () => toggle(item.roomId))
+              : (open == null ? null : () => open(item.roomId)),
         );
         final onLeave = widget.onLeaveRoom;
-        if (!item.canLeave || onLeave == null) return row;
+        if (selection != null || !item.canLeave || onLeave == null) return row;
         return MessageSwipeRow(
           key: ValueKey('chat_inbox_swipe_${item.roomId}'),
           actionLabel: '나가기',

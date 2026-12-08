@@ -22,6 +22,7 @@ import '../features/bands/presentation/widgets/my_bands_section.dart';
 import '../features/chat/models/chat_inbox_item.dart';
 import '../features/chat/models/chat_room.dart';
 import '../features/chat/presentation/providers/chat_providers.dart';
+import '../features/chat/presentation/providers/chat_room_alerts.dart';
 import '../features/chat/presentation/views/chat_list_view.dart';
 import '../features/chat/presentation/views/concert_chat_room_view.dart';
 import '../features/chat/presentation/views/inquiry_chat_view.dart';
@@ -1067,6 +1068,7 @@ final routerProvider = Provider<GoRouter>(
                 context,
                 listen: false,
               );
+              final settingsSession = ref.watch(sessionProvider).asData?.value;
               return SettingsView(
                 onBack: () => context.canPop()
                     ? context.pop()
@@ -1084,8 +1086,33 @@ final routerProvider = Provider<GoRouter>(
                 notifications: const NotificationSettingsSection(),
                 withdrawal: WithdrawalRow(
                   onWithdrawn: () async {
-                    container.read(chatSessionGateProvider.notifier).close();
-                    await container.read(sessionProvider.notifier).signOut();
+                    final owner = settingsSession?.userId;
+                    // 늦게 끝난 탈퇴가 새 계정의 설정이나 세션을 지우지 않게 한다.
+                    final stillCurrent = identical(
+                      settingsSession,
+                      container.read(sessionProvider).asData?.value,
+                    );
+                    try {
+                      if (stillCurrent) {
+                        container
+                            .read(chatSessionGateProvider.notifier)
+                            .close();
+                        await container
+                            .read(sessionProvider.notifier)
+                            .signOut();
+                      }
+                    } finally {
+                      if (owner != null) {
+                        try {
+                          await container
+                              .read(chatRoomAlertStoreProvider)
+                              .clear(owner);
+                        } catch (_) {
+                          // 서버 탈퇴는 완료됐다. 이미 지운 계정의 기기 설정 오류만 남긴다.
+                          debugPrint('[Chat] 탈퇴 계정의 기기 알림 설정을 삭제하지 못했습니다.');
+                        }
+                      }
+                    }
                   },
                   // 위임하러 가기 → 위임이 필요한 밴드의 프로필.
                   onOpenBand: (bandId) =>

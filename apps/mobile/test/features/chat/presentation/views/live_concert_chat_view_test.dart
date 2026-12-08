@@ -10,6 +10,7 @@ import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_chip_group.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
+import 'package:highfive/shared/widgets/app_notice.dart';
 import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/message/chat_top_bar.dart';
 import 'package:highfive/shared/widgets/message/message_bubble.dart';
@@ -116,7 +117,7 @@ void main() {
     final socket = await _mount(tester, api);
     final bar = tester.widget<ChatTopBar>(find.byType(ChatTopBar));
     expect(bar.title, 'Loud Sunday');
-    expect(bar.showMore, isFalse);
+    expect(bar.showMore, isTrue);
     expect(find.byType(MessageInputBar), findsNothing);
     expect(api.requestsTo(_read).last.data, {'lastReadMessageId': 10});
     final fromTeammate = tester.widget<MessageBubble>(
@@ -277,6 +278,23 @@ void main() {
     expect(bubble.senderName, isNotNull);
   });
 
+  testWidgets('진행 중인 공연방의 더보기에는 신고가 있고 차단과 나가기는 없다', (tester) async {
+    final api = ChatApiStub()
+      ..reply(_detail, _concert(canLeave: false))
+      ..reply(_history, chatPageJson([]));
+    await _mount(tester, api);
+    final bar = tester.widget<ChatTopBar>(find.byType(ChatTopBar));
+    await tester.tap(find.byTooltip(bar.moreTooltip));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat_room_menu_report')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat_room_menu_alerts')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat_room_menu_block')), findsNothing);
+    expect(find.byKey(const ValueKey('chat_room_menu_leave')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('chat_room_menu_close')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatTopBar), findsOneWidget);
+  });
+
   testWidgets('나가기 허용된 공연에서는 취소와 확인을 구분해 서버에 한 번만 요청한다', (tester) async {
     final api = ChatApiStub()
       ..reply(_detail, _concert(canLeave: true))
@@ -292,15 +310,84 @@ void main() {
     );
     await tester.tap(find.byTooltip(bar.moreTooltip));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat_room_menu_leave')));
+    await tester.pumpAndSettle();
     await tester.tap(actions.first);
     await tester.pumpAndSettle();
     expect(api.requestsTo(_leave), isEmpty);
     await tester.tap(find.byTooltip(bar.moreTooltip));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat_room_menu_leave')));
+    await tester.pumpAndSettle();
     await tester.tap(actions.last);
     await tester.pumpAndSettle();
     expect(api.requestsTo(_leave), hasLength(1));
     expect(backedOut, 1);
+  });
+
+  testWidgets('작은 화면에서 큰 글자와 키보드로도 마지막 밴드·안내·전송 오류에 접근한다', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.padding = tester.view.viewPadding = const FakeViewPadding(
+      top: 44,
+    );
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final bands = [
+      for (var id = 1; id <= 6; id++) {'bandId': id, 'name': '공연 밴드 $id'},
+    ];
+    final api = ChatApiStub()
+      ..reply(_detail, {
+        ..._concert(canWrite: true),
+        'participantBands': bands,
+        'myBandIds': List.generate(bands.length, (index) => index + 1),
+      })
+      ..reply(_history, chatPageJson([]))
+      ..reply('GET /api/v1/users/me/bands', {
+        'bands': [
+          for (final band in bands) {...band, 'role': 'LEADER'},
+        ],
+      })
+      ..fail(_send, 400, 'CHAT_005')
+      ..fail(_send, 500, 'COMMON_999');
+    await _mount(tester, api);
+    const draft = '리허설을 시작할게요';
+    await tester.enterText(find.byType(TextField), draft);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 216);
+    await tester.pumpAndSettle();
+    await tester.tap(_sendButton.hitTestable());
+    await tester.pumpAndSettle();
+
+    final controls = find.byKey(const ValueKey('concert_chat_controls'));
+    final lastBand = find.descendant(
+      of: controls,
+      matching: find.text(bands.last['name']! as String),
+    );
+    await tester.ensureVisible(lastBand);
+    await tester.tap(lastBand.hitTestable());
+    await tester.pump();
+    final composerBounds = tester.getRect(find.byType(MessageInputBar));
+    expect(composerBounds.height, greaterThanOrEqualTo(47));
+    expect(composerBounds.bottom, lessThanOrEqualTo(568 - 216));
+    await tester.tap(_sendButton.hitTestable());
+    await tester.pumpAndSettle();
+    expect(api.requestsTo(_send).last.data, {'content': draft, 'bandId': 6});
+
+    final error = find.byKey(const ValueKey('concert_chat_send_error'));
+    final notice = find.descendant(
+      of: controls,
+      matching: find.byType(AppNotice),
+    );
+    for (final item in [error, notice]) {
+      await tester.ensureVisible(item);
+      await tester.pump();
+      expect(tester.getRect(controls).overlaps(tester.getRect(item)), isTrue);
+      expect(_sendButton.hitTestable(), findsOneWidget);
+      expect(tester.getRect(find.byType(MessageInputBar)), composerBounds);
+    }
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('CHAT_005 후 이 공연에서 대표자인 밴드만 골라 같은 초안을 재전송한다', (tester) async {

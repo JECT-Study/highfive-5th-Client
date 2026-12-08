@@ -20,7 +20,7 @@ class AppBadge extends StatelessWidget {
       height: AppBadgeTokens.size,
       padding: const EdgeInsets.all(AppBadgeTokens.innerPadding),
       decoration: BoxDecoration(
-        color: colors.labelStrong,
+        color: colors.accentStrong,
         shape: BoxShape.circle,
       ),
       child: FittedBox(

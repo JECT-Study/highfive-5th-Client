@@ -5,6 +5,7 @@
 /// 역할 알림은 칩이 없어 전체에서만 보인다.
 enum NotificationCategory {
   inquiry('문의'),
+  chat('채팅'),
   concert('공연 소식'),
   ticket('티켓'),
   role('역할');
@@ -21,6 +22,7 @@ enum NotificationKind {
   schedule('새 일정', NotificationCategory.concert),
   bandJoined('밴드 합류', NotificationCategory.concert),
   inquiry('새 문의', NotificationCategory.inquiry),
+  chatMessage('새 채팅 메시지', NotificationCategory.chat),
   ticketCanceled('티켓 취소', NotificationCategory.ticket),
   leaderDelegated('대표자 위임', NotificationCategory.role),
   accountOwnerAssigned('계좌 주인 지정', NotificationCategory.role);

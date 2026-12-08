@@ -44,6 +44,9 @@ abstract final class AppButtonTokens {
 abstract final class AppInputTokens {
   static const height = 47.0;
 
+  /// 공연방 입력 영역 100에서 입력창 47과 시안의 하단 안전 영역 34를 뺀 여백.
+  static const concertComposerBottomPadding = 19.0;
+
   /// `Fill/서브텍스트`(1959:20282): 전체 높이 56, 값·보조행 줄상자 17.
   /// 두 행 사이 4는 M3 InputDecorator 기본(subtextGap)과 같아 따로 두지 않는다.
   static const subtextHeight = 56.0;
@@ -123,6 +126,7 @@ abstract final class AppNoticeTokens {
 
 /// Dialog (Figma `Dialog`).
 abstract final class AppDialogTokens {
+  static const alertIconRadius = 30.0;
   static const width = 323.0;
   static const paddingTop = 30.0;
   static const paddingX = 10.0;

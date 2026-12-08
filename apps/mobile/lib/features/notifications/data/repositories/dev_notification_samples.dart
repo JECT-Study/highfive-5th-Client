@@ -65,4 +65,11 @@ List<AppNotification> devNotificationSamples(DateTime now) => [
     receivedAt: now.subtract(const Duration(days: 5)),
     read: true,
   ),
+  AppNotification(
+    id: 'dev-10',
+    kind: NotificationKind.chatMessage,
+    message: '공연 채팅방에 새 메시지가 왔어요.',
+    receivedAt: now.subtract(const Duration(days: 6)),
+    read: true,
+  ),
 ];

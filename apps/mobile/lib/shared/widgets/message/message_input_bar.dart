@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_component_tokens.dart';
 import '../../theme/app_radius.dart';
+import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../app_icon.dart';
 import '../app_top_bar.dart';
@@ -22,6 +23,7 @@ class MessageInputBar extends StatelessWidget {
     required this.onSend,
     this.enabled = true,
     this.disabledIndicator,
+    this.concert = false,
   });
 
   final TextEditingController controller;
@@ -33,6 +35,7 @@ class MessageInputBar extends StatelessWidget {
 
   /// false면 글자를 넣을 수 없다 (예: 팀 대표가 아닌 팀원).
   final bool enabled;
+  final bool concert;
 
   /// 비활성 상태에서 전송 버튼 대신 보여 줄 표시. 동작은 포함하지 않는다.
   final Widget? disabledIndicator;
@@ -43,10 +46,12 @@ class MessageInputBar extends StatelessWidget {
     final textStyle = context.textStyles.body1Regular;
     return Container(
       height: AppInputTokens.height,
-      padding: const EdgeInsets.symmetric(horizontal: AppInputTokens.paddingX),
+      padding: concert
+          ? const EdgeInsets.only(left: AppSpacing.x4, right: AppSpacing.x1_5)
+          : const EdgeInsets.symmetric(horizontal: AppInputTokens.paddingX),
       decoration: BoxDecoration(
-        color: colors.raisedSurface,
-        border: Border.all(color: colors.lineStrong),
+        color: colors.inputSurface,
+        border: Border.all(color: colors.inputBorder),
         borderRadius: BorderRadius.circular(AppRadius.full),
       ),
       child: Row(
@@ -60,21 +65,25 @@ class MessageInputBar extends StatelessWidget {
               cursorColor: colors.labelNormal,
               decoration: InputDecoration.collapsed(
                 hintText: hintText,
-                hintStyle: textStyle.copyWith(color: colors.labelAlternative),
+                hintStyle: textStyle.copyWith(color: colors.inputPlaceholder),
               ),
             ),
           ),
           if (!enabled && disabledIndicator != null)
             disabledIndicator!
           else
-            ValueListenableBuilder(
-              valueListenable: controller,
-              builder: (context, value, _) => AppIconButton(
-                icon: AppIcon(AppIcons.sendFill, color: colors.iconNormal),
-                tooltip: sendLabel,
-                onPressed: enabled && value.text.trim().isNotEmpty
-                    ? onSend
-                    : null,
+            SizedBox(
+              width: concert ? AppTopBarTokens.iconButtonSize : null,
+              height: concert ? AppTopBarTokens.iconButtonSize : null,
+              child: ValueListenableBuilder(
+                valueListenable: controller,
+                builder: (context, value, _) => AppIconButton(
+                  icon: AppIcon(AppIcons.sendFill, color: colors.iconNormal),
+                  tooltip: sendLabel,
+                  onPressed: enabled && value.text.trim().isNotEmpty
+                      ? onSend
+                      : null,
+                ),
               ),
             ),
         ],

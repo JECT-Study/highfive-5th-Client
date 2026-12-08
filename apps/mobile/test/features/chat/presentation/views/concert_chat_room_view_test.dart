@@ -12,6 +12,7 @@ import 'package:highfive/features/chat/presentation/widgets/concert_chat_partici
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/message/message_bubble.dart';
 import 'package:highfive/shared/widgets/message/message_input_bar.dart';
+import 'package:highfive/shared/widgets/message/system_message.dart';
 
 import '../chat_capture.dart';
 
@@ -136,6 +137,26 @@ void main() {
       );
     }
     expect(find.byType(TextField), findsNothing);
+  });
+
+  testWidgets('같은 첫 합류를 대표자는 한 안내로, 읽기 전용 팀원은 두 안내로 본다', (tester) async {
+    await prepare(tester);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(375, 812);
+    addTearDown(tester.view.reset);
+    await mount(tester, host);
+    final notices = find.byType(SystemMessage);
+    // 보통 길이의 밴드명은 각 안내가 한 줄씩 표시된다.
+    expect(tester.getSize(notices).height, closeTo(54, 1));
+    final leader = tester.widget<SystemMessage>(notices).message;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await mount(tester, store.bind(ChatDemoFixture.member.id));
+    final member = tester.widgetList<SystemMessage>(notices);
+    expect(member, hasLength(2));
+    expect(
+      leader.split('\n'),
+      unorderedEquals(member.map((item) => item.message)),
+    );
   });
 
   testWidgets('외부인이 공연방 ID로 직접 들어와도 메시지와 roster를 노출하지 않는다', (tester) async {
