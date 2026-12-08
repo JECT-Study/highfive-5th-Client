@@ -213,6 +213,18 @@ Finder _popupAction({required bool confirm}) => find
     )
     .at(confirm ? 1 : 0);
 
+Future<void> _confirmPendingCommand(WidgetTester tester) async {
+  await tester.tap(_popupAction(confirm: true));
+  await tester.pump();
+  final container = ProviderScope.containerOf(
+    tester.element(find.byType(ConcertDetailView)),
+  );
+  expect(
+    container.read(concertManagementViewModelProvider(12)).submitting,
+    isTrue,
+  );
+}
+
 Future<void> _capture(WidgetTester tester, String name) async {
   final directory = Platform.environment['JECT151_EVIDENCE_DIR'];
   if (directory == null) return;
@@ -246,8 +258,7 @@ void main() {
     await _reveal(tester, find.byKey(const ValueKey('concert_delete')));
     await tester.tap(find.byKey(const ValueKey('concert_delete')));
     await tester.pumpAndSettle();
-    await tester.tap(_popupAction(confirm: true));
-    await tester.pumpAndSettle();
+    await _confirmPendingCommand(tester);
 
     details.value = _host.copyWith(status: ConcertStatus.unknown);
     store.response.complete();
@@ -302,12 +313,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('concert_remove_9001')));
     await tester.pumpAndSettle();
-    await tester.tap(_popupAction(confirm: true));
-    await tester.pumpAndSettle();
+    await _confirmPendingCommand(tester);
     router.go(AppRoutes.home);
     await tester.pumpAndSettle();
     router.go(AppRoutes.showOf('12'));
-    await tester.pumpAndSettle();
+    final avatars = find.byType(ShowTeamAvatar);
+    final deadline = tester.binding.clock.fromNowBy(const Duration(seconds: 1));
+    while (avatars.evaluate().isEmpty &&
+        tester.binding.clock.now().isBefore(deadline)) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
     _expectParticipants(tester, [3, 9001]);
 
     store.response.complete();
@@ -334,8 +349,7 @@ void main() {
     await _reveal(tester, find.byKey(const ValueKey('concert_delete')));
     await tester.tap(find.byKey(const ValueKey('concert_delete')));
     await tester.pumpAndSettle();
-    await tester.tap(_popupAction(confirm: true));
-    await tester.pumpAndSettle();
+    await _confirmPendingCommand(tester);
 
     (container.read(sessionProvider.notifier) as _Session).switchAccount();
     stores.last.response.complete();
@@ -374,8 +388,7 @@ void main() {
     await _reveal(tester, find.byKey(const ValueKey('concert_delete')));
     await tester.tap(find.byKey(const ValueKey('concert_delete')));
     await tester.pumpAndSettle();
-    await tester.tap(_popupAction(confirm: true));
-    await tester.pumpAndSettle();
+    await _confirmPendingCommand(tester);
 
     router.go(AppRoutes.home);
     store.response.completeError(const NetworkException());
@@ -398,8 +411,7 @@ void main() {
       await _reveal(tester, find.byKey(const ValueKey('concert_delete')));
       await tester.tap(find.byKey(const ValueKey('concert_delete')));
       await tester.pumpAndSettle();
-      await tester.tap(_popupAction(confirm: true));
-      await tester.pumpAndSettle();
+      await _confirmPendingCommand(tester);
 
       store.response.completeError(
         const ApiException(statusCode: 404, code: 'CONCERT_001'),

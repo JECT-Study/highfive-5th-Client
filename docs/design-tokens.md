@@ -326,7 +326,7 @@ Figma 아이콘이 없어 Material 아이콘으로 대신한 곳: `ShowActionRow
 | danger (large·floating) | status.destructive | static.white | 없음 | fill과 같음 |
 | danger (medium·small) | background.normal | status.destructive | status.destructive | weak와 같음 |
 
-로딩(Figma Loaing)은 글자 대신 점 3개(지름 6, 간격 8, 불투명도 100·70·40%)를 글자색으로 그리고 눌리지 않는다.
+로딩 중인 버튼은 글자색 점 3개(지름 6, 간격 8)를 표시하고 다시 누를 수 없다. 앱과 웹은 기존 밝기 100·70·40%에서 시작해 0.3초마다 가장 밝은 점이 왼쪽부터 한 칸씩 이동하며 0.9초에 한 번 반복한다. 기기에서 동작 줄이기를 켜면 처음 밝기를 유지한다.
 
 **입력창** — 높이 47, 좌우 여백 14(1px 테두리 안쪽에서 잰다. 바깥 테두리에서 글자·아이콘까지 15 — Figma `654:5752`·`1501:10747`), 아이콘·단위와 간격 10, radius.md (10). 바탕 background.normal, 테두리 line.strong, 글자 Body-1(R) label.normal, 안내 문구 label.alternative. 비활성: 바탕 interaction.disable, 글자 label.alternative. 오류: 테두리 status.destructive (Figma Error variant `1501:10747`, 변수 Status/Destructive). 앱 `AppTextField`는 Material 입력창이 테두리를 여백에 넣지 않고 입력 앞뒤에 4를 더하므로(M3 `gapPadding`·아이콘 간격) 위젯 안에서 보정해 웹과 같은 위치에 둔다. 포커스: 웹은 테두리를 label.normal로 바꾼다(키보드로 이동할 때 어느 칸인지 보여야 해서. Figma에 모양이 없어 임시값이고 오류 색이 우선), 앱은 커서로 알리고 테두리는 그대로 둔다. TextArea도 같다.
 
