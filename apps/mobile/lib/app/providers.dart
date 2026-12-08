@@ -4,8 +4,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../core/di/locator.dart';
 import '../features/auth/models/session.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
-import '../features/notifications/data/repositories/notification_repository.dart';
 import '../features/chat/data/repositories/chat_repository.dart';
+import '../features/feeds/data/repositories/feed_repository.dart';
+import '../features/notifications/data/repositories/notification_repository.dart';
 import '../features/performances/data/repositories/concert_management_repository.dart';
 import '../features/schedules/data/repositories/schedule_repository.dart';
 import 'env.dart';
@@ -69,4 +70,15 @@ final sessionScheduleRepositoryProvider = Provider<ScheduleRepository>((ref) {
     ),
   );
   return getIt<ScheduleRepository>();
+});
+
+/// 피드 저장소. 로그인 세션이 바뀌면 다시 만들어 이전 계정의 피드 화면 상태를 함께 버린다.
+final sessionFeedRepositoryProvider = Provider<FeedRepository>((ref) {
+  ref.watch(
+    sessionProvider.select(
+      (state) =>
+          state.isLoading || state.hasError ? null : state.value?.accessToken,
+    ),
+  );
+  return getIt<FeedRepository>();
 });

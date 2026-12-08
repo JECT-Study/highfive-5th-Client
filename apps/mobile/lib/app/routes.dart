@@ -84,6 +84,13 @@ abstract final class AppRoutes {
       '/shows/$showId/recruit/$postId/edit';
   static const showFeedNew = '/shows/:showId/feed/new';
   static String showFeedNewOf(String showId) => '/shows/$showId/feed/new';
+  // 공지사항 전체. `:postId`보다 먼저 등록한다.
+  static const showFeedNotices = '/shows/:showId/feed/notices';
+  static String showFeedNoticesOf(String showId) =>
+      '/shows/$showId/feed/notices';
+  static const showFeedPostEdit = '/shows/:showId/feed/:postId/edit';
+  static String showFeedPostEditOf(String showId, String postId) =>
+      '/shows/$showId/feed/$postId/edit';
   static const showFeedPost = '/shows/:showId/feed/:postId';
   static String showFeedPostOf(String showId, String postId) =>
       '/shows/$showId/feed/$postId';

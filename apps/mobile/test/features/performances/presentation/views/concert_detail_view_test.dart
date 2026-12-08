@@ -67,6 +67,8 @@ Future<void> _pump(
   int? concertId = 12,
   VoidCallback? onBack,
   VoidCallback? onEdit,
+  Widget Function(ConcertDetail concert)? feedTabBuilder,
+  VoidCallback? onWriteFeedPost,
   VoidCallback? onViewLineup,
   Widget Function(ConcertDetail concert)? scheduleTabBuilder,
   VoidCallback? onAddSchedule,
@@ -94,6 +96,8 @@ Future<void> _pump(
           concertId: concertId,
           onBack: onBack ?? () {},
           onEdit: onEdit,
+          feedTabBuilder: feedTabBuilder,
+          onWriteFeedPost: onWriteFeedPost,
           onViewLineup: onViewLineup,
           scheduleTabBuilder: scheduleTabBuilder,
           onAddSchedule: onAddSchedule,
@@ -403,6 +407,30 @@ void main() {
     await tester.tap(_tab(ConcertPageTab.info));
     await tester.pump();
     expect(find.byType(ConcertInfoTab), findsOneWidget);
+  });
+
+  testWidgets('피드 탭은 피드 기능이 준 내용을 보이고, 그 탭에서만 글쓰기 버튼이 보인다', (tester) async {
+    var writes = 0;
+    await _pump(
+      tester,
+      feedTabBuilder: (concert) =>
+          SliverToBoxAdapter(child: Text('피드 ${concert.concertId}')),
+      onWriteFeedPost: () => writes++,
+    );
+    expect(find.byKey(ConcertDetailView.writeFeedPostKey), findsNothing);
+
+    await tester.tap(_tab(ConcertPageTab.feed));
+    // 플로팅 버튼이 커지며 나타나는 시간.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('피드 12'), findsOneWidget);
+    await tester.tap(find.byKey(ConcertDetailView.writeFeedPostKey));
+    expect(writes, 1);
+
+    await tester.tap(_tab(ConcertPageTab.schedule));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(ConcertDetailView.writeFeedPostKey), findsNothing);
   });
 
   testWidgets('정보 수정을 누르면 onEdit을 부른다', (tester) async {

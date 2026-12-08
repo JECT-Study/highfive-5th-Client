@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
 import '../features/auth/presentation/views/splash_view.dart';
 import '../features/entry/presentation/providers/live_entry_providers.dart';
+import '../features/feeds/presentation/providers/feed_providers.dart';
 import '../features/lineup/presentation/providers/lineup_providers.dart';
 import '../features/notifications/presentation/providers/notification_providers.dart';
 import '../features/performances/presentation/providers/concert_detail_providers.dart';
@@ -43,6 +44,12 @@ class ConcertSessionScope extends ConsumerWidget {
         concertRepositoryProvider.overrideWithValue(repository),
         concertParticipantsRepositoryProvider.overrideWithValue(repository),
         concertManagementRepositoryProvider.overrideWithValue(repository),
+        feedConcertRepositoryProvider.overrideWithValue(repository),
+        feedParticipantsRepositoryProvider.overrideWithValue(repository),
+        // 피드 글 목록은 세션 동안만 기억한다. 피드를 열 때만 만든다.
+        feedRepositoryProvider.overrideWith(
+          (ref) => ref.watch(sessionFeedRepositoryProvider),
+        ),
         // 알림 화면을 열 때만 만든다.
         notificationRepositoryProvider.overrideWith(
           (ref) => ref.watch(sessionNotificationRepositoryProvider),

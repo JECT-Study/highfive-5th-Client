@@ -53,6 +53,8 @@ class ConcertDetailView extends ConsumerStatefulWidget {
     this.onCreateRecruitPost,
     this.onEditRecruitPost,
     this.onViewRecruitPost,
+    this.feedTabBuilder,
+    this.onWriteFeedPost,
     this.scheduleTabBuilder,
     this.onAddSchedule,
     this.ticketTabBuilder,
@@ -83,6 +85,13 @@ class ConcertDetailView extends ConsumerStatefulWidget {
   /// 공고 상세 화면을 열고, 닫힐 때 끝나는 Future를 돌려준다. null이면 공고 보기 버튼을 보이지 않는다.
   final Future<void> Function(int recruitPostId)? onViewRecruitPost;
 
+  /// 피드 탭 내용(sliver). 피드 기능이 채운다 (공연 기능은 피드를 import하지 않는다).
+  /// null이면 "피드는 준비 중이에요"를 보인다.
+  final Widget Function(ConcertDetail concert)? feedTabBuilder;
+
+  /// 피드 글쓰기 화면을 연다. null이면 피드 탭에 글쓰기 버튼을 보이지 않는다.
+  final VoidCallback? onWriteFeedPost;
+
   /// 일정 탭 내용(sliver). 일정 기능이 채운다 (공연 기능은 일정을 import하지 않는다).
   /// null이면 "일정은 준비 중이에요"를 보인다.
   final Widget Function(ConcertDetail concert)? scheduleTabBuilder;
@@ -102,6 +111,7 @@ class ConcertDetailView extends ConsumerStatefulWidget {
   static const forbiddenKey = ValueKey('concertDetail_forbidden');
   static const notFoundKey = ValueKey('concertDetail_notFound');
   static const failureKey = ValueKey('concertDetail_failure');
+  static const writeFeedPostKey = ValueKey('concertDetail_writeFeedPost');
   static const addScheduleKey = ValueKey('concertDetail_addSchedule');
 
   @override
@@ -141,16 +151,24 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
       ),
     ),
     // Figma 1372:5818 오른쪽 아래 "일정 등록". 일정 탭에서만 보인다.
-    floatingActionButton:
-        _tab == ConcertPageTab.schedule && widget.onAddSchedule != null
-        ? AppButton(
-            key: ConcertDetailView.addScheduleKey,
-            label: '일정 등록',
-            size: AppButtonSize.floating,
-            icon: const AppIcon(AppIcons.add),
-            onPressed: widget.onAddSchedule,
-          )
-        : null,
+    floatingActionButton: switch (_tab) {
+      // Figma 1372:9547 오른쪽 아래 "글쓰기". 피드 탭에서만 보인다.
+      ConcertPageTab.feed when widget.onWriteFeedPost != null => AppButton(
+        key: ConcertDetailView.writeFeedPostKey,
+        label: '글쓰기',
+        size: AppButtonSize.floating,
+        icon: const AppIcon(AppIcons.add),
+        onPressed: widget.onWriteFeedPost,
+      ),
+      ConcertPageTab.schedule when widget.onAddSchedule != null => AppButton(
+        key: ConcertDetailView.addScheduleKey,
+        label: '일정 등록',
+        size: AppButtonSize.floating,
+        icon: const AppIcon(AppIcons.add),
+        onPressed: widget.onAddSchedule,
+      ),
+      _ => null,
+    },
     body: body,
   );
 
@@ -381,13 +399,15 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
         // 피드·일정 탭의 내용은 피드·일정 기능(리자 담당)이 채운다.
         ...switch (selected) {
           ConcertPageTab.info => const <Widget>[],
-          ConcertPageTab.feed => const [
+          ConcertPageTab.feed => [
             SliverSafeArea(
               top: false,
-              sliver: SliverFillRemaining(
-                hasScrollBody: false,
-                child: EmptyView(message: '피드는 준비 중이에요'),
-              ),
+              sliver:
+                  widget.feedTabBuilder?.call(concert) ??
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: EmptyView(message: '피드는 준비 중이에요'),
+                  ),
             ),
           ],
           ConcertPageTab.tickets => [
