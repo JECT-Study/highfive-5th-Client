@@ -1,0 +1,172 @@
+.page {
+  max-width: 480px; /* 레이아웃 폭은 토큰이 아니다 (web-architecture.md 4절) */
+  min-height: 100dvh;
+  margin: 0 auto;
+  background: var(--color-background-normal);
+}
+
+/* Figma SiteHeader 2188:24928 */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px; /* Figma SiteHeader 높이 */
+  padding: 0 var(--space-5);
+}
+
+.logo {
+  font: var(--text-title2-bold);
+  color: var(--color-status-destructive);
+}
+
+.headerLink {
+  font: var(--text-body1-bold);
+  color: var(--color-label-normal);
+  text-decoration: none;
+}
+
+.poster {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 240px; /* Figma Poster 높이 */
+  background: var(--color-fill-strong);
+}
+
+.posterImage {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.posterEmpty {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-disable);
+}
+
+/* Figma ShowInfo: 위 20, 좌우 20, 아래 24, 간격 6 */
+.showInfo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  align-items: flex-start;
+  padding: var(--space-5) var(--space-5) var(--space-6);
+}
+
+.title {
+  font: var(--text-title1-bold);
+  color: var(--color-label-normal);
+}
+
+.genres {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.showInfo .rows {
+  gap: var(--space-1-5);
+  margin-top: var(--space-2);
+}
+
+.statusNotice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  width: 100%;
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-3-5);
+  border-radius: var(--radius-sm);
+  background: var(--color-fill-strong);
+}
+
+.statusTitle {
+  font: var(--text-caption1-semibold);
+  color: var(--color-label-normal);
+}
+
+.statusDescription {
+  font: var(--text-caption1-regular);
+  color: var(--color-weak-action-foreground);
+}
+
+.body {
+  font: var(--text-body1-regular);
+  color: var(--color-label-normal);
+  white-space: pre-line;
+}
+
+.caption {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-normal);
+  white-space: pre-line;
+}
+
+.setlists {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.map {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 160px; /* Figma Map 높이 */
+  border-radius: var(--radius-lg);
+  background: var(--color-background-alternative);
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+}
+
+.guide {
+  padding: 0;
+  font: var(--text-caption1-regular);
+  color: var(--color-label-normal);
+  list-style: none;
+}
+
+.contact {
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-background-alternative);
+}
+
+.plainLink {
+  color: inherit;
+  text-decoration: none;
+}
+
+.underlineLink {
+  color: inherit;
+  text-decoration: underline;
+}
+
+/* Figma Bottom: 화면 아래에 붙여 둔다 */
+.bottom {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  align-items: center;
+  padding: var(--space-4) var(--space-5) var(--space-2);
+  padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
+  background: var(--color-background-normal);
+}
+
+.myTicketLink {
+  font: var(--text-caption1-semibold);
+  color: var(--color-label-normal);
+  text-decoration: underline;
+}
+
+.applyButton {
+  width: 100%;
+}

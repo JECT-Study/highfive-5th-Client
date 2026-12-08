@@ -1,0 +1,23 @@
+/* Figma 2222:138779 공연 소개 등: 위 24, 좌우 20, 아래 28, 간격 12 */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-5) calc(var(--space-6) + var(--space-1));
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.title {
+  font: var(--text-title2-bold);
+  color: var(--color-label-normal);
+}
+
+.trailing {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+}
