@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../../shared/theme/app_colors.dart';
+import '../../../../shared/theme/app_component_tokens.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/highfive_brand_mark.dart';
 import '../../../../shared/widgets/home/home_action_button.dart';
 
 /// 하단 탭 홈. 진행 중인 내 공연의 운영 카드와 모집 중인 공연은 라우터가 연결한다.
@@ -121,36 +123,31 @@ class HomeView extends StatelessWidget {
   }
 }
 
-/// Figma `TopLeft`. 로고가 나오기 전 자리 표시 (Figma도 검은 상자와 `서비스로고` 글자).
+/// 홈 상단의 브랜드 심볼과 워드마크. 스크린 리더는 브랜드 이름을 한 번만 읽는다.
 class _ServiceLogo extends StatelessWidget {
   const _ServiceLogo();
 
-  static const _logoSize = 24.0; // Figma: Logo
-  static const _boxSize = 44.0; // Figma: Icon 자리
-
   @override
   Widget build(BuildContext context) {
-    return ExcludeSemantics(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox.square(
-            dimension: _boxSize,
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const ExcludeSemantics(
+          child: SizedBox.square(
+            dimension: AppTopBarTokens.iconButtonSize,
             child: Center(
               child: SizedBox.square(
-                dimension: _logoSize,
-                child: ColoredBox(color: context.colors.labelNormal),
+                dimension: AppTopBarTokens.iconSize,
+                child: FittedBox(child: HighfiveBrandMark()),
               ),
             ),
           ),
-          Text(
-            '서비스로고',
-            style: context.textStyles.title2Bold.copyWith(
-              color: context.colors.labelNormal,
-            ),
-          ),
-        ],
-      ),
+        ),
+        HighfiveWordmark(
+          color: context.colors.labelNormal,
+          fontSize: context.textStyles.title2Bold.fontSize!,
+        ),
+      ],
     );
   }
 }

@@ -14,6 +14,8 @@
   --white: #ffffff;
   --black: #000000;
   --ink: #171719;
+  --brand-ink: #0b0712;
+  --brand-mist: #f5f4fa;
   --charcoal: #1a1a1a;
   --ink-neutral: #47484c;
   --inactive-gray: #989ba2;
@@ -75,6 +77,8 @@
   --color-disabled-action-fill: var(--inactive-gray);
   --color-disabled-action-foreground: var(--white);
   --color-brand-link: var(--pink-500);
+  --color-brand-canvas: var(--brand-ink);
+  --color-brand-on-canvas: var(--brand-mist);
   --color-accent-subtle: var(--pink-50);
   --color-accent-strong: var(--pink-600);
   --color-accent-text: var(--pink-700);
@@ -130,6 +134,8 @@
   --color-disabled-action-fill: var(--concert-disabled-action);
   --color-disabled-action-foreground: var(--concert-neutral-200);
   --color-brand-link: var(--concert-primary);
+  --color-brand-canvas: var(--brand-ink);
+  --color-brand-on-canvas: var(--brand-mist);
   --color-accent-subtle: var(--concert-neutral-700);
   --color-accent-strong: var(--concert-primary);
   --color-accent-text: var(--concert-primary);

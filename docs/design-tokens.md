@@ -124,6 +124,7 @@ Pink·Blue는 Figma 라이트 팔레트의 브랜드 색이고 Gray-800은 기�
 | 입력·칩 테두리 | `controlBorder` | `#D9D9D9` | `#222125` |
 | 보조 버튼 테두리 / 글자 | `weakActionBorder` / `weakActionForeground` | `#E8E8EA` / `#47484C` | `#222125` / `#BFBFC0` |
 | 비활성 버튼 바탕 / 글자 | `disabledActionFill` / `disabledActionForeground` | `#989BA2` / 흰색 | `#302F34` / `#A09FA2` |
+| [브랜드 스플래시](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2751-53260) 배경 / 앱 이름 | `brandCanvas` / `brandOnCanvas` | `#0B0712` / `#F5F4FA` | `#0B0712` / `#F5F4FA` |
 | 브랜드 링크 | `brandLink` | `#FF2F8C` | `#C4FD5E` |
 | 일정·알림 강조 바탕 / 강한 강조 / 글자 | `accentSubtle` / `accentStrong` / `accentText` | `pink.50` / `pink.600` / `pink.700` | `#222125` / `#C4FD5E` / `#C4FD5E` |
 | 하단 탭의 선택 아이콘 / 미선택 아이콘·라벨 | `navSelectedIcon` / `navInactive` | `#0B0B0C` / `#989BA2` | `#BFBFC0` / `#BFBFC0` |

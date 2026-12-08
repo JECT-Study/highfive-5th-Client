@@ -12,6 +12,7 @@ import 'providers.dart';
 import 'push_session_binding.dart';
 import 'router.dart';
 import 'routes.dart';
+import 'startup_splash.dart';
 
 /// 왼쪽 위 DEV 띠를 누르는 영역 (띠가 걸친 모서리 정사각형). 화면 크기와 무관한 dev 전용 값.
 const _devBannerHitSize = 56.0;
@@ -48,10 +49,10 @@ class HighfiveApp extends ConsumerWidget {
         );
         // 로그인 세션과 푸시(토큰 등록·알림 열기)를 잇는다.
         if (pushAvailable) child = PushSessionBinding(child: child);
-        if (!env.isDev) return child;
+        if (!env.isDev) return StartupSplash(child: child);
         // dev 빌드는 release 모드로도 배포하므로 DEBUG 배너와 별개로 표시한다.
         // DEV 띠를 길게 누르면 공통 위젯 모음을 연다.
-        return Stack(
+        child = Stack(
           children: [
             Banner(
               message: 'DEV',
@@ -71,6 +72,7 @@ class HighfiveApp extends ConsumerWidget {
             ),
           ],
         );
+        return StartupSplash(child: child);
       },
     );
   }
