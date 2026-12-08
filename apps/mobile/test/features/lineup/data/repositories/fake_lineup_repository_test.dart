@@ -226,7 +226,11 @@ void main() {
     expect(await repository.searchSongs('없는노래'), isEmpty);
   });
 
-  for (final keyword in [' ', 'a' * 51]) {
+  test('검색어의 UTF-16 길이 50까지 허용한다', () async {
+    expect(await repository.searchSongs('  ${'🎵' * 25}  '), isEmpty);
+  });
+
+  for (final keyword in [' ', 'a' * 51, '🎵' * 26]) {
     test('검색어 길이 검증 실패 ${keyword.length}', () async {
       await expectLater(
         repository.searchSongs(keyword),

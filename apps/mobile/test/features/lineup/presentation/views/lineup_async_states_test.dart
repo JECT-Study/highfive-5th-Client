@@ -22,6 +22,7 @@ class _ControlledRepository implements LineupRepository {
   final lineups = <Completer<Lineup>>[];
   final setlists = <Completer<BandSetlist>>[];
   final searches = <Completer<List<LineupSong>>>[];
+  final searchKeywords = <String>[];
 
   @override
   Future<Lineup> getLineup(int concertId) {
@@ -39,6 +40,7 @@ class _ControlledRepository implements LineupRepository {
 
   @override
   Future<List<LineupSong>> searchSongs(String keyword) {
+    searchKeywords.add(keyword);
     final request = Completer<List<LineupSong>>();
     searches.add(request);
     return request.future;
@@ -350,6 +352,25 @@ void main() {
       },
     );
   }
+
+  testWidgets('검색창은 UTF-16 길이 50 안에서 온전한 검색어만 보낸다', (tester) async {
+    final repository = _ControlledRepository();
+    await _openSearch(tester, repository);
+    final query = find.byKey(SongAddSheet.queryKey);
+    for (final (input, expected) in [
+      ('  ${'한' * 49}A  ', '${'한' * 49}A'),
+      ('A' * 51, 'A' * 50),
+      ('🎵' * 26, '🎵' * 25),
+      ('${'한' * 49}🎵끝', '한' * 49),
+      ('${'가' * 48}🎵끝', '${'가' * 48}🎵'),
+    ]) {
+      await tester.enterText(query, input);
+      await _submitSearch(tester);
+      expect(repository.searchKeywords.last, expected);
+      repository.searches.last.complete([]);
+      await tester.pumpAndSettle();
+    }
+  });
 
   testWidgets('failed search can still add the entered original to the draft', (
     tester,
