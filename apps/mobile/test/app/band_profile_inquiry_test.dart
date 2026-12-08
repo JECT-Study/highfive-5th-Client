@@ -528,7 +528,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('공연 참여 밴드 프로필에서 기존 문의방 주소로 이동한다', (tester) async {
+  testWidgets('공연 참여 밴드에서 문의방을 열고 같은 팀과 공연으로 돌아간다', (tester) async {
     final api = ChatApiStub()
       ..reply(_memberships, {
         'bands': [_band(3)],
@@ -553,15 +553,20 @@ void main() {
     await tester.ensureVisible(_open);
     await tester.tap(_open);
     await tester.pumpAndSettle();
-    expect(
-      container.read(routerProvider).state.matchedLocation,
-      AppRoutes.chatRoomOf('3'),
-    );
+    final router = container.read(routerProvider);
+    expect(router.state.matchedLocation, AppRoutes.chatRoomOf('3'));
     expect(find.byType(ChatRoomView), findsOneWidget);
     expect(api.requestsTo(_inquire).single.data, {
       'targetBandId': 9001,
       'bandId': 3,
     });
+    await tester.tap(find.byTooltip('뒤로'));
+    await tester.pumpAndSettle();
+    expect(router.state.matchedLocation, AppRoutes.showBandOf('12', '9001'));
+    expect(find.byType(ConcertBandProfileView), findsOneWidget);
+    await tester.tap(find.byTooltip('닫기'));
+    await tester.pumpAndSettle();
+    expect(router.state.matchedLocation, AppRoutes.showOf('12'));
     expect(tester.takeException(), isNull);
   });
 

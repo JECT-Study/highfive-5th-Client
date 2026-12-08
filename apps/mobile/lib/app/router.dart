@@ -613,6 +613,11 @@ GoRoute concertBandRoute({
   builder: (context, state) {
     final showId = state.pathParameters['showId']!;
     final concertId = _positiveIdFrom(showId);
+    final isRemoteConcert =
+        concertId != null &&
+        !(usesConcertMock &&
+            concertId == DevMockConcertRepository.mockConcertId);
+    final routes = GoRouter.of(context).configuration;
     void close() {
       if (context.canPop()) {
         context.pop();
@@ -632,15 +637,13 @@ GoRoute concertBandRoute({
         concertId: concertId,
         bandId: _positiveIdFrom(state.pathParameters['bandId']!),
         onClose: close,
+        onOpenMembers: isRemoteConcert && hasRoutePath(routes, AppRoutes.band)
+            ? (id) => context.push<void>(AppRoutes.bandOf('$id'))
+            : null,
         inquiryAction:
-            concertId == null ||
+            !isRemoteConcert ||
                 usesChatFake ||
-                (usesConcertMock &&
-                    concertId == DevMockConcertRepository.mockConcertId) ||
-                !hasRoutePath(
-                  GoRouter.of(context).configuration,
-                  AppRoutes.chatRoom,
-                )
+                !hasRoutePath(routes, AppRoutes.chatRoom)
             ? null
             : (target) => BandProfileInquiryButton(
                 key: ValueKey(target),
