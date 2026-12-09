@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:social_signin_kit/social_signin_kit.dart';
@@ -169,15 +170,18 @@ class _LoginViewState extends ConsumerState<LoginView> {
                           loading: pending == SocialProvider.kakao,
                           onPressed: () => login(SocialProvider.kakao),
                         ),
-                        const SizedBox(height: AppSpacing.x2_5),
-                        AppSocialLoginButton(
-                          key: LoginView.buttonKey(SocialProvider.apple),
-                          social: Social.apple,
-                          logo: 'assets/brand/login_apple.png',
-                          label: 'Apple로 계속하기',
-                          loading: pending == SocialProvider.apple,
-                          onPressed: () => login(SocialProvider.apple),
-                        ),
+                        if (defaultTargetPlatform !=
+                            TargetPlatform.android) ...[
+                          const SizedBox(height: AppSpacing.x2_5),
+                          AppSocialLoginButton(
+                            key: LoginView.buttonKey(SocialProvider.apple),
+                            social: Social.apple,
+                            logo: 'assets/brand/login_apple.png',
+                            label: 'Apple로 계속하기',
+                            loading: pending == SocialProvider.apple,
+                            onPressed: () => login(SocialProvider.apple),
+                          ),
+                        ],
                         const SizedBox(height: AppSpacing.x2_5),
                         AppSocialLoginButton(
                           key: LoginView.buttonKey(SocialProvider.google),
