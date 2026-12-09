@@ -1,13 +1,13 @@
 # JECT-186 밴드 프로필 조회 계약
 
 출처: dev Swagger `GET /api/v1/bands/{bandId}`(밴드 프로필 조회)·`GET /api/v1/users/me/bands`(내 밴드 목록)·
-`GET /api/v1/codes` (2026-12-03 확인). 화면은 기능명세서 6과 Figma `내 밴드`(2216:137727, 팀원 없음 2216:137806)·
+`GET /api/v1/codes` (2026-12-03 확인), `GET /api/v1/bands/{bandId}/concerts`(밴드 공연 목록, 2026-12-09 확인). 화면은 기능명세서 6과 Figma `내 밴드`(2216:137727, 팀원 없음 2216:137806)·
 `밴드 프로필`(2217:124048)을 따른다.
 
 ## 읽는 순서
 
 `app/di.dart`의 `setupDi` → `RemoteBandProfileRepository`
-→ `BandProfileService`(프로필·내 밴드·시·군·구) + `BandRepository.fetchOptions()`(장르·포지션·연주 기간·시·도 표시 이름).
+→ `BandProfileService`(프로필·밴드 공연·내 밴드·시·군·구) + `BandRepository.fetchOptions()`(장르·포지션·연주 기간·시·도 표시 이름).
 화면은 `features/bands/presentation/providers/band_profile_providers.dart`의
 `bandProfileProvider(int bandId)`·`myBandsProvider`를 쓴다. 테스트는 `FakeBandProfileRepository`를 끼운다.
 
@@ -70,7 +70,7 @@ Authorization: Bearer {accessToken}
 | `members[]` | `members` | `role == LEADER` → 대표자 배지, 포지션은 장르와 같은 규칙(`CUSTOM`), `nickname` null → `알 수 없음` |
 | `snsLinks` | `snsLinks` | 칩 글자를 주소에서 만든다(아래) |
 | `isMyBand`·`inviteCode` | 같은 이름 | 그대로. 앱은 팀원 목록으로 권한을 추정하지 않는다 |
-| (없음) | `concerts` | 빈 목록 → `우리 밴드 공연` 섹션 숨김 |
+| (공연 목록 API) | `concerts` | 아래 "밴드 공연 목록". 빈 목록 → `우리 밴드 공연` 섹션 숨김 |
 | `myRole` | `BandProfile.amLeader` (`LEADER`일 때만 true) | 대표자만 팀원 ⋯ 메뉴를 본다 (JECT-208) |
 | `memberCount`·`positionCodes`(밴드 편성) | 안 씀 | 아래 "PR에 적을 것" |
 
@@ -94,6 +94,25 @@ SNS 칩 글자: `instagram.com/아이디`·`x.com/아이디`·`twitter.com/아�
 | 그 외 | - | 서버 오류 | `BandFailure.unknown` → 안내와 다시 시도 |
 
 선택지·시·군·구 조회가 실패해도 같은 `BandFailure`로 화면 전체가 다시 시도 상태가 된다.
+
+## 밴드 공연 목록
+
+```
+GET /api/v1/bands/{bandId}/concerts
+Authorization: Bearer {accessToken}
+```
+
+`fetchProfile`이 프로필 조회와 **동시에** 부르고 결과를 `BandProfile.concerts`에 담는다. 로그인한 회원이면 누구나 볼 수 있다.
+서버가 이 밴드가 주최·참여 중인 끝나지 않은 공연만, 가까운 날짜 순(미정은 맨 뒤)으로 준다. 앱은 순서를 바꾸지 않는다.
+
+| 응답 필드 | `BandConcert` | 바꾸는 규칙 |
+| --- | --- | --- |
+| `concertId`·`title`·`posterImageUrl`·`region`·`isHost`·`teamCount` | 같은 이름 | 그대로 |
+| `performDate`·`startTime` | 같은 이름 | 문자열 그대로. null(미정)이면 카드에 `날짜 미정`, 시간 숨김. D-day는 앱이 계산 |
+| `status` | `ticketStatus` | `SELLING` → `티켓 판매 중`, `PREPARING` → `티켓 전`, 그 밖(`ENDED`·새 값) → 태그 없음 (내 공연 목록과 같다) |
+
+오류: 둘 중 하나라도 `BAND_004`면 `null`(찾을 수 없음), 그 밖의 실패는 프로필 조회와 같은 `BandFailure`로 화면 전체가 다시 시도 상태가 된다.
+위임·내보내기 응답에는 공연이 없지만 화면은 그 뒤 프로필을 다시 읽으므로 그대로 보인다.
 
 ## 팀원 관리 (JECT-208)
 
@@ -135,7 +154,7 @@ Authorization: Bearer {accessToken}
 
 ## PR에 적을 것
 
-1. **`우리 밴드 공연`(`concerts`) 필드가 없다.** 섹션은 남겨 두고 빈 목록이면 숨긴다. 백엔드가 추가하면 DTO·변환만 더한다.
+1. ~~`우리 밴드 공연`(`concerts`) 필드가 없다.~~ 2026-12-09 `GET /api/v1/bands/{bandId}/concerts`로 연결했다 (위 "밴드 공연 목록").
 2. **SNS 링크에 표시 글자가 없다.** Figma는 `@아이디` 칩이라 앱이 주소에서 만든다(위 규칙).
 3. **영상 썸네일이 없다.** 영상 칸은 재생 아이콘만 보인다.
 4. **헤더 `팀원 N명`은 실제 합류 인원(`members` 수)이다.** 응답의 `memberCount`(만들 때 입력한 수)는 쓰지 않는다. 기획 확인 필요.

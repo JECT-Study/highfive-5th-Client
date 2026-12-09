@@ -66,6 +66,28 @@ BandMemberDto _$BandMemberDtoFromJson(Map<String, dynamic> json) =>
       positionCustomName: json['positionCustomName'] as String?,
     );
 
+BandConcertListDto _$BandConcertListDtoFromJson(Map<String, dynamic> json) =>
+    BandConcertListDto(
+      concerts:
+          (json['concerts'] as List<dynamic>?)
+              ?.map((e) => BandConcertDto.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          [],
+    );
+
+BandConcertDto _$BandConcertDtoFromJson(Map<String, dynamic> json) =>
+    BandConcertDto(
+      concertId: (json['concertId'] as num).toInt(),
+      title: json['title'] as String,
+      posterImageUrl: json['posterImageUrl'] as String?,
+      performDate: json['performDate'] as String?,
+      startTime: json['startTime'] as String?,
+      region: json['region'] as String?,
+      status: json['status'] as String,
+      isHost: json['isHost'] as bool,
+      teamCount: (json['teamCount'] as num?)?.toInt(),
+    );
+
 MyBandListDto _$MyBandListDtoFromJson(Map<String, dynamic> json) =>
     MyBandListDto(
       bands:

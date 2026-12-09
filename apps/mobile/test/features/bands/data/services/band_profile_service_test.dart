@@ -131,6 +131,44 @@ void main() {
     );
   });
 
+  test('GET bands/{id}/concerts의 공연을 읽고 미정 값은 null로 둔다', () async {
+    final (service, adapter) = _service(
+      200,
+      _ok({
+        'concerts': [
+          {
+            'concertId': 12,
+            'title': '소음공장 합동공연',
+            'posterImageUrl': null,
+            'performDate': null,
+            'startTime': null,
+            'region': null,
+            'status': 'PREPARING',
+            'isHost': true,
+            'teamCount': 3,
+          },
+        ],
+      }),
+    );
+
+    final dto = await service.fetchConcerts(3);
+
+    expect(adapter.request!.method, 'GET');
+    expect(adapter.request!.path, '/api/v1/bands/3/concerts');
+    final concert = dto.concerts.single;
+    expect(concert.concertId, 12);
+    expect(concert.performDate, isNull);
+    expect(concert.status, 'PREPARING');
+    expect(concert.isHost, isTrue);
+    expect(concert.teamCount, 3);
+  });
+
+  test('공연이 없으면 빈 목록이다', () async {
+    final (service, _) = _service(200, _ok({'concerts': <Object>[]}));
+
+    expect((await service.fetchConcerts(3)).concerts, isEmpty);
+  });
+
   test('시·군·구는 DISTRICT와 시·도를 함께 요청한다', () async {
     final (service, adapter) = _service(
       200,

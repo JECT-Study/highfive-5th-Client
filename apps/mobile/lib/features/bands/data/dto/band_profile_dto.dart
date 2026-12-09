@@ -113,6 +113,77 @@ class BandMemberDto {
   final String? positionCustomName;
 }
 
+/// `GET /api/v1/bands/{bandId}/concerts` 응답의 `data`.
+/// 이 밴드가 주최·참여 중인 끝나지 않은 공연이고, 가까운 날짜 순(미정은 맨 뒤)이다.
+@JsonSerializable(createToJson: false)
+class BandConcertListDto {
+  const BandConcertListDto({required this.concerts});
+
+  factory BandConcertListDto.fromJson(Map<String, dynamic> json) =>
+      _$BandConcertListDtoFromJson(json);
+
+  @JsonKey(defaultValue: <BandConcertDto>[])
+  final List<BandConcertDto> concerts;
+
+  List<BandConcert> toModel() => [
+    for (final concert in concerts) concert.toModel(),
+  ];
+}
+
+/// [BandConcertListDto.concerts] 한 장. D-day는 앱이 [performDate]로 계산한다.
+@JsonSerializable(createToJson: false)
+class BandConcertDto {
+  const BandConcertDto({
+    required this.concertId,
+    required this.title,
+    required this.posterImageUrl,
+    required this.performDate,
+    required this.startTime,
+    required this.region,
+    required this.status,
+    required this.isHost,
+    required this.teamCount,
+  });
+
+  factory BandConcertDto.fromJson(Map<String, dynamic> json) =>
+      _$BandConcertDtoFromJson(json);
+
+  final int concertId;
+  final String title;
+  final String? posterImageUrl;
+
+  /// `2026-12-20`. 미정이면 null.
+  final String? performDate;
+
+  /// `19:00:00`. 미정이면 null.
+  final String? startTime;
+  final String? region;
+
+  /// `PREPARING`(준비 중)·`SELLING`(티켓 판매 중)·`ENDED`.
+  final String status;
+  final bool isHost;
+
+  /// 주최 팀을 포함한 참여 팀 수.
+  final int? teamCount;
+
+  BandConcert toModel() => BandConcert(
+    concertId: concertId,
+    title: title,
+    posterImageUrl: posterImageUrl,
+    performDate: performDate,
+    startTime: startTime,
+    region: region,
+    teamCount: teamCount,
+    isHost: isHost,
+    // 내 공연 목록과 같다: 준비 중은 '티켓 전', 그 밖의 상태는 태그가 없다.
+    ticketStatus: switch (status) {
+      'SELLING' => BandConcertTicketStatus.onSale,
+      'PREPARING' => BandConcertTicketStatus.beforeSale,
+      _ => BandConcertTicketStatus.closed,
+    },
+  );
+}
+
 /// `GET /api/v1/users/me/bands` 응답의 `data`. 합류한 순서다.
 @JsonSerializable(createToJson: false)
 class MyBandListDto {

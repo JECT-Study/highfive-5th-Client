@@ -24,6 +24,21 @@ class BandProfileService {
     }
   }
 
+  /// 밴드가 주최·참여 중인 끝나지 않은 공연. 없으면 빈 목록, 없는 밴드는 `BAND_004`(404)다.
+  Future<BandConcertListDto> fetchConcerts(int bandId) async {
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/api/v1/bands/$bandId/concerts',
+      );
+      return ApiResponse.fromJson(
+        response.data!,
+        (data) => BandConcertListDto.fromJson(data! as Map<String, dynamic>),
+      ).data;
+    } on DioException catch (error) {
+      throw mapDioException(error);
+    }
+  }
+
   /// 대표자를 팀원 [userId]에게 넘긴다. 응답은 바뀐 밴드 프로필이다.
   Future<BandProfileDto> delegateLeader(int bandId, int userId) async {
     try {

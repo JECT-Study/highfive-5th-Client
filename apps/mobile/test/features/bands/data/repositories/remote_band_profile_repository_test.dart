@@ -32,17 +32,31 @@ class _FakeBandService extends BandService {
 }
 
 /// 서버 대신 [profile]이나 [error]를 돌려주고 시·군·구 요청 수를 센다.
+/// 공연 목록은 [concerts]나 [concertsError]를 돌려준다.
 class _FakeProfileService extends BandProfileService {
-  _FakeProfileService({this.profile, this.error}) : super(Dio());
+  _FakeProfileService({
+    this.profile,
+    this.error,
+    this.concerts = const [],
+    this.concertsError,
+  }) : super(Dio());
 
   final BandProfileDto? profile;
   final AppException? error;
+  final List<BandConcertDto> concerts;
+  final AppException? concertsError;
   int districtFetchCount = 0;
 
   @override
   Future<BandProfileDto> fetchProfile(int bandId) async {
     if (error case final error?) throw error;
     return profile!;
+  }
+
+  @override
+  Future<BandConcertListDto> fetchConcerts(int bandId) async {
+    if (concertsError case final error?) throw error;
+    return BandConcertListDto(concerts: concerts);
   }
 
   /// 위임·내보내기 요청 (`leader:3:7` 꼴).
@@ -115,8 +129,15 @@ BandProfileDto _dto({
 (RemoteBandProfileRepository, _FakeProfileService) _repository({
   BandProfileDto? profile,
   AppException? error,
+  List<BandConcertDto> concerts = const [],
+  AppException? concertsError,
 }) {
-  final service = _FakeProfileService(profile: profile, error: error);
+  final service = _FakeProfileService(
+    profile: profile,
+    error: error,
+    concerts: concerts,
+    concertsError: concertsError,
+  );
   return (
     RemoteBandProfileRepository(service, BandRepository(_FakeBandService())),
     service,
@@ -244,6 +265,95 @@ void main() {
     expect(label('https://blog.naver.com/dawn3'), 'blog.naver.com');
     expect(label('https://instagram.com'), 'instagram.com');
     expect(label('dawn3'), 'dawn3');
+  });
+
+  test('우리 밴드 공연을 함께 읽고 상태를 티켓 태그로 바꾼다', () async {
+    final (repository, _) = _repository(
+      profile: _dto(),
+      concerts: const [
+        BandConcertDto(
+          concertId: 12,
+          title: '소음공장 합동공연',
+          posterImageUrl: 'https://img.test/poster.jpg',
+          performDate: '2026-12-19',
+          startTime: '19:00:00',
+          region: '서울 마포구',
+          status: 'SELLING',
+          isHost: true,
+          teamCount: 3,
+        ),
+        BandConcertDto(
+          concertId: 13,
+          title: '날짜 미정 공연',
+          posterImageUrl: null,
+          performDate: null,
+          startTime: null,
+          region: null,
+          status: 'PREPARING',
+          isHost: false,
+          teamCount: 1,
+        ),
+        BandConcertDto(
+          concertId: 14,
+          title: '새 상태 공연',
+          posterImageUrl: null,
+          performDate: '2027-01-02',
+          startTime: null,
+          region: null,
+          status: 'SALE_PAUSED',
+          isHost: false,
+          teamCount: 2,
+        ),
+      ],
+    );
+
+    final concerts = (await repository.fetchProfile(3))!.concerts;
+
+    expect(concerts.map((c) => c.concertId), [12, 13, 14]);
+    expect(
+      concerts.first,
+      const BandConcert(
+        concertId: 12,
+        title: '소음공장 합동공연',
+        posterImageUrl: 'https://img.test/poster.jpg',
+        performDate: '2026-12-19',
+        startTime: '19:00:00',
+        region: '서울 마포구',
+        teamCount: 3,
+        isHost: true,
+        ticketStatus: BandConcertTicketStatus.onSale,
+      ),
+    );
+    expect(concerts[1].performDate, isNull);
+    expect(concerts[1].ticketStatus, BandConcertTicketStatus.beforeSale);
+    expect(concerts[2].ticketStatus, BandConcertTicketStatus.closed);
+  });
+
+  test('공연 목록을 읽다가 밴드가 없어지면(BAND_004) null이다', () async {
+    final (repository, _) = _repository(
+      profile: _dto(),
+      concertsError: const ApiException(statusCode: 404, code: 'BAND_004'),
+    );
+
+    expect(await repository.fetchProfile(3), isNull);
+  });
+
+  test('공연 목록을 읽지 못하면 프로필도 실패로 알린다', () async {
+    final (repository, _) = _repository(
+      profile: _dto(),
+      concertsError: const NetworkException(),
+    );
+
+    await expectLater(
+      repository.fetchProfile(3),
+      throwsA(
+        isA<BandFailure>().having(
+          (f) => f.reason,
+          'reason',
+          BandFailureReason.network,
+        ),
+      ),
+    );
   });
 
   test('없는 밴드(BAND_004)는 null이다', () async {

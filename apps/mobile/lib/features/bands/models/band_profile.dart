@@ -6,7 +6,7 @@ part 'band_profile.freezed.dart';
 ///
 /// `GET /api/v1/bands/{bandId}`(docs/api/band-profile.md)를 화면에 보일 글자로 바꾼 값이다.
 /// 장르·연주 기간·지역·포지션은 저장소가 코드를 표시 이름으로 바꿔 담는다.
-/// [BandProfile.concerts]는 서버가 아직 주지 않아 비어 있다(섹션이 숨는다).
+/// [BandProfile.concerts]는 `GET /api/v1/bands/{bandId}/concerts`에서 함께 읽는다. 없으면 섹션이 숨는다.
 @freezed
 abstract class BandProfile with _$BandProfile {
   const factory BandProfile({
@@ -44,13 +44,14 @@ sealed class BandMedia with _$BandMedia {
 }
 
 /// `우리 밴드 공연` 카드 한 장. 날짜·시간은 시간대 없는 서버 문자열을 그대로 보존한다.
+/// 날짜·시간이 미정이면 null이다.
 @freezed
 abstract class BandConcert with _$BandConcert {
   const factory BandConcert({
     required int concertId,
     required String title,
     String? posterImageUrl,
-    required String performDate,
+    String? performDate,
     String? startTime,
     String? region,
 
@@ -63,6 +64,7 @@ abstract class BandConcert with _$BandConcert {
   }) = _BandConcert;
 }
 
+/// 카드의 티켓 태그. [closed]는 태그를 달지 않는다 (마감·모르는 상태는 시안에 없다).
 enum BandConcertTicketStatus { beforeSale, onSale, closed }
 
 @freezed
