@@ -1,0 +1,104 @@
+import 'package:json_annotation/json_annotation.dart';
+
+import '../../models/app_notification.dart';
+
+part 'notification_dto.g.dart';
+
+/// `GET /api/v1/notifications`의 `data` (최신순 페이지).
+@JsonSerializable(createToJson: false)
+class NotificationPageDto {
+  const NotificationPageDto({this.content = const [], this.hasNext = false});
+
+  factory NotificationPageDto.fromJson(Map<String, dynamic> json) =>
+      _$NotificationPageDtoFromJson(json);
+
+  final List<NotificationDto> content;
+  final bool hasNext;
+
+  NotificationPage toModel() =>
+      (items: [for (final item in content) item.toModel()], hasNext: hasNext);
+}
+
+/// 알림 하나. `type`은 화면이 쓰지 않아 받지 않는다 (제목은 서버 `title`).
+@JsonSerializable(createToJson: false)
+class NotificationDto {
+  const NotificationDto({
+    required this.id,
+    required this.category,
+    required this.title,
+    required this.isRead,
+    required this.createdAt,
+    this.body,
+    this.targetType,
+    this.targetId,
+  });
+
+  factory NotificationDto.fromJson(Map<String, dynamic> json) =>
+      _$NotificationDtoFromJson(json);
+
+  final int id;
+
+  @JsonKey(unknownEnumValue: NotificationCategoryDto.unknown)
+  final NotificationCategoryDto category;
+  final String title;
+
+  /// 본문 요약. 없으면 null.
+  final String? body;
+
+  /// 누르면 열 대상 종류. 없거나 앱이 모르는 종류면 null.
+  @JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue)
+  final NotificationTargetTypeDto? targetType;
+  final int? targetId;
+  final bool isRead;
+  final DateTime createdAt;
+
+  AppNotification toModel() => AppNotification(
+    id: id,
+    category: switch (category) {
+      NotificationCategoryDto.inquiry => NotificationCategory.inquiry,
+      NotificationCategoryDto.concertNews => NotificationCategory.concert,
+      NotificationCategoryDto.ticket => NotificationCategory.ticket,
+      NotificationCategoryDto.role => NotificationCategory.role,
+      NotificationCategoryDto.unknown => NotificationCategory.other,
+    },
+    title: title,
+    message: body ?? '',
+    receivedAt: createdAt,
+    // 종류와 ID가 모두 있을 때만 연다.
+    target: switch ((targetType, targetId)) {
+      (final type?, final id?) => (type: type.toModel(), id: id),
+      _ => null,
+    },
+    read: isRead,
+  );
+}
+
+enum NotificationCategoryDto {
+  @JsonValue('INQUIRY')
+  inquiry,
+  @JsonValue('CONCERT_NEWS')
+  concertNews,
+  @JsonValue('TICKET')
+  ticket,
+  @JsonValue('ROLE')
+  role,
+  unknown,
+}
+
+enum NotificationTargetTypeDto {
+  @JsonValue('BAND')
+  band,
+  @JsonValue('CHAT_ROOM')
+  chatRoom,
+  @JsonValue('CONCERT')
+  concert,
+  @JsonValue('TICKET_APPLICATION')
+  ticketApplication;
+
+  NotificationTargetType toModel() => switch (this) {
+    band => NotificationTargetType.band,
+    chatRoom => NotificationTargetType.chatRoom,
+    concert => NotificationTargetType.concert,
+    ticketApplication => NotificationTargetType.ticketApplication,
+  };
+}

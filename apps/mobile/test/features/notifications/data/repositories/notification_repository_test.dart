@@ -1,52 +1,247 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:highfive/core/push/push_service.dart';
+import 'package:highfive/core/error/app_exception.dart';
+import 'package:highfive/core/network/session_expiry.dart';
+import 'package:highfive/features/notifications/data/dto/notification_dto.dart';
+import 'package:highfive/features/notifications/data/repositories/dev_notification_samples.dart';
 import 'package:highfive/features/notifications/data/repositories/notification_repository.dart';
+import 'package:highfive/features/notifications/data/services/notification_service.dart';
 import 'package:highfive/features/notifications/models/app_notification.dart';
+import 'package:highfive/features/notifications/models/notification_failure.dart';
 
-final _now = DateTime(2026, 12, 2, 12);
+import '../../fake_notification_repository.dart';
+
+/// 서비스 대역. 다음 호출이 던질 오류를 테스트가 정한다.
+class _FakeService implements NotificationService {
+  Object? error;
+
+  /// 있으면 요청 중에 부른다 (계정이 바뀐 상황).
+  void Function()? during;
+
+  Future<T> _answer<T>(T value) async {
+    during?.call();
+    if (error case final error?) throw error;
+    return value;
+  }
+
+  @override
+  Future<NotificationPageDto> fetchNotifications({
+    required int page,
+    required int size,
+  }) => _answer(const NotificationPageDto());
+
+  @override
+  Future<int> fetchUnreadCount() => _answer(3);
+
+  @override
+  Future<void> markRead(int notificationId) => _answer(null);
+
+  @override
+  Future<void> markAllRead() => _answer(null);
+}
+
+ApiException _api(String code) => ApiException(statusCode: 400, code: code);
 
 void main() {
-  group('notificationFromPush', () {
-    test('data.type이 종류 이름이면 그 종류, 본문은 notification.body다', () {
-      final item = notificationFromPush(
-        const PushMessage(
-          title: '티켓',
-          body: '환불 요청이 들어왔어요.',
-          data: {'type': 'ticketCanceled', 'notificationId': 'n-9'},
-        ),
-        _now,
-      );
+  group('NotificationDto', () {
+    Map<String, Object?> json({
+      Object? category = 'INQUIRY',
+      Object? targetType = 'CHAT_ROOM',
+      Object? targetId = 42,
+      Object? body = '오프비트가 문의했어요.',
+    }) => {
+      'id': 7,
+      'category': category,
+      'type': 'INQUIRY_RECEIVED',
+      'title': '새 문의',
+      'body': body,
+      'targetType': targetType,
+      'targetId': targetId,
+      'isRead': false,
+      'createdAt': '2026-12-09T10:30:00',
+    };
 
-      expect(item.id, 'n-9');
-      expect(item.kind, NotificationKind.ticketCanceled);
-      expect(item.message, '환불 요청이 들어왔어요.');
+    test('서버 값을 앱 알림으로 바꾼다', () {
+      final item = NotificationDto.fromJson(json()).toModel();
+
+      expect(item.id, 7);
+      expect(item.category, NotificationCategory.inquiry);
+      expect(item.title, '새 문의');
+      expect(item.message, '오프비트가 문의했어요.');
+      expect(item.target, (type: NotificationTargetType.chatRoom, id: 42));
       expect(item.read, isFalse);
+      expect(item.receivedAt, DateTime(2026, 12, 9, 10, 30));
     });
 
-    test('모르는 종류는 공지로, ID가 없으면 받은 때로 만든다', () {
-      final item = notificationFromPush(
-        const PushMessage(title: '제목만', data: {'type': 'unknown'}),
-        _now,
+    test('분류마다 칩이 정해진다', () {
+      expect(
+        {
+          for (final category in ['INQUIRY', 'CONCERT_NEWS', 'TICKET', 'ROLE'])
+            NotificationDto.fromJson(json(category: category))
+                .toModel()
+                .category,
+        },
+        {
+          NotificationCategory.inquiry,
+          NotificationCategory.concert,
+          NotificationCategory.ticket,
+          NotificationCategory.role,
+        },
       );
+    });
 
-      expect(item.kind, NotificationKind.notice);
-      expect(item.message, '제목만');
-      expect(item.id, startsWith('push-'));
+    test('본문이 없으면 빈 글자, 모르는 분류는 기타, 모르는 대상은 열지 않는다', () {
+      final item = NotificationDto.fromJson(
+        json(category: 'NEW_ONE', targetType: 'SOMETHING', body: null),
+      ).toModel();
+
+      expect(item.message, '');
+      expect(item.category, NotificationCategory.other);
+      expect(item.target, isNull);
+    });
+
+    test('대상 종류나 ID 중 하나라도 없으면 열지 않는다', () {
+      expect(
+        NotificationDto.fromJson(json(targetId: null)).toModel().target,
+        isNull,
+      );
+      expect(
+        NotificationDto.fromJson(json(targetType: null)).toModel().target,
+        isNull,
+      );
+    });
+
+    test('페이지는 다음 페이지가 있는지 남긴다', () {
+      final page = NotificationPageDto.fromJson({
+        'content': [json()],
+        'page': 1,
+        'size': 20,
+        'totalElements': 21,
+        'totalPages': 2,
+        'hasNext': true,
+      }).toModel();
+
+      expect(page.items.single.id, 7);
+      expect(page.hasNext, isTrue);
     });
   });
 
-  test('같은 ID의 푸시는 한 번만 넣고, 넣으면 changes로 알린다', () async {
-    final repository = SessionNotificationRepository();
-    var changes = 0;
-    final subscription = repository.changes.listen((_) => changes++);
-    addTearDown(subscription.cancel);
-    const message = PushMessage(body: '새 공지', data: {'notificationId': 'a'});
+  group('RemoteNotificationRepository 오류', () {
+    late _FakeService service;
+    late SessionExpiry expiry;
+    late List<String> expired;
+    late RemoteNotificationRepository repository;
+    var generation = 0;
 
-    await repository.receive(message, _now);
-    await repository.receive(message, _now);
-    await Future<void>.delayed(Duration.zero);
+    setUp(() {
+      service = _FakeService();
+      generation = 0;
+      expiry = SessionExpiry(currentGeneration: () => generation);
+      expired = [];
+      expiry.stream.listen(expired.add);
+      repository = RemoteNotificationRepository(service, expiry);
+    });
 
-    expect(await repository.fetchNotifications(), hasLength(1));
-    expect(changes, 1);
+    Future<NotificationFailureReason> reasonOf(Future<void> call) async {
+      try {
+        await call;
+      } on NotificationFailure catch (failure) {
+        return failure.reason;
+      }
+      fail('실패해야 한다');
+    }
+
+    test('코드마다 이유가 정해진다', () async {
+      final cases = <Object, NotificationFailureReason>{
+        const NetworkException(): NotificationFailureReason.network,
+        _api('NOTIFICATION_001'): NotificationFailureReason.notificationMissing,
+        _api('COMMON_004'): NotificationFailureReason.invalidInput,
+        _api('COMMON_001'): NotificationFailureReason.unknown,
+        const UnknownApiException(DioExceptionType.cancel):
+            NotificationFailureReason.unknown,
+        const FormatException('형식'): NotificationFailureReason.unknown,
+      };
+      for (final MapEntry(key: error, value: reason) in cases.entries) {
+        service.error = error;
+        expect(
+          await reasonOf(repository.markRead(1)),
+          reason,
+          reason: '$error',
+        );
+      }
+      expect(expired, isEmpty);
+    });
+
+    test('AUTH_004면 세션 만료를 알려 로그아웃한다', () async {
+      service.error = _api('AUTH_004');
+
+      expect(
+        await reasonOf(repository.fetchUnreadCount()),
+        NotificationFailureReason.userNotFound,
+      );
+      expect(expired, ['AUTH_004']);
+    });
+
+    test('요청 중 계정이 바뀌었으면 AUTH_004여도 새 세션을 끝내지 않는다', () async {
+      service
+        ..error = _api('AUTH_004')
+        ..during = () => generation++;
+
+      await reasonOf(repository.fetchNotifications(page: 1));
+
+      expect(expired, isEmpty);
+    });
+
+    test('성공하면 서비스 값을 그대로 돌려준다', () async {
+      expect(await repository.fetchUnreadCount(), 3);
+      expect((await repository.fetchNotifications(page: 1)).items, isEmpty);
+    });
+  });
+
+  group('DevNotificationRepository', () {
+    test('페이지로 자르고 안 읽은 수를 센다', () async {
+      final repository = DevNotificationRepository([
+        for (var i = 1; i <= 25; i++) testNotification(i, read: i > 3),
+      ]);
+
+      final first = await repository.fetchNotifications(page: 1);
+      final second = await repository.fetchNotifications(page: 2);
+
+      expect(first.items, hasLength(20));
+      expect(first.hasNext, isTrue);
+      expect(second.items, hasLength(5));
+      expect(second.hasNext, isFalse);
+      expect(await repository.fetchUnreadCount(), 3);
+    });
+
+    test('읽음·모두 읽음을 기억하고 없는 알림은 NOTIFICATION_001처럼 실패한다', () async {
+      final repository = DevNotificationRepository(
+        devNotificationSamples(testNow),
+      );
+
+      await repository.markRead(1);
+      expect(await repository.fetchUnreadCount(), 2);
+      await expectLater(
+        repository.markRead(999),
+        throwsA(
+          isA<NotificationFailure>().having(
+            (failure) => failure.reason,
+            'reason',
+            NotificationFailureReason.notificationMissing,
+          ),
+        ),
+      );
+
+      await repository.markAllRead();
+      expect(await repository.fetchUnreadCount(), 0);
+    });
+
+    test('예시는 최신순이다', () async {
+      final page = await DevNotificationRepository(
+        devNotificationSamples(testNow).reversed,
+      ).fetchNotifications(page: 1);
+
+      expect(page.items.first.id, 1);
+    });
   });
 }

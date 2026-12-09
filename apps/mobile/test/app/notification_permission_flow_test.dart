@@ -23,7 +23,6 @@ import 'package:highfive/features/auth/presentation/providers/terms_providers.da
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/auth/presentation/views/terms_agreement_sheet.dart';
 import 'package:highfive/features/notifications/data/repositories/notification_preferences_repository.dart';
-import 'package:highfive/features/notifications/data/repositories/notification_repository.dart';
 import 'package:highfive/features/notifications/data/repositories/push_token_repository.dart';
 import 'package:highfive/features/notifications/models/notification_preferences.dart';
 import 'package:highfive/features/notifications/presentation/providers/notification_providers.dart';
@@ -34,6 +33,7 @@ import 'package:highfive/features/recruitments/presentation/providers/recruit_po
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
 
+import '../features/notifications/fake_notification_repository.dart';
 import '../features/recruitments/fake_recruit_post_list_repository.dart';
 
 class _Preferences implements NotificationPreferencesRepository {
@@ -97,7 +97,7 @@ Future<ProviderContainer> _open(
           preferences,
         ),
         sessionNotificationRepositoryProvider.overrideWithValue(
-          SessionNotificationRepository(),
+          FakeNotificationRepository(),
         ),
         termsRepositoryProvider.overrideWithValue(_EmptyTermsRepository()),
         // 온보딩 화면은 서버 선택지를 읽는다. 실패 화면만 보이면 된다.

@@ -6,9 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/push/push_service.dart';
 import '../features/auth/models/next_step.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
-import '../features/chat/presentation/providers/chat_room_alerts.dart';
 import '../features/notifications/presentation/providers/notification_providers.dart';
-import 'providers.dart';
 import 'router.dart';
 import 'routes.dart';
 
@@ -18,7 +16,7 @@ import 'routes.dart';
 /// - 푸시 설정을 켜면 다시 등록하고, 끄면 해제·삭제한다.
 /// - 로그아웃하면 토큰을 해제·삭제해 이전 계정의 푸시가 이 기기로 오지 않게 한다.
 ///   해제 뒤 늦게 끝난 등록 결과는 버린다.
-/// - 푸시를 받으면 알림 화면 목록에 넣고, 누르면 알림 화면을 연다.
+/// - 푸시를 받으면 서버 알림 목록·안 읽은 수를 다시 읽고, 누르면 알림 화면을 연다.
 ///   로그인 전에 눌렀으면 로그인이 끝난 뒤 연다.
 class PushSessionBinding extends ConsumerStatefulWidget {
   const PushSessionBinding({super.key, required this.child});
@@ -122,51 +120,21 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding> {
     await _push.deleteToken();
   }
 
-  Future<void> _receiveForeground(PushMessage message) async {
+  /// 앱을 켜 둔 동안 받은 푸시. OS 배너는 없고, 열린 알림 화면과 홈 종 점이 서버에서 다시 읽는다.
+  void _receiveForeground(PushMessage message) {
     if (!_signedIn) return;
-    final session = ref.read(sessionProvider).value;
-    final repository = ref.read(sessionNotificationRepositoryProvider);
-    final roomId = switch (message.data) {
-      {'type': 'inquiry' || 'chatMessage', 'roomId': final String id}
-          when id.isNotEmpty =>
-        id,
-      {'type': 'inquiry' || 'chatMessage', 'roomId': final int id}
-          when id > 0 =>
-        id.toString(),
-      _ => null,
-    };
-    if (roomId != null && ref.read(chatAlertAccountIdProvider) != null) {
-      try {
-        final muted = await ref.read(chatRoomAlertsProvider.future);
-        if (muted.contains(roomId)) return;
-      } catch (_) {
-        // 기기 설정을 읽지 못한 경우 기존 알림 수신 동작을 유지한다.
-      }
-      if (!mounted ||
-          !_signedIn ||
-          !identical(session, ref.read(sessionProvider).value) ||
-          !identical(
-            repository,
-            ref.read(sessionNotificationRepositoryProvider),
-          ) ||
-          ref.read(chatAlertAccountIdProvider) == null) {
-        return;
-      }
-    }
-    await repository.receive(message, DateTime.now());
+    ref.read(notificationRevisionProvider.notifier).bump();
   }
 
+  /// 푸시를 눌렀다. 알림 화면을 열고 서버 목록을 다시 읽는다.
+  ///
+  /// 명세 없음: 푸시 형식을 아직 받지 못해 대상 화면 대신 알림 화면을 연다 (docs/api/notifications.md).
   void _open(PushMessage message) {
     if (!_signedIn) {
       _pendingOpen = message;
       return;
     }
-    // 사용자가 직접 누른 OS 알림은 앱이 열려 있을 때의 음소거 범위 밖이다.
-    unawaited(
-      ref
-          .read(sessionNotificationRepositoryProvider)
-          .receive(message, DateTime.now()),
-    );
+    ref.read(notificationRevisionProvider.notifier).bump();
     ref.read(routerProvider).push(AppRoutes.notifications);
   }
 

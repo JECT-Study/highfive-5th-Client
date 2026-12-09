@@ -36,6 +36,7 @@ import '../features/lineup/presentation/views/lineup_view.dart';
 import '../features/lineup/presentation/views/setlist_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
 import '../features/my_page/presentation/views/settings_view.dart';
+import '../features/notifications/models/app_notification.dart';
 import '../features/notifications/presentation/view_models/notification_permission_view_model.dart';
 import '../features/notifications/presentation/views/notification_list_view.dart';
 import '../features/notifications/presentation/views/notification_permission_prompt.dart';
@@ -1228,6 +1229,20 @@ final routerProvider = Provider<GoRouter>(
           builder: (context, state) => NotificationListView(
             onBack: () =>
                 context.canPop() ? context.pop() : context.go(AppRoutes.home),
+            onOpenTarget: (target) {
+              final path = switch (target.type) {
+                NotificationTargetType.band => AppRoutes.bandOf('${target.id}'),
+                NotificationTargetType.chatRoom => AppRoutes.chatRoomOf(
+                  '${target.id}',
+                ),
+                NotificationTargetType.concert => AppRoutes.showOf(
+                  '${target.id}',
+                ),
+                // 신청 ID로 여는 화면이 없다. 읽음만 바꾼다.
+                NotificationTargetType.ticketApplication => null,
+              };
+              if (path != null) context.push<void>(path);
+            },
           ),
         ),
         // 하단 탭. 탭마다 스택을 따로 유지한다. 순서 = MainShell의 탭 순서.

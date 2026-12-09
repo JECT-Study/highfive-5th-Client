@@ -65,6 +65,7 @@ import '../features/notifications/data/repositories/dev_notification_samples.dar
 import '../features/notifications/data/repositories/notification_preferences_repository.dart';
 import '../features/notifications/data/repositories/notification_repository.dart';
 import '../features/notifications/data/repositories/push_token_repository.dart';
+import '../features/notifications/data/services/notification_service.dart';
 import '../features/schedules/data/repositories/schedule_repository.dart';
 import '../features/schedules/data/services/schedule_service.dart';
 import '../features/ticketing/data/repositories/booking_management_repository.dart';
@@ -187,13 +188,15 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
     ..registerLazySingleton<ConcertRepository>(
       () => RemoteConcertRepository(getIt<ConcertDetailService>()),
     )
-    // 알림 목록 API 미배포: 로그인 세션마다 새 메모리 목록 (app/providers.dart).
+    ..registerLazySingleton(() => NotificationService(getIt<Dio>()))
+    // 로그인 세션마다 새로 만든다 (app/providers.dart). dev 예시 모드는 서버 없이 메모리 목록.
     ..registerFactory<NotificationRepository>(
       () => env.usesNotificationMock
-          ? SessionNotificationRepository(
-              devNotificationSamples(DateTime.now()),
-            )
-          : SessionNotificationRepository(),
+          ? DevNotificationRepository(devNotificationSamples(DateTime.now()))
+          : RemoteNotificationRepository(
+              getIt<NotificationService>(),
+              getIt<SessionExpiry>(),
+            ),
     )
     ..registerLazySingleton<NotificationPreferencesRepository>(
       () => LocalNotificationPreferencesRepository(

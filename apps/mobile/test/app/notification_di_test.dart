@@ -26,23 +26,25 @@ void main() {
   });
   tearDown(() => getIt.reset());
 
-  test('dev MOCK_NOTIFICATIONS만 예시 알림으로 시작한다', () async {
+  test('dev MOCK_NOTIFICATIONS만 서버 없이 예시 알림으로 시작한다', () async {
     setupDi(_env(Flavor.dev, mock: true));
 
-    final items = await getIt<NotificationRepository>().fetchNotifications();
+    final repository = getIt<NotificationRepository>();
+    final page = await repository.fetchNotifications(page: 1);
 
+    expect(repository, isA<DevNotificationRepository>());
     expect({
-      for (final item in items) item.kind,
-    }, NotificationKind.values.toSet());
+      for (final item in page.items) item.category,
+    }, NotificationCategory.values.toSet()..remove(NotificationCategory.other));
   });
 
   for (final (flavor, mock) in [(Flavor.dev, false), (Flavor.prod, true)]) {
-    test('${flavor.name} (목업 $mock)은 빈 알림 목록으로 시작한다', () async {
+    test('${flavor.name} (목업 $mock)은 서버 알림 목록을 쓴다', () {
       setupDi(_env(flavor, mock: mock));
 
       expect(
-        await getIt<NotificationRepository>().fetchNotifications(),
-        isEmpty,
+        getIt<NotificationRepository>(),
+        isA<RemoteNotificationRepository>(),
       );
     });
   }

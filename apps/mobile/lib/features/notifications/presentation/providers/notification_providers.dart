@@ -6,7 +6,7 @@ import '../../data/repositories/notification_preferences_repository.dart';
 import '../../data/repositories/notification_repository.dart';
 import '../../data/repositories/push_token_repository.dart';
 
-/// 기본 앱은 빈 메모리 목록, dev 예시 모드는 합성 알림을 넣은 목록을 `app/di.dart`가 등록한다.
+/// 기본 앱은 서버 목록, dev 예시 모드는 합성 알림을 넣은 메모리 목록을 `app/di.dart`가 등록한다.
 final notificationRepositoryProvider = Provider<NotificationRepository>(
   (ref) => getIt<NotificationRepository>(),
   dependencies: const [],
@@ -42,6 +42,21 @@ final pushAvailableProvider = Provider<bool>(
   (ref) => false,
   dependencies: const [],
 );
+
+/// 서버 알림이 바뀌었을 수 있다 (앱을 켜 둔 동안 받은 푸시, 앱으로 돌아옴).
+/// 열려 있는 알림 화면은 고른 칩을 두고 첫 페이지를 다시 읽는다 (`app/push_session_binding.dart`가 올린다).
+final notificationRevisionProvider =
+    NotifierProvider<NotificationRevision, int>(
+      NotificationRevision.new,
+      dependencies: const [],
+    );
+
+class NotificationRevision extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void bump() => state++;
+}
 
 /// 푸시 설정(허용 팝업 답·설정 > 푸시 알림 받기)이 바뀐 횟수.
 /// 바뀌면 로그인 중인 앱이 토큰을 다시 등록하거나 해제한다 (`app/push_session_binding.dart`).
