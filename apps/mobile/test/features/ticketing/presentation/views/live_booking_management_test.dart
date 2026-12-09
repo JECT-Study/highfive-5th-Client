@@ -144,7 +144,6 @@ Future<_Repository> _mount(
 void main() {
   testWidgets('검색이나 필터를 바꾸면 이전 입금 선택과 전체 연락처가 사라진다', (tester) async {
     final repository = await _mount(tester);
-    expect(_control('summary'), findsOneWidget);
     await _tap(tester, 'select_1');
     await _tap(tester, 'phone_1');
     expect(_control('number_1'), findsOneWidget);

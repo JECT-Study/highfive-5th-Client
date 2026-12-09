@@ -83,8 +83,6 @@ class _Management extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = liveBookingProvider(concertId);
     final state = ref.watch(provider);
-    final summaryProvider = liveBookingSummaryProvider(concertId);
-    final summary = ref.watch(summaryProvider);
     final vm = ref.read(provider.notifier);
 
     Future<void> run(Future<bool> Function() command, String failure) async {
@@ -148,10 +146,6 @@ class _Management extends ConsumerWidget {
             roster: roster,
             vm: vm,
             run: run,
-            summary: _Summary(
-              state: summary,
-              retry: () => ref.invalidate(summaryProvider),
-            ),
           ),
         ),
       ],
@@ -165,13 +159,11 @@ class _Roster extends StatefulWidget {
     required this.roster,
     required this.vm,
     required this.run,
-    required this.summary,
   });
 
   final LiveBookingRoster roster;
   final LiveBookingViewModel vm;
   final Future<void> Function(Future<bool> Function(), String) run;
-  final Widget summary;
 
   @override
   State<_Roster> createState() => _RosterState();
@@ -200,7 +192,6 @@ class _RosterState extends State<_Roster> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.x3,
       children: [
-        widget.summary,
         AppTextField(
           key: const ValueKey('live_booking_search'),
           controller: _query,
@@ -245,49 +236,6 @@ class _RosterState extends State<_Roster> {
             LiveBookingRows(roster: roster, vm: widget.vm, run: widget.run),
         ],
       ],
-    );
-  }
-}
-
-class _Summary extends StatelessWidget {
-  const _Summary({required this.state, required this.retry});
-  final AsyncValue<LiveBookingSummary> state;
-  final VoidCallback retry;
-
-  @override
-  Widget build(BuildContext context) {
-    return state.when(
-      skipLoadingOnRefresh: false,
-      skipLoadingOnReload: false,
-      loading: () => const LoadingView(),
-      error: (_, _) => ErrorView(
-        message: '입금 집계를 불러오지 못했어요.',
-        actionLabel: '집계 다시 시도',
-        onAction: retry,
-      ),
-      data: (summary) => Column(
-        key: const ValueKey('live_booking_summary'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.x2,
-        children: [
-          Text('입금 집계', style: context.textStyles.body1SemiBold),
-          for (final (label, value) in [
-            ('전체', summary.total),
-            for (final band in summary.bands) (band.bandName, band.amount),
-            ('초대 밴드 없음', summary.none),
-          ]) ...[
-            Text(
-              '$label  ${value.amount}원',
-              style: context.textStyles.body1Medium,
-            ),
-            if (value.canceledQuantity > 0 || value.canceledAmount > 0)
-              Text(
-                '취소 ${value.canceledQuantity}매(${value.canceledAmount}원)는 금액에서 빠져요.',
-                style: context.textStyles.caption1Regular,
-              ),
-          ],
-        ],
-      ),
     );
   }
 }

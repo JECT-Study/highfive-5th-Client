@@ -56,12 +56,26 @@ class _LiveTicketSalesControlsState
   void didUpdateWidget(LiveTicketSalesControls oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.concertId != widget.concertId ||
+        oldWidget.performDate != widget.performDate ||
+        oldWidget.startTime != widget.startTime ||
         !identical(oldWidget.page, widget.page)) {
       _panel = _Panel.menu;
     }
   }
 
-  void _open(_Panel panel) => setState(() => _panel = panel);
+  // 재생성은 티켓의 이전 자동 마감 시각이 아닌 현재 공연 일정으로 판단한다.
+  DateTime? get _concertStart =>
+      widget.performDate == null || widget.startTime == null
+      ? null
+      : DateTime.tryParse('${widget.performDate}T${widget.startTime}+09:00');
+
+  bool get _canRecreate => _concertStart?.isAfter(DateTime.now()) == true;
+
+  void _open(_Panel panel) => setState(() {
+    _panel = (panel == _Panel.recreate || panel == _Panel.form) && !_canRecreate
+        ? _Panel.menu
+        : panel;
+  });
 
   Future<void> _submit(Future<bool> Function() command) async {
     final scope = liveTicketSalesProvider(widget.concertId);
@@ -99,6 +113,7 @@ class _LiveTicketSalesControlsState
     final state = ref.watch(provider);
     final busy = state.isLoading || _sending;
     final model = ref.read(provider.notifier);
+    final concertStart = _concertStart;
     Widget button(
       String label,
       String id,
@@ -144,6 +159,10 @@ class _LiveTicketSalesControlsState
                 () =>
                     _submit(() => model.change(page, TicketSalesAction.resume)),
               )
+            else if (concertStart == null)
+              const AppNotice(message: '공연 날짜와 시작 시간을 정하면 티켓을 다시 열 수 있어요.')
+            else if (!_canRecreate)
+              const AppNotice(message: '공연이 시작되어 새 티켓 신청 페이지를 만들 수 없어요.')
             else
               button('신청 페이지 다시 만들기', 'recreate', () => _open(_Panel.recreate)),
             if (page.status != TicketSalesStatus.closed)
@@ -179,8 +198,11 @@ class _LiveTicketSalesControlsState
             cancel,
           ],
           _Panel.recreate => [
-            const AppNotice(
-              message: '다시 만들면 기존 신청 링크가 만료돼요. 관객에게 새 링크를 공유해 주세요.',
+            AppNotice(
+              type: AppNoticeType.warning,
+              message:
+                  '다시 만들면 기존 링크가 만료되고 기존 신청과 입금 내역은 새 페이지로 옮겨지지 않아요.'
+                  '\n현재 신청 ${page.appliedCount}매 · 입금 확인 ${page.paidCount}매',
             ),
             button('새 티켓 정보 입력', 'confirm', () => _open(_Panel.form)),
             cancel,
@@ -192,14 +214,16 @@ class _LiveTicketSalesControlsState
               concertPlace: widget.concertPlace,
               concert: widget.concert,
               loadPreviewBands: widget.loadPreviewBands,
-              concertStart:
-                  widget.performDate == null || widget.startTime == null
-                  ? null
-                  : DateTime.tryParse(
-                      '${widget.performDate}T${widget.startTime}+09:00',
-                    ),
+              concertStart: concertStart,
               submitLabel: '새 링크로 다시 만들기',
-              onSubmit: (draft) => _submit(() => model.recreate(page, draft)),
+              onSubmit: (draft) async {
+                if (!mounted || _panel != _Panel.form) return;
+                if (!_canRecreate) {
+                  _open(_Panel.menu);
+                  return;
+                }
+                await _submit(() => model.recreate(page, draft));
+              },
             ),
             cancel,
           ],

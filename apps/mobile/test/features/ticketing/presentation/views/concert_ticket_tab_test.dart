@@ -121,12 +121,15 @@ void main() {
   ResponseBody missing() =>
       concertResponse(null, status: 404, code: 'TICKET_001');
 
-  testWidgets('일반 참여자와 날짜 미정인 공연은 생성 폼을 열 수 없다', (tester) async {
+  testWidgets('생성 버튼은 주최 대표자가 시작 전 일정을 확정한 공연에서만 열린다', (tester) async {
     final h = _Harness(ConcertHttpAdapter((_) => missing()));
     await h.render(tester, host: false);
     expect(start, findsNothing);
     await h.render(tester, date: null);
     expect(start, findsNothing);
+    await h.render(tester, date: '2000-01-01');
+    expect(start, findsNothing);
+    expect(form, findsNothing);
     await h.render(tester);
     expect(start, findsOneWidget);
     expect(h.adapter.requests.map((r) => r.method), ['GET']);
@@ -177,27 +180,32 @@ void main() {
     await tester.pump(Duration.zero);
   });
 
-  testWidgets('서버가 생성 권한을 거부하면 폼과 초안을 닫는다', (tester) async {
-    final h = _Harness(
-      ConcertHttpAdapter(
-        (r) => r.method == 'POST'
-            ? concertResponse(null, status: 403, code: 'AUTH_005')
-            : missing(),
-      ),
-    );
-    await h.render(tester);
-    await tester.tap(start);
-    await tester.pumpAndSettle();
-    tester.widget<ConcertTicketCreateForm>(form).onSubmit(_draft);
-    await tester.pumpAndSettle();
-    expect(form, findsNothing);
-    expect(
-      find.byKey(const ValueKey('concertTicket_createError')),
-      findsOneWidget,
-    );
-    expect(start, findsNothing);
-    expect(h.adapter.requests.map((r) => r.method), ['GET', 'POST']);
-  });
+  for (final (status, code) in [(403, 'AUTH_005'), (400, 'TICKET_003')]) {
+    testWidgets('서버가 생성 불가($code)로 응답하면 폼과 초안을 닫고 재전송을 막는다', (tester) async {
+      final h = _Harness(
+        ConcertHttpAdapter(
+          (r) => r.method == 'POST'
+              ? concertResponse(null, status: status, code: code)
+              : missing(),
+        ),
+      );
+      await h.render(tester);
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      final submit = tester.widget<ConcertTicketCreateForm>(form).onSubmit;
+      submit(_draft);
+      await tester.pumpAndSettle();
+      expect(form, findsNothing);
+      expect(
+        find.byKey(const ValueKey('concertTicket_createError')),
+        findsOneWidget,
+      );
+      expect(start, findsNothing);
+      submit(_draft);
+      await tester.pumpAndSettle();
+      expect(h.adapter.requests.map((r) => r.method), ['GET', 'POST']);
+    });
+  }
 
   testWidgets('생성 뒤 재조회가 실패해도 재시도는 첫 페이지를 재생성하지 않는다', (tester) async {
     var reads = 0;
@@ -234,6 +242,7 @@ void main() {
       'POST',
       'GET',
       'GET',
+      'GET', // 티켓 페이지가 열리면 개인정보 없는 집계만 조회한다.
     ]);
   });
 
@@ -290,7 +299,10 @@ void main() {
     expect(toggle, findsOneWidget);
     expect(h.adapter.requests.map((r) => r.path), [
       '/api/v1/concerts/7/ticket-page',
+      '/api/v1/concerts/7/ticket-page/bookings/summary',
     ]);
+    expect(find.byKey(const ValueKey('live_booking_summary')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live_booking_search')), findsNothing);
     await capture(tester, 'sales');
     Future<void> tap(String key) async {
       final target = find.byKey(ValueKey(key));
@@ -357,9 +369,43 @@ void main() {
       await tester.ensureVisible(toggle);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
-      expect(summary, i == 0 ? findsOneWidget : findsNothing);
+      expect(summary, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('live_booking_search')),
+        i == 0 ? findsOneWidget : findsNothing,
+      );
     }
     expect(h.adapter.requests.map((r) => r.method), ['GET', 'GET', 'GET']);
+  });
+
+  testWidgets('집계 오류는 티켓 페이지를 유지하고 관객 명단 없이 다시 조회할 수 있다', (tester) async {
+    var attempts = 0;
+    final zero = {'amount': 0, 'canceledAmount': 0, 'canceledQuantity': 0};
+    final h = _Harness(
+      ConcertHttpAdapter((req) {
+        if (req.path.endsWith('/summary')) {
+          if (++attempts == 1) {
+            return concertResponse(null, status: 500, code: 'COMMON_001');
+          }
+          return concertResponse({'total': zero, 'none': zero, 'bands': []});
+        }
+        return concertResponse(_page());
+      }),
+    );
+    await h.render(tester);
+    final retrySummary = find.byKey(
+      const ValueKey('live_booking_summary_retry'),
+    );
+    expect(published, findsOneWidget);
+    await tester.ensureVisible(retrySummary);
+    await tester.tap(retrySummary);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('live_booking_summary')), findsOneWidget);
+    expect(h.adapter.requests.map((r) => r.path.split('/').last), [
+      'ticket-page',
+      'summary',
+      'summary',
+    ]);
   });
 
   testWidgets('계정 교체 후 이전 판매 변경의 콜백은 새 계정의 명단에 영향을 주지 않는다', (tester) async {

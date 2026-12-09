@@ -18,8 +18,11 @@ import '../view_models/live_booking_view_model.dart';
 import '../view_models/live_ticket_page_view_model.dart';
 import '../view_models/live_ticket_sales_view_model.dart';
 import '../widgets/concert_ticket_create_form.dart';
+import '../widgets/live_booking_summary_card.dart';
 import '../widgets/live_ticket_sales_controls.dart';
 import 'live_booking_management.dart';
+
+const _alreadyStarted = '이미 시작한 공연은 티켓을 열 수 없어요.';
 
 /// 공연에 참여하는 팀이 조회하고, 페이지가 없으면 주최 대표자가 등록한다.
 class ConcertTicketTab extends ConsumerWidget {
@@ -92,6 +95,7 @@ class ConcertTicketTab extends ConsumerWidget {
               spacing: AppSpacing.x4,
               children: [
                 _PublishedTicket(page: page),
+                LiveBookingSummaryCard(concertId: concertId),
                 if (onOpenEntry case final open?)
                   AppButton(
                     key: const ValueKey('concertTicket_openEntry'),
@@ -142,8 +146,11 @@ class ConcertTicketTab extends ConsumerWidget {
               message: '공연 기본 정보에서 날짜와 시작 시간을 정하면 티켓을 열 수 있어요.',
             );
           }
+          if (!start.isAfter(DateTime.now())) {
+            return const AppNotice(message: _alreadyStarted);
+          }
           return _CreateTicket(
-            key: ValueKey((concertId, repository)),
+            key: ValueKey((concertId, repository, start)),
             concertStart: start,
             concertTitle: concertTitle,
             concertPlace: concertPlace,
@@ -187,8 +194,19 @@ class _CreateTicketState extends State<_CreateTicket> {
   bool _forbidden = false;
   String? _error;
 
+  // 탭을 연 채 공연 시작 시각을 지나면 버튼을 눌렀을 때도 다시 확인한다.
+  bool _canContinue() {
+    if (!mounted || _saving || _forbidden) return false;
+    if (widget.concertStart.isAfter(DateTime.now())) return true;
+    setState(() {
+      _forbidden = true;
+      _error = _alreadyStarted;
+    });
+    return false;
+  }
+
   Future<void> _submit(LiveTicketPageDraft draft) async {
-    if (_saving || _forbidden) return;
+    if (!_canContinue()) return;
     setState(() {
       _error = null;
       _saving = true;
@@ -198,13 +216,15 @@ class _CreateTicketState extends State<_CreateTicket> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _forbidden = error is ApiException && error.code == 'AUTH_005';
+        _forbidden =
+            error is ApiException &&
+            (error.code == 'AUTH_005' || error.code == 'TICKET_003');
         _error = switch (error) {
           ApiException(code: 'AUTH_005') => '주최 밴드 대표자만 티켓을 열 수 있어요.',
           ApiException(code: 'CONCERT_001') => '공연을 찾을 수 없어요.',
           ApiException(code: 'TICKET_002') =>
             '공연 기본 정보에서 날짜와 시작 시간을 먼저 정해 주세요.',
-          ApiException(code: 'TICKET_003') => '이미 시작한 공연은 티켓을 열 수 없어요.',
+          ApiException(code: 'TICKET_003') => _alreadyStarted,
           ApiException(code: 'TICKET_004') => '문의 전화번호 또는 링크를 입력해 주세요.',
           ApiException(code: 'TICKET_005' || 'TICKET_006') =>
             '취소 마감은 지금부터 공연 시작 사이로 선택해 주세요.',
@@ -239,7 +259,9 @@ class _CreateTicketState extends State<_CreateTicket> {
           AppButton(
             key: const ValueKey('concertTicket_start'),
             label: '티켓 신청 페이지 만들기',
-            onPressed: () => setState(() => _editing = true),
+            onPressed: () {
+              if (_canContinue()) setState(() => _editing = true);
+            },
           ),
         ],
       if (_error case final message?)
@@ -362,7 +384,7 @@ class _BookingSectionState extends ConsumerState<_BookingSection> {
       children: [
         AppButton(
           key: const ValueKey('live_booking_toggle'),
-          label: _expanded ? '관객 명단·집계 닫기' : '관객 명단·집계 보기',
+          label: _expanded ? '관객 명단 닫기' : '관객 명단 보기',
           variant: AppButtonVariant.weak,
           onPressed: changing
               ? null
