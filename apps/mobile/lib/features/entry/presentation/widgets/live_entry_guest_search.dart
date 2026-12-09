@@ -9,6 +9,7 @@ import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/qr/qr_list_card.dart';
 import '../../../../shared/widgets/show/entry_attendee_row.dart';
 import '../view_models/live_entry_view_model.dart';
+import 'live_entry_guest_details.dart';
 
 class LiveEntryGuestSearch extends StatefulWidget {
   const LiveEntryGuestSearch({
@@ -90,19 +91,9 @@ class _LiveEntryGuestSearchState extends State<LiveEntryGuestSearch> {
                 (label: '신청자', value: selected.name),
                 if (selected.depositorName case final name?)
                   (label: '입금자', value: name),
-                (label: '연락처 끝 4자리', value: selected.phoneLast4),
-                (label: '신청 매수', value: '${selected.quantity}매'),
-                (
-                  label: '남은 인원',
-                  value: selected.remainingCount == null
-                      ? '미제공'
-                      : '${selected.remainingCount}명',
-                ),
-                (label: '신청 상태', value: _bookingStatus(selected.status)),
+                ...liveEntryGuestRows(selected),
                 if (selected.status == 'ONSITE' && selected.amount != null)
                   (label: '신청 전체 입금액', value: '${selected.amount}원'),
-                if (selected.invitedBandName case final band?)
-                  (label: '초대 밴드', value: band),
               ],
             ),
             if (selected.status == 'ONSITE')
@@ -137,9 +128,9 @@ class _LiveEntryGuestSearchState extends State<LiveEntryGuestSearch> {
                 details: [
                   '신청 ${guest.bookingId}',
                   if (guest.depositorName case final name?) '입금자 $name',
-                  _bookingStatus(guest.status),
+                  liveEntryBookingStatus(guest.status),
                   '${guest.quantity}매',
-                  liveEntryRemaining(guest.remainingCount),
+                  _remaining(guest.remainingCount),
                   ?guest.invitedBandName,
                 ],
                 enterLabel: guest.canEnter ? '입장 확인' : '입장 불가',
@@ -157,14 +148,4 @@ class _LiveEntryGuestSearchState extends State<LiveEntryGuestSearch> {
   }
 }
 
-String _bookingStatus(String status) => switch (status) {
-  'PAYMENT_PENDING' => '입금 대기',
-  'PAID' => '입금 확인',
-  'ONSITE' => '현장 신청',
-  'ENTERED' => '입장 처리됨',
-  'CANCELED' => '신청 취소',
-  _ => '상태 확인 필요',
-};
-
-String liveEntryRemaining(int? count) =>
-    count == null ? '잔여 인원 미제공' : '잔여 $count명';
+String _remaining(int? count) => count == null ? '잔여 인원 미제공' : '잔여 $count명';

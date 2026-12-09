@@ -5,14 +5,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/error/app_exception.dart';
 import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/loading_view.dart';
+import '../../../../shared/widgets/qr/qr_list_card.dart';
 import '../../models/entry_ticket.dart';
 import '../../models/live_entry.dart';
 import '../view_models/live_entry_view_model.dart';
 import '../widgets/entry_status_display.dart';
+import '../widgets/live_entry_guest_details.dart';
 import '../widgets/live_entry_guest_search.dart';
 import '../widgets/live_entry_scanner.dart';
 
@@ -125,6 +128,7 @@ class _EntryWorkspace extends StatefulWidget {
 
 class _EntryWorkspaceState extends State<_EntryWorkspace>
     with WidgetsBindingObserver {
+  final _scrollController = ScrollController();
   bool _scanning = false;
   late final Timer _statusTimer;
 
@@ -145,6 +149,19 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
   }
 
   @override
+  void didUpdateWidget(_EntryWorkspace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final receipt = widget.state.admission.asData?.value;
+    if (receipt != null && receipt != oldWidget.state.admission.asData?.value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scrollController.hasClients) {
+          _scrollController.jumpTo(0);
+        }
+      });
+    }
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _refreshVisibleStatus();
   }
@@ -162,6 +179,7 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
   void dispose() {
     _statusTimer.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -192,6 +210,7 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
       appBar: _topBar(widget.close),
       body: SafeArea(
         child: ListView(
+          controller: _scrollController,
           padding: const EdgeInsets.all(AppSpacing.x4),
           children: [
             EntryStatusDisplay(
@@ -221,11 +240,13 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
                 message: _commandError(state.admission.error),
                 type: AppNoticeType.warning,
               )
-            else if (state.admission.asData?.value case final receipt?)
-              AppNotice(
+            else if (state.admission.asData?.value case final receipt?) ...[
+              _EntryReceipt(
                 key: const ValueKey('live_entry_receipt'),
-                message: _receiptMessage(context, receipt),
+                receipt: receipt,
               ),
+              const SizedBox(height: AppSpacing.x4),
+            ],
             AppButton(
               key: const ValueKey('live_entry_scan'),
               label: state.admission.isLoading ? '입장 처리 중' : 'QR 스캔으로 1명 입장',
@@ -263,13 +284,37 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
   }
 }
 
-String _receiptMessage(BuildContext context, LiveEntryReceipt receipt) {
-  final entered = DateTime.tryParse(receipt.enteredAt)?.toLocal();
-  final time = entered == null
-      ? ''
-      : '입장 시각 ${TimeOfDay.fromDateTime(entered).format(context)} · ';
-  return '${receipt.guest.name}님 1명 입장을 처리했어요.\n'
-      '$time${liveEntryRemaining(receipt.guest.remainingCount)}';
+class _EntryReceipt extends StatelessWidget {
+  const _EntryReceipt({super.key, required this.receipt});
+
+  final LiveEntryReceipt receipt;
+
+  @override
+  Widget build(BuildContext context) {
+    final guest = receipt.guest;
+    final entered = DateTime.tryParse(receipt.enteredAt)?.toLocal();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.x3,
+      children: [
+        Text(
+          '${guest.name}님 1명 입장을 처리했어요.',
+          style: context.textStyles.title2Bold,
+        ),
+        QrListCard(
+          rows: [
+            ...liveEntryGuestRows(guest),
+            (
+              label: '입장 시각',
+              value: entered == null
+                  ? '확인 필요'
+                  : TimeOfDay.fromDateTime(entered).format(context),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 String _commandError(Object? error) => switch (error) {
