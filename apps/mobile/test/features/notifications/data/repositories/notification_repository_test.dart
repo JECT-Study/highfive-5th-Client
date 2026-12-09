@@ -7,6 +7,7 @@ import 'package:highfive/features/notifications/data/dto/notification_settings_d
 import 'package:highfive/features/notifications/data/repositories/notification_preferences_repository.dart';
 import 'package:highfive/features/notifications/data/repositories/dev_notification_samples.dart';
 import 'package:highfive/features/notifications/data/repositories/notification_repository.dart';
+import 'package:highfive/features/notifications/data/repositories/push_token_repository.dart';
 import 'package:highfive/features/notifications/data/services/notification_service.dart';
 import 'package:highfive/features/notifications/models/app_notification.dart';
 import 'package:highfive/features/notifications/models/notification_failure.dart';
@@ -44,6 +45,24 @@ class _FakeService implements NotificationService {
 
   @override
   Future<void> markAllRead() => _answer(null);
+
+  final sentTokens = <(String, String)>[];
+  var deletedTokens = 0;
+
+  @override
+  Future<void> registerDeviceToken({
+    required String token,
+    required String platform,
+  }) {
+    sentTokens.add((token, platform));
+    return _answer(null);
+  }
+
+  @override
+  Future<void> deleteDeviceToken() {
+    deletedTokens++;
+    return _answer(null);
+  }
 
   NotificationSettingsDto settings = const NotificationSettingsDto(
     chatEnabled: true,
@@ -295,6 +314,53 @@ void main() {
       expect(await repository.wasPermissionAsked(), isFalse);
       await repository.markPermissionAsked();
       expect(await repository.wasPermissionAsked(), isTrue);
+    });
+  });
+
+  group('RemotePushTokenRepository', () {
+    late _FakeService service;
+    late List<String> expired;
+
+    setUp(() {
+      service = _FakeService();
+      expired = [];
+    });
+
+    RemotePushTokenRepository repository(PushPlatform platform) {
+      final expiry = SessionExpiry();
+      expiry.stream.listen(expired.add);
+      return RemotePushTokenRepository(service, expiry, platform);
+    }
+
+    test('토큰과 기기 종류를 보내고, 해제는 DELETE를 부른다', () async {
+      await repository(PushPlatform.ios).register('fcm-a');
+      await repository(PushPlatform.android).register('fcm-b');
+      await repository(PushPlatform.ios).unregister();
+
+      expect(service.sentTokens, [('fcm-a', 'IOS'), ('fcm-b', 'ANDROID')]);
+      expect(service.deletedTokens, 1);
+    });
+
+    test('COMMON_004는 입력 오류, AUTH_004는 로그아웃시킨다', () async {
+      service.error = _api('COMMON_004');
+      await expectLater(
+        repository(PushPlatform.ios).register('x'),
+        throwsA(
+          isA<NotificationFailure>().having(
+            (f) => f.reason,
+            'reason',
+            NotificationFailureReason.invalidInput,
+          ),
+        ),
+      );
+      expect(expired, isEmpty);
+
+      service.error = _api('AUTH_004');
+      await expectLater(
+        repository(PushPlatform.ios).unregister(),
+        throwsA(isA<NotificationFailure>()),
+      );
+      expect(expired, ['AUTH_004']);
     });
   });
 

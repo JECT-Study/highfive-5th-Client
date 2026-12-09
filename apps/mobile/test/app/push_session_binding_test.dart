@@ -17,10 +17,12 @@ import 'package:highfive/features/auth/data/repositories/session_repository.dart
 import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
+import 'package:highfive/features/home/presentation/providers/home_providers.dart';
 import 'package:highfive/features/home/presentation/views/home_view.dart';
 import 'package:highfive/features/notifications/data/repositories/notification_repository.dart';
 import 'package:highfive/features/notifications/data/repositories/push_token_repository.dart';
 import 'package:highfive/features/notifications/models/app_notification.dart';
+import 'package:highfive/features/notifications/models/notification_failure.dart';
 import 'package:highfive/features/notifications/presentation/providers/notification_providers.dart';
 import 'package:highfive/features/notifications/presentation/views/notification_list_view.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
@@ -40,6 +42,9 @@ class _FakePushService implements PushService {
   bool permitted;
   PushMessage? initial;
   Completer<String?>? tokenResponse;
+
+  /// 있으면 토큰을 받지 못하고 이 오류가 난다.
+  Object? tokenError;
   var tokenCount = 0;
   final opened = StreamController<PushMessage>.broadcast(sync: true);
   final foreground = StreamController<PushMessage>.broadcast(sync: true);
@@ -58,6 +63,7 @@ class _FakePushService implements PushService {
   @override
   Future<String?> token() {
     tokenCount++;
+    if (tokenError case final error?) return Future.error(error);
     return tokenResponse?.future ?? Future.value('token-$tokenCount');
   }
 
@@ -88,10 +94,14 @@ class _RecordingTokens implements PushTokenRepository {
   /// 있으면 등록 요청이 끝나는 시점을 테스트가 정한다.
   Completer<void>? registerResponse;
 
+  /// 있으면 등록 요청이 이 오류로 실패한다.
+  Object? registerError;
+
   @override
   Future<void> register(String token) async {
     registered.add(token);
     await registerResponse?.future;
+    if (registerError case final error?) throw error;
   }
 
   @override
@@ -155,6 +165,10 @@ Future<ProviderContainer> _open(
         recruitPostListRepositoryProvider.overrideWithValue(
           FakeRecruitPostListRepository(),
         ),
+        // 앱으로 돌아오면 홈 모집 섹션도 다시 읽는다.
+        homeRecruitPostRepositoryProvider.overrideWithValue(
+          FakeRecruitPostListRepository(),
+        ),
         sessionRepositoryProvider.overrideWithValue(
           SessionRepository(SecureStore(const FlutterSecureStorage())),
         ),
@@ -171,11 +185,25 @@ String _path(ProviderContainer container) =>
 
 const _inquiry = PushMessage(body: '오프비트가 공고에 문의했어요.');
 
+/// 앱을 백그라운드로 보냈다가 다시 연다 (OS가 보내는 순서대로).
+void _leaveAndReturn(WidgetTester tester) {
+  for (final state in [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+}
+
 Finder _row(int id) => find.byKey(ValueKey('notifications_row_$id'));
 
 void main() {
   group('토큰', () {
-    testWidgets('로그인하면 토큰을 등록하고, 로그아웃하면 해제·삭제한다', (tester) async {
+    testWidgets('로그인하면 토큰을 등록하고, 로그아웃하면 서버 삭제 없이 기기 토큰만 버린다', (tester) async {
       final push = _FakePushService();
       final tokens = _RecordingTokens();
       final container = await _open(tester, push: push, tokens: tokens);
@@ -185,7 +213,7 @@ void main() {
       await container.read(sessionProvider.notifier).signOut();
       await tester.pumpAndSettle();
 
-      expect(tokens.unregistered, 1);
+      expect(tokens.unregistered, 0, reason: '로그아웃하면 서버가 지운다');
       expect(push.deleted, 1);
     });
 
@@ -202,7 +230,7 @@ void main() {
       expect(tokens.registered, isEmpty);
     });
 
-    testWidgets('토큰을 보내는 도중 로그아웃해도 해제·삭제한다', (tester) async {
+    testWidgets('토큰을 보내는 도중 로그아웃해도 기기 토큰을 버린다', (tester) async {
       final push = _FakePushService();
       final tokens = _RecordingTokens()..registerResponse = Completer();
       final container = await _open(tester, push: push, tokens: tokens);
@@ -213,22 +241,21 @@ void main() {
       tokens.registerResponse!.complete();
       await tester.pumpAndSettle();
 
-      expect(tokens.unregistered, 1);
       expect(push.deleted, 1);
     });
 
-    testWidgets('OS 알림 권한이 없으면 토큰을 받지도 등록하지도 않는다', (tester) async {
+    testWidgets('OS 알림 권한이 없으면 토큰을 받지 않고 서버 토큰을 지운다', (tester) async {
       final push = _FakePushService(permitted: false);
       final tokens = _RecordingTokens();
       final container = await _open(tester, push: push, tokens: tokens);
 
       expect(push.tokenCount, 0);
       expect(tokens.registered, isEmpty);
+      expect(tokens.unregistered, 1);
 
-      // 보낸 토큰이 없으니 로그아웃해도 해제할 것이 없다.
+      // 보낸 토큰이 없으니 로그아웃해도 버릴 것이 없다.
       await container.read(sessionProvider.notifier).signOut();
       await tester.pumpAndSettle();
-      expect(tokens.unregistered, 0);
       expect(push.deleted, 0);
     });
 
@@ -243,11 +270,36 @@ void main() {
       expect(tokens.registered, ['token-1', 'token-new']);
     });
 
-    testWidgets('로그인 중 OS 권한을 켜고 알리면 등록하고, 끄고 알리면 해제·삭제한다', (tester) async {
+    testWidgets('등록이 실패해도 앱은 그대로고, 토큰이 바뀌면 다시 보낸다', (tester) async {
+      final push = _FakePushService();
+      final tokens = _RecordingTokens()
+        ..registerError = const NotificationFailure(
+          NotificationFailureReason.network,
+        );
+      final container = await _open(tester, push: push, tokens: tokens);
+      expect(_path(container), AppRoutes.home);
+
+      tokens.registerError = null;
+      push.refreshes.add('token-new');
+      await tester.pumpAndSettle();
+
+      expect(tokens.registered, ['token-1', 'token-new']);
+    });
+
+    testWidgets('기기 토큰을 받지 못하면 등록하지 않고 앱은 그대로다', (tester) async {
+      final push = _FakePushService()..tokenError = StateError('APNs 없음');
+      final tokens = _RecordingTokens();
+      final container = await _open(tester, push: push, tokens: tokens);
+
+      expect(tokens.registered, isEmpty);
+      expect(_path(container), AppRoutes.home);
+    });
+
+    testWidgets('허용 팝업·설정으로 권한이 바뀌었다고 알리면 그 권한대로 등록하거나 지운다', (tester) async {
       final push = _FakePushService(permitted: false);
       final tokens = _RecordingTokens();
       final container = await _open(tester, push: push, tokens: tokens);
-      expect(tokens.registered, isEmpty);
+      expect(tokens.unregistered, 1);
       final revision = container.read(pushPreferenceRevisionProvider.notifier);
 
       push.permitted = true;
@@ -258,9 +310,49 @@ void main() {
       push.permitted = false;
       revision.bump();
       await tester.pumpAndSettle();
-      expect(tokens.unregistered, 1);
-      expect(push.deleted, 1);
+      expect(tokens.unregistered, 2);
       expect(tokens.registered, ['token-1']);
+    });
+
+    testWidgets('앱으로 돌아오면 알림을 다시 읽고, OS 권한이 바뀌었을 때만 토큰을 다시 맞춘다', (
+      tester,
+    ) async {
+      final push = _FakePushService();
+      final tokens = _RecordingTokens();
+      final container = await _open(tester, push: push, tokens: tokens);
+      expect(tokens.registered, ['token-1']);
+
+      _leaveAndReturn(tester);
+      await tester.pumpAndSettle();
+      expect(container.read(notificationRevisionProvider), 1);
+      expect(tokens.registered, ['token-1'], reason: '권한이 그대로다');
+
+      // OS 설정에서 알림을 끄고 돌아왔다.
+      push.permitted = false;
+      _leaveAndReturn(tester);
+      await tester.pumpAndSettle();
+      expect(tokens.unregistered, 1);
+
+      // 다시 켜고 돌아왔다.
+      push.permitted = true;
+      _leaveAndReturn(tester);
+      await tester.pumpAndSettle();
+      expect(tokens.registered, ['token-1', 'token-2']);
+    });
+
+    testWidgets('계정을 바꾸면 새 계정으로 다시 등록한다', (tester) async {
+      final push = _FakePushService();
+      final tokens = _RecordingTokens();
+      final container = await _open(tester, push: push, tokens: tokens);
+      final session = container.read(sessionProvider.notifier);
+
+      await session.signOut();
+      await tester.pumpAndSettle();
+      await session.signIn(const Session(accessToken: 'other-account'));
+      await tester.pumpAndSettle();
+
+      expect(tokens.registered, ['token-1', 'token-2']);
+      expect(tokens.unregistered, 0);
     });
   });
 

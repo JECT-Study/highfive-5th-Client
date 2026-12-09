@@ -125,6 +125,18 @@ void main() {
     });
   });
 
+  test('기기 토큰은 PUT으로 토큰·기기 종류를 보내고 DELETE로 지운다', () async {
+    final (service, adapter) = _service(200, _ok({}));
+
+    await service.registerDeviceToken(token: 'fcm', platform: 'IOS');
+    await service.deleteDeviceToken();
+
+    final [put, delete] = adapter.requests;
+    expect('${put.method} ${put.path}', 'PUT /api/v1/device-tokens');
+    expect(put.data, {'token': 'fcm', 'platform': 'IOS'});
+    expect('${delete.method} ${delete.path}', 'DELETE /api/v1/device-tokens');
+  });
+
   test('오류 응답은 서버 코드를 담은 ApiException이다', () async {
     final (service, _) = _service(404, {
       'status': 404,

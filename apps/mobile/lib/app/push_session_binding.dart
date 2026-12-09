@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,11 +13,12 @@ import 'routes.dart';
 
 /// 로그인 세션과 푸시를 잇는다. `main.dart`의 앱에서만 켠다 (테스트는 Firebase가 없다).
 ///
-/// - 로그인하면 푸시 토큰을 서버에 등록하고, 바뀌면 다시 등록한다.
-/// - 푸시 설정을 켜면 다시 등록하고, 끄면 해제·삭제한다.
-/// - 로그아웃하면 토큰을 해제·삭제해 이전 계정의 푸시가 이 기기로 오지 않게 한다.
-///   해제 뒤 늦게 끝난 등록 결과는 버린다.
-/// - 푸시를 받으면 서버 알림 목록·안 읽은 수를 다시 읽고, 누르면 알림 화면을 연다.
+/// - 로그인하면 OS 알림 권한이 있을 때 FCM 토큰을 서버에 등록하고(`PUT /device-tokens`), 바뀌면 다시 등록한다.
+///   권한이 없으면 서버 토큰을 지운다(`DELETE /device-tokens`).
+/// - 허용 팝업에 답하거나 설정에서 권한을 켰을 때, 앱으로 돌아왔는데 OS 권한이 바뀌었을 때 다시 맞춘다.
+/// - 로그아웃·탈퇴하면 서버가 토큰을 지운다. 앱은 진행 중인 등록 결과를 버리고 기기 토큰도 버려,
+///   늦게 끝난 등록이 있어도 이전 계정의 푸시가 이 기기로 오지 않게 한다.
+/// - 푸시를 받거나 앱으로 돌아오면 서버 알림 목록·안 읽은 수를 다시 읽고, 푸시를 누르면 알림 화면을 연다.
 ///   로그인 전에 눌렀으면 로그인이 끝난 뒤 연다.
 class PushSessionBinding extends ConsumerStatefulWidget {
   const PushSessionBinding({super.key, required this.child});
@@ -27,15 +29,19 @@ class PushSessionBinding extends ConsumerStatefulWidget {
   ConsumerState<PushSessionBinding> createState() => _PushSessionBindingState();
 }
 
-class _PushSessionBindingState extends ConsumerState<PushSessionBinding> {
+class _PushSessionBindingState extends ConsumerState<PushSessionBinding>
+    with WidgetsBindingObserver {
   final _subscriptions = <StreamSubscription<Object?>>[];
   StreamSubscription<String>? _tokenRefreshes;
 
-  /// 이 로그인 세션의 등록을 시작했는지 (설정이 꺼져 있어 보내지 않았어도 true).
+  /// 이 로그인 세션의 토큰 맞추기를 시작했는지 (권한이 없어 보내지 않았어도 true).
   var _started = false;
 
-  /// 서버에 토큰을 보냈는지. 보낸 적이 있을 때만 해제·삭제한다.
+  /// 서버에 토큰을 보냈는지. 보낸 적이 있을 때만 로그아웃할 때 기기 토큰을 버린다.
   var _tokenSent = false;
+
+  /// 이 로그인 세션에서 마지막으로 서버에 맞춘 OS 알림 권한.
+  bool? _permitted;
   var _generation = 0;
   PushMessage? _pendingOpen;
 
@@ -56,6 +62,7 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _subscriptions
       ..add(_push.foregroundMessages.listen(_receiveForeground))
       ..add(_push.openedMessages.listen(_open));
@@ -71,50 +78,101 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding> {
 
   void _syncSession() {
     if (_signedIn) {
-      if (!_started) unawaited(_register());
+      if (!_started) {
+        _started = true;
+        unawaited(_syncToken());
+      }
       if (_pendingOpen case final message?) {
         _pendingOpen = null;
         _open(message);
       }
     } else if (_signedOut && _started) {
       _started = false;
-      unawaited(_dropToken());
+      unawaited(_forgetToken());
     }
   }
 
-  Future<void> _register() async {
-    _started = true;
+  /// 지금 OS 권한에 맞춰 서버 토큰을 등록하거나 지운다. 같은 값을 다시 보내도 결과가 같다.
+  Future<void> _syncToken() async {
     final generation = ++_generation;
-    if (!await _push.isPermitted()) return;
-    final token = await _push.token();
-    if (!mounted || generation != _generation || token == null) return;
-    final tokens = ref.read(pushTokenRepositoryProvider);
-    // 보내는 도중 로그아웃해도 해제되도록 먼저 표시한다.
-    _tokenSent = true;
-    await tokens.register(token);
+    unawaited(_tokenRefreshes?.cancel());
+    _tokenRefreshes = null;
+    final permitted = await _push.isPermitted();
     if (!mounted || generation != _generation) return;
-    await _tokenRefreshes?.cancel();
+    _permitted = permitted;
+    final tokens = ref.read(pushTokenRepositoryProvider);
+    if (!permitted) {
+      await _send(tokens.unregister);
+      return;
+    }
+    final token = await _currentToken();
+    if (!mounted || generation != _generation || token == null) return;
+    // 보내는 도중 로그아웃해도 기기 토큰을 버리도록 먼저 표시한다.
+    _tokenSent = true;
+    await _send(() => tokens.register(token));
+    if (!mounted || generation != _generation) return;
     _tokenRefreshes = _push.tokenRefreshes.listen((token) {
-      if (generation == _generation) unawaited(tokens.register(token));
+      if (generation == _generation) {
+        unawaited(_send(() => tokens.register(token)));
+      }
     });
   }
 
-  /// 허용 팝업 답이나 설정 > 푸시 알림 받기가 바뀌었다. 로그인 중이면 지금 값으로 다시 맞춘다.
-  Future<void> _onPreferencesChanged() async {
-    if (!_signedIn) return;
-    await _dropToken();
-    if (mounted && _signedIn) await _register();
+  /// 기기 FCM 토큰. 받지 못하면 null (iOS가 아직 APNs 토큰을 받지 못한 경우 등).
+  /// 다음에 앱을 열거나 토큰이 바뀌면 다시 보낸다.
+  Future<String?> _currentToken() async {
+    try {
+      return await _push.token();
+    } catch (error) {
+      if (kDebugMode) debugPrint('[PushSession] 토큰을 받지 못함: $error');
+      return null;
+    }
   }
 
-  /// 보낸 토큰을 해제·삭제하고, 진행 중인 등록 결과는 버린다.
-  Future<void> _dropToken() async {
+  /// 허용 팝업 답이나 설정 > 푸시 알림 받기로 OS 권한이 바뀌었을 수 있다. 로그인 중이면 다시 맞춘다.
+  Future<void> _onPreferencesChanged() async {
+    if (_signedIn && _started) await _syncToken();
+  }
+
+  /// 앱으로 돌아왔다. 그동안 온 알림을 다시 읽고, OS 설정에서 권한을 바꿨으면 서버 토큰을 맞춘다.
+  Future<void> _onResumed() async {
+    if (!_signedIn || !_started) return;
+    ref.read(notificationRevisionProvider.notifier).bump();
+    final generation = _generation;
+    final permitted = await _push.isPermitted();
+    if (!mounted || !_signedIn || generation != _generation) return;
+    if (permitted != _permitted) await _syncToken();
+  }
+
+  /// 로그아웃했다. 서버는 로그아웃·탈퇴할 때 토큰을 지운다 (세션이 없어 앱은 지울 수도 없다).
+  /// 진행 중인 등록 결과는 버리고, 보낸 토큰은 기기에서도 버린다.
+  Future<void> _forgetToken() async {
     ++_generation;
+    _permitted = null;
     unawaited(_tokenRefreshes?.cancel());
     _tokenRefreshes = null;
     if (!_tokenSent) return;
     _tokenSent = false;
-    await ref.read(pushTokenRepositoryProvider).unregister();
-    await _push.deleteToken();
+    try {
+      await _push.deleteToken();
+    } catch (error) {
+      if (kDebugMode) debugPrint('[PushSession] 기기 토큰 삭제 실패: $error');
+    }
+  }
+
+  /// 토큰 요청은 실패해도 화면을 막지 않는다. 다음에 앱을 열거나 토큰이 바뀌면 다시 보낸다.
+  /// 탈퇴했거나 없는 회원(`AUTH_004`)이면 저장소가 로그아웃시킨다. 토큰 값은 로그에 남기지 않는다.
+  static Future<void> _send(Future<void> Function() request) async {
+    try {
+      await request();
+    } catch (error) {
+      if (kDebugMode) debugPrint('[PushSession] 토큰 요청 실패: $error');
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_onResumed());
   }
 
   /// 앱을 켜 둔 동안 받은 푸시. OS 배너는 없고, 열린 알림 화면과 홈 종 점이 서버에서 다시 읽는다.
@@ -137,6 +195,7 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
     }

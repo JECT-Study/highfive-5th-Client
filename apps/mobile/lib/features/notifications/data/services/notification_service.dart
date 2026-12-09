@@ -59,6 +59,22 @@ class NotificationService {
     }
   }
 
+  /// 이 기기의 FCM 토큰을 내 계정에 등록한다. 같은 값이면 결과가 같다.
+  /// 회원당 기기 1대라 다른 기기에 등록돼 있던 토큰은 서버가 지운다.
+  Future<void> registerDeviceToken({
+    required String token,
+    required String platform,
+  }) => _send(
+    () => _dio.put<Object?>(
+      '/api/v1/device-tokens',
+      data: {'token': token, 'platform': platform},
+    ),
+  );
+
+  /// 내 기기 토큰을 지운다. 없어도 성공한다.
+  Future<void> deleteDeviceToken() =>
+      _send(() => _dio.delete<Object?>('/api/v1/device-tokens'));
+
   Future<Map<String, dynamic>> _get(
     String path, {
     Map<String, Object?>? query,

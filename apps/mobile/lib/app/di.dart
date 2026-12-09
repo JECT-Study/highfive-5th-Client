@@ -1,5 +1,6 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -210,7 +211,22 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
               getIt<SharedPreferencesAsync>(),
             ),
     )
-    ..registerLazySingleton<PushTokenRepository>(PendingPushTokenRepository.new)
+    // iOS·Android만 서버에 토큰을 등록한다. dev 예시 모드는 서버를 부르지 않는다.
+    ..registerLazySingleton<PushTokenRepository>(
+      () => switch ((env.usesNotificationMock, defaultTargetPlatform)) {
+        (false, TargetPlatform.iOS) => RemotePushTokenRepository(
+          getIt<NotificationService>(),
+          getIt<SessionExpiry>(),
+          PushPlatform.ios,
+        ),
+        (false, TargetPlatform.android) => RemotePushTokenRepository(
+          getIt<NotificationService>(),
+          getIt<SessionExpiry>(),
+          PushPlatform.android,
+        ),
+        _ => PendingPushTokenRepository(),
+      },
+    )
     ..registerLazySingleton(() => MyConcertsService(getIt<Dio>()))
     ..registerLazySingleton<MyConcertsRepository>(
       () => RemoteMyConcertsRepository(
