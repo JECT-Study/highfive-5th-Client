@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/error/app_exception.dart';
+import 'package:highfive/core/sdk/photo_picker.dart';
 import 'package:highfive/features/performances/data/repositories/concert_edit_repository.dart';
 import 'package:highfive/features/performances/data/repositories/concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_edit_repository.dart';
@@ -17,6 +18,7 @@ import 'package:highfive/features/performances/models/concert_status.dart';
 import 'package:highfive/features/performances/models/concert_update.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_detail_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_edit_providers.dart';
+import 'package:highfive/features/performances/presentation/providers/concert_poster_picker_provider.dart';
 import 'package:highfive/features/performances/presentation/views/concert_edit_view.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_date_sheet.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
@@ -27,9 +29,11 @@ import 'package:highfive/shared/widgets/app_selection_controls.dart';
 import 'package:highfive/shared/widgets/app_stepper.dart';
 import 'package:highfive/shared/widgets/app_text_field.dart';
 import 'package:highfive/shared/widgets/app_top_bar.dart';
+import 'package:highfive/shared/widgets/show/image_input.dart';
 import 'package:highfive/shared/widgets/show/show_confirm_popup.dart';
 
 import '../../../../helpers/concert_http_adapter.dart';
+import '../../../../helpers/concert_poster_album.dart';
 
 const _sample = FakeConcertRepository.sample;
 
@@ -77,6 +81,7 @@ class _HeldRefetch implements ConcertRepository {
 Future<_Callbacks> _open(
   WidgetTester tester, {
   FakeConcertEditRepository? repository,
+  PhotoPicker? picker,
   ConcertRepository? details,
   ConcertEditRepository? edits,
   double width = 375,
@@ -92,6 +97,8 @@ Future<_Callbacks> _open(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        if (picker != null)
+          concertPosterPickerProvider.overrideWithValue(picker),
         concertRepositoryProvider.overrideWithValue(details ?? fake),
         concertEditRepositoryProvider.overrideWithValue(edits ?? fake),
         concertEditTodayProvider.overrideWithValue(
@@ -161,6 +168,43 @@ Future<void> _saveTitle(
 }
 
 void main() {
+  testWidgets('앨범 미리보기만으로 저장하지 않고 다른 정보 수정 시 기존 포스터 URL을 유지한다', (tester) async {
+    const original = 'https://images.example/existing.png';
+    final picker = TestPosterAlbum();
+    final localImage = picker.preview;
+    cachePosterImage(const NetworkImage(original));
+    cachePosterImage(localImage);
+    final adapter = ConcertHttpAdapter((request) => concertResponse({}));
+    final dio = Dio(BaseOptions(baseUrl: 'https://concert.test'))
+      ..httpClientAdapter = adapter;
+    addTearDown(() => dio.close(force: true));
+    await _open(
+      tester,
+      picker: picker,
+      repository: FakeConcertEditRepository(
+        concerts: [_sample.copyWith(posterImageUrl: original)],
+      ),
+      edits: RemoteConcertEditRepository(ConcertEditService(dio)),
+    );
+
+    final poster = find.byType(ImageInput);
+    expect(
+      tester.widget<ImageInput>(poster).image,
+      const NetworkImage(original),
+    );
+    await tester.tap(
+      find.descendant(of: poster, matching: find.byType(InkWell)).first,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<ImageInput>(poster).image, localImage);
+    expect(_save(tester).onPressed, isNull);
+    expect(adapter.requests, isEmpty);
+
+    await _saveTitle(tester, '공연 정보 수정');
+    expect(adapter.requests.single.method, 'PUT');
+    expect((adapter.bodies.single as Map)['posterImageUrl'], original);
+  });
+
   testWidgets('종료 공연 수정 화면으로 바로 들어와도 입력·저장 없이 이전 화면으로 돌아간다', (tester) async {
     final callbacks = await _open(
       tester,
@@ -780,6 +824,7 @@ void main() {
     await _saveTitle(tester, '새 제목', waitForSave: false);
 
     expect(_save(tester).loading, isTrue);
+    expect(tester.widget<ImageInput>(find.byType(ImageInput)).onTap, isNull);
     expect(_text(tester, 'title').enabled, isFalse);
     expect(
       tester

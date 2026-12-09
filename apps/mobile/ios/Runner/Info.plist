@@ -51,7 +51,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>프로필 사진을 찍거나 공연 입장권의 QR 코드를 스캔할 때 카메라를 사용해요.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>프로필 사진을 고르려면 사진 보관함 접근이 필요해요.</string>
+	<string>프로필 사진이나 공연 포스터를 고를 때 사진 보관함을 사용해요.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

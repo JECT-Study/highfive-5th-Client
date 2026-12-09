@@ -16,7 +16,6 @@ import '../../../../shared/widgets/app_selection_controls.dart';
 import '../../../../shared/widgets/app_stepper.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
-import '../../../../shared/widgets/show/image_input.dart';
 import '../../../bands/models/band_rules.dart' show customNameMaxLength;
 import '../../models/concert_creation_failure.dart';
 import '../../models/concert_draft.dart';
@@ -25,6 +24,7 @@ import '../../models/concert_venue.dart';
 import '../../models/host_band.dart';
 import '../providers/concert_creation_providers.dart';
 import '../view_models/concert_creation_view_model.dart';
+import '../widgets/concert_poster_input.dart';
 import '../widgets/perform_date_sheet.dart';
 
 /// Figma `공연열고 팀 모집`(2217:123040) 합동공연 만들기 화면.
@@ -466,16 +466,7 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
               ),
               const AppSectionDivider(),
               group('선택 정보', top: AppSpacing.x6),
-              item(
-                const ImageInput(
-                  title: '공연 포스터',
-                  placeholder: '포스터 이미지 추가',
-                  changeLabel: '사진 변경',
-                  helperText: '모집 공고와 공연페이지의 대표 이미지로 보여요',
-                  // 포스터 업로드 용도(purpose)가 서버에 아직 없다 (USER_PROFILE만 있음).
-                  onTap: null,
-                ),
-              ),
+              item(ConcertPosterInput(enabled: editable)),
               item(
                 field: ConcertDraftField.venue,
                 _UndecidedSection(

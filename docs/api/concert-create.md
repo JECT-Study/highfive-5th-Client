@@ -28,7 +28,7 @@
 | place · address | String | - | 100자 · 200자 | 검색에서 선택한 장소명과 주소. 장소가 미정이면 두 필드를 생략한다 |
 | region | String | - | 시·도 코드 (예: `SEOUL`) | 생성 폼에 시·도 선택이 없어 생략한다 |
 | rentalFee | Integer | - | 0 이상, null = 미정 | "아직 미정이에요"면 null |
-| posterImageUrl | String | - | 업로드 API의 `fileUrl` | 업로드 API는 `USER_PROFILE`, `BAND_PROFILE`, `BAND_PHOTO`를 지원한다. 공연 포스터 용도가 추가될 때까지 생략한다 |
+| posterImageUrl | String | - | 업로드 API의 `fileUrl` | 앨범에서 선택한 포스터는 폼에서 미리보기만 제공한다. 포스터 업로드 용도가 추가될 때까지 생성 요청에서 생략한다 |
 
 ```json
 {
