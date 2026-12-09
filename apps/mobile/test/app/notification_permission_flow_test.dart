@@ -22,10 +22,7 @@ import 'package:highfive/features/auth/presentation/providers/session_providers.
 import 'package:highfive/features/auth/presentation/providers/terms_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/auth/presentation/views/terms_agreement_sheet.dart';
-import 'package:highfive/features/notifications/data/repositories/notification_preferences_repository.dart';
-import 'package:highfive/features/notifications/data/repositories/notification_repository.dart';
 import 'package:highfive/features/notifications/data/repositories/push_token_repository.dart';
-import 'package:highfive/features/notifications/models/notification_preferences.dart';
 import 'package:highfive/features/notifications/presentation/providers/notification_providers.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
@@ -34,27 +31,11 @@ import 'package:highfive/features/recruitments/presentation/providers/recruit_po
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
 
+import '../features/notifications/fake_notification_preferences_repository.dart';
+import '../features/notifications/fake_notification_repository.dart';
 import '../features/recruitments/fake_recruit_post_list_repository.dart';
 
-class _Preferences implements NotificationPreferencesRepository {
-  _Preferences({this.asked = false});
-
-  bool asked;
-  NotificationPreferences stored = const NotificationPreferences();
-
-  @override
-  Future<NotificationPreferences> load() async => stored;
-
-  @override
-  Future<void> save(NotificationPreferences preferences) async =>
-      stored = preferences;
-
-  @override
-  Future<bool> wasPermissionAsked() async => asked;
-
-  @override
-  Future<void> markPermissionAsked() async => asked = true;
-}
+typedef _Preferences = FakeNotificationPreferencesRepository;
 
 /// OS가 아직 묻지 않은 기기.
 class _Push extends UnavailablePushService {
@@ -97,7 +78,7 @@ Future<ProviderContainer> _open(
           preferences,
         ),
         sessionNotificationRepositoryProvider.overrideWithValue(
-          SessionNotificationRepository(),
+          FakeNotificationRepository(),
         ),
         termsRepositoryProvider.overrideWithValue(_EmptyTermsRepository()),
         // 온보딩 화면은 서버 선택지를 읽는다. 실패 화면만 보이면 된다.
@@ -167,7 +148,7 @@ void main() {
 
     expect(_path(container), AppRoutes.home);
     expect(find.byType(AppDialog), findsNothing);
-    expect(preferences.stored.pushEnabled, isTrue);
+    expect(preferences.asked, isTrue);
   });
 
   testWidgets('새 사용자: 팝업을 먼저 묻고, 답한 뒤 약관 동의, 그다음 온보딩으로 간다', (tester) async {

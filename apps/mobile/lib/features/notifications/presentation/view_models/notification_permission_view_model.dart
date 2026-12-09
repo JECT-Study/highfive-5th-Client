@@ -49,8 +49,9 @@ class NotificationPermissionViewModel extends Notifier<bool?> {
     if (ref.mounted && state == null) state = shouldAsk;
   }
 
-  /// "허용"이면 OS 권한 창을 띄우고, 결과를 설정 > 푸시 알림 받기에 남긴다.
-  /// "나중에"나 OS 거부면 푸시를 끄고 앱 안 알림 화면에만 쌓는다 (설정에서 다시 켤 수 있다).
+  /// "허용"이면 OS 권한 창을 띄운다. 허용하면 로그인 중인 앱이 토큰을 서버에 등록한다.
+  /// "나중에"나 OS 거부면 OS 권한이 없어 푸시가 오지 않고 알림 화면에만 쌓인다
+  /// (설정 > 푸시 알림 받기에서 다시 켤 수 있다). 서버 설정은 바꾸지 않는다.
   /// 끝나면 false가 되어 라우터가 다음 화면으로 보낸다. 두 번 눌러도 한 번만 처리한다.
   Future<void> answer({required bool allow}) async {
     if (_answering || state != true) return;
@@ -59,9 +60,7 @@ class NotificationPermissionViewModel extends Notifier<bool?> {
     final push = ref.read(pushServiceProvider);
     try {
       await preferences.markPermissionAsked();
-      final granted = allow && await push.requestPermission();
-      final current = await preferences.load();
-      await preferences.save(current.copyWith(pushEnabled: granted));
+      if (allow) await push.requestPermission();
       if (ref.mounted) ref.read(pushPreferenceRevisionProvider.notifier).bump();
     } finally {
       _answering = false;
