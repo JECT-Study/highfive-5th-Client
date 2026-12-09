@@ -18,6 +18,7 @@ import 'package:highfive/features/auth/presentation/providers/auth_providers.dar
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/views/login_view.dart';
 import 'package:highfive/shared/theme/app_colors.dart';
+import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
 import 'package:social_signin_kit/social_signin_kit.dart';
@@ -107,6 +108,8 @@ const _response = LoginResponseDto(
 );
 
 void main() {
+  final ios = TargetPlatformVariant.only(TargetPlatform.iOS);
+
   for (final theme in [AppTheme.light, AppTheme.concertDark]) {
     testWidgets('${theme.brightness.name} 테마에서 버튼은 제공자 색, 안내 글자는 앱 테마 색을 쓴다', (
       tester,
@@ -131,10 +134,10 @@ void main() {
         ),
         findsNWidgets(2),
       );
-    });
+    }, variant: ios);
   }
 
-  testWidgets('카카오·Apple·Google 버튼을 순서대로 보여준다', (tester) async {
+  testWidgets('iOS는 카카오·Apple·Google 버튼을 순서대로 보여준다', (tester) async {
     await _pump(tester, _FakeAuthService());
 
     final tops = [
@@ -145,7 +148,23 @@ void main() {
     for (final provider in SocialProvider.values) {
       expect(_loader(provider), findsNothing);
     }
-  });
+  }, variant: ios);
+
+  testWidgets('Android는 카카오와 Google 버튼만 한 칸 간격으로 보여준다', (tester) async {
+    await _pump(tester, _FakeAuthService());
+
+    expect(_buttonFinder(SocialProvider.apple), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('Apple')), findsNothing);
+    final kakao = _buttonFinder(SocialProvider.kakao);
+    final google = _buttonFinder(SocialProvider.google);
+    expect(find.byType(SocialButton), findsNWidgets(2));
+    expect(kakao.hitTestable(), findsOneWidget);
+    expect(google.hitTestable(), findsOneWidget);
+    expect(
+      tester.getTopLeft(google).dy - tester.getBottomLeft(kakao).dy,
+      AppSpacing.x2_5,
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('충분히 긴 화면에서는 로고가 시안처럼 위에서 119에 있다', (tester) async {
     tester.view.physicalSize = const Size(375, 812);
@@ -246,7 +265,7 @@ void main() {
         tester.getSemantics(accessibleButton),
         isSemantics(hasTapAction: true),
       );
-    });
+    }, variant: ios);
   }
 
   testWidgets('카카오 로그인을 취소하면 오류 안내 없이 버튼 로딩이 풀린다', (tester) async {
