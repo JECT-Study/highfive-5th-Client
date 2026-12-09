@@ -15,6 +15,7 @@ import '../features/auth/presentation/views/terms_detail_view.dart';
 import '../features/bands/presentation/providers/band_profile_providers.dart';
 import '../features/bands/presentation/views/band_basics_view.dart';
 import '../features/bands/presentation/views/band_details_view.dart';
+import '../features/bands/presentation/views/band_edit_view.dart';
 import '../features/bands/presentation/views/band_photo_view.dart';
 import '../features/bands/presentation/views/band_profile_view.dart';
 import '../features/bands/presentation/views/band_start_view.dart';
@@ -735,6 +736,8 @@ GoRoute bandProfileRoute({bool usesChatFake = false}) => GoRoute(
       bandId: _positiveIdFrom(state.pathParameters['bandId']!),
       onClose: () => _leave(context),
       onConcertTap: (concertId) => context.push(AppRoutes.showOf('$concertId')),
+      onEdit: () =>
+          context.push(AppRoutes.bandEditOf(state.pathParameters['bandId']!)),
       inquiryAction: usesChatFake
           ? null
           : (target) => BandProfileInquiryButton(
@@ -743,6 +746,18 @@ GoRoute bandProfileRoute({bool usesChatFake = false}) => GoRoute(
               onOpenRoom: (id) => context.push<void>(AppRoutes.chatRoomOf(id)),
             ),
     ),
+  ),
+);
+
+/// 밴드 프로필 수정(`/bands/:bandId/edit`, 기능명세서 50). 프로필의 "프로필 수정하기"가 push한다.
+/// 잘못된 주소는 없는 밴드(-1)로 보고 화면이 "수정할 수 없음"을 보인다.
+/// 저장하면 프로필로 돌아가고, 프로필은 ViewModel이 다시 읽게 해 둔다.
+GoRoute bandEditRoute() => GoRoute(
+  path: AppRoutes.bandEdit,
+  builder: (context, state) => BandEditView(
+    bandId: _positiveIdFrom(state.pathParameters['bandId']!) ?? -1,
+    onClose: () => _leave(context),
+    onSaved: () => _leave(context),
   ),
 );
 
@@ -1582,6 +1597,7 @@ final routerProvider = Provider<GoRouter>(
           usesChatFake: env.isDev && env.chatFakeEnabled,
         ),
         bandProfileRoute(usesChatFake: env.isDev && env.chatFakeEnabled),
+        bandEditRoute(),
         recruitPostCreateRoute(),
         // 등록(`/schedule/new`)을 상세(`/schedule/:scheduleId`)보다 먼저 맞춘다.
         scheduleWriteRoute(editing: false),

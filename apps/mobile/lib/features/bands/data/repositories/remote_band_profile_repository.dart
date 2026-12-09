@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import '../../../../core/error/app_exception.dart';
 import '../../models/band_draft.dart';
 import '../../models/band_failure.dart';
 import '../../models/band_options.dart';
 import '../../models/band_profile.dart';
+import '../../models/band_profile_form.dart';
 import '../dto/band_profile_dto.dart';
 import '../services/band_profile_service.dart';
 import 'band_option_labels.dart';
@@ -22,16 +25,28 @@ class RemoteBandProfileRepository implements BandProfileRepository {
   /// 시·도 코드 → (시·군·구 코드 → 이름). 거의 바뀌지 않아 앱 실행 중 한 번 받아 둔다.
   final _districts = <String, Map<String, String>>{};
 
+  /// 프로필과 `우리 밴드 공연`을 함께 요청한다. 둘 중 하나라도 실패하면 화면은 "다시 시도"를 보인다.
   @override
   Future<BandProfile?> fetchProfile(int bandId) async {
-    final BandProfileDto dto;
     try {
-      dto = await _service.fetchProfile(bandId);
-    } on AppException catch (error) {
-      if (error case ApiException(code: 'BAND_004')) return null;
-      throw BandFailure(_reasonOf(error), error);
+      final (dto, concerts) = await (
+        _service.fetchProfile(bandId),
+        _service.fetchConcerts(bandId),
+      ).wait;
+      return (await _toModel(dto)).copyWith(concerts: concerts.toModel());
+    } on ParallelWaitError<
+      (BandProfileDto?, BandConcertListDto?),
+      (AsyncError?, AsyncError?)
+    > catch (error) {
+      // 둘 다 실패하면 프로필 쪽 오류를 본다.
+      final failed = (error.errors.$1 ?? error.errors.$2)!;
+      return switch (failed.error) {
+        // 없는 밴드이거나, 읽는 사이 밴드가 없어졌다.
+        ApiException(code: 'BAND_004') => null,
+        final AppException cause => throw BandFailure(_reasonOf(cause), cause),
+        _ => Error.throwWithStackTrace(failed.error, failed.stackTrace),
+      };
     }
-    return _toModel(dto);
   }
 
   @override
@@ -42,7 +57,8 @@ class RemoteBandProfileRepository implements BandProfileRepository {
   Future<BandProfile> removeMember(int bandId, int userId) =>
       _manage(() => _service.removeMember(bandId, userId));
 
-  /// 위임·내보내기. 대표자가 아님(`AUTH_005`)·이미 없는 팀원(`BAND_005`)·없는 밴드(`BAND_004`)는
+  /// 위임·내보내기. 화면은 결과 대신 프로필을 다시 읽으므로 공연 목록은 담지 않는다.
+  /// 대표자가 아님(`AUTH_005`)·이미 없는 팀원(`BAND_005`)·없는 밴드(`BAND_004`)는
   /// 화면이 프로필을 다시 읽어 서버 상태를 보이므로 따로 나누지 않는다.
   Future<BandProfile> _manage(Future<BandProfileDto> Function() call) async {
     final BandProfileDto dto;
@@ -96,6 +112,33 @@ class RemoteBandProfileRepository implements BandProfileRepository {
           BandSnsLink(label: snsLabelOf(url), url: url),
       ],
     );
+  }
+
+  /// 조회와 같은 `GET /api/v1/bands/{bandId}`의 코드를 그대로 쓴다. 팀원이 아니면 고칠 수 없다.
+  @override
+  Future<BandProfileForm?> fetchForm(int bandId) async {
+    final BandProfileDto dto;
+    try {
+      dto = await _service.fetchProfile(bandId);
+    } on AppException catch (error) {
+      if (error case ApiException(code: 'BAND_004')) return null;
+      throw BandFailure(_reasonOf(error), error);
+    }
+    return dto.isMyBand ? dto.toForm() : null;
+  }
+
+  /// 없는 밴드(`BAND_004`)·팀원이 아님(`AUTH_005`)은 false. 형식 오류(`COMMON_004`)는 `invalidInput`.
+  @override
+  Future<bool> updateProfile(int bandId, BandProfileForm form) async {
+    try {
+      await _service.updateProfile(bandId, BandUpdateRequestDto.fromForm(form));
+      return true;
+    } on AppException catch (error) {
+      if (error case ApiException(code: 'BAND_004' || 'AUTH_005')) {
+        return false;
+      }
+      throw BandFailure(_reasonOf(error), error);
+    }
   }
 
   @override
@@ -158,6 +201,7 @@ class RemoteBandProfileRepository implements BandProfileRepository {
   static BandFailureReason _reasonOf(AppException error) => switch (error) {
     NetworkException() => BandFailureReason.network,
     ApiException(code: 'USER_005') => BandFailureReason.userNotFound,
+    ApiException(code: 'COMMON_004') => BandFailureReason.invalidInput,
     ApiException() || UnknownApiException() => BandFailureReason.unknown,
   };
 }

@@ -66,6 +66,17 @@ void main() {
     expect(fileUrl, 'https://cdn.test/a.jpg');
   });
 
+  test('밴드 대표 사진·밴드 사진은 각자의 용도로 주소를 받는다', () {
+    expect(
+      UploadUrlRequestDto.purposeOf(UploadPurpose.bandProfile),
+      'BAND_PROFILE',
+    );
+    expect(
+      UploadUrlRequestDto.purposeOf(UploadPurpose.bandPhoto),
+      'BAND_PHOTO',
+    );
+  });
+
   test('주소 발급·업로드 오류를 실패 이유로 바꾼다', () async {
     for (final (service, expected) in [
       (

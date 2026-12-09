@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/di/locator.dart';
 import '../../../../core/network/session_expiry.dart';
+import '../../../../core/sdk/photo_picker.dart';
 import '../../../../core/sdk/share_sheet.dart';
+import '../../../uploads/data/repositories/upload_repository.dart';
 import '../../data/repositories/band_join_repository.dart';
 import '../../data/repositories/band_repository.dart';
 import '../../models/band_options.dart';
@@ -22,6 +24,16 @@ final bandJoinRepositoryProvider = Provider<BandJoinRepository>(
 /// 세션 ViewModel(auth)이 듣고 로그아웃한다. 테스트는 overrides로 바꿔 끼운다.
 final bandSessionExpiryProvider = Provider<SessionExpiry>(
   (ref) => getIt<SessionExpiry>(),
+);
+
+/// 앨범·카메라 연결 Provider (밴드 대표 사진·사진 목록). 테스트는 overrides로 바꿔 끼운다.
+final bandPhotoPickerProvider = Provider<PhotoPicker>(
+  (ref) => getIt<PhotoPicker>(),
+);
+
+/// 사진 업로드 저장소 연결 Provider (`BAND_PROFILE`·`BAND_PHOTO`). 테스트는 overrides로 바꿔 끼운다.
+final bandUploadRepositoryProvider = Provider<UploadRepository>(
+  (ref) => getIt<UploadRepository>(),
 );
 
 /// 시스템 공유 시트 연결 Provider (방 코드 공유). 테스트는 overrides로 바꿔 끼운다.

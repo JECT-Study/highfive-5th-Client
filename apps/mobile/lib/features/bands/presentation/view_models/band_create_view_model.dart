@@ -4,6 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import '../../../../core/sdk/photo_picker.dart';
+import '../../../auth/models/photo_pick_problem.dart';
+import '../../../uploads/models/upload_failure.dart';
+import '../../../uploads/models/upload_purpose.dart';
 import '../../models/band_draft.dart';
 import '../../models/band_failure.dart';
 import '../../models/band_options.dart';
@@ -14,6 +18,7 @@ import '../providers/band_providers.dart';
 part 'band_create_view_model.freezed.dart';
 
 /// 온보딩 새 밴드 만들기 화면들(밴드 정보 1 → 밴드 정보 2 → 사진)의 상태와 명령.
+/// 사진을 골랐으면 만들기 직전에 `BAND_PROFILE` 용도로 올린다.
 ///
 /// 뒤 화면이 앞 화면 위에 쌓이므로 모두 같은 상태를 본다. 모두 닫히면 정리된다.
 final bandCreateViewModelProvider =
@@ -51,6 +56,15 @@ abstract class BandCreateState with _$BandCreateState {
 
     /// 필수. 최대 200자.
     @Default('') String introduction,
+
+    /// 고른 대표 사진. 없으면 기본 이미지로 만든다.
+    PickedPhoto? photo,
+
+    /// 앨범·카메라가 열려 있다. 그사이 다시 열지 않는다.
+    @Default(false) bool pickingPhoto,
+
+    /// 방금 사진을 고르지 못한 이유. 화면은 이 값이 생길 때 안내를 띄운다.
+    PhotoPickProblem? photoProblem,
 
     /// 만드는 중. 버튼은 로딩으로 보이고 다시 눌리지 않는다.
     @Default(false) bool creating,
@@ -93,6 +107,9 @@ abstract class BandCreateState with _$BandCreateState {
 
   /// 입력을 바꿀 수 없다: 만드는 중이거나 이미 만들었다.
   bool get locked => creating || created != null;
+
+  /// 사진을 고를 수 있다.
+  bool get canPickPhoto => !locked && !pickingPhoto;
 }
 
 class BandCreateViewModel extends Notifier<BandCreateState> {
@@ -209,11 +226,48 @@ class BandCreateViewModel extends Notifier<BandCreateState> {
     state = state.copyWith(introduction: value);
   }
 
-  /// 사진 화면의 "건너뛰기". 정보가 다 맞지 않거나 만드는 중·만든 뒤면 무시한다.
+  /// 앨범·카메라에서 대표 사진을 고른다. 취소하면 이전 사진을 그대로 둔다.
+  /// 10MB를 넘거나 받지 않는 형식이면 고르지 않은 것으로 하고 이유를 알린다 (개인 프로필 사진과 같다).
+  Future<void> pickPhoto(PhotoSource source) async {
+    if (!state.canPickPhoto) return;
+    final picking = state.copyWith(pickingPhoto: true, photoProblem: null);
+    state = picking;
+    PickedPhoto? photo;
+    PhotoPickProblem? problem;
+    try {
+      photo = await ref.read(bandPhotoPickerProvider).pick(source);
+    } on PhotoAccessDenied catch (error) {
+      problem = error.source == PhotoSource.camera
+          ? PhotoPickProblem.cameraDenied
+          : PhotoPickProblem.albumDenied;
+    } on Exception catch (error) {
+      if (kDebugMode) debugPrint('[Band] 사진 고르기 실패: $error');
+      problem = PhotoPickProblem.unknown;
+    }
+    if (photo != null) {
+      if (photo.sizeBytes > bandPhotoMaxBytes) {
+        problem = PhotoPickProblem.tooLarge;
+        photo = null;
+      } else if (photo.contentType == null) {
+        problem = PhotoPickProblem.unsupportedType;
+        photo = null;
+      }
+    }
+    if (!ref.mounted || !identical(state, picking)) return;
+    state = state.copyWith(
+      pickingPhoto: false,
+      photo: photo ?? state.photo,
+      photoProblem: problem,
+    );
+  }
+
+  /// 이미 올린 사진 (파일 경로 → 저장소 주소). 사진은 올렸는데 생성이 실패해
+  /// 다시 누르면 같은 사진을 또 올리지 않는다.
+  ({String path, String url})? _uploaded;
+
+  /// 사진 화면의 "다음"(사진 있음)·"건너뛰기". 정보가 다 맞지 않거나 만드는 중·만든 뒤면 무시한다.
+  /// 사진을 골랐으면 먼저 올리고 받은 주소로 만든다. 업로드가 실패하면 만들지 않는다.
   /// 대표자 배정·방 코드 발급은 서버가 한다. 성공하면 [BandCreateState.created]에 담는다.
-  ///
-  /// 밴드 사진 업로드 용도(`purpose`)가 서버에 아직 없어 사진 없이(`null`) 만든다
-  /// (docs/api/band-create.md "확인 필요").
   Future<void> create() async {
     final current = state;
     if (current.locked || !current.canCreate) return;
@@ -227,6 +281,8 @@ class BandCreateViewModel extends Notifier<BandCreateState> {
     CreatedBand? created;
     BandFailureReason? failure;
     try {
+      final photo = current.photo;
+      final imageUrl = photo == null ? null : await _uploadPhoto(photo);
       created = await ref
           .read(bandRepositoryProvider)
           .createBand(
@@ -240,10 +296,19 @@ class BandCreateViewModel extends Notifier<BandCreateState> {
               regionCode: regionCode,
               districtCodes: current.districtCodes,
               introduction: current.introduction,
+              profileImageUrl: imageUrl,
             ),
           );
     } on BandFailure catch (error) {
       failure = error.reason;
+    } on UploadFailure catch (error) {
+      // 원인(주소 발급인지 저장소 업로드인지)은 [Upload]·[API] 로그에 함께 남는다.
+      if (kDebugMode) debugPrint('[Band] 사진 업로드 실패, 만들지 않음: $error');
+      failure = switch (error.reason) {
+        UploadFailureReason.network => BandFailureReason.network,
+        UploadFailureReason.rejected => BandFailureReason.photoRejected,
+        UploadFailureReason.unknown => BandFailureReason.photoUploadFailed,
+      };
     } on Exception catch (error) {
       if (kDebugMode) debugPrint('[Band] 생성 실패: $error');
       failure = BandFailureReason.unknown;
@@ -259,6 +324,27 @@ class BandCreateViewModel extends Notifier<BandCreateState> {
       return;
     }
     state = state.copyWith(creating: false, created: created, failure: failure);
+  }
+
+  /// 사진을 저장소에 올리고 주소를 돌려준다. [pickPhoto]가 형식을 거른 사진만 담는다.
+  Future<String> _uploadPhoto(PickedPhoto photo) async {
+    if (_uploaded case (:final path, :final url) when path == photo.path) {
+      return url;
+    }
+    final contentType = photo.contentType;
+    if (contentType == null) {
+      throw const UploadFailure(UploadFailureReason.rejected);
+    }
+    final url = await ref
+        .read(bandUploadRepositoryProvider)
+        .uploadImage(
+          purpose: UploadPurpose.bandProfile,
+          path: photo.path,
+          sizeBytes: photo.sizeBytes,
+          contentType: contentType,
+        );
+    _uploaded = (path: photo.path, url: url);
+    return url;
   }
 
   static List<String> _toggle(List<String> codes, String code) =>

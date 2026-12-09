@@ -9,6 +9,7 @@ import 'package:highfive/features/bands/data/services/band_profile_service.dart'
 import 'package:highfive/features/bands/data/services/band_service.dart';
 import 'package:highfive/features/bands/models/band_failure.dart';
 import 'package:highfive/features/bands/models/band_profile.dart';
+import 'package:highfive/features/bands/models/band_profile_form.dart';
 
 /// 서버 대신 정해진 선택지를 돌려준다.
 class _FakeBandService extends BandService {
@@ -32,17 +33,45 @@ class _FakeBandService extends BandService {
 }
 
 /// 서버 대신 [profile]이나 [error]를 돌려주고 시·군·구 요청 수를 센다.
+/// 공연 목록은 [concerts]나 [concertsError]를 돌려준다.
 class _FakeProfileService extends BandProfileService {
-  _FakeProfileService({this.profile, this.error}) : super(Dio());
+  _FakeProfileService({
+    this.profile,
+    this.error,
+    this.concerts = const [],
+    this.concertsError,
+  }) : super(Dio());
 
   final BandProfileDto? profile;
   final AppException? error;
+  final List<BandConcertDto> concerts;
+  final AppException? concertsError;
   int districtFetchCount = 0;
 
   @override
   Future<BandProfileDto> fetchProfile(int bandId) async {
     if (error case final error?) throw error;
     return profile!;
+  }
+
+  /// 저장 요청. [updateError]가 있으면 그것을 던진다.
+  final updates = <BandUpdateRequestDto>[];
+  AppException? updateError;
+
+  @override
+  Future<BandProfileDto> updateProfile(
+    int bandId,
+    BandUpdateRequestDto request,
+  ) async {
+    updates.add(request);
+    if (updateError case final error?) throw error;
+    return profile!;
+  }
+
+  @override
+  Future<BandConcertListDto> fetchConcerts(int bandId) async {
+    if (concertsError case final error?) throw error;
+    return BandConcertListDto(concerts: concerts);
   }
 
   /// 위임·내보내기 요청 (`leader:3:7` 꼴).
@@ -90,6 +119,7 @@ BandProfileDto _dto({
   String? careerLevel = 'Y1_TO_3',
   String? regionCode = 'SEOUL',
   String? myRole,
+  bool isMyBand = true,
 }) => BandProfileDto(
   bandId: 3,
   name: '새벽세시',
@@ -107,7 +137,7 @@ BandProfileDto _dto({
   photos: const ['https://img.test/1.jpg'],
   videos: const ['https://youtu.be/x'],
   members: members,
-  isMyBand: true,
+  isMyBand: isMyBand,
   inviteCode: 'K7QX',
   myRole: myRole,
 );
@@ -115,8 +145,15 @@ BandProfileDto _dto({
 (RemoteBandProfileRepository, _FakeProfileService) _repository({
   BandProfileDto? profile,
   AppException? error,
+  List<BandConcertDto> concerts = const [],
+  AppException? concertsError,
 }) {
-  final service = _FakeProfileService(profile: profile, error: error);
+  final service = _FakeProfileService(
+    profile: profile,
+    error: error,
+    concerts: concerts,
+    concertsError: concertsError,
+  );
   return (
     RemoteBandProfileRepository(service, BandRepository(_FakeBandService())),
     service,
@@ -246,6 +283,95 @@ void main() {
     expect(label('dawn3'), 'dawn3');
   });
 
+  test('우리 밴드 공연을 함께 읽고 상태를 티켓 태그로 바꾼다', () async {
+    final (repository, _) = _repository(
+      profile: _dto(),
+      concerts: const [
+        BandConcertDto(
+          concertId: 12,
+          title: '소음공장 합동공연',
+          posterImageUrl: 'https://img.test/poster.jpg',
+          performDate: '2026-12-19',
+          startTime: '19:00:00',
+          region: '서울 마포구',
+          status: 'SELLING',
+          isHost: true,
+          teamCount: 3,
+        ),
+        BandConcertDto(
+          concertId: 13,
+          title: '날짜 미정 공연',
+          posterImageUrl: null,
+          performDate: null,
+          startTime: null,
+          region: null,
+          status: 'PREPARING',
+          isHost: false,
+          teamCount: 1,
+        ),
+        BandConcertDto(
+          concertId: 14,
+          title: '새 상태 공연',
+          posterImageUrl: null,
+          performDate: '2027-01-02',
+          startTime: null,
+          region: null,
+          status: 'SALE_PAUSED',
+          isHost: false,
+          teamCount: 2,
+        ),
+      ],
+    );
+
+    final concerts = (await repository.fetchProfile(3))!.concerts;
+
+    expect(concerts.map((c) => c.concertId), [12, 13, 14]);
+    expect(
+      concerts.first,
+      const BandConcert(
+        concertId: 12,
+        title: '소음공장 합동공연',
+        posterImageUrl: 'https://img.test/poster.jpg',
+        performDate: '2026-12-19',
+        startTime: '19:00:00',
+        region: '서울 마포구',
+        teamCount: 3,
+        isHost: true,
+        ticketStatus: BandConcertTicketStatus.onSale,
+      ),
+    );
+    expect(concerts[1].performDate, isNull);
+    expect(concerts[1].ticketStatus, BandConcertTicketStatus.beforeSale);
+    expect(concerts[2].ticketStatus, BandConcertTicketStatus.closed);
+  });
+
+  test('공연 목록을 읽다가 밴드가 없어지면(BAND_004) null이다', () async {
+    final (repository, _) = _repository(
+      profile: _dto(),
+      concertsError: const ApiException(statusCode: 404, code: 'BAND_004'),
+    );
+
+    expect(await repository.fetchProfile(3), isNull);
+  });
+
+  test('공연 목록을 읽지 못하면 프로필도 실패로 알린다', () async {
+    final (repository, _) = _repository(
+      profile: _dto(),
+      concertsError: const NetworkException(),
+    );
+
+    await expectLater(
+      repository.fetchProfile(3),
+      throwsA(
+        isA<BandFailure>().having(
+          (f) => f.reason,
+          'reason',
+          BandFailureReason.network,
+        ),
+      ),
+    );
+  });
+
   test('없는 밴드(BAND_004)는 null이다', () async {
     final (repository, _) = _repository(
       error: const ApiException(statusCode: 404, code: 'BAND_004'),
@@ -357,5 +483,94 @@ void main() {
         );
       }
     }
+  });
+
+  group('프로필 수정', () {
+    const form = BandProfileForm(
+      name: '새벽세시',
+      genreCodes: ['ROCK'],
+      positionCodes: ['VOCAL'],
+      careerLevel: 'Y1_TO_3',
+      regionCode: 'SEOUL',
+      districtCodes: ['11440'],
+      introduction: '홍대 밴드',
+    );
+
+    test('조회 응답의 코드로 수정 화면 값을 채운다 (영상도 그대로 담는다)', () async {
+      final (repository, _) = _repository(
+        profile: _dto(
+          genreCodes: ['ROCK', 'ETC'],
+          genreCustomName: '시티팝',
+          districtCodes: ['11440'],
+          snsLinks: ['https://instagram.com/dawn3'],
+        ),
+      );
+
+      final form = (await repository.fetchForm(3))!;
+
+      expect(form.genreCodes, ['ROCK', 'ETC']);
+      expect(form.genreCustomName, '시티팝');
+      expect(form.positionCodes, ['VOCAL']);
+      expect(form.careerLevel, 'Y1_TO_3');
+      expect(form.regionCode, 'SEOUL');
+      expect(form.districtCodes, ['11440']);
+      expect(form.introduction, '  홍대 밴드  ');
+      expect(form.snsUrls, ['https://instagram.com/dawn3']);
+      expect(form.photoUrls, ['https://img.test/1.jpg']);
+      expect(form.videoUrls, ['https://youtu.be/x']);
+    });
+
+    test('팀원이 아니거나 없는 밴드면 고칠 값이 없다(null)', () async {
+      final (other, _) = _repository(profile: _dto(isMyBand: false));
+      final (gone, _) = _repository(
+        error: const ApiException(statusCode: 404, code: 'BAND_004'),
+      );
+
+      expect(await other.fetchForm(3), isNull);
+      expect(await gone.fetchForm(3), isNull);
+    });
+
+    test('저장하면 true, 없는 밴드·팀원 아님은 false다', () async {
+      final (repository, service) = _repository(profile: _dto());
+
+      expect(await repository.updateProfile(3, form), isTrue);
+      expect(service.updates.single.name, '새벽세시');
+
+      for (final code in ['BAND_004', 'AUTH_005']) {
+        service.updateError = ApiException(statusCode: 403, code: code);
+        expect(await repository.updateProfile(3, form), isFalse);
+      }
+    });
+
+    test('형식 오류는 invalidInput, 연결 실패는 network 실패다', () async {
+      final (repository, service) = _repository(profile: _dto());
+
+      service.updateError = const ApiException(
+        statusCode: 400,
+        code: 'COMMON_004',
+      );
+      await expectLater(
+        repository.updateProfile(3, form),
+        throwsA(
+          isA<BandFailure>().having(
+            (f) => f.reason,
+            'reason',
+            BandFailureReason.invalidInput,
+          ),
+        ),
+      );
+
+      service.updateError = const NetworkException();
+      await expectLater(
+        repository.updateProfile(3, form),
+        throwsA(
+          isA<BandFailure>().having(
+            (f) => f.reason,
+            'reason',
+            BandFailureReason.network,
+          ),
+        ),
+      );
+    });
   });
 }

@@ -48,7 +48,10 @@ class BandStartView extends ConsumerStatefulWidget {
     BandFailureReason.alreadyMember => '이미 합류한 밴드예요.',
     BandFailureReason.network => '네트워크 상태를 확인하고 다시 시도해 주세요.',
     BandFailureReason.userNotFound => null,
+    // 사진 업로드 실패는 합류에서 오지 않는다.
     BandFailureReason.invalidInput ||
+    BandFailureReason.photoRejected ||
+    BandFailureReason.photoUploadFailed ||
     BandFailureReason.unknown => '잠시 후 다시 시도해 주세요.',
   };
 

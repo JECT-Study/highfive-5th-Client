@@ -107,6 +107,6 @@ BE 명세를 앱에서 쓰는 부분만 옮겼다. 명세가 바뀌면 이 파�
 
 ## 확인 필요
 
-- **밴드 사진 업로드 purpose 없음**: `POST /api/v1/uploads/presigned-url`의 `purpose`는 아직 `USER_PROFILE`뿐이다. BE: "온보딩에서는 `USER_PROFILE`만 사용, 밴드·포스터 용도는 해당 기능 개발 때 추가". 밴드용 값이 생기기 전까지 사진은 "건너뛰기"(`profileImageUrl: null`)만 저장된다. 업로드 URL 발급도 아직 가짜 응답이다 (docs/api/profile.md).
+- ~~밴드 사진 업로드 purpose 없음~~ → 2026-12-09 연결: 사진 화면에서 앨범·카메라로 고르면(10MB 이하, jpg·png·heic) "다음"으로 바뀌고, 만들기 직전에 `POST /api/v1/uploads/presigned-url`(`purpose: BAND_PROFILE`)로 받은 주소에 올린 뒤 `fileUrl`을 `profileImageUrl`로 보낸다. 업로드가 실패하면 만들지 않는다(사진 그대로, 다시 누르면 업로드부터). 올린 뒤 생성만 실패하면 같은 사진을 다시 올리지 않는다. dev 서버는 이미지 저장소 전까지 가짜 주소(example.com)를 준다.
 - **연주 기간 "5년 이상"**: Figma에는 있고 서버 코드에는 없다. 앱은 서버 목록만 보여 준다.
 - **Figma 포지션 칩 "드럼" 중복**: 시안 오타. 서버 목록을 쓰므로 앱에는 영향 없다.

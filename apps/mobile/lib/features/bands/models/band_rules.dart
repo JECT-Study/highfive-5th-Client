@@ -12,6 +12,9 @@ const customNameMaxLength = 10;
 
 const introductionMaxLength = 200;
 
+/// 밴드 사진 한 장 최대 크기 (업로드 URL 발급 규칙, 10MB).
+const bandPhotoMaxBytes = 10 * 1024 * 1024;
+
 /// 밴드 이름은 앞뒤 공백을 뺀 뒤 1~20자이며 내부 공백을 허용한다.
 BandNameProblem? validateBandName(String value) {
   final name = value.trim();

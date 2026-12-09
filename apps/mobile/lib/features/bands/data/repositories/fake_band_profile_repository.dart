@@ -1,13 +1,17 @@
 import '../../models/band_failure.dart';
 import '../../models/band_profile.dart';
+import '../../models/band_profile_form.dart';
 import 'band_profile_repository.dart';
 
 /// 테스트·화면 확인용 메모리 저장소. 앱은 `RemoteBandProfileRepository`를 쓴다.
 /// 네트워크·세션·저장소를 쓰지 않는다. 목록에 없는 밴드는 null(찾을 수 없음)이다.
-/// 위임·내보내기는 이 저장소 안의 예시만 바꾼다.
+/// 위임·내보내기·수정은 이 저장소 안의 예시만 바꾼다. 수정 화면 값은 [forms]로 넣는다.
 class FakeBandProfileRepository implements BandProfileRepository {
-  FakeBandProfileRepository({Map<int, BandProfile> profiles = devProfiles})
-    : _profiles = Map.of(profiles);
+  FakeBandProfileRepository({
+    Map<int, BandProfile> profiles = devProfiles,
+    Map<int, BandProfileForm> forms = const {},
+  }) : _profiles = Map.of(profiles),
+       _forms = Map.of(forms);
 
   /// 손으로 확인할 밴드. ID는 공연 fake와 맞췄다(주최 밴드 3, 다른 팀 9001).
   /// 3은 Figma `내 밴드`(2216:137727), 4는 팀원 없음(2216:137806), 9001은 `밴드 프로필`(2217:124048) 예시다.
@@ -144,6 +148,7 @@ class FakeBandProfileRepository implements BandProfileRepository {
   ];
 
   final Map<int, BandProfile> _profiles;
+  final Map<int, BandProfileForm> _forms;
 
   @override
   Future<BandProfile?> fetchProfile(int bandId) async => _profiles[bandId];
@@ -198,4 +203,33 @@ class FakeBandProfileRepository implements BandProfileRepository {
           profileImageUrl: profile.profileImageUrl,
         ),
   ];
+
+  /// 팀원인 밴드만 [forms]의 값을 준다.
+  @override
+  Future<BandProfileForm?> fetchForm(int bandId) async {
+    if (_profiles[bandId]?.isMyBand != true) return null;
+    return _forms[bandId];
+  }
+
+  /// 저장하면 프로필 화면에도 보이게 이름·소개·대표 사진·SNS·사진·영상을 바꾼다.
+  /// 장르·연주 기간·지역은 코드를 표시 이름으로 바꿀 목록이 없어 프로필에는 그대로 둔다.
+  @override
+  Future<bool> updateProfile(int bandId, BandProfileForm form) async {
+    final profile = _profiles[bandId];
+    if (profile == null || !profile.isMyBand) return false;
+    _forms[bandId] = form;
+    _profiles[bandId] = profile.copyWith(
+      name: form.name,
+      intro: form.introduction,
+      profileImageUrl: form.profileImageUrl,
+      media: [
+        for (final url in form.photoUrls) BandMedia.photo(imageUrl: url),
+        for (final url in form.videoUrls) BandMedia.video(url: url),
+      ],
+      snsLinks: [
+        for (final url in form.snsUrls) BandSnsLink(label: url, url: url),
+      ],
+    );
+    return true;
+  }
 }

@@ -52,6 +52,24 @@ BandProfileDto _$BandProfileDtoFromJson(
   myRole: json['myRole'] as String?,
 );
 
+Map<String, dynamic> _$BandUpdateRequestDtoToJson(
+  BandUpdateRequestDto instance,
+) => <String, dynamic>{
+  'name': instance.name,
+  'genreCodes': instance.genreCodes,
+  'genreCustomName': instance.genreCustomName,
+  'positionCodes': instance.positionCodes,
+  'positionCustomName': instance.positionCustomName,
+  'careerLevel': instance.careerLevel,
+  'regionCode': instance.regionCode,
+  'districtCodes': instance.districtCodes,
+  'introduction': instance.introduction,
+  'profileImageUrl': instance.profileImageUrl,
+  'snsLinks': instance.snsLinks,
+  'photos': instance.photos,
+  'videos': instance.videos,
+};
+
 BandMemberDto _$BandMemberDtoFromJson(Map<String, dynamic> json) =>
     BandMemberDto(
       userId: (json['userId'] as num).toInt(),
@@ -64,6 +82,28 @@ BandMemberDto _$BandMemberDtoFromJson(Map<String, dynamic> json) =>
               .toList() ??
           [],
       positionCustomName: json['positionCustomName'] as String?,
+    );
+
+BandConcertListDto _$BandConcertListDtoFromJson(Map<String, dynamic> json) =>
+    BandConcertListDto(
+      concerts:
+          (json['concerts'] as List<dynamic>?)
+              ?.map((e) => BandConcertDto.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          [],
+    );
+
+BandConcertDto _$BandConcertDtoFromJson(Map<String, dynamic> json) =>
+    BandConcertDto(
+      concertId: (json['concertId'] as num).toInt(),
+      title: json['title'] as String,
+      posterImageUrl: json['posterImageUrl'] as String?,
+      performDate: json['performDate'] as String?,
+      startTime: json['startTime'] as String?,
+      region: json['region'] as String?,
+      status: json['status'] as String,
+      isHost: json['isHost'] as bool,
+      teamCount: (json['teamCount'] as num?)?.toInt(),
     );
 
 MyBandListDto _$MyBandListDtoFromJson(Map<String, dynamic> json) =>
