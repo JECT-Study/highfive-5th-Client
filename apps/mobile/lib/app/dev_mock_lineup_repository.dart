@@ -19,6 +19,12 @@ class DevMockLineupRepository extends FakeLineupRepository {
       : _remote.supportsEditing(concertId, bandId: bandId);
 
   @override
+  bool supportsManualCovers(int concertId) =>
+      concertId == DevMockConcertRepository.mockConcertId
+      ? super.supportsManualCovers(concertId)
+      : _remote.supportsManualCovers(concertId);
+
+  @override
   Future<void> saveLineup(int concertId, List<int> bandIds) async {
     if (concertId != DevMockConcertRepository.mockConcertId) {
       return _remote.saveLineup(concertId, bandIds);
@@ -40,8 +46,36 @@ class DevMockLineupRepository extends FakeLineupRepository {
   }
 
   @override
-  Future<List<LineupSong>> searchSongs(String keyword) {
-    _checkAvailable(DevMockConcertRepository.mockConcertId);
-    return super.searchSongs(keyword);
+  Future<BandSetlist> getSetlist(int concertId, int bandId) async {
+    if (concertId != DevMockConcertRepository.mockConcertId) {
+      return _remote.getSetlist(concertId, bandId);
+    }
+    _checkAvailable(concertId);
+    final result = await super.getSetlist(concertId, bandId);
+    _checkAvailable(concertId);
+    return result;
+  }
+
+  @override
+  Future<void> saveSetlist(
+    int concertId,
+    int bandId,
+    List<LineupSong> songs,
+  ) async {
+    if (concertId != DevMockConcertRepository.mockConcertId) {
+      return _remote.saveSetlist(concertId, bandId, songs);
+    }
+    _checkAvailable(concertId);
+    await super.saveSetlist(concertId, bandId, songs);
+    _checkAvailable(concertId);
+  }
+
+  @override
+  Future<List<LineupSong>> searchSongs(int concertId, String keyword) {
+    if (concertId != DevMockConcertRepository.mockConcertId) {
+      return _remote.searchSongs(concertId, keyword);
+    }
+    _checkAvailable(concertId);
+    return super.searchSongs(concertId, keyword);
   }
 }

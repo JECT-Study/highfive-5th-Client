@@ -98,7 +98,7 @@ void main() {
   }
 
   test('검색 곡과 자작곡의 순서·중복을 저장하고 빈 배열로 비울 수 있다', () async {
-    final searched = await repository.searchSongs(' Oasis ');
+    final searched = await repository.searchSongs(1, ' Oasis ');
     final songs = [
       searched.first,
       const LineupSong(type: SongType.original, songTitle: '자작곡'),
@@ -166,7 +166,7 @@ void main() {
       durationSeconds: 0,
     ),
     const LineupSong(type: SongType.original, songTitle: 'a', trackId: 'abc'),
-    const LineupSong(type: SongType.original, songTitle: 'a', artist: 'Oasis'),
+    LineupSong(type: SongType.original, songTitle: 'a', artist: 'a' * 31),
     const LineupSong(
       type: SongType.original,
       songTitle: 'a',
@@ -212,7 +212,7 @@ void main() {
   }
 
   test('제목과 아티스트를 대소문자 무시해 검색하며 결과는 검색 곡이다', () async {
-    final oasis = await repository.searchSongs(' oAsIs ');
+    final oasis = await repository.searchSongs(1, ' oAsIs ');
     expect(oasis.map((song) => song.trackId), [
       'abc123',
       'oasis-dont-look-back',
@@ -220,20 +220,20 @@ void main() {
     ]);
     expect(oasis.every((song) => song.type == SongType.searched), isTrue);
     expect(
-      (await repository.searchSongs('wonderwall')).single.trackId,
+      (await repository.searchSongs(1, 'wonderwall')).single.trackId,
       'abc123',
     );
-    expect(await repository.searchSongs('없는노래'), isEmpty);
+    expect(await repository.searchSongs(1, '없는노래'), isEmpty);
   });
 
   test('검색어의 UTF-16 길이 50까지 허용한다', () async {
-    expect(await repository.searchSongs('  ${'🎵' * 25}  '), isEmpty);
+    expect(await repository.searchSongs(1, '  ${'🎵' * 25}  '), isEmpty);
   });
 
   for (final keyword in [' ', 'a' * 51, '🎵' * 26]) {
     test('검색어 길이 검증 실패 ${keyword.length}', () async {
       await expectLater(
-        repository.searchSongs(keyword),
+        repository.searchSongs(1, keyword),
         throwsA(apiError(400, 'COMMON_004')),
       );
     });

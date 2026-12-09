@@ -138,7 +138,8 @@ void main() {
 
   test('실공연에서 라인업 순서 변경을 지원한다', () {
     expect(repository.supportsEditing(84), isTrue);
-    expect(repository.supportsEditing(84, bandId: 3), isFalse);
+    expect(repository.supportsEditing(84, bandId: 3), isTrue);
+    expect(repository.supportsEditing(84, bandId: 0), isFalse);
     expect(repository.supportsEditing(0), isFalse);
   });
 
@@ -167,6 +168,26 @@ void main() {
       );
     });
   }
+
+  test('성공 계약과 다른 셋리스트 응답은 조회·저장 성공으로 인정하지 않는다', () async {
+    adapter.status = 202;
+    await expectLater(
+      repository.saveSetlist(2, 3, []),
+      throwsA(isA<UnknownApiException>()),
+    );
+    adapter.status = 200;
+    adapter.data = {
+      'band': _band,
+      'songs': [],
+      'isHost': true,
+      'canEdit': true,
+    };
+    adapter.code = 'COMMON_005';
+    await expectLater(
+      repository.getSetlist(2, 3),
+      throwsA(isA<UnknownApiException>()),
+    );
+  });
 
   test('셋리스트 응답에서 자작곡 nullable 필드와 검색 곡 재생 링크를 유지한다', () async {
     adapter.data = {
@@ -220,6 +241,7 @@ void main() {
       const LineupSong(
         type: SongType.original,
         songTitle: '시간 있는 곡',
+        artist: '작성한 이름',
         durationSeconds: 12,
       ),
       searched,
@@ -238,7 +260,12 @@ void main() {
     expect(adapter.request.data, {
       'songs': [
         {'type': 'ORIGINAL', 'songTitle': '자작곡'},
-        {'type': 'ORIGINAL', 'songTitle': '시간 있는 곡', 'durationSeconds': 12},
+        {
+          'type': 'ORIGINAL',
+          'songTitle': '시간 있는 곡',
+          'artist': '작성한 이름',
+          'durationSeconds': 12,
+        },
         searchedJson,
         searchedJson,
       ],
@@ -274,7 +301,7 @@ void main() {
         },
       ],
     };
-    final songs = await repository.searchSongs(' Oasis & rock ');
+    final songs = await repository.searchSongs(1, ' Oasis & rock ');
     expect(adapter.request.method, 'GET');
     expect(adapter.request.uri.path, '/api/v1/songs');
     expect(adapter.request.uri.queryParameters, {'keyword': 'Oasis & rock'});
@@ -291,7 +318,7 @@ void main() {
 
   test('검색 결과가 없으면 빈 배열이다', () async {
     adapter.data = {'songs': <Object>[]};
-    expect(await repository.searchSongs('none'), isEmpty);
+    expect(await repository.searchSongs(1, 'none'), isEmpty);
   });
 
   for (final (status, code) in [
@@ -300,6 +327,7 @@ void main() {
     (404, 'CONCERT_001'),
     (404, 'CONCERT_007'),
     (409, 'CONCERT_014'),
+    (409, 'CONCERT_016'),
     (503, 'CONCERT_013'),
   ]) {
     test('HTTP $status $code 오류를 모든 저장소 진입점에서 보존한다', () async {
@@ -310,7 +338,7 @@ void main() {
         () => repository.saveLineup(1, [3, 7, 12]),
         () => repository.getSetlist(1, 3),
         () => repository.saveSetlist(1, 3, []),
-        () => repository.searchSongs('Oasis'),
+        () => repository.searchSongs(1, 'Oasis'),
       ]) {
         await expectLater(
           operation(),

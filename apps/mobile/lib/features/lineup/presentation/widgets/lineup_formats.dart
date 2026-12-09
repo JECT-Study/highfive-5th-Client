@@ -15,10 +15,10 @@ String genreNames(LineupBand band) => band.genres
 String formatDuration(int seconds) =>
     '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
 
-/// 곡 제목 아래 줄. 검색한 곡은 아티스트, 자작곡은 "밴드 이름 (자작곡)" (명세 1.7 FE 참고).
+/// 아티스트를 등록한 곡은 등록된 이름을, 아티스트 없이 직접 입력한 곡은 밴드 이름을 표시한다.
 String songSubtitle(LineupSong song, String bandName) => switch (song.type) {
   SongType.searched || SongType.manual => song.artist ?? '',
-  SongType.original => '$bandName (자작곡)',
+  SongType.original => song.artist ?? '$bandName (자작곡)',
 };
 
 /// 실패 안내 문구. 서버가 준 문구(명세의 message)가 있으면 그대로 쓰고,

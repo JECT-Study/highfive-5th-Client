@@ -196,9 +196,36 @@ class SetlistViewModel extends AsyncNotifier<BandSetlist> {
     write.update(const LineupWriteState(isSaving: true));
     try {
       await repository.saveSetlist(key.concertId, key.bandId, submitted);
-    } catch (error) {
+    } catch (error, stack) {
       if (!operationRef.mounted) return false;
-      write.update(LineupWriteState(error: error));
+      // 확정된 입력 오류만 초안을 유지한다. 쓰기 결과가 불명확하면 전체 교체를 재전송하지 않는다.
+      if (error is ApiException && error.statusCode == 400) {
+        write.update(LineupWriteState(error: error));
+        return false;
+      }
+      if (error is ApiException &&
+          (error.statusCode == 403 || error.code == 'CONCERT_016')) {
+        try {
+          final latest = await repository.getSetlist(key.concertId, key.bandId);
+          if (!operationRef.mounted) return false;
+          state = AsyncData(latest);
+        } catch (readError, readStack) {
+          if (!operationRef.mounted) return false;
+          state = AsyncError(readError, readStack);
+        }
+        write.update(LineupWriteState(error: error));
+      } else {
+        state = AsyncError(error, stack);
+        write.update(
+          LineupWriteState(
+            error: error,
+            message: '저장 결과를 확인할 수 없어요. 셋리스트를 다시 불러와 주세요.',
+          ),
+        );
+        ref
+            .read(lineupProvider(key.concertId).notifier)
+            .refreshAfterSetlistSave();
+      }
       return false;
     }
     if (!operationRef.mounted) return false;
@@ -226,11 +253,13 @@ class SetlistViewModel extends AsyncNotifier<BandSetlist> {
 }
 
 final songSearchProvider = FutureProvider.autoDispose
-    .family<List<LineupSong>, String>(
-      (ref, keyword) {
-        final query = keyword.trim();
+    .family<List<LineupSong>, ({int concertId, String keyword})>(
+      (ref, key) {
+        final query = key.keyword.trim();
         if (query.isEmpty) return const <LineupSong>[];
-        return ref.watch(lineupRepositoryProvider).searchSongs(query);
+        return ref
+            .watch(lineupRepositoryProvider)
+            .searchSongs(key.concertId, query);
       },
       dependencies: [lineupRepositoryProvider],
       retry: (_, _) => null,

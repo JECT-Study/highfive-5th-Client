@@ -11,7 +11,10 @@ class NetworkLineupRepository implements LineupRepository {
 
   @override
   bool supportsEditing(int concertId, {int? bandId}) =>
-      concertId > 0 && bandId == null;
+      concertId > 0 && (bandId == null || bandId > 0);
+
+  @override
+  bool supportsManualCovers(int concertId) => false;
 
   @override
   Future<Lineup> getLineup(int concertId) async =>
@@ -33,7 +36,7 @@ class NetworkLineupRepository implements LineupRepository {
   ) async => _service.saveSetlist(concertId, bandId, setlistRequest(songs));
 
   @override
-  Future<List<LineupSong>> searchSongs(String keyword) async =>
+  Future<List<LineupSong>> searchSongs(int concertId, String keyword) async =>
       (await _service.searchSongs(keyword.trim())).songs
           .map((song) => song.toModel())
           .toList();

@@ -12,11 +12,13 @@ import '../../../../shared/widgets/app_selection_controls.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../models/lineup.dart';
+import '../../models/setlist_limits.dart';
 
 Future<LineupSong?> showManualSongForm(
   BuildContext context, {
   required String initialTitle,
   required String bandName,
+  required bool allowManualCovers,
 }) => showAppBottomSheet<LineupSong>(
   context,
   builder: (context) => Flexible(
@@ -30,17 +32,26 @@ Future<LineupSong?> showManualSongForm(
             AppBottomSheetTokens.handleHeight -
             AppBottomSheetTokens.gap -
             AppBottomSheetTokens.paddingBottom,
-        child: _ManualSongForm(initialTitle: initialTitle, bandName: bandName),
+        child: _ManualSongForm(
+          initialTitle: initialTitle,
+          bandName: bandName,
+          allowManualCovers: allowManualCovers,
+        ),
       ),
     ),
   ),
 );
 
 class _ManualSongForm extends StatefulWidget {
-  const _ManualSongForm({required this.initialTitle, required this.bandName});
+  const _ManualSongForm({
+    required this.initialTitle,
+    required this.bandName,
+    required this.allowManualCovers,
+  });
 
   final String initialTitle;
   final String bandName;
+  final bool allowManualCovers;
 
   @override
   State<_ManualSongForm> createState() => _ManualSongFormState();
@@ -51,7 +62,7 @@ class _ManualSongFormState extends State<_ManualSongForm> {
   final _artist = TextEditingController();
   final _minutes = TextEditingController();
   final _seconds = TextEditingController();
-  bool _original = false;
+  bool _useBandName = false;
   String _previousArtist = '';
 
   @override
@@ -63,18 +74,23 @@ class _ManualSongFormState extends State<_ManualSongForm> {
     super.dispose();
   }
 
-  void _toggleOriginal(bool value) {
+  void _toggleBandName(bool value) {
     setState(() {
       if (value) _previousArtist = _artist.text;
-      _original = value;
+      _useBandName = value;
       _artist.text = value ? widget.bandName : _previousArtist;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final titleLength = _title.text.runes.length;
-    final artistLength = _artist.text.runes.length;
+    final allowManualCovers = widget.allowManualCovers;
+    final titleLength = allowManualCovers
+        ? _title.text.runes.length
+        : _title.text.length;
+    final artistLength = allowManualCovers
+        ? _artist.text.runes.length
+        : _artist.text.length;
     final minuteText = _minutes.text.trim();
     final secondText = _seconds.text.trim();
     final hasDuration = minuteText.isNotEmpty || secondText.isNotEmpty;
@@ -89,11 +105,16 @@ class _ManualSongFormState extends State<_ManualSongForm> {
             minutes <= (2147483647 - seconds) ~/ 60;
     final title = _title.text.trim();
     final artist = _artist.text.trim();
-    final canAdd =
-        title.isNotEmpty &&
-        titleLength <= 50 &&
-        (_original || artistLength <= 30) &&
-        durationValid;
+    final validTitle = allowManualCovers
+        ? title.isNotEmpty && titleLength <= maxOriginalTitleLength
+        : originalTitleValid(_title.text);
+    final validArtist = allowManualCovers
+        ? _useBandName || artistLength <= maxOriginalArtistLength
+        : originalArtistValid(_artist.text);
+    final bandNameLabel = allowManualCovers
+        ? '자작곡이에요 (아티스트에 우리 밴드 이름이 들어가요)'
+        : '아티스트에 우리 밴드 이름 사용';
+    final canAdd = validTitle && validArtist && durationValid;
     final small = context.textStyles.caption1Medium.copyWith(
       color: context.colors.labelNeutral,
     );
@@ -129,7 +150,10 @@ class _ManualSongFormState extends State<_ManualSongForm> {
                 Stack(
                   alignment: Alignment.center,
                   children: [
-                    const AppModalHeader(title: '곡 직접 입력', centered: true),
+                    AppModalHeader(
+                      title: allowManualCovers ? '곡 직접 입력' : '자작곡 직접 입력',
+                      centered: true,
+                    ),
                     Align(
                       alignment: Alignment.centerLeft,
                       child: AppIconButton(
@@ -142,7 +166,9 @@ class _ManualSongFormState extends State<_ManualSongForm> {
                   ],
                 ),
                 Text(
-                  '검색되지 않는 자작곡이나 국내 곡을 직접 추가해요.',
+                  allowManualCovers
+                      ? '검색되지 않는 자작곡이나 국내 곡을 직접 추가해요.'
+                      : '곡 제목과 아티스트에는 이모지와 줄바꿈을 쓸 수 없어요.',
                   style: context.textStyles.body1Regular.copyWith(
                     color: context.colors.labelNeutral,
                   ),
@@ -155,8 +181,11 @@ class _ManualSongFormState extends State<_ManualSongForm> {
                       key: const ValueKey('songManual_title'),
                       controller: _title,
                       hintText: '곡 제목을 입력해 주세요',
-                      suffix: Text('$titleLength/50', style: small),
-                      invalid: titleLength > 50,
+                      suffix: Text(
+                        '$titleLength/$maxOriginalTitleLength',
+                        style: small,
+                      ),
+                      invalid: _title.text.isNotEmpty && !validTitle,
                       onChanged: (_) => setState(() {}),
                     ),
                   ],
@@ -168,11 +197,14 @@ class _ManualSongFormState extends State<_ManualSongForm> {
                       key: const ValueKey('songManual_artist'),
                       controller: _artist,
                       hintText: '아티스트를 입력해 주세요',
-                      readOnly: _original,
-                      suffix: _original
+                      readOnly: _useBandName,
+                      suffix: _useBandName
                           ? null
-                          : Text('$artistLength/30', style: small),
-                      invalid: !_original && artistLength > 30,
+                          : Text(
+                              '$artistLength/$maxOriginalArtistLength',
+                              style: small,
+                            ),
+                      invalid: !validArtist,
                       onChanged: (_) => setState(() {}),
                     ),
                   ],
@@ -181,16 +213,16 @@ class _ManualSongFormState extends State<_ManualSongForm> {
                   children: [
                     AppCheckbox(
                       key: const ValueKey('songManual_original'),
-                      checked: _original,
-                      semanticLabel: '자작곡이에요',
-                      onChanged: _toggleOriginal,
+                      checked: _useBandName,
+                      semanticLabel: bandNameLabel,
+                      onChanged: _toggleBandName,
                     ),
                     Expanded(
                       child: GestureDetector(
                         excludeFromSemantics: true,
-                        onTap: () => _toggleOriginal(!_original),
+                        onTap: () => _toggleBandName(!_useBandName),
                         child: Text(
-                          '자작곡이에요 (아티스트에 우리 밴드 이름이 들어가요)',
+                          bandNameLabel,
                           style: context.textStyles.body1Regular,
                         ),
                       ),
@@ -239,9 +271,14 @@ class _ManualSongFormState extends State<_ManualSongForm> {
                   Navigator.pop(
                     context,
                     LineupSong(
-                      type: _original ? SongType.original : SongType.manual,
+                      type: allowManualCovers && !_useBandName
+                          ? SongType.manual
+                          : SongType.original,
                       songTitle: title,
-                      artist: _original || artist.isEmpty ? null : artist,
+                      artist:
+                          artist.isEmpty || (allowManualCovers && _useBandName)
+                          ? null
+                          : artist,
                       durationSeconds: hasDuration
                           ? minutes! * 60 + seconds!
                           : null,
