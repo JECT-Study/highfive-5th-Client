@@ -46,6 +46,10 @@ class FakeNotificationRepository implements NotificationRepository {
   /// 있으면 그 페이지 응답을 테스트가 풀 때까지 붙잡는다.
   final pageGates = <int, Completer<void>>{};
   Completer<void>? markAllGate;
+  final _readChanges = StreamController<void>.broadcast(sync: true);
+
+  @override
+  Stream<void> get readChanges => _readChanges.stream;
 
   @override
   Future<NotificationPage> fetchNotifications({required int page}) async {
@@ -78,6 +82,7 @@ class FakeNotificationRepository implements NotificationRepository {
       );
     }
     items[index] = items[index].copyWith(read: true);
+    _readChanges.add(null);
   }
 
   @override
@@ -88,5 +93,6 @@ class FakeNotificationRepository implements NotificationRepository {
     for (var i = 0; i < items.length; i++) {
       items[i] = items[i].copyWith(read: true);
     }
+    _readChanges.add(null);
   }
 }

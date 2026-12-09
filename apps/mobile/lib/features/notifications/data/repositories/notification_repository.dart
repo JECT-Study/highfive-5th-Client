@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../../../core/error/app_exception.dart';
 import '../../../../core/network/session_expiry.dart';
 import '../../models/app_notification.dart';
@@ -19,6 +21,10 @@ abstract interface class NotificationRepository {
 
   /// 상단 "모두 읽음".
   Future<void> markAllRead();
+
+  /// 읽음·모두 읽음이 서버에 반영되면 알린다. 홈 종 점이 다시 읽는다.
+  /// 알림 화면이 응답 전에 닫혀도 알린다.
+  Stream<void> get readChanges;
 }
 
 /// 실서버 `/api/v1/notifications`. 결과를 보관하지 않고 열 때마다 서버에 묻는다.
@@ -27,6 +33,10 @@ class RemoteNotificationRepository implements NotificationRepository {
 
   final NotificationService _service;
   final SessionExpiry _expiry;
+  final _readChanges = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get readChanges => _readChanges.stream;
 
   @override
   Future<NotificationPage> fetchNotifications({required int page}) => _call(
@@ -40,10 +50,16 @@ class RemoteNotificationRepository implements NotificationRepository {
   Future<int> fetchUnreadCount() => _call(_service.fetchUnreadCount);
 
   @override
-  Future<void> markRead(int id) => _call(() => _service.markRead(id));
+  Future<void> markRead(int id) async {
+    await _call(() => _service.markRead(id));
+    _readChanges.add(null);
+  }
 
   @override
-  Future<void> markAllRead() => _call(_service.markAllRead);
+  Future<void> markAllRead() async {
+    await _call(_service.markAllRead);
+    _readChanges.add(null);
+  }
 
   Future<T> _call<T>(Future<T> Function() request) =>
       callNotificationApi(request, _expiry);
@@ -95,6 +111,10 @@ class DevNotificationRepository implements NotificationRepository {
         ..sort((a, b) => b.receivedAt.compareTo(a.receivedAt));
 
   final List<AppNotification> _items;
+  final _readChanges = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get readChanges => _readChanges.stream;
 
   @override
   Future<NotificationPage> fetchNotifications({required int page}) async {
@@ -119,6 +139,7 @@ class DevNotificationRepository implements NotificationRepository {
       );
     }
     _items[index] = _items[index].copyWith(read: true);
+    _readChanges.add(null);
   }
 
   @override
@@ -126,5 +147,6 @@ class DevNotificationRepository implements NotificationRepository {
     for (var i = 0; i < _items.length; i++) {
       _items[i] = _items[i].copyWith(read: true);
     }
+    _readChanges.add(null);
   }
 }

@@ -269,7 +269,6 @@ class NotificationListViewModel extends AsyncNotifier<NotificationListState> {
     _setRead(id, read: true);
     try {
       await ref.read(notificationRepositoryProvider).markRead(id);
-      if (ref.mounted) ref.invalidate(notificationUnreadCountProvider);
     } catch (error) {
       if (!ref.mounted) return;
       if (kDebugMode) debugPrint('[NotificationList] 읽음 실패: $error');
@@ -303,7 +302,6 @@ class NotificationListViewModel extends AsyncNotifier<NotificationListState> {
     try {
       await ref.read(notificationRepositoryProvider).markAllRead();
       if (!ref.mounted) return;
-      ref.invalidate(notificationUnreadCountProvider);
       final latest = state.value ?? current;
       state = AsyncData(
         latest.copyWith(

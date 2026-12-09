@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/notifications/models/notification_failure.dart';
@@ -59,6 +61,28 @@ void main() {
     expect(await container.read(notificationUnreadCountProvider.future), 1);
 
     await viewModel.markAllRead();
+    expect(await container.read(notificationUnreadCountProvider.future), 0);
+  });
+
+  test('모두 읽음 응답 전에 알림 화면이 닫혀도 안 읽은 수를 다시 읽는다', () async {
+    final repository = FakeNotificationRepository([testNotification(1)]);
+    final container = _container(repository);
+    final screen = container.listen(
+      notificationListViewModelProvider,
+      (_, _) {},
+    );
+    await container.read(notificationListViewModelProvider.future);
+    expect(await container.read(notificationUnreadCountProvider.future), 1);
+    final gate = repository.markAllGate = Completer();
+
+    final marking = container
+        .read(notificationListViewModelProvider.notifier)
+        .markAllRead();
+    screen.close();
+    await Future<void>.delayed(Duration.zero);
+    gate.complete();
+    await marking;
+
     expect(await container.read(notificationUnreadCountProvider.future), 0);
   });
 }

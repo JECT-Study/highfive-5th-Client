@@ -59,13 +59,16 @@ class NotificationRevision extends Notifier<int> {
   void bump() => state++;
 }
 
-/// 홈 종 점에 쓰는 서버의 안 읽은 알림 수. 새 알림 신호가 오면 다시 읽는다.
-/// 알림 화면에서 읽음을 바꾸면 알림 ViewModel이 다시 읽게 한다. 읽지 못하면 점을 숨긴다(0).
+/// 홈 종 점에 쓰는 서버의 안 읽은 알림 수. 새 알림 신호가 오거나 읽음이 바뀌면 다시 읽는다.
+/// 읽지 못하면 점을 숨긴다(0).
 final notificationUnreadCountProvider = FutureProvider.autoDispose<int>(
   (ref) async {
     ref.watch(notificationRevisionProvider);
+    final repository = ref.watch(notificationRepositoryProvider);
+    final changes = repository.readChanges.listen((_) => ref.invalidateSelf());
+    ref.onDispose(changes.cancel);
     try {
-      return await ref.watch(notificationRepositoryProvider).fetchUnreadCount();
+      return await repository.fetchUnreadCount();
     } catch (error) {
       if (kDebugMode) debugPrint('[NotificationUnreadCount] 실패: $error');
       return 0;
