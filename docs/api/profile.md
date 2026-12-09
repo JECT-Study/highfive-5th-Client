@@ -149,13 +149,14 @@ BE 명세를 앱에서 쓰는 부분만 옮겼다. 명세가 바뀌면 이 파�
 
 ## 업로드 URL 발급 `POST /api/v1/uploads/presigned-url` (아직 동작 안 함)
 
-사진을 고른 직후 부른다. 앱이 S3에 직접 올릴 임시 주소를 받는다. 온보딩은 `purpose = USER_PROFILE`만 쓴다.
+사진을 고른 직후 부른다. 앱이 S3에 직접 올릴 임시 주소를 받는다. 개인 프로필은 `purpose = USER_PROFILE`을 쓴다.
+밴드는 2026-12-09부터 `BAND_PROFILE`(밴드 대표 사진, docs/api/band-create.md)·`BAND_PHOTO`(밴드 사진 목록, docs/api/band-profile.md "프로필 수정")를 쓴다. 이미지만, 1장 10MB 이하.
 
 | 위치 | 이름 | 값 |
 | --- | --- | --- |
 | Header | Authorization | `Bearer {accessToken}` |
 | Header | Content-Type | `application/json` |
-| Body | purpose | `USER_PROFILE` |
+| Body | purpose | `USER_PROFILE` / `BAND_PROFILE` / `BAND_PHOTO` |
 | Body | contentType | `image/jpeg` / `image/png` / `image/heic` |
 | Body | fileSize | 바이트, 1 이상 (최대 용량은 아래 "확인 필요") |
 
