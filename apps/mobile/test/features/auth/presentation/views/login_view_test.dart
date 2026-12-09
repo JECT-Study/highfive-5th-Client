@@ -10,6 +10,7 @@ import 'package:dio/dio.dart';
 import 'package:highfive/features/auth/data/dto/login_response_dto.dart';
 import 'package:highfive/features/auth/data/repositories/auth_repository.dart';
 import 'package:highfive/features/auth/data/repositories/session_repository.dart';
+import 'package:highfive/features/auth/data/services/apple_auth_service.dart';
 import 'package:highfive/features/auth/data/services/auth_service.dart';
 import 'package:highfive/features/auth/data/services/google_auth_service.dart';
 import 'package:highfive/features/auth/data/services/kakao_auth_service.dart';
@@ -34,6 +35,7 @@ class _FakeAuthService extends AuthService {
   Future<LoginResponseDto> login(
     String provider, {
     required String providerToken,
+    String? authorizationCode,
   }) {
     providers.add(provider);
     return response.future;
@@ -61,6 +63,13 @@ class _FakeGoogleAuthService extends GoogleAuthService {
   Future<String?> login() async => token;
 }
 
+/// Apple SDK 대신 고정 토큰을 돌려준다.
+class _FakeAppleAuthService extends AppleAuthService {
+  @override
+  Future<({String identityToken, String authorizationCode})?> login() async =>
+      (identityToken: 'apple-token', authorizationCode: 'apple-code');
+}
+
 Future<void> _pump(
   WidgetTester tester,
   AuthService service, {
@@ -76,6 +85,7 @@ Future<void> _pump(
             service,
             kakao ?? _FakeKakaoAuthService(),
             _FakeGoogleAuthService(),
+            _FakeAppleAuthService(),
           ),
         ),
         sessionExpiryProvider.overrideWithValue(SessionExpiry()),

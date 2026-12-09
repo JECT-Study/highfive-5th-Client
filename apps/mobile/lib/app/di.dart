@@ -21,6 +21,7 @@ import '../features/auth/data/repositories/auth_repository.dart';
 import '../features/auth/data/repositories/session_repository.dart';
 import '../features/auth/data/repositories/profile_repository.dart';
 import '../features/auth/data/repositories/terms_repository.dart';
+import '../features/auth/data/services/apple_auth_service.dart';
 import '../features/auth/data/services/auth_service.dart';
 import '../features/auth/data/services/google_auth_service.dart';
 import '../features/auth/data/services/kakao_auth_service.dart';
@@ -133,11 +134,13 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
         serverClientId: env.googleServerClientId,
       ),
     )
+    ..registerLazySingleton(AppleAuthService.new)
     ..registerLazySingleton(
       () => AuthRepository(
         getIt<AuthService>(),
         getIt<KakaoAuthService>(),
         getIt<GoogleAuthService>(),
+        getIt<AppleAuthService>(),
       ),
     )
     ..registerLazySingleton(() => TermsService(getIt<Dio>()))

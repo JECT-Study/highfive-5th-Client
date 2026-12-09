@@ -3,6 +3,7 @@ import '../../models/login_cancelled.dart';
 import '../../models/login_failure.dart';
 import '../../models/session.dart';
 import '../../models/social_provider.dart';
+import '../services/apple_auth_service.dart';
 import '../services/auth_service.dart';
 import '../services/google_auth_service.dart';
 import '../services/kakao_auth_service.dart';
@@ -12,24 +13,31 @@ import '../services/kakao_auth_service.dart';
 /// 제공자 SDK로 로그인해 받은 토큰을 서버에 보내 우리 세션으로 바꾼다.
 /// 사용자가 SDK 화면에서 취소하면 [LoginCancelled], 서버가 거절하면 [LoginFailure]를 던진다.
 class AuthRepository {
-  AuthRepository(this._service, this._kakao, this._google);
+  AuthRepository(this._service, this._kakao, this._google, this._apple);
 
   final AuthService _service;
   final KakaoAuthService _kakao;
   final GoogleAuthService _google;
+  final AppleAuthService _apple;
 
   Future<Session> login(SocialProvider provider) async {
-    final providerToken = switch (provider) {
-      SocialProvider.kakao => await _kakao.login(),
-      SocialProvider.google => await _google.login(),
-      // SDK 연동 전이라 토큰 없이 임시 로그인한다.
-      SocialProvider.apple => '',
+    final (
+      String? providerToken,
+      String? authorizationCode,
+    ) = switch (provider) {
+      SocialProvider.kakao => (await _kakao.login(), null),
+      SocialProvider.google => (await _google.login(), null),
+      SocialProvider.apple => switch (await _apple.login()) {
+        null => (null, null),
+        final apple => (apple.identityToken, apple.authorizationCode),
+      },
     };
     if (providerToken == null) throw const LoginCancelled();
     try {
       final response = await _service.login(
         provider.name,
         providerToken: providerToken,
+        authorizationCode: authorizationCode,
       );
       // 서버는 어떤 계정으로 들어왔는지 돌려주지 않아, 누른 버튼을 세션에 담는다.
       return response.toModel().copyWith(provider: provider);

@@ -70,6 +70,32 @@ void main() {
     expect(response.nextStep, 'TERMS');
   });
 
+  test('애플은 token과 함께 authorizationCode를 보낸다', () async {
+    final (service, adapter) = _service(200, {
+      'status': 200,
+      'code': 'COMMON_000',
+      'message': '요청이 성공했습니다.',
+      'data': {
+        'accessToken': 'access',
+        'refreshToken': 'refresh',
+        'user': {'id': 12, 'status': 'PENDING', 'nickname': null},
+        'nextStep': 'TERMS',
+      },
+    });
+
+    await service.login(
+      'apple',
+      providerToken: 'apple-token',
+      authorizationCode: 'apple-code',
+    );
+
+    expect(adapter.request?.path, '/api/v1/auth/login/apple');
+    expect(adapter.request?.data, {
+      'token': 'apple-token',
+      'authorizationCode': 'apple-code',
+    });
+  });
+
   test('오류 응답이면 서버 오류 코드를 담은 ApiException을 던진다', () async {
     final (service, _) = _service(401, {
       'status': 401,

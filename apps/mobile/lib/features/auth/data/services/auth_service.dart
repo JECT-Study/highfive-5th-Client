@@ -12,14 +12,16 @@ class AuthService {
   final Dio _dio;
 
   /// [provider]는 `kakao`·`google`·`apple`, [providerToken]은 제공자 SDK가 준 토큰.
+  /// [authorizationCode]는 애플만 보낸다 (탈퇴 때 서버가 애플 토큰을 폐기하는 데 쓴다).
   Future<LoginResponseDto> login(
     String provider, {
     required String providerToken,
+    String? authorizationCode,
   }) async {
     try {
       final response = await _dio.post<Map<String, dynamic>>(
         '/api/v1/auth/login/$provider',
-        data: {'token': providerToken},
+        data: {'token': providerToken, 'authorizationCode': ?authorizationCode},
       );
       return ApiResponse.fromJson(
         response.data!,
