@@ -47,7 +47,7 @@ class _Repository implements LiveEntryRepository {
     if (denyStatus) throw const ApiException(statusCode: 403);
     return LiveEntryStatus(
       confirmedCount: 4,
-      enteredCount: admissions.length,
+      enteredCount: admissions.length + scans.length,
       salesLimit: 4,
       overLimit: false,
     );
@@ -65,7 +65,7 @@ class _Repository implements LiveEntryRepository {
     admissions.add((concertId, bookingId));
     if (loseReceipt) throw const NetworkException();
     return LiveEntryReceipt(
-      guest: guest(bookingId, remaining: 1),
+      guest: guest(bookingId, remaining: 0),
       enteredAt: '2026-12-07T16:30:00',
     );
   }
@@ -73,7 +73,18 @@ class _Repository implements LiveEntryRepository {
   @override
   Future<LiveEntryReceipt> scan(int concertId, String token) async {
     scans.add(token);
-    throw StateError('이 시나리오에서는 QR을 감지하지 않습니다.');
+    return const LiveEntryReceipt(
+      guest: LiveEntryGuest(
+        bookingId: 84,
+        name: '여름',
+        phoneLast4: '0123',
+        quantity: 3,
+        remainingCount: 2,
+        status: 'ENTERED',
+        invitedBandName: '한밤밴드',
+      ),
+      enteredAt: '2026-12-07T19:45:00',
+    );
   }
 }
 
@@ -99,6 +110,12 @@ class _DeniedCamera extends MobileScannerPlatform {
 
 Finder _key(String name) => find.byKey(ValueKey('live_entry_$name'));
 
+List<QrListCardRow> _receiptRows(WidgetTester tester) => tester
+    .widget<QrListCard>(
+      find.descendant(of: _key('receipt'), matching: find.byType(QrListCard)),
+    )
+    .rows;
+
 Future<void> _open(
   WidgetTester tester,
   _Repository repository, {
@@ -111,7 +128,7 @@ Future<void> _open(
         overrides: [liveEntryRepositoryProvider.overrideWithValue(repository)],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: AppTheme.light,
+          theme: AppTheme.appDefault,
           home: LiveConcertEntryView(
             concertId: 17,
             startWithScanner: startWithScanner,
@@ -194,6 +211,8 @@ void main() {
   testWidgets('동명이인을 연락처로 확인하고 다시 선택한 신청에서만 1명을 입장시킨다', (tester) async {
     final repository = _Repository();
     await _open(tester, repository);
+    usePhoneSize(tester, width: 320, height: 568);
+    await tester.pumpAndSettle();
     await _search(tester);
     final rows = tester
         .widgetList<EntryAttendeeRow>(find.byType(EntryAttendeeRow))
@@ -227,7 +246,65 @@ void main() {
     expect(repository.admissions, [(17, 42)]);
     expect(repository.searches, ['한별', '한별']);
     expect(repository.statusReads, [17, 17]);
-    expect(_key('receipt'), findsOneWidget);
+    final viewport = tester.getRect(find.byType(ListView));
+    expect(viewport.contains(tester.getTopLeft(_key('receipt'))), isTrue);
+    expect(
+      _receiptRows(tester),
+      containsAll([
+        (label: '연락처 끝 4자리', value: '0420'),
+        (label: '신청 매수', value: '2매'),
+        (label: '남은 인원', value: '0명'),
+        (label: '초대 밴드', value: '선택 안 함'),
+        (label: '신청 상태', value: '입금 확인'),
+      ]),
+    );
+  });
+
+  testWidgets('같은 QR을 연달아 감지해도 한 번 입장시키고 서버의 관객 정보와 남은 인원을 보여 준다', (
+    tester,
+  ) async {
+    final camera = MobileScannerPlatform.instance;
+    MobileScannerPlatform.instance = _DeniedCamera();
+    addTearDown(() => MobileScannerPlatform.instance = camera);
+    final repository = _Repository();
+    await _open(tester, repository, startWithScanner: true);
+    const token = '0123456789abcdef0123456789abcdef';
+    final scanner = tester.widget<LiveEntryScanner>(
+      find.byType(LiveEntryScanner),
+    );
+    scanner.onScan(token);
+    scanner.onScan(token);
+    await tester.pumpAndSettle();
+
+    expect(repository.scans, [token]);
+    expect(repository.admissions, isEmpty);
+    expect(
+      find.descendant(of: _key('receipt'), matching: find.textContaining('여름')),
+      findsOneWidget,
+    );
+    final time = const TimeOfDay(
+      hour: 19,
+      minute: 45,
+    ).format(tester.element(_key('receipt')));
+    expect(
+      _receiptRows(tester),
+      containsAll([
+        (label: '연락처 끝 4자리', value: '0123'),
+        (label: '신청 매수', value: '3매'),
+        (label: '남은 인원', value: '2명'),
+        (label: '초대 밴드', value: '한밤밴드'),
+        (label: '신청 상태', value: '입장 처리됨'),
+        (label: '입장 시각', value: time),
+      ]),
+    );
+    expect(find.textContaining(token), findsNothing);
+    await capture(tester, 'live-entry-receipt');
+
+    repository.denyStatus = true;
+    await _tap(tester, _key('refresh'));
+    expect(_key('receipt'), findsNothing);
+    expect(find.textContaining('여름'), findsNothing);
+    expect(find.textContaining('0123'), findsNothing);
   });
 
   testWidgets('현장 신청의 전체 입금액을 확인한 뒤 한 번만 입장 처리한다', (tester) async {
