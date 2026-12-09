@@ -140,7 +140,7 @@ AppButton _submitButton(WidgetTester tester) =>
 void main() {
   setUpAll(loadCaptureFonts);
 
-  testWidgets('처음에는 장소·대관비 미정이고 장소 검색을 열 수 있다', (tester) async {
+  testWidgets('생성 폼의 선택 항목과 미정 초기 상태를 표시한다', (tester) async {
     await _open(tester, _FakeRepository());
     await capture(tester, 'concert-creation-1-initial-top');
 

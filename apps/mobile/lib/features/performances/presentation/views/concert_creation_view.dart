@@ -32,7 +32,7 @@ import '../widgets/perform_date_sheet.dart';
 /// 주최 밴드는 연 쪽(밴드 선택 시트, 나중에 밴드 프로필)이 정해 [hostBand]로 넘긴다.
 /// 이 화면은 경로를 모르고, 닫기와 만든 뒤 이동은 [onClose]·[onCreated]로 라우터에 맡긴다.
 ///
-/// [onSearchVenue]가 돌려준 장소를 담는다. 검색을 닫으면 이전 선택을 유지한다.
+/// 선택 정보의 저장 범위는 docs/api/concert-create.md를 따른다.
 class ConcertCreationView extends ConsumerStatefulWidget {
   const ConcertCreationView({
     super.key,
