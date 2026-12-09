@@ -289,7 +289,7 @@ class RemoteChatRepository
     final content = text.trim();
     if (content.isEmpty) throw const ChatException(ChatFailure.emptyMessage);
     if (content.length > maxMessageLength) {
-      throw const ChatException(ChatFailure.invalidInput);
+      throw const ChatException(ChatFailure.messageTooLong);
     }
     final open = _rooms[roomId];
     final detail = open?.detail;

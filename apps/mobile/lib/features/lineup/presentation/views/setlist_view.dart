@@ -107,9 +107,11 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
 
   Future<void> _openSongSheet() async {
     final draft = _draft;
-    if (draft == null) return;
+    final setlist = ref.read(setlistProvider(_key)).value;
+    if (draft == null || setlist == null || !setlist.canEdit) return;
     await showSongAddSheet(
       context,
+      bandName: setlist.band.name,
       addedTrackIds: {for (final entry in draft) ?entry.song.trackId},
       onAdd: (song) {
         if (mounted) setState(() => _draft?.add(_draftOf(song)));

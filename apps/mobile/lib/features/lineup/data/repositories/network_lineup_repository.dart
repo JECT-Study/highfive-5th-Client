@@ -26,8 +26,11 @@ class NetworkLineupRepository implements LineupRepository {
       (await _service.getSetlist(concertId, bandId)).toModel();
 
   @override
-  Future<void> saveSetlist(int concertId, int bandId, List<LineupSong> songs) =>
-      _service.saveSetlist(concertId, bandId, setlistRequest(songs));
+  Future<void> saveSetlist(
+    int concertId,
+    int bandId,
+    List<LineupSong> songs,
+  ) async => _service.saveSetlist(concertId, bandId, setlistRequest(songs));
 
   @override
   Future<List<LineupSong>> searchSongs(String keyword) async =>

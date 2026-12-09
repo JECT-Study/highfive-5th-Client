@@ -74,8 +74,8 @@ class _ConcertPageHeaderState extends State<ConcertPageHeader> {
       dDayLabel: daysLeft != null && daysLeft > 0 ? 'D - $daysLeft' : null,
       genres: detail.genreLabels,
       poster: posterUrl == null ? null : NetworkImage(posterUrl),
-      editLabel: '정보 수정',
-      onEdit: widget.onEdit,
+      editLabel: detail.status == ConcertStatus.ended ? null : '정보 수정',
+      onEdit: detail.status == ConcertStatus.ended ? null : widget.onEdit,
     );
   }
 }

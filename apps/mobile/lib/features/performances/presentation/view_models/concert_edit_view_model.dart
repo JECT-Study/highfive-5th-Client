@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../models/concert_detail.dart';
 import '../../models/concert_edit_failure.dart';
+import '../../models/concert_status.dart';
 import '../../models/concert_update.dart';
 import '../providers/concert_detail_providers.dart';
 import '../providers/concert_edit_providers.dart';
@@ -65,6 +66,25 @@ class ConcertEditViewModel extends Notifier<ConcertEditState> {
     final operation = ref;
     _submitted = update;
     state = const ConcertEditState(status: ConcertEditStatus.saving);
+    // 확인 팝업을 열어 둔 사이 공연이 종료될 수 있다. 조회에 실패해도 PUT은 보내지 않는다.
+    final ConcertDetail latest;
+    try {
+      latest = await operation
+          .read(concertRepositoryProvider)
+          .fetchDetail(concertId);
+    } catch (error) {
+      if (operation.mounted) {
+        _fail(_detailFailure(error, ConcertEditFailureReason.failed));
+      }
+      return;
+    }
+    if (!operation.mounted) return;
+    if (latest.status == ConcertStatus.ended ||
+        operation.read(concertDetailProvider(concertId)).asData?.value.status ==
+            ConcertStatus.ended) {
+      _fail(const ConcertEditFailure(ConcertEditFailureReason.ended));
+      return;
+    }
     try {
       await operation
           .read(concertEditRepositoryProvider)
@@ -92,6 +112,18 @@ class ConcertEditViewModel extends Notifier<ConcertEditState> {
     );
   }
 
+  ConcertEditFailure _detailFailure(
+    Object error,
+    ConcertEditFailureReason fallback,
+  ) {
+    final reason = switch (error) {
+      ApiException(code: 'CONCERT_001') => ConcertEditFailureReason.missing,
+      ApiException(code: 'AUTH_005') => ConcertEditFailureReason.forbidden,
+      _ => fallback,
+    };
+    return ConcertEditFailure(reason, cause: error);
+  }
+
   void _saved() {
     ref.invalidate(concertDetailProvider(concertId));
     state = const ConcertEditState(status: ConcertEditStatus.saved);
@@ -106,7 +138,8 @@ class ConcertEditViewModel extends Notifier<ConcertEditState> {
     );
     // 명세: 다른 멤버가 먼저 고쳤으면 안내하고 최신 상세로 수정 화면을 다시 채운다.
     if (failure.reason == ConcertEditFailureReason.missing ||
-        failure.reason == ConcertEditFailureReason.forbidden) {
+        failure.reason == ConcertEditFailureReason.forbidden ||
+        failure.reason == ConcertEditFailureReason.ended) {
       // 수정 화면 아래의 상세도 이전 권한·값을 다시 사용하면 안 된다.
       ref.invalidate(concertDetailProvider(concertId), asReload: true);
     } else if (failure.reason == ConcertEditFailureReason.conflict) {
@@ -126,20 +159,7 @@ class ConcertEditViewModel extends Notifier<ConcertEditState> {
           .fetchDetail(concertId);
     } catch (error) {
       if (!operation.mounted) return;
-      _fail(switch (error) {
-        ApiException(code: 'CONCERT_001') => ConcertEditFailure(
-          ConcertEditFailureReason.missing,
-          cause: error,
-        ),
-        ApiException(code: 'AUTH_005') => ConcertEditFailure(
-          ConcertEditFailureReason.forbidden,
-          cause: error,
-        ),
-        _ => ConcertEditFailure(
-          ConcertEditFailureReason.unconfirmed,
-          cause: error,
-        ),
-      });
+      _fail(_detailFailure(error, ConcertEditFailureReason.unconfirmed));
       return;
     }
     if (!operation.mounted) return;

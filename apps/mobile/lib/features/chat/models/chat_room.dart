@@ -16,8 +16,11 @@ enum ChatFailure {
   /// 서버에 닿지 못했다 (연결 실패·시간 초과).
   offline,
 
-  /// `COMMON_004`: 입력값 오류 (1000자 초과 등).
+  /// 서버의 공통 입력 오류 또는 유효하지 않은 발신 밴드.
   invalidInput,
+
+  /// 전송 전에 클라이언트에서 직접 확인한 글자 수 초과.
+  messageTooLong,
 
   /// `CHAT_005`: 양쪽 밴드의 대표자라 보낼 밴드를 정해야 한다.
   senderBandRequired,
@@ -212,7 +215,7 @@ class ChatRoom {
   /// 더 오래된 메시지가 서버에 남아 있다 (`before` 커서로 더 불러온다).
   final bool hasOlder;
 
-  /// 실서버는 참여 밴드 목록을 보내며 개인별 참여자·합류 안내는 데모에서만 제공한다.
+  /// 서버 채팅 상세는 참여 밴드 목록을 준다. 실제 팀원 명단은 패널에서 공개 밴드 프로필로 조회한다.
   final List<InquiryTeam> teams;
   final List<ChatActor> participants;
 

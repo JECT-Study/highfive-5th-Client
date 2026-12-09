@@ -1,25 +1,53 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
+import '../../../../shared/widgets/error_view.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import '../../../../shared/widgets/message/chat_list_row.dart';
 import '../../models/chat_room.dart';
 
 /// Figma 2216:138416. 375pt 화면에서 왼쪽 56pt는 닫기 영역이다.
 class ConcertChatParticipants extends StatelessWidget {
-  const ConcertChatParticipants({super.key, required this.room, this.onClose});
+  const ConcertChatParticipants({
+    super.key,
+    required this.room,
+    this.onClose,
+    this.membersByTeam = const {},
+    this.onRetryTeam,
+  });
 
   static const _maxPanelWidth = 320.0;
 
   final ChatRoom room;
   final VoidCallback? onClose;
+  final Map<String, AsyncValue<List<ChatActor>>> membersByTeam;
+  final ValueChanged<String>? onRetryTeam;
+
+  int? get _memberCount {
+    if (room.participants.isNotEmpty) {
+      return room.participants.map((member) => member.id).toSet().length;
+    }
+    if (room.teams.isEmpty) return null;
+    final ids = <String>{};
+    for (final team in room.teams) {
+      final result = membersByTeam[team.id];
+      if (result == null || result.isLoading || result.asData == null) {
+        return null;
+      }
+      ids.addAll(result.requireValue.map((member) => member.id));
+    }
+    return ids.length;
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final styles = context.textStyles;
+    final memberCount = _memberCount;
     final width =
         (MediaQuery.sizeOf(context).width - AppSpacing.x8 - AppSpacing.x6)
             .clamp(0.0, _maxPanelWidth)
@@ -58,9 +86,9 @@ class ConcertChatParticipants extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    room.participants.isEmpty
+                    memberCount == null
                         ? '참여 팀 ${room.teams.length}팀'
-                        : '참여자 ${room.participants.length}명',
+                        : '참여자 $memberCount명',
                     style: styles.title2SemiBold.copyWith(
                       color: colors.labelNormal,
                     ),
@@ -87,6 +115,8 @@ class ConcertChatParticipants extends StatelessWidget {
                           members: room.participants.where(
                             (member) => member.teamId == team.id,
                           ),
+                          memberLookup: membersByTeam[team.id],
+                          onRetry: () => onRetryTeam?.call(team.id),
                         );
                       },
                     ),
@@ -106,11 +136,15 @@ class _Team extends StatelessWidget {
     required this.team,
     required this.isHost,
     required this.members,
+    required this.memberLookup,
+    required this.onRetry,
   });
 
   final InquiryTeam team;
   final bool isHost;
   final Iterable<ChatActor> members;
+  final AsyncValue<List<ChatActor>>? memberLookup;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -131,19 +165,36 @@ class _Team extends StatelessWidget {
           if (isHost) const _RoleBadge(leader: false),
         ],
       ),
-      if (members.isNotEmpty)
-        Column(
-          spacing: AppSpacing.x2_5,
-          children: [
-            for (final member in members)
-              ChatListRow(
-                key: ValueKey('concert_participant_${member.id}'),
-                name: member.name,
-                leaderBadge: member.role == ChatRole.leader
-                    ? const _RoleBadge(leader: true)
-                    : null,
-              ),
-          ],
+      if (memberLookup case final lookup?)
+        lookup.when(
+          skipLoadingOnRefresh: false,
+          skipLoadingOnReload: false,
+          loading: () => const LoadingView(),
+          error: (_, _) => ErrorView(
+            message: '팀원 명단을 불러오지 못했어요.',
+            actionLabel: '다시 시도',
+            actionKey: ValueKey('concert_participants_retry_${team.id}'),
+            onAction: onRetry,
+          ),
+          data: (members) => members.isEmpty
+              ? Text('표시할 팀원이 없어요.', style: context.textStyles.body1Regular)
+              : _memberRows(members),
+        )
+      else if (members.isNotEmpty)
+        _memberRows(members),
+    ],
+  );
+
+  Widget _memberRows(Iterable<ChatActor> members) => Column(
+    spacing: AppSpacing.x2_5,
+    children: [
+      for (final member in members)
+        ChatListRow(
+          key: ValueKey('concert_participant_${member.id}'),
+          name: member.name,
+          leaderBadge: member.role == ChatRole.leader
+              ? const _RoleBadge(leader: true)
+              : null,
         ),
     ],
   );

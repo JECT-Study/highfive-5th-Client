@@ -11,6 +11,9 @@ import 'package:highfive/features/entry/data/repositories/live_entry_repository.
 import 'package:highfive/features/entry/data/services/live_entry_service.dart';
 import 'package:highfive/features/entry/presentation/providers/live_entry_providers.dart';
 import 'package:highfive/features/entry/presentation/views/live_concert_entry_view.dart';
+import 'package:highfive/features/lineup/data/repositories/fake_lineup_repository.dart';
+import 'package:highfive/features/lineup/models/lineup.dart';
+import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
 import 'package:highfive/features/performances/data/repositories/concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/dev_mock_concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
@@ -23,9 +26,13 @@ import 'package:highfive/features/performances/presentation/providers/concert_ma
 import 'package:highfive/features/performances/presentation/views/concert_detail_view.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_page_header.dart';
 import 'package:highfive/features/ticketing/data/repositories/live_ticket_page_repository.dart';
+import 'package:highfive/features/ticketing/data/repositories/live_ticket_sales_repository.dart';
 import 'package:highfive/features/ticketing/data/services/live_ticket_page_service.dart';
+import 'package:highfive/features/ticketing/data/services/live_ticket_sales_service.dart';
 import 'package:highfive/features/ticketing/presentation/providers/live_ticket_page_providers.dart';
+import 'package:highfive/features/ticketing/presentation/providers/live_ticket_sales_providers.dart';
 import 'package:highfive/features/ticketing/presentation/views/concert_ticket_tab.dart';
+import 'package:highfive/features/ticketing/presentation/widgets/concert_ticket_create_form.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_tab_list.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
@@ -46,6 +53,17 @@ class _CountingConcertRepository implements ConcertRepository {
   Future<ConcertDetail> fetchDetail(int concertId) {
     calls++;
     return _fake.fetchDetail(concertId);
+  }
+}
+
+class _CountingLineup extends FakeLineupRepository {
+  _CountingLineup(int concertId) : super(concertIds: [concertId]);
+  final requestedConcertIds = <int>[];
+
+  @override
+  Future<Lineup> getLineup(int concertId) {
+    requestedConcertIds.add(concertId);
+    return super.getLineup(concertId);
   }
 }
 
@@ -81,6 +99,8 @@ Future<GoRouter> _pumpRouter(
   ConcertRepository? concerts,
   FakeConcertParticipantsRepository? participants,
   LiveTicketPageRepository? tickets,
+  LiveTicketSalesRepository? ticketSales,
+  FakeLineupRepository? lineup,
   LiveEntryRepository? entry,
   bool usesConcertMock = false,
 }) async {
@@ -104,9 +124,12 @@ Future<GoRouter> _pumpRouter(
         concertParticipantsRepositoryProvider.overrideWithValue(
           participants ?? FakeConcertParticipantsRepository(),
         ),
+        if (lineup != null) lineupRepositoryProvider.overrideWithValue(lineup),
         if (entry != null) liveEntryRepositoryProvider.overrideWithValue(entry),
         if (tickets != null)
           liveTicketPageRepositoryProvider.overrideWithValue(tickets),
+        if (ticketSales != null)
+          liveTicketSalesRepositoryProvider.overrideWithValue(ticketSales),
       ],
       child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
     ),
@@ -181,11 +204,14 @@ void main() {
         isTeamLeader: true,
       ),
       startTime: '19:00:00',
+      endTime: '21:00:00',
     );
+    final lineup = _CountingLineup(sample.concertId);
     await _pumpRouter(
       tester,
       initialLocation: AppRoutes.showOf('${sample.concertId}'),
       concerts: FakeConcertRepository(concerts: [sample]),
+      lineup: lineup,
       tickets: RemoteLiveTicketPageRepository(LiveTicketPageService(dio)),
     );
     expect(http.requests, isEmpty);
@@ -200,10 +226,136 @@ void main() {
     expect(tab.isHostLeader, isTrue);
     expect(tab.performDate, sample.performDate);
     expect(tab.startTime, sample.startTime);
+    expect(tab.concert.posterImageUrl, sample.posterImageUrl);
+    expect(tab.concert.genres, sample.genreLabels);
+    expect(tab.concert.address, sample.address);
+    expect(tab.concert.endTime, sample.endTime);
+    expect(lineup.requestedConcertIds, isEmpty);
+    final result = await tab.loadPreviewBands!();
+    expect(lineup.requestedConcertIds, [sample.concertId]);
+    final source = await FakeLineupRepository(concertIds: [sample.concertId])
+        .getLineup(sample.concertId);
+    expect(
+      result.map((band) => band.name),
+      source.teams.map((team) => team.band.name),
+    );
+    for (final (index, team) in source.teams.indexed) {
+      expect(result[index].order, team.lineupOrder);
+      expect(result[index].memberCount, team.band.memberCount);
+      expect(result[index].setlistPreview, team.setlistPreview);
+      expect(result[index].setlistTotalCount, team.setlistTotalCount);
+    }
     expect(http.requests.map((req) => (req.method, req.path)), [
       ('GET', '/api/v1/concerts/${sample.concertId}/ticket-page'),
     ]);
   });
+
+  for (final recreate in [false, true]) {
+    final flow = recreate ? '재개설' : '신규 개설';
+    testWidgets('직접 들어온 공연에서 티켓 $flow 중 상단·시스템 뒤로는 이전 입력 단계로 간다', (
+      tester,
+    ) async {
+      final sample = FakeConcertRepository.sample.copyWith(
+        myPermissions: const ConcertPermissions(
+          isHostLeader: true,
+          isTeamLeader: true,
+        ),
+        performDate: '2030-12-17',
+        startTime: '19:00:00',
+      );
+      final showPath = AppRoutes.showOf('${sample.concertId}');
+      final http = ConcertHttpAdapter((request) {
+        if (request.method != 'GET' || !request.path.endsWith('/ticket-page')) {
+          throw StateError('단계를 이동할 때 저장 또는 추가 조회를 호출했어요.');
+        }
+        if (!recreate) {
+          return concertResponse(null, status: 404, code: 'TICKET_001');
+        }
+        return concertResponse({
+          'ticketPageId': 3,
+          'slug': 'ticket-test',
+          'status': 'CLOSED',
+          'price': null,
+          'free': true,
+          'salesLimit': 10,
+          'appliedCount': 0,
+          'paidCount': 0,
+          'remainingCount': 10,
+          'canManage': true,
+          'autoClosesAt': '2030-12-17T19:00:00',
+          'cancelDeadline': '2030-12-17T19:00:00',
+        });
+      });
+      final dio = Dio(BaseOptions(baseUrl: 'https://concert.test'))
+        ..httpClientAdapter = http;
+      addTearDown(() => dio.close(force: true));
+      final router = await _pumpRouter(
+        tester,
+        initialLocation: showPath,
+        concerts: FakeConcertRepository(concerts: [sample]),
+        tickets: RemoteLiveTicketPageRepository(LiveTicketPageService(dio)),
+        ticketSales: LiveTicketSalesRepository(LiveTicketSalesService(dio)),
+      );
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      Finder byId(String id) => find.byKey(ValueKey(id));
+      Future<void> enter(String field, String value) async {
+        final target = byId('ticketCreate_$field');
+        await tester.ensureVisible(target);
+        await tester.enterText(target, value);
+        await tester.pump();
+      }
+
+      await tap(
+        find.descendant(
+          of: find.byType(AppTabList),
+          matching: find.text(ConcertPageTab.tickets.label),
+        ),
+      );
+      if (recreate) {
+        await tap(byId('liveTicketSales_recreate'));
+        await tap(byId('liveTicketSales_confirm'));
+      } else {
+        await tap(byId('concertTicket_start'));
+      }
+      final tab = tester.widget<ConcertTicketTab>(
+        find.byType(ConcertTicketTab),
+      );
+      final form = tester.widget<ConcertTicketCreateForm>(
+        find.byType(ConcertTicketCreateForm),
+      );
+      expect(form.concert, same(tab.concert));
+      expect(form.loadPreviewBands, same(tab.loadPreviewBands));
+      await enter('price', '15000');
+      await enter('salesLimit', '20');
+      await enter('bankName', '가상 은행');
+      await enter('accountNumber', '000-000');
+      await enter('accountHolder', '가상 예금주');
+      await tap(byId('ticketCreate_next'));
+      await enter('intro', '입력한 공연 소개');
+      await tap(byId('ticketCreate_next'));
+      expect(byId('ticketCreate_contactPhone'), findsOneWidget);
+
+      await tap(_backButton);
+      expect(router.state.matchedLocation, showPath);
+      expect(byId('ticketCreate_intro'), findsOneWidget);
+      expect(find.text('입력한 공연 소개'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(router.state.matchedLocation, showPath);
+      expect(find.byKey(_homeKey), findsNothing);
+      expect(byId('ticketCreate_price'), findsOneWidget);
+      expect(find.text('15000'), findsOneWidget);
+      expect(find.text('000-000'), findsOneWidget);
+      expect(http.requests.map((request) => request.method), ['GET']);
+    });
+  }
 
   testWidgets('티켓에서 현장 입장을 열고 권한이 거절되면 스캔을 숨기며 돌아올 때 티켓을 다시 조회한다', (
     tester,

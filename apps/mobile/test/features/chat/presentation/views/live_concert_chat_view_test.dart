@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/features/chat/data/repositories/remote_chat_repository.dart';
 import 'package:highfive/features/chat/data/services/chat_service.dart';
+import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/chat/presentation/views/concert_chat_room_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
@@ -48,6 +49,7 @@ Future<FakeChatSocket> _mount(
   WidgetTester tester,
   ChatApiStub api, {
   bool participants = false,
+  Future<List<ChatActor>> Function(int)? loadMembers,
   String? viewerUserId,
   VoidCallback? onBack,
 }) async {
@@ -64,7 +66,11 @@ Future<FakeChatSocket> _mount(
   addTearDown(repository.dispose);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [chatRepositoryProvider.overrideWithValue(repository)],
+      overrides: [
+        chatRepositoryProvider.overrideWithValue(repository),
+        if (loadMembers != null)
+          chatBandMembersLoaderProvider.overrideWithValue(loadMembers),
+      ],
       child: MaterialApp(
         theme: AppTheme.light,
         home: ConcertChatRoomView(
@@ -192,6 +198,51 @@ void main() {
     );
   }
 
+  testWidgets('팀원 조회가 일부 실패해도 성공한 명단을 유지하고 재시도 뒤 겸임자는 한 명으로 센다', (
+    tester,
+  ) async {
+    final api = ChatApiStub()
+      ..reply(_detail, _concert())
+      ..reply(_history, chatPageJson([]));
+    final calls = <int, int>{};
+    await _mount(
+      tester,
+      api,
+      participants: true,
+      loadMembers: (bandId) async {
+        calls[bandId] = (calls[bandId] ?? 0) + 1;
+        if (bandId == 2 && calls[bandId] == 1) {
+          throw StateError('테스트용 조회 실패');
+        }
+        if (bandId == 8) return const [];
+        return [
+          ChatActor(
+            id: '41',
+            teamId: '$bandId',
+            name: '겸임 팀원',
+            role: ChatRole.member,
+          ),
+          if (bandId == 5)
+            const ChatActor(
+              id: '42',
+              teamId: '5',
+              name: '새벽 대표',
+              role: ChatRole.leader,
+            ),
+        ];
+      },
+    );
+    expect(find.text('새벽 대표'), findsOneWidget);
+    expect(find.text('참여자 2명'), findsNothing);
+    final retry = find.byKey(const ValueKey('concert_participants_retry_2'));
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(find.text('참여자 2명'), findsOneWidget);
+    expect(find.text('겸임 팀원'), findsNWidgets(2));
+    expect(calls, {5: 1, 2: 2, 8: 1});
+  });
+
   testWidgets('참여 패널에는 서버가 보낸 팀이 라인업 순서대로 나오고 가상의 개인은 없다', (tester) async {
     final api = ChatApiStub()
       ..reply(_detail, _concert())
@@ -290,8 +341,17 @@ void main() {
     expect(find.byKey(const ValueKey('chat_room_menu_alerts')), findsOneWidget);
     expect(find.byKey(const ValueKey('chat_room_menu_block')), findsNothing);
     expect(find.byKey(const ValueKey('chat_room_menu_leave')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('chat_room_menu_close')));
+    expect(find.byKey(const ValueKey('chat_room_menu_close')), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('chat_room_menu_report')),
+        matching: find.byType(TextButton),
+      ),
+      findsOneWidget,
+    );
+    await tester.tapAt(tester.getCenter(find.byType(ChatTopBar)));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat_room_menu_report')), findsNothing);
     expect(find.byType(ChatTopBar), findsOneWidget);
   });
 

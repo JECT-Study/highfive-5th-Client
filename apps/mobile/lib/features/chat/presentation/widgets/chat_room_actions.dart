@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_icon.dart';
@@ -22,6 +23,7 @@ Future<void> showChatRoomActions(
   required bool Function() isSameRoom,
   required VoidCallback onLeave,
 }) async {
+  final concert = room.kind == ChatRoomKind.performance;
   final route = ModalRoute.of(context);
   final repository = ref.read(chatRepositoryProvider);
   if (repository == null) return;
@@ -55,11 +57,12 @@ Future<void> showChatRoomActions(
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppSpacing.x2_5,
+            spacing: concert ? 0 : AppSpacing.x2_5,
             children: [
               if (current != null) ...[
-                AppListRow(
+                _RoomActionRow(
                   key: const ValueKey('chat_room_menu_alerts'),
+                  concert: concert,
                   title: alerts.hasError
                       ? '알림 설정 다시 불러오기'
                       : muted == true
@@ -68,15 +71,15 @@ Future<void> showChatRoomActions(
                   leading: AppIcon(
                     muted == true ? AppIcons.bell : AppIcons.bellSlash,
                   ),
-                  enabled: alerts.hasError || muted != null,
                   onTap: alerts.hasError
                       ? () => ref.invalidate(chatRoomAlertsProvider)
                       : muted == null
                       ? null
                       : () => pick(muted ? _Action.unmute : _Action.mute),
                 ),
-                AppListRow(
+                _RoomActionRow(
                   key: const ValueKey('chat_room_menu_report'),
+                  concert: concert,
                   title: '메일로 신고하기',
                   leading: const AppIcon(AppIcons.report),
                   onTap: () => pick(_Action.report),
@@ -89,21 +92,23 @@ Future<void> showChatRoomActions(
                     enabled: false,
                   ),
                 if (current.access.canLeave)
-                  AppListRow(
+                  _RoomActionRow(
                     key: const ValueKey('chat_room_menu_leave'),
+                    concert: concert,
                     title: '채팅방 나가기',
                     leading: const AppIcon(AppIcons.trashBin),
                     destructive: true,
                     onTap: () => pick(_Action.leave),
                   ),
               ],
-              AppButton(
-                key: const ValueKey('chat_room_menu_close'),
-                label: '닫기',
-                variant: AppButtonVariant.weak,
-                onRaisedSurface: true,
-                onPressed: () => Navigator.pop(context),
-              ),
+              if (!concert || current == null)
+                AppButton(
+                  key: const ValueKey('chat_room_menu_close'),
+                  label: '닫기',
+                  variant: AppButtonVariant.weak,
+                  onRaisedSurface: true,
+                  onPressed: () => Navigator.pop(context),
+                ),
             ],
           );
         },
@@ -137,5 +142,57 @@ Future<void> showChatRoomActions(
       await composeChatReport(context, room: latest, isCurrentRoom: stillHere);
     case _Action.leave:
       if (latest.access.canLeave) onLeave();
+  }
+}
+
+/// 문의방은 아이콘 행, 공연방은 Figma 2543:31165의 텍스트 행과 구분선을 쓴다.
+class _RoomActionRow extends StatelessWidget {
+  const _RoomActionRow({
+    super.key,
+    required this.title,
+    required this.leading,
+    required this.concert,
+    required this.onTap,
+    this.destructive = false,
+  });
+
+  final String title;
+  final Widget leading;
+  final bool concert;
+  final VoidCallback? onTap;
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!concert) {
+      return AppListRow(
+        title: title,
+        leading: leading,
+        enabled: onTap != null,
+        onTap: onTap,
+        destructive: destructive,
+      );
+    }
+    final colors = context.colors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: colors.lineNeutral)),
+      ),
+      child: TextButton(
+        onPressed: onTap,
+        style: TextButton.styleFrom(
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x1),
+          minimumSize: const Size(0, kMinInteractiveDimension),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          foregroundColor: destructive
+              ? colors.statusDestructive
+              : colors.labelNormal,
+          disabledForegroundColor: colors.labelAlternative,
+          textStyle: context.textStyles.body1Regular,
+        ),
+        child: Text(title),
+      ),
+    );
   }
 }

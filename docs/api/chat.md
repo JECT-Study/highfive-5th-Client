@@ -11,7 +11,7 @@
 | 공연 채팅 | `CONCERT`, `concertId` 있음 | 주최 팀을 포함한 참여 팀 전체. `recruitPostId`, `targetBand`, `inquirerBand`, `inquiryStatus`는 null입니다. |
 
 - 참여 밴드 멤버는 방을 볼 수 있고 메시지는 각 밴드의 현재 대표자만 보낼 수 있습니다. `myBandIds`는 내 소속 밴드를 뜻합니다. 전송·참가 결정 권한은 상세의 `canWrite`·`canAnswer`로 확인합니다.
-- 방 상세의 `participantBands`는 문의방의 양쪽 밴드 또는 공연 라인업 순서의 참여 밴드를 담습니다. 개별 팀원 이름·인원은 이 응답에서 제공하지 않습니다.
+- 방 상세의 `participantBands`는 문의방의 양쪽 밴드 또는 공연 라인업 순서의 참여 밴드를 담습니다. 개별 팀원 이름·인원은 이 응답에서 제공하지 않습니다. 공연방 참여자 패널을 열면 참여 팀 각각의 `GET /api/v1/bands/{bandId}`에서 현재 멤버의 닉네임과 대표자 여부를 조회합니다. 모든 팀의 명단을 받은 뒤 사용자 ID 기준의 고유 인원을 표시합니다. 일부 팀의 조회에 실패하면 그 팀만 다시 시도할 수 있습니다.
 - 모든 REST 응답은 기존과 같은 `ApiResponse` 형식(`status`, `code`, `message`, `data`)입니다.
 
 ## REST API
@@ -194,7 +194,7 @@ client.activate();
 | `CONCERT_001` | `concertMissing` | 공연이 삭제되어 수락할 수 없다고 안내 |
 | `AUTH_005` | `forbidden` | 권한 없음 안내 |
 | `AUTH_001`·`AUTH_003`·`AUTH_004` | `sessionEnded` | 세션 종료 안내 (로그아웃은 `SessionExpiry`가 한다) |
-| `COMMON_004` | `invalidInput` | 메시지 길이 안내. 빈 메시지·1000자 초과는 보내기 전에 앱이 막는다 |
+| `COMMON_004` | `invalidInput` | 공통 입력 오류 안내. 앱이 전송 전에 직접 확인한 빈 메시지·1000자 초과는 각각 별도 안내 |
 | 연결 실패·시간 초과 | `offline` | 인터넷 연결 안내와 다시 시도 |
 | 그 밖 | (원래 오류) | 일반 안내와 다시 시도 |
 

@@ -66,6 +66,40 @@ List<ShowHeaderInfoRow> _rows(WidgetTester tester) => tester
     .toList();
 
 void main() {
+  testWidgets('종료된 공연에는 모집·수정 대신 실제 참여 팀 수와 읽기 전용 기록을 보인다', (tester) async {
+    final sample = FakeConcertRepository.sample;
+    await _pump(
+      tester,
+      sample.copyWith(
+        status: ConcertStatus.ended,
+        myPermissions: const ConcertPermissions(
+          isHostLeader: true,
+          isTeamLeader: true,
+        ),
+      ),
+      onStartRecruitPost: () {},
+      onManageRecruitPost: () {},
+    );
+    final card = find.byKey(const ValueKey('concertInfo_ended'));
+    expect(card, findsOneWidget);
+    expect(
+      find.descendant(of: card, matching: find.textContaining('2팀 참여')),
+      findsOneWidget,
+    );
+    expect(find.byType(ShowProgressCard), findsNothing);
+    expect(
+      find.byKey(const ValueKey('concert_participantsEdit')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('concert_delete')), findsNothing);
+    expect(
+      tester
+          .widgetList<ShowTeamAvatar>(find.byType(ShowTeamAvatar))
+          .where((avatar) => avatar.recruiting),
+      isEmpty,
+    );
+  });
+
   testWidgets('정해진 날짜·시작과 종료 시각·장소를 화면 값으로 옮긴다', (tester) async {
     await _pump(
       tester,
@@ -156,10 +190,6 @@ void main() {
     expect(activeLabels, hasLength(1));
 
     for (final (detail, stage) in [
-      (
-        FakeConcertRepository.sample.copyWith(status: ConcertStatus.ended),
-        ShowProgressStage.showDay,
-      ),
       (
         FakeConcertRepository.sample.copyWith(
           recruitment: FakeConcertRepository.sample.recruitment!.copyWith(

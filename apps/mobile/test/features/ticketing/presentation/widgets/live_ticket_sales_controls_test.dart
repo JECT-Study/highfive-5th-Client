@@ -245,7 +245,6 @@ void main() {
       'bankName': '테스트 은행',
       'accountNumber': '000-0000',
       'accountHolder': '테스트 예금주',
-      'contactLink': 'https://example.com/contact',
     };
     for (final entry in fields.entries) {
       final input = find.descendant(
@@ -255,11 +254,21 @@ void main() {
       await tester.ensureVisible(input);
       await tester.enterText(input, entry.value);
     }
-    FocusManager.instance.primaryFocus?.unfocus();
-    await tester.pumpAndSettle();
+    Future<void> next() async {
+      await tester.ensureVisible(field('next'));
+      await tester.tap(field('next'));
+      await tester.pumpAndSettle();
+    }
+
+    await next();
+    await next();
+    await tester.ensureVisible(field('contactLink'));
+    await tester.enterText(field('contactLink'), 'https://example.com/contact');
     await tester.ensureVisible(field('policy'));
     await tester.tap(field('policy'));
     await tester.pump();
+    await next();
+    expect(sales.drafts, isEmpty);
     pages.page = _page(status: TicketSalesStatus.paused);
     await tester.ensureVisible(field('submit'));
     await tester.tap(field('submit'));

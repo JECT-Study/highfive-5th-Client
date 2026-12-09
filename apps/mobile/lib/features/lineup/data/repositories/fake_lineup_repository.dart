@@ -151,6 +151,14 @@ class FakeLineupRepository implements LineupRepository {
           song.trackId == null &&
               song.artist == null &&
               song.albumImageUrl == null,
+        SongType.manual =>
+          song.trackId == null &&
+              song.albumImageUrl == null &&
+              song.externalUrl == null &&
+              (song.artist == null ||
+                  song.artist!.trim().isNotEmpty &&
+                      song.artist!.runes.length <= 30) &&
+              song.songTitle.runes.length <= 50,
         SongType.searched =>
           song.trackId != null &&
               song.trackId!.trim().isNotEmpty &&

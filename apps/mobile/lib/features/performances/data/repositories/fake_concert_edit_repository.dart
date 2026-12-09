@@ -2,6 +2,7 @@ import '../../../../core/error/app_exception.dart';
 import '../../models/concert_detail.dart';
 import '../../models/concert_edit_failure.dart';
 import '../../models/concert_edit_form.dart';
+import '../../models/concert_status.dart';
 import '../../models/concert_update.dart';
 import 'concert_edit_repository.dart';
 import 'fake_concert_repository.dart';
@@ -44,6 +45,9 @@ class FakeConcertEditRepository extends FakeConcertRepository
     ConcertDetail current,
     ConcertUpdate update,
   ) {
+    if (current.status == ConcertStatus.ended) {
+      throw const ConcertEditFailure(ConcertEditFailureReason.ended);
+    }
     if (update.version != current.version) {
       throw const ConcertEditFailure(ConcertEditFailureReason.conflict);
     }

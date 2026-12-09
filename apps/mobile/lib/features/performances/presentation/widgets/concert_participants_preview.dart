@@ -24,11 +24,13 @@ class ConcertParticipantsPreview extends ConsumerStatefulWidget {
     super.key,
     required this.concertId,
     this.recruitTeamCount,
+    this.readOnly = false,
     this.onBandTap,
     this.recruiting = false,
   });
 
   final int concertId;
+  final bool readOnly;
   final int? recruitTeamCount;
   final ValueChanged<int>? onBandTap;
   final bool recruiting;
@@ -60,7 +62,8 @@ class _ConcertParticipantsPreviewState
         .watch(concertDetailProvider(widget.concertId))
         .asData
         ?.value;
-    final canManage = detail != null && ConcertAccess(detail).canManage;
+    final canManage =
+        !widget.readOnly && detail != null && ConcertAccess(detail).canManage;
     final command = ref.watch(
       concertManagementViewModelProvider(widget.concertId),
     );
@@ -90,15 +93,19 @@ class _ConcertParticipantsPreviewState
     } else {
       final recruitCount = widget.recruitTeamCount;
       final serverSlots = participants.value?.emptySlotCount;
-      final openSlots =
-          serverSlots ??
-          (recruitCount == null
-              ? 0
-              : math.max(
-                  0,
-                  recruitCount - teams.where((team) => !team.isHost).length,
-                ));
-      if (serverSlots != null || recruitCount != null) {
+      final openSlots = widget.readOnly
+          ? 0
+          : serverSlots ??
+                (recruitCount == null
+                    ? 0
+                    : math.max(
+                        0,
+                        recruitCount -
+                            teams.where((team) => !team.isHost).length,
+                      ));
+      if (widget.readOnly) {
+        summary = '총 ${teams.length}팀';
+      } else if (serverSlots != null || recruitCount != null) {
         // 모집 목표에는 주최 팀이 포함되지 않는다. 삭제된 밴드도 서버의 차지한 자리 수에는 포함된다.
         final total = recruitCount == null
             ? teams.length + openSlots

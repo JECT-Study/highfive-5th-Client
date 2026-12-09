@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_colors.dart';
+import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/utils/date_format.dart';
@@ -11,6 +13,7 @@ import '../../models/concert_access.dart';
 import '../../models/concert_detail.dart';
 import '../../models/concert_status.dart';
 import '../../models/recruitment_status.dart';
+import '../providers/concert_participants_providers.dart';
 import 'concert_participants_preview.dart';
 import 'concert_recruitment_overview.dart';
 import 'concert_section.dart';
@@ -53,11 +56,21 @@ class ConcertInfoTab extends StatelessWidget {
     final date = formatLocalDate(detail.performDate);
     final time = _timeRange(detail.startTime, detail.endTime);
     final place = detail.place;
+    final ended = detail.status == ConcertStatus.ended;
     final onStartRecruitPost = this.onStartRecruitPost;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (detail.recruitment case final recruitment?)
+        if (ended)
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.x5),
+            child: _EndedConcertCard(
+              concertId: detail.concertId,
+              date: date,
+              time: time,
+            ),
+          )
+        else if (detail.recruitment case final recruitment?)
           Padding(
             padding: const EdgeInsets.all(AppSpacing.x5),
             child: ConcertRecruitmentOverview(
@@ -71,9 +84,7 @@ class ConcertInfoTab extends StatelessWidget {
             ),
           )
         // 공연당 공고는 하나. 공고를 쓸 수 있는지는 서버가 최종 판단한다 (RECRUIT_002·006, AUTH_005).
-        else if (onStartRecruitPost != null &&
-            ConcertAccess(detail).canManage &&
-            detail.status != ConcertStatus.ended)
+        else if (onStartRecruitPost != null && ConcertAccess(detail).canManage)
           Padding(
             padding: const EdgeInsets.all(AppSpacing.x5),
             // Figma `정보탭_팀 모집 전` 1372:3929.
@@ -129,6 +140,7 @@ class ConcertInfoTab extends StatelessWidget {
         ConcertParticipantsPreview(
           concertId: detail.concertId,
           recruitTeamCount: detail.recruitTeamCount,
+          readOnly: ended,
           recruiting:
               (detail.status == ConcertStatus.recruiting ||
                   detail.status == ConcertStatus.preparing) &&
@@ -145,11 +157,70 @@ class ConcertInfoTab extends StatelessWidget {
               variant: AppButtonVariant.weak,
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.all(AppSpacing.x5),
-          child: ConcertDeleteButton(concertId: detail.concertId),
-        ),
+        if (!ended)
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.x5),
+            child: ConcertDeleteButton(concertId: detail.concertId),
+          ),
       ],
+    );
+  }
+}
+
+class _EndedConcertCard extends ConsumerWidget {
+  const _EndedConcertCard({
+    required this.concertId,
+    required this.date,
+    required this.time,
+  });
+
+  final int concertId;
+  final String? date;
+  final String? time;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final teams = ref
+        .watch(concertParticipantsProvider(concertId))
+        .asData
+        ?.value
+        .teams;
+    final dateTime = [?date, ?time].join(' ');
+    final summary = [
+      if (dateTime.isNotEmpty) dateTime,
+      if (teams != null) '${teams.length}팀 참여',
+    ].join(' · ');
+    return Container(
+      key: const ValueKey('concertInfo_ended'),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.x3_5 + AppSpacing.x2,
+        vertical: AppSpacing.x5,
+      ),
+      decoration: BoxDecoration(
+        color: context.colors.raisedSurface,
+        borderRadius: BorderRadius.circular(AppRadius.xxl),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: AppSpacing.x2,
+        children: [
+          Text(
+            '공연이 끝났어요',
+            style: context.textStyles.title2Bold.copyWith(
+              color: context.colors.labelNormal,
+            ),
+          ),
+          Text(
+            [
+              if (summary.isNotEmpty) summary,
+              '지난 공연은 정보를 수정할 수 없어요. 기록으로 남아요.',
+            ].join('\n'),
+            style: context.textStyles.body1Regular.copyWith(
+              color: context.colors.labelNeutral,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

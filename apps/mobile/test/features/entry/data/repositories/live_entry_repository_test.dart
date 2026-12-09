@@ -51,7 +51,7 @@ void main() {
     expect(result.overLimit, isTrue);
   });
 
-  test('입금자명 일부로 기기에서만 검색하고 동명이인은 신청별로 구분한다', () async {
+  test('입금자명 또는 예매자 이름 일부로 기기에서 검색하고 신청별로 구분한다', () async {
     const keyword = '검색용 입금자';
     response = concertResponse({
       'bookings': [
@@ -87,15 +87,41 @@ void main() {
     );
     expect(http.requests.single.uri.query, isEmpty);
     expect(http.bodies.single, isNull);
-    expect(guests.map((guest) => guest.bookingId), [31, 42, 50]);
-    expect(guests.map((guest) => guest.phoneLast4), ['5379', '4268', '5379']);
+    expect(guests.map((guest) => guest.bookingId), [31, 42, 50, 55]);
+    expect(guests.map((guest) => guest.phoneLast4), [
+      '5379',
+      '4268',
+      '5379',
+      '5379',
+    ]);
     expect(guests.first.remainingCount, 2);
     expect(guests.first.depositorName, keyword);
     expect(guests.first.invitedBandName, isNull);
-    expect(guests.map((guest) => guest.canEnter), [true, false, false]);
+    expect(guests.map((guest) => guest.canEnter), [true, false, false, true]);
     expect(logs.join(), isNot(contains(keyword)));
     expect(logs.join(), isNot(contains('5379')));
   });
+
+  for (final (description, query, expectedIds) in [
+    ('끝 4자리가 같은 신청은 각각 보여 준다', ' 0031 ', [31, 42]),
+    ('끝 4자리의 일부만 입력하면 전화번호로 찾지 않는다', '031', <int>[]),
+    ('전체 전화번호로는 찾지 않는다', '01000000031', <int>[]),
+  ]) {
+    test(description, () async {
+      response = concertResponse({
+        'bookings': [
+          {..._guest, 'phoneLast4': '0031'},
+          {..._guest, 'bookingId': 42, 'phoneLast4': '0031'},
+          {..._guest, 'bookingId': 50, 'phoneLast4': '1031'},
+        ],
+      });
+      final matches = await repository.search(17, query);
+      expect(matches.map((guest) => guest.bookingId), expectedIds);
+      expect(http.requests.single.uri.query, isEmpty);
+      expect(http.bodies.single, isNull);
+      expect(logs.join(), isNot(contains(query.trim())));
+    });
+  }
 
   test('빈 검색어로는 명단을 요청하지 않는다', () async {
     expect(await repository.search(17, '  '), isEmpty);

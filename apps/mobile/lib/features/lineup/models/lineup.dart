@@ -2,7 +2,8 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'lineup.freezed.dart';
 
-enum SongType { original, searched }
+/// [manual]은 음원 검색 ID가 없는 일반 곡이다. 현재는 합성 공연에서만 저장한다.
+enum SongType { original, searched, manual }
 
 @freezed
 abstract class Lineup with _$Lineup {

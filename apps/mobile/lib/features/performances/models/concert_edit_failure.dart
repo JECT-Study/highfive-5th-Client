@@ -12,6 +12,9 @@ enum ConcertEditFailureReason {
   /// 공연이 없거나 삭제됐다 (`CONCERT_001`).
   missing,
 
+  /// 공연이 종료되어 공연 정보가 읽기 전용이다.
+  ended,
+
   /// 참여 팀 멤버가 아니다 (`AUTH_005`).
   forbidden,
 

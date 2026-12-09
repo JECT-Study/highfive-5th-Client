@@ -144,7 +144,17 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
           // Figma 1332:4123: 투명 경로 위에서 방을 dim 처리하고 오른쪽 패널만 그린다.
           return Align(
             alignment: Alignment.centerRight,
-            child: ConcertChatParticipants(room: room, onClose: widget.onBack),
+            child: ConcertChatParticipants(
+              room: room,
+              onClose: widget.onBack,
+              membersByTeam: {
+                if (room.participants.isEmpty &&
+                    ref.watch(chatBandMembersLoaderProvider) != null)
+                  for (final team in room.teams)
+                    team.id: ref.watch(chatBandMembersProvider(team.id)),
+              },
+              onRetryTeam: (id) => ref.invalidate(chatBandMembersProvider(id)),
+            ),
           );
         }
         final history = ref.watch(chatHistoryProvider(room.id));

@@ -226,7 +226,9 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
               LiveEntryGuestSearch(state: state, vm: vm, busy: busy),
             ] else ...[
               const SizedBox(height: AppSpacing.x4),
-              const AppNotice(message: '이 계정은 이름 검색 권한이 없어요. 관객의 QR로 입장해 주세요.'),
+              const AppNotice(
+                message: '이 계정은 관객 명단을 검색할 권한이 없어요. 관객의 QR로 입장해 주세요.',
+              ),
             ],
           ],
         ),
