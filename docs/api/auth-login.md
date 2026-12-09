@@ -3,7 +3,7 @@
 `POST /api/v1/auth/login/{provider}`
 
 - dev 서버: `https://dev-api.highfive-app.link` (Swagger `/swagger-ui/index.html`). DB는 개발 중 초기화될 수 있다.
-- 애플은 서버가 아직 지원하지 않는다 (Apple Developer 설정 전).
+- 애플은 iOS에서만 쓴다 (Android 로그인 화면에는 버튼이 없다).
 
 BE 명세를 앱에서 쓰는 부분만 옮겼다. 명세가 바뀌면 이 파일과 `features/auth/data/dto/login_response_dto.dart`를 같이 고친다.
 
@@ -18,9 +18,11 @@ BE 명세를 앱에서 쓰는 부분만 옮겼다. 명세가 바뀌면 이 파�
 | Header | Content-Type | `application/json` |
 | Path | provider | `kakao` / `google` / `apple` (소문자) |
 | Body | token | 카카오: ID 토큰 (OpenID Connect) / 구글: ID 토큰 / 애플: identityToken (`@NotBlank`) |
+| Body | authorizationCode | 애플만, 선택 (최대 1000자). 서버가 애플 refresh token으로 바꿔 저장했다가 탈퇴 때 폐기한다. 카카오·구글은 보내지 않는다 |
 
 ```json
 { "token": "소셜 SDK에서 받은 토큰" }
+{ "token": "애플 identityToken", "authorizationCode": "애플 인가 코드" }
 ```
 
 ## 응답 (200)
@@ -68,4 +70,5 @@ BE 명세를 앱에서 쓰는 부분만 옮겼다. 명세가 바뀌면 이 파�
 - 서버는 `refresh:{userId}`를 덮어쓰므로 새 기기에서 로그인하면 이전 기기의 로그인이 끊긴다 (동시 로그인 불가).
 - `nextStep`에 따라 화면을 옮긴다. `TERMS`면 로그인 화면에 약관 동의 시트를 띄운다 (docs/api/terms.md). 프로필·밴드 시작 화면이 생기기 전까지 나머지는 홈으로 간다. `nextStep`은 토큰과 함께 secure storage에 저장한다.
 - 구글은 SDK에 서버용(웹) 클라이언트 ID를 `serverClientId`로 넣어야 서버 검증을 통과한다 (`env.dart` `googleServerClientId`).
+- 애플은 `sign_in_with_apple`로 identityToken과 authorizationCode를 받는다 (`AppleAuthService`). 이메일·이름은 서버가 쓰지 않아 요청하지 않는다. iOS `Runner.entitlements`·`RunnerRelease.entitlements`에 Sign in with Apple capability가 있어야 하고, App ID(dev·prod)에도 켜져 있어야 한다 (release 프로파일은 [ci-cd.md](../ci-cd.md)).
 - 이후 요청은 `Authorization: Bearer {accessToken}`. `AUTH_002`(액세스 토큰 만료)일 때만 `POST /api/v1/auth/refresh` 후 원래 요청을 다시 보낸다. 재발급하면 리프레시 토큰도 바뀌므로 새 값으로 저장한다. `AUTH_004`면 로그인 화면으로 (다른 기기 로그인 포함). 재발급은 `core/network/auth_interceptor.dart`가 한다. 로그아웃은 `POST /api/v1/auth/logout` (Bearer, 본문 없음)이고, 응답과 관계없이 앱의 토큰을 지운다 (`SessionViewModel.logout`). 서버 오류로 세션이 끝날 때는 서버에 알리지 않고 지우기만 한다 (`signOut`). 소셜 SDK 로그아웃은 하지 않는다 (선택 사항).
