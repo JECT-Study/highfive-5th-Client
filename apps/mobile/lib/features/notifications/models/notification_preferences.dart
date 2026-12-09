@@ -1,21 +1,26 @@
-// 명세 없음: 알림 설정 API가 아직 없어 이 기기에만 저장하는 앱 모델.
-// 서버가 받으면 푸시를 보낼지 말지를 서버가 최종 판단한다.
-
-/// 설정 화면의 종류별 알림 토글 (설정 > 알림).
+/// 설정 화면의 종류별 알림 토글 (설정 > 알림). 서버 설정 4개와 하나씩 맞는다.
 enum NotificationTopic {
+  /// 서버 `chatEnabled`: 채팅 메시지·문의.
   chat('채팅 메세지'),
+
+  /// 서버 `inviteEnabled`: 초대와 합류·대표자 위임·계좌 주인 지정.
   invitation('초대 및 합류'),
+
+  /// 서버 `concertEnabled`: 공연 정보 수정·공지·일정.
   concert('공연 일정 및 공지'),
+
+  /// 서버 `ticketEnabled`: 티켓 취소·환불.
   payment('입금 확인 / 환불 요청');
 
   const NotificationTopic(this.label);
   final String label;
 }
 
-/// 설정 > 알림의 값. 처음 설치하면 모두 켜져 있다.
+/// 설정 > 알림의 서버 값 (`/api/v1/users/me/notification-settings`). 가입하면 모두 켜져 있다.
+///
+/// 서버는 푸시 발송만 막고, 알림 화면에는 그대로 쌓인다.
 class NotificationPreferences {
   const NotificationPreferences({
-    this.pushEnabled = true,
     this.topics = const {
       NotificationTopic.chat: true,
       NotificationTopic.invitation: true,
@@ -24,20 +29,33 @@ class NotificationPreferences {
     },
   });
 
-  /// "푸시 알림 받기". 끄면 종류별 토글은 바꿀 수 없고 앱 안 알림 화면에만 쌓인다.
-  final bool pushEnabled;
+  /// 모두 [enabled]인 값. "푸시 알림 받기"를 끄면 모두 끈다.
+  NotificationPreferences.all({required bool enabled})
+    : topics = Map.unmodifiable({
+        for (final topic in NotificationTopic.values) topic: enabled,
+      });
+
   final Map<NotificationTopic, bool> topics;
 
   bool isOn(NotificationTopic topic) => topics[topic] ?? true;
 
+  /// "푸시 알림 받기"는 서버에 따로 없고, 하나라도 켜져 있으면 켜진 것으로 보인다.
+  bool get anyOn => NotificationTopic.values.any(isOn);
+
   NotificationPreferences copyWith({
-    bool? pushEnabled,
-    NotificationTopic? topic,
-    bool? topicEnabled,
+    required NotificationTopic topic,
+    required bool enabled,
   }) => NotificationPreferences(
-    pushEnabled: pushEnabled ?? this.pushEnabled,
-    topics: topic == null || topicEnabled == null
-        ? topics
-        : Map.unmodifiable({...topics, topic: topicEnabled}),
+    topics: Map.unmodifiable({...topics, topic: enabled}),
   );
+
+  @override
+  bool operator ==(Object other) =>
+      other is NotificationPreferences &&
+      NotificationTopic.values.every(
+        (topic) => isOn(topic) == other.isOn(topic),
+      );
+
+  @override
+  int get hashCode => Object.hashAll(NotificationTopic.values.map(isOn));
 }

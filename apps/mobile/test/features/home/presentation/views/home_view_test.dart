@@ -39,6 +39,30 @@ void main() {
     expect(findRecruitments, 1);
   });
 
+  testWidgets('안 읽은 알림이 있을 때만 종에 점을 찍고, 종은 알림 화면을 연다', (tester) async {
+    var opened = 0;
+    Widget home({required bool unread}) => MaterialApp(
+      theme: AppTheme.light,
+      home: HomeView(
+        onCreateConcert: () {},
+        onFindRecruitments: () {},
+        onOpenNotifications: () => opened++,
+        onOpenSettings: () {},
+        hasUnreadNotifications: unread,
+      ),
+    );
+
+    await tester.pumpWidget(home(unread: false));
+    expect(find.byKey(HomeView.unreadDotKey), findsNothing);
+
+    await tester.pumpWidget(home(unread: true));
+    expect(find.byKey(HomeView.unreadDotKey), findsOneWidget);
+    expect(find.byTooltip('알림, 안 읽은 알림 있음'), findsOneWidget);
+
+    await tester.tap(find.byKey(HomeView.notificationsKey));
+    expect(opened, 1);
+  });
+
   testWidgets('좁은 폭(320)에서도 넘치지 않는다', (tester) async {
     usePhoneSize(tester, width: 320, height: 640);
     await tester.pumpWidget(
