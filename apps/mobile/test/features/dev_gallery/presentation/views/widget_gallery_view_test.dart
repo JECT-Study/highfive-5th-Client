@@ -1,14 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:highfive/app/app.dart';
 import 'package:highfive/app/env.dart';
 import 'package:highfive/app/providers.dart';
+import 'package:highfive/app/router.dart';
+import 'package:highfive/app/routes.dart';
 import 'package:highfive/features/dev_gallery/presentation/views/sections/gallery_item.dart';
 import 'package:highfive/features/dev_gallery/presentation/views/sections/qr_gallery_section.dart';
 import 'package:highfive/features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_chip.dart';
+import 'package:highfive/shared/widgets/error_view.dart';
+import 'package:kakao_map_sdk/kakao_map_sdk.dart';
 
 Future<void> _pumpApp(WidgetTester tester, Flavor flavor) async {
   await tester.pumpWidget(
@@ -100,6 +106,51 @@ void main() {
     await _pumpApp(tester, Flavor.prod);
 
     expect(find.byKey(const ValueKey('app_devGalleryEntry')), findsNothing);
+    final scope = ProviderScope.containerOf(
+      tester.element(find.byType(HighfiveApp)),
+    );
+    final routes = scope
+        .read(routerProvider)
+        .configuration
+        .routes
+        .whereType<GoRoute>();
+    expect(
+      routes.map((route) => route.path),
+      isNot(contains(AppRoutes.devVenueMap)),
+    );
+  });
+
+  testWidgets('로그인 전 개발 갤러리에서 지도를 열 때 SDK를 초기화하고 실패 후 재시도한다', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final sdk = ChannelType.sdk.channel;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(sdk, (call) async {
+      calls.add(call);
+      throw PlatformException(code: 'unavailable');
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(sdk, null));
+
+    await _pumpApp(tester, Flavor.dev);
+    await tester.longPress(find.byKey(const ValueKey('app_devGalleryEntry')));
+    await tester.pumpAndSettle();
+    expect(calls, isEmpty);
+    final link = find.byKey(const ValueKey('venue_map_link'));
+    await tester.ensureVisible(link);
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+    expect(calls.single.method, 'initialize');
+    expect(calls.single.arguments, {'appKey': 'test'});
+    final error = find.byType(ErrorView);
+    expect(
+      GoRouterState.of(tester.element(error)).matchedLocation,
+      AppRoutes.devVenueMap,
+    );
+    tester.widget<ErrorView>(error).onAction();
+    await tester.pumpAndSettle();
+    expect(calls, hasLength(2));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(WidgetGalleryView), findsOneWidget);
   });
 
   testWidgets('폴더 칩을 누르면 그 폴더의 컴포넌트만 보여준다', (tester) async {

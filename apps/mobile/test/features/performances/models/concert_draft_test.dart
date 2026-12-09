@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/performances/models/concert_draft.dart';
 import 'package:highfive/features/performances/models/concert_genre.dart';
+import 'package:highfive/features/performances/models/concert_venue.dart';
 
 /// 기기 시각이 오후여도 날짜만 본다.
 final _today = DateTime(2026, 11, 28, 15, 30);
@@ -12,10 +13,12 @@ ConcertDraft _draft({
   int recruitTeamCount = 1,
   DateTime? performDate,
   bool withoutDate = false,
+  ConcertVenue? venue,
   bool rentalFeeUndecided = true,
   String rentalFee = '',
 }) => ConcertDraft(
   title: title,
+  venue: venue,
   genres: genres,
   genreCustomName: genreCustomName,
   recruitTeamCount: recruitTeamCount,
@@ -78,6 +81,28 @@ void main() {
     expect(_errors(_draft(performDate: DateTime(2026, 11, 28))), isEmpty);
   });
 
+  test('장소가 미정이면 허용하고 선택한 결과의 장소명과 주소 길이를 검증한다', () {
+    Map<ConcertDraftField, ConcertDraftError> validate(
+      String name,
+      String address,
+    ) => _errors(
+      _draft(
+        venue: ConcertVenue(name: name, address: address),
+      ),
+    );
+    expect(_errors(_draft()), isEmpty);
+    expect(validate('가' * 100, '나' * 200), isEmpty);
+    expect(validate('가', ''), isEmpty);
+    expect(validate(' ', ''), {
+      ConcertDraftField.venue: ConcertDraftError.missing,
+    });
+    for (final (name, address) in [('가' * 101, ''), ('가', '나' * 201)]) {
+      expect(validate(name, address), {
+        ConcertDraftField.venue: ConcertDraftError.tooLong,
+      });
+    }
+  });
+
   test('대관비가 미정이 아니면 0 이상 2,147,483,647 이하 숫자여야 한다', () {
     Map<ConcertDraftField, ConcertDraftError> fee(String text) =>
         _errors(_draft(rentalFeeUndecided: false, rentalFee: text));
@@ -122,6 +147,7 @@ void main() {
           genres: const {},
           recruitTeamCount: 0,
           withoutDate: true,
+          venue: const ConcertVenue(name: '', address: ''),
           rentalFeeUndecided: false,
         ),
       ).keys,

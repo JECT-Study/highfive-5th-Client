@@ -4,7 +4,7 @@ part 'concert_create_dto.g.dart';
 
 /// `POST /api/v1/concerts` 요청 본문 (docs/api/concert-create.md, Swagger `ConcertCreateRequest`).
 ///
-/// 시작·종료 시간, 장소·주소·지역, 포스터는 보내지 않는다. 서버는 빠진 값을 미정(null)으로 저장한다.
+/// 선택한 장소명과 주소만 보낸다. 장소가 미정이면 두 필드를 생략한다.
 @JsonSerializable(createFactory: false)
 class ConcertCreateRequestDto {
   const ConcertCreateRequestDto({
@@ -14,6 +14,8 @@ class ConcertCreateRequestDto {
     required this.genreCustomName,
     required this.recruitTeamCount,
     required this.performDate,
+    this.place,
+    this.address,
     required this.rentalFee,
   });
 
@@ -32,6 +34,12 @@ class ConcertCreateRequestDto {
 
   /// `yyyy-MM-dd`.
   final String performDate;
+
+  @JsonKey(includeIfNull: false)
+  final String? place;
+
+  @JsonKey(includeIfNull: false)
+  final String? address;
 
   /// 전체 대관비(원). 미정이면 null을 보낸다.
   final int? rentalFee;

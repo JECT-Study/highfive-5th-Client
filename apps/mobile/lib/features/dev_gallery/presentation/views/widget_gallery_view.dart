@@ -40,6 +40,7 @@ class WidgetGalleryView extends StatefulWidget {
     this.initialFolder,
     this.onOpenEntry,
     this.onOpenHome,
+    this.onOpenVenueMap,
   });
 
   /// 처음 보여 줄 폴더 이름(`message`, `show` …, 범용은 `generic`). 없거나 모르는 이름이면 전체.
@@ -47,6 +48,7 @@ class WidgetGalleryView extends StatefulWidget {
   final String? initialFolder;
   final VoidCallback? onOpenEntry;
   final VoidCallback? onOpenHome;
+  final VoidCallback? onOpenVenueMap;
 
   @override
   State<WidgetGalleryView> createState() => _WidgetGalleryViewState();
@@ -123,6 +125,15 @@ class _WidgetGalleryViewState extends State<WidgetGalleryView> {
                 key: const ValueKey('entry_demo_link'),
                 label: 'DEV · 합성 입장 흐름',
                 onPressed: onOpenEntry,
+              ),
+            ),
+          if (widget.onOpenVenueMap case final onOpenVenueMap?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.x4),
+              child: AppButton(
+                key: const ValueKey('venue_map_link'),
+                label: 'DEV · 공연장 지도',
+                onPressed: onOpenVenueMap,
               ),
             ),
           SingleChildScrollView(

@@ -81,6 +81,8 @@ const _request = ConcertCreateRequestDto(
   genreCustomName: '시티팝',
   recruitTeamCount: 3,
   performDate: '2026-12-20',
+  place: '롤링홀',
+  address: '서울 마포구 어울마당로 35',
   rentalFee: null,
 );
 
@@ -186,6 +188,8 @@ void main() {
         'genreCustomName': '시티팝',
         'recruitTeamCount': 3,
         'performDate': '2026-12-20',
+        'place': '롤링홀',
+        'address': '서울 마포구 어울마당로 35',
         'rentalFee': null,
       });
       request.response
@@ -214,6 +218,8 @@ void main() {
       'genreCustomName': '시티팝',
       'recruitTeamCount': 3,
       'performDate': '2026-12-20',
+      'place': '롤링홀',
+      'address': '서울 마포구 어울마당로 35',
       'rentalFee': null,
     });
   });

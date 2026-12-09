@@ -21,6 +21,7 @@ import '../../../bands/models/band_rules.dart' show customNameMaxLength;
 import '../../models/concert_creation_failure.dart';
 import '../../models/concert_draft.dart';
 import '../../models/concert_genre.dart';
+import '../../models/concert_venue.dart';
 import '../../models/host_band.dart';
 import '../providers/concert_creation_providers.dart';
 import '../view_models/concert_creation_view_model.dart';
@@ -31,14 +32,14 @@ import '../widgets/perform_date_sheet.dart';
 /// 주최 밴드는 연 쪽(밴드 선택 시트, 나중에 밴드 프로필)이 정해 [hostBand]로 넘긴다.
 /// 이 화면은 경로를 모르고, 닫기와 만든 뒤 이동은 [onClose]·[onCreated]로 라우터에 맡긴다.
 ///
-/// 공연 포스터와 공연 장소는 서버 계약(포스터 업로드 용도, 장소 검색)이 아직 없어 시안 모양만 두고 누를 수 없다.
-/// 장소는 미정, 포스터는 없음으로 만든다 (docs/api/concert-create.md).
+/// 선택 정보의 저장 범위는 docs/api/concert-create.md를 따른다.
 class ConcertCreationView extends ConsumerStatefulWidget {
   const ConcertCreationView({
     super.key,
     required this.hostBand,
     required this.onClose,
     required this.onCreated,
+    required this.onSearchVenue,
   });
 
   final HostBand hostBand;
@@ -46,11 +47,14 @@ class ConcertCreationView extends ConsumerStatefulWidget {
 
   /// 서버가 만든 공연 ID를 받는다.
   final ValueChanged<int> onCreated;
+  final Future<ConcertVenue?> Function() onSearchVenue;
 
   static const formKey = ValueKey('concertCreation_form');
   static const titleKey = ValueKey('concertCreation_title');
   static const genreCustomNameKey = ValueKey('concertCreation_genreCustomName');
   static const performDateKey = ValueKey('concertCreation_performDate');
+  static const venueKey = ValueKey('concertCreation_venue');
+  static const venueUndecidedKey = ValueKey('concertCreation_venueUndecided');
   static const rentalFeeKey = ValueKey('concertCreation_rentalFee');
   static const rentalFeeUndecidedKey = ValueKey(
     'concertCreation_rentalFeeUndecided',
@@ -69,6 +73,7 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
   final _title = TextEditingController();
   final _genreCustomName = TextEditingController();
   final _performDateLabel = TextEditingController();
+  final _venueLabel = TextEditingController();
   final _rentalFee = TextEditingController();
   final _genres = <ConcertGenre>{};
   final _sectionKeys = {
@@ -76,6 +81,8 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
   };
   int _recruitTeamCount = ConcertDraft.minRecruitTeamCount;
   DateTime? _performDate;
+  ConcertVenue? _venue;
+  bool _pickingVenue = false;
 
   // Figma: 처음에는 전체 대관비 "아직 미정이에요"가 체크돼 있다.
   bool _rentalFeeUndecided = true;
@@ -96,6 +103,7 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
     _title.dispose();
     _genreCustomName.dispose();
     _performDateLabel.dispose();
+    _venueLabel.dispose();
     _rentalFee.dispose();
     super.dispose();
   }
@@ -110,10 +118,34 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
           genreCustomName: _genreCustomName.text,
           recruitTeamCount: _recruitTeamCount,
           performDate: _performDate,
+          venue: _venue,
           rentalFeeUndecided: _rentalFeeUndecided,
           rentalFeeText: _rentalFee.text,
         ),
       );
+
+  Future<void> _pickVenue() async {
+    if (_pickingVenue) return;
+    _pickingVenue = true;
+    try {
+      final session = ref.read(concertCreationSessionProvider);
+      final picked = await widget.onSearchVenue();
+      if (mounted &&
+          picked != null &&
+          identical(session, ref.read(concertCreationSessionProvider))) {
+        _setVenue(picked);
+      }
+    } finally {
+      _pickingVenue = false;
+    }
+  }
+
+  void _setVenue(ConcertVenue? venue) {
+    setState(() {
+      _venue = venue;
+      _venueLabel.text = venue?.name ?? '';
+    });
+  }
 
   Future<void> _pickPerformDate() async {
     final picked = await showPerformDateSheet(
@@ -216,6 +248,9 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
     (ConcertDraftField.performDate, _) => '공연 날짜를 골라 주세요.',
     (ConcertDraftField.recruitTeamCount, _) =>
       '모집 팀 수는 ${ConcertDraft.minRecruitTeamCount}팀 이상이어야 해요.',
+    (ConcertDraftField.venue, ConcertDraftError.tooLong) =>
+      '장소명은 ${ConcertVenue.nameMaxLength}자, 주소는 ${ConcertVenue.addressMaxLength}자까지 등록할 수 있어요.',
+    (ConcertDraftField.venue, _) => '장소를 다시 선택해 주세요.',
     (ConcertDraftField.rentalFee, ConcertDraftError.invalidAmount) =>
       '대관비는 2,147,483,647원까지 숫자로 입력해 주세요.',
     (ConcertDraftField.rentalFee, _) => '대관비를 입력하거나 아직 미정이에요를 골라 주세요.',
@@ -235,9 +270,12 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
         : null;
 
     Widget? errorText(ConcertDraftField field) {
-      final error = field == ConcertDraftField.genres
-          ? genreError
-          : errors[field];
+      final error = switch (field) {
+        ConcertDraftField.genres => genreError,
+        ConcertDraftField.venue when errors.containsKey(field) =>
+          ConcertDraft.validateVenue(_venue),
+        _ => errors[field],
+      };
       if (error == null) return null;
 
       return Semantics(
@@ -439,19 +477,45 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
                 ),
               ),
               item(
+                field: ConcertDraftField.venue,
                 _UndecidedSection(
                   title: '공연 장소',
-                  undecided: true,
-                  // 장소 검색 계약이 아직 없어 장소는 미정으로만 만든다.
-                  onUndecidedChanged: null,
-                  child: AppTextField(
-                    readOnly: true,
-                    enabled: false,
-                    suffix: Icon(
-                      Icons.chevron_right,
-                      size: _chevronSize,
-                      color: colors.labelAssistive,
-                    ),
+                  checkboxKey: ConcertCreationView.venueUndecidedKey,
+                  undecided: _venue == null,
+                  onUndecidedChanged: editable
+                      ? (undecided) {
+                          if (undecided) {
+                            _setVenue(null);
+                          } else {
+                            unawaited(_pickVenue());
+                          }
+                        }
+                      : null,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: AppSpacing.x2,
+                    children: [
+                      AppTextField(
+                        key: ConcertCreationView.venueKey,
+                        controller: _venueLabel,
+                        hintText: '공연 장소를 검색해 주세요',
+                        subtext: _venue?.address.isNotEmpty == true
+                            ? _venue!.address
+                            : null,
+                        readOnly: true,
+                        enabled: editable,
+                        onTap: editable ? _pickVenue : null,
+                        invalid:
+                            errors.containsKey(ConcertDraftField.venue) &&
+                            ConcertDraft.validateVenue(_venue) != null,
+                        suffix: Icon(
+                          Icons.chevron_right,
+                          size: _chevronSize,
+                          color: colors.labelAssistive,
+                        ),
+                      ),
+                      ?errorText(ConcertDraftField.venue),
+                    ],
                   ),
                 ),
               ),

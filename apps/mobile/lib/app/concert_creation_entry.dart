@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/performances/models/concert_venue.dart';
 import '../features/performances/models/host_band.dart';
 import '../features/performances/presentation/providers/concert_creation_providers.dart';
 import '../features/performances/presentation/views/concert_creation_view.dart';
@@ -17,11 +18,13 @@ class ConcertCreationEntry extends ConsumerStatefulWidget {
     this.hostBand,
     required this.onClose,
     required this.onCreated,
+    required this.onSearchVenue,
   });
 
   final HostBand? hostBand;
   final VoidCallback onClose;
   final ValueChanged<int> onCreated;
+  final Future<ConcertVenue?> Function() onSearchVenue;
 
   @override
   ConsumerState<ConcertCreationEntry> createState() =>
@@ -66,6 +69,7 @@ class _ConcertCreationEntryState extends ConsumerState<ConcertCreationEntry> {
       hostBand: band,
       onClose: widget.onClose,
       onCreated: widget.onCreated,
+      onSearchVenue: widget.onSearchVenue,
     );
 
     if (widget.hostBand case final band?) return form(band);

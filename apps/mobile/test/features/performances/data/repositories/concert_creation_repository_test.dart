@@ -13,6 +13,7 @@ import 'package:highfive/features/performances/data/services/concert_creation_se
 import 'package:highfive/features/performances/models/concert_creation_failure.dart';
 import 'package:highfive/features/performances/models/concert_draft.dart';
 import 'package:highfive/features/performances/models/concert_genre.dart';
+import 'package:highfive/features/performances/models/concert_venue.dart';
 import 'package:highfive/features/performances/models/host_band.dart';
 
 /// 서버 대신 받은 요청을 기록하고 정해진 오류를 던진다.
@@ -77,11 +78,13 @@ ConcertDraft _draft({
   Set<ConcertGenre> genres = const {ConcertGenre.indie, ConcertGenre.rock},
   String? genreCustomName,
   bool rentalFeeUndecided = true,
+  ConcertVenue? venue,
   String rentalFee = '',
 }) => ConcertDraft(
   title: ' 겨울 합동공연 ',
   genres: genres,
   genreCustomName: genreCustomName,
+  venue: venue,
   recruitTeamCount: 2,
   performDate: DateTime(2026, 12, 5, 18),
   rentalFeeUndecided: rentalFeeUndecided,
@@ -181,6 +184,43 @@ void main() {
       'performDate': '2026-12-05',
       'rentalFee': null,
     });
+  });
+
+  test('선택한 장소명과 주소를 보내고 좌표는 서버 요청에서 생략한다', () async {
+    const venue = ConcertVenue(
+      name: ' 롤링홀 ',
+      address: ' 서울 마포구 어울마당로 35 ',
+      latitude: 37.5484,
+      longitude: 126.9201,
+    );
+    final service = _FakeService();
+    await _remote(service).create(_band, _draft(venue: venue));
+
+    expect(service.request!.toJson(), {
+      'bandId': 3,
+      'title': '겨울 합동공연',
+      'genres': ['ROCK', 'INDIE'],
+      'genreCustomName': null,
+      'recruitTeamCount': 2,
+      'performDate': '2026-12-05',
+      'rentalFee': null,
+      'place': '롤링홀',
+      'address': '서울 마포구 어울마당로 35',
+    });
+  });
+
+  test('장소명만 있는 결과는 빈 주소를 보내지 않는다', () async {
+    final service = _FakeService();
+    await _remote(service).create(
+      _band,
+      _draft(
+        venue: const ConcertVenue(name: '클럽', address: ' '),
+      ),
+    );
+
+    final body = service.request!.toJson();
+    expect(body['place'], '클럽');
+    expect(body.containsKey('address'), isFalse);
   });
 
   test('직접입력을 고르면 장르 코드와 공백을 제거한 이름을 한 본문에 보낸다', () async {

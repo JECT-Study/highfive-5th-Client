@@ -7,6 +7,7 @@ import 'package:highfive/features/performances/data/repositories/concert_creatio
 import 'package:highfive/features/performances/models/concert_creation_failure.dart';
 import 'package:highfive/features/performances/models/concert_draft.dart';
 import 'package:highfive/features/performances/models/concert_genre.dart';
+import 'package:highfive/features/performances/models/concert_venue.dart';
 import 'package:highfive/features/performances/models/host_band.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_creation_providers.dart';
 import 'package:highfive/features/performances/presentation/views/concert_creation_view.dart';
@@ -63,6 +64,7 @@ Future<void> _open(
   WidgetTester tester,
   _FakeRepository repository, {
   ValueChanged<int>? onCreated,
+  Future<ConcertVenue?> Function()? onSearchVenue,
   VoidCallback? onClose,
   double width = 390,
 }) async {
@@ -81,6 +83,7 @@ Future<void> _open(
             hostBand: _band,
             onClose: onClose ?? () {},
             onCreated: onCreated ?? (_) {},
+            onSearchVenue: onSearchVenue ?? () async => null,
           ),
         ),
       ),
@@ -137,7 +140,7 @@ AppButton _submitButton(WidgetTester tester) =>
 void main() {
   setUpAll(loadCaptureFonts);
 
-  testWidgets('처음에는 대관비 미정으로 시작하고, 포스터·장소는 서버 계약 전이라 누를 수 없다', (tester) async {
+  testWidgets('생성 폼의 선택 항목과 미정 초기 상태를 표시한다', (tester) async {
     await _open(tester, _FakeRepository());
     await capture(tester, 'concert-creation-1-initial-top');
 
@@ -146,9 +149,9 @@ void main() {
     final checkboxes = tester
         .widgetList<AppCheckbox>(find.byType(AppCheckbox))
         .toList();
-    // 장소(미정 고정) → 대관비 순서.
+    // 장소 → 대관비 순서.
     expect(checkboxes.map((checkbox) => checkbox.checked), [true, true]);
-    expect(checkboxes.first.onChanged, isNull);
+    expect(checkboxes.first.onChanged, isNotNull);
     expect(checkboxes.last.onChanged, isNotNull);
     expect(
       tester
@@ -157,6 +160,51 @@ void main() {
       isFalse,
     );
     await capture(tester, 'concert-creation-2-initial-bottom');
+  });
+
+  testWidgets('검색에서 고른 장소와 주소를 보여 주고, 다시 검색하다 취소해도 선택을 유지한다', (tester) async {
+    const venue = ConcertVenue(name: '롤링홀', address: '서울 마포구 어울마당로 35');
+    final answers = <ConcertVenue?>[venue, null];
+    final repository = _FakeRepository();
+    await _open(
+      tester,
+      repository,
+      onSearchVenue: () async => answers.removeAt(0),
+    );
+    await _fillRequired(tester);
+    final field = find.byKey(ConcertCreationView.venueKey);
+    final checkbox = find.byKey(ConcertCreationView.venueUndecidedKey);
+    await _reveal(tester, field);
+    // 체크를 해제하면 곧바로 장소를 고른다.
+    await tester.tap(checkbox);
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppTextField>(field).controller!.text, venue.name);
+    expect(tester.widget<AppTextField>(field).subtext, venue.address);
+    expect(tester.widget<AppCheckbox>(checkbox).checked, isFalse);
+
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    expect(answers, isEmpty);
+    await _submit(tester);
+    expect(repository.drafts.single.venue, same(venue));
+  });
+
+  testWidgets('선택한 장소를 미정으로 되돌리면 이름·주소와 생성 요청에서 제거한다', (tester) async {
+    const venue = ConcertVenue(name: '클럽', address: '서울 마포구');
+    final repository = _FakeRepository();
+    await _open(tester, repository, onSearchVenue: () async => venue);
+    await _fillRequired(tester);
+    final field = find.byKey(ConcertCreationView.venueKey);
+    await _reveal(tester, field);
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ConcertCreationView.venueUndecidedKey));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppTextField>(field).controller!.text, isEmpty);
+    expect(tester.widget<AppTextField>(field).subtext, isNull);
+
+    await _submit(tester);
+    expect(repository.drafts.single.venue, isNull);
   });
 
   testWidgets('필수값 없이 만들면 보내지 않고 고칠 항목 아래에 안내한다', (tester) async {
@@ -420,6 +468,7 @@ void main() {
                       hostBand: _band,
                       onClose: () {},
                       onCreated: (_) {},
+                      onSearchVenue: () async => null,
                     ),
                   ),
                 ),
