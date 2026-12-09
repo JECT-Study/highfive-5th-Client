@@ -198,10 +198,17 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
               getIt<SessionExpiry>(),
             ),
     )
+    // 서버 설정. dev 예시 모드는 서버 없이 기기에 저장한다.
     ..registerLazySingleton<NotificationPreferencesRepository>(
-      () => LocalNotificationPreferencesRepository(
-        getIt<SharedPreferencesAsync>(),
-      ),
+      () => env.usesNotificationMock
+          ? LocalNotificationPreferencesRepository(
+              getIt<SharedPreferencesAsync>(),
+            )
+          : RemoteNotificationPreferencesRepository(
+              getIt<NotificationService>(),
+              getIt<SessionExpiry>(),
+              getIt<SharedPreferencesAsync>(),
+            ),
     )
     ..registerLazySingleton<PushTokenRepository>(PendingPushTokenRepository.new)
     ..registerLazySingleton(() => MyConcertsService(getIt<Dio>()))

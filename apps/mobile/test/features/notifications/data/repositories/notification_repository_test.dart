@@ -3,11 +3,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/error/app_exception.dart';
 import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/features/notifications/data/dto/notification_dto.dart';
+import 'package:highfive/features/notifications/data/dto/notification_settings_dto.dart';
+import 'package:highfive/features/notifications/data/repositories/notification_preferences_repository.dart';
 import 'package:highfive/features/notifications/data/repositories/dev_notification_samples.dart';
 import 'package:highfive/features/notifications/data/repositories/notification_repository.dart';
 import 'package:highfive/features/notifications/data/services/notification_service.dart';
 import 'package:highfive/features/notifications/models/app_notification.dart';
 import 'package:highfive/features/notifications/models/notification_failure.dart';
+import 'package:highfive/features/notifications/models/notification_preferences.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import '../../fake_notification_repository.dart';
 
@@ -38,6 +44,25 @@ class _FakeService implements NotificationService {
 
   @override
   Future<void> markAllRead() => _answer(null);
+
+  NotificationSettingsDto settings = const NotificationSettingsDto(
+    chatEnabled: true,
+    inviteEnabled: false,
+    concertEnabled: true,
+    ticketEnabled: false,
+  );
+  NotificationSettingsDto? sentSettings;
+
+  @override
+  Future<NotificationSettingsDto> fetchSettings() => _answer(settings);
+
+  @override
+  Future<NotificationSettingsDto> saveSettings(
+    NotificationSettingsDto settings,
+  ) {
+    sentSettings = settings;
+    return _answer(settings);
+  }
 }
 
 ApiException _api(String code) => ApiException(statusCode: 400, code: code);
@@ -195,6 +220,81 @@ void main() {
     test('성공하면 서비스 값을 그대로 돌려준다', () async {
       expect(await repository.fetchUnreadCount(), 3);
       expect((await repository.fetchNotifications(page: 1)).items, isEmpty);
+    });
+  });
+
+  group('RemoteNotificationPreferencesRepository', () {
+    late _FakeService service;
+    late List<String> expired;
+    late RemoteNotificationPreferencesRepository repository;
+
+    setUp(() {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      service = _FakeService();
+      final expiry = SessionExpiry();
+      expired = [];
+      expiry.stream.listen(expired.add);
+      repository = RemoteNotificationPreferencesRepository(
+        service,
+        expiry,
+        SharedPreferencesAsync(),
+      );
+    });
+
+    test('서버 4개 값을 종류별 토글로 바꾼다', () async {
+      final loaded = await repository.load();
+
+      expect(loaded.isOn(NotificationTopic.chat), isTrue);
+      expect(loaded.isOn(NotificationTopic.invitation), isFalse);
+      expect(loaded.isOn(NotificationTopic.concert), isTrue);
+      expect(loaded.isOn(NotificationTopic.payment), isFalse);
+    });
+
+    test('저장은 4개를 모두 보내고 서버가 돌려준 값을 쓴다', () async {
+      final saved = await repository.save(
+        NotificationPreferences.all(enabled: false),
+      );
+
+      expect(service.sentSettings!.toJson(), {
+        'chatEnabled': false,
+        'inviteEnabled': false,
+        'concertEnabled': false,
+        'ticketEnabled': false,
+      });
+      expect(saved.anyOn, isFalse);
+    });
+
+    test('COMMON_004·AUTH_004를 나눈다. AUTH_004면 로그아웃시킨다', () async {
+      service.error = _api('COMMON_004');
+      await expectLater(
+        repository.save(const NotificationPreferences()),
+        throwsA(
+          isA<NotificationFailure>().having(
+            (f) => f.reason,
+            'reason',
+            NotificationFailureReason.invalidInput,
+          ),
+        ),
+      );
+      service.error = _api('AUTH_004');
+      await expectLater(
+        repository.load(),
+        throwsA(
+          isA<NotificationFailure>().having(
+            (f) => f.reason,
+            'reason',
+            NotificationFailureReason.userNotFound,
+          ),
+        ),
+      );
+      expect(expired, ['AUTH_004']);
+    });
+
+    test('허용 팝업을 물었는지는 기기에 남긴다', () async {
+      expect(await repository.wasPermissionAsked(), isFalse);
+      await repository.markPermissionAsked();
+      expect(await repository.wasPermissionAsked(), isTrue);
     });
   });
 

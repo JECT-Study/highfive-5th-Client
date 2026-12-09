@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../../../core/network/api_error_mapper.dart';
 import '../dto/notification_dto.dart';
+import '../dto/notification_settings_dto.dart';
 
 /// 알림 서버 호출. 인증 토큰은 공용 Dio의 AuthInterceptor가 붙인다.
 class NotificationService {
@@ -37,6 +38,27 @@ class NotificationService {
   Future<void> markAllRead() =>
       _send(() => _dio.patch<Object?>('/api/v1/notifications/read-all'));
 
+  /// 푸시 알림 설정 4개.
+  Future<NotificationSettingsDto> fetchSettings() async =>
+      NotificationSettingsDto.fromJson(
+        await _get('/api/v1/users/me/notification-settings'),
+      );
+
+  /// 푸시 알림 설정 4개를 한 번에 저장하고 저장된 값을 돌려받는다.
+  Future<NotificationSettingsDto> saveSettings(
+    NotificationSettingsDto settings,
+  ) async {
+    try {
+      final response = await _dio.put<Map<String, dynamic>>(
+        '/api/v1/users/me/notification-settings',
+        data: settings.toJson(),
+      );
+      return NotificationSettingsDto.fromJson(_dataOf(response, 'settings'));
+    } on DioException catch (error) {
+      throw mapDioException(error);
+    }
+  }
+
   Future<Map<String, dynamic>> _get(
     String path, {
     Map<String, Object?>? query,
@@ -46,20 +68,27 @@ class NotificationService {
         path,
         queryParameters: query,
       );
-      if ((response.statusCode, response.data) case (
-        200,
-        {
-          'status': 200,
-          'code': 'COMMON_000',
-          'data': final Map<String, dynamic> data,
-        },
-      )) {
-        return data;
-      }
-      throw FormatException('알림 응답 형식이 올바르지 않습니다: $path');
+      return _dataOf(response, path);
     } on DioException catch (error) {
       throw mapDioException(error);
     }
+  }
+
+  static Map<String, dynamic> _dataOf(
+    Response<Map<String, dynamic>> response,
+    String name,
+  ) {
+    if ((response.statusCode, response.data) case (
+      200,
+      {
+        'status': 200,
+        'code': 'COMMON_000',
+        'data': final Map<String, dynamic> data,
+      },
+    )) {
+      return data;
+    }
+    throw FormatException('알림 응답 형식이 올바르지 않습니다: $name');
   }
 
   /// 2xx면 성공으로 본다.

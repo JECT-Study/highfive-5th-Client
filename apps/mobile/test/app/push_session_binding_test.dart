@@ -18,11 +18,9 @@ import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/home/presentation/views/home_view.dart';
-import 'package:highfive/features/notifications/data/repositories/notification_preferences_repository.dart';
 import 'package:highfive/features/notifications/data/repositories/notification_repository.dart';
 import 'package:highfive/features/notifications/data/repositories/push_token_repository.dart';
 import 'package:highfive/features/notifications/models/app_notification.dart';
-import 'package:highfive/features/notifications/models/notification_preferences.dart';
 import 'package:highfive/features/notifications/presentation/providers/notification_providers.dart';
 import 'package:highfive/features/notifications/presentation/views/notification_list_view.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
@@ -30,6 +28,7 @@ import 'package:highfive/features/performances/data/repositories/fake_concert_pa
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
 
+import '../features/notifications/fake_notification_preferences_repository.dart';
 import '../features/notifications/fake_notification_repository.dart';
 import '../features/recruitments/fake_recruit_post_list_repository.dart';
 
@@ -99,25 +98,7 @@ class _RecordingTokens implements PushTokenRepository {
   Future<void> unregister() async => unregistered++;
 }
 
-class _Preferences implements NotificationPreferencesRepository {
-  _Preferences({bool pushEnabled = true})
-    : stored = NotificationPreferences(pushEnabled: pushEnabled);
-
-  NotificationPreferences stored;
-
-  @override
-  Future<NotificationPreferences> load() async => stored;
-
-  @override
-  Future<void> save(NotificationPreferences preferences) async =>
-      stored = preferences;
-
-  @override
-  Future<bool> wasPermissionAsked() async => true;
-
-  @override
-  Future<void> markPermissionAsked() async {}
-}
+typedef _Preferences = FakeNotificationPreferencesRepository;
 
 /// 푸시를 연결한 앱을 띄운다. [signedIn]이면 저장된 토큰으로 로그인된 상태다.
 /// [notifications]가 없으면 실제 등록처럼 세션마다 [sessions]의 다음 서버 대역(없으면 빈 목록)을 만든다.
@@ -236,29 +217,20 @@ void main() {
       expect(push.deleted, 1);
     });
 
-    for (final (pushEnabled, permitted) in [(false, true), (true, false)]) {
-      testWidgets('설정 $pushEnabled · OS $permitted이면 토큰을 받지도 등록하지도 않는다', (
-        tester,
-      ) async {
-        final push = _FakePushService(permitted: permitted);
-        final tokens = _RecordingTokens();
-        final container = await _open(
-          tester,
-          push: push,
-          tokens: tokens,
-          preferences: _Preferences(pushEnabled: pushEnabled),
-        );
+    testWidgets('OS 알림 권한이 없으면 토큰을 받지도 등록하지도 않는다', (tester) async {
+      final push = _FakePushService(permitted: false);
+      final tokens = _RecordingTokens();
+      final container = await _open(tester, push: push, tokens: tokens);
 
-        expect(push.tokenCount, 0);
-        expect(tokens.registered, isEmpty);
+      expect(push.tokenCount, 0);
+      expect(tokens.registered, isEmpty);
 
-        // 보낸 토큰이 없으니 로그아웃해도 해제할 것이 없다.
-        await container.read(sessionProvider.notifier).signOut();
-        await tester.pumpAndSettle();
-        expect(tokens.unregistered, 0);
-        expect(push.deleted, 0);
-      });
-    }
+      // 보낸 토큰이 없으니 로그아웃해도 해제할 것이 없다.
+      await container.read(sessionProvider.notifier).signOut();
+      await tester.pumpAndSettle();
+      expect(tokens.unregistered, 0);
+      expect(push.deleted, 0);
+    });
 
     testWidgets('토큰이 바뀌면 다시 등록한다', (tester) async {
       final push = _FakePushService();
@@ -271,25 +243,19 @@ void main() {
       expect(tokens.registered, ['token-1', 'token-new']);
     });
 
-    testWidgets('로그인 중 설정에서 푸시를 켜면 등록하고, 끄면 해제·삭제한다', (tester) async {
-      final push = _FakePushService();
+    testWidgets('로그인 중 OS 권한을 켜고 알리면 등록하고, 끄고 알리면 해제·삭제한다', (tester) async {
+      final push = _FakePushService(permitted: false);
       final tokens = _RecordingTokens();
-      final preferences = _Preferences(pushEnabled: false);
-      final container = await _open(
-        tester,
-        push: push,
-        tokens: tokens,
-        preferences: preferences,
-      );
+      final container = await _open(tester, push: push, tokens: tokens);
       expect(tokens.registered, isEmpty);
       final revision = container.read(pushPreferenceRevisionProvider.notifier);
 
-      preferences.stored = preferences.stored.copyWith(pushEnabled: true);
+      push.permitted = true;
       revision.bump();
       await tester.pumpAndSettle();
       expect(tokens.registered, ['token-1']);
 
-      preferences.stored = preferences.stored.copyWith(pushEnabled: false);
+      push.permitted = false;
       revision.bump();
       await tester.pumpAndSettle();
       expect(tokens.unregistered, 1);

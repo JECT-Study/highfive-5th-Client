@@ -92,6 +92,39 @@ void main() {
     );
   });
 
+  test('설정은 GET으로 읽고 PUT으로 4개를 보내 저장된 값을 읽는다', () async {
+    final (service, adapter) = _service(
+      200,
+      _ok({
+        'chatEnabled': false,
+        'inviteEnabled': true,
+        'concertEnabled': true,
+        'ticketEnabled': true,
+      }),
+    );
+
+    final loaded = await service.fetchSettings();
+    final saved = await service.saveSettings(loaded);
+
+    expect(loaded.chatEnabled, isFalse);
+    expect(saved.inviteEnabled, isTrue);
+    final [get, put] = adapter.requests;
+    expect(
+      '${get.method} ${get.path}',
+      'GET /api/v1/users/me/notification-settings',
+    );
+    expect(
+      '${put.method} ${put.path}',
+      'PUT /api/v1/users/me/notification-settings',
+    );
+    expect(put.data, {
+      'chatEnabled': false,
+      'inviteEnabled': true,
+      'concertEnabled': true,
+      'ticketEnabled': true,
+    });
+  });
+
   test('오류 응답은 서버 코드를 담은 ApiException이다', () async {
     final (service, _) = _service(404, {
       'status': 404,

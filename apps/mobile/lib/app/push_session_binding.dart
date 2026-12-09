@@ -85,10 +85,7 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding> {
   Future<void> _register() async {
     _started = true;
     final generation = ++_generation;
-    final preferences = await ref
-        .read(notificationPreferencesRepositoryProvider)
-        .load();
-    if (!preferences.pushEnabled || !await _push.isPermitted()) return;
+    if (!await _push.isPermitted()) return;
     final token = await _push.token();
     if (!mounted || generation != _generation || token == null) return;
     final tokens = ref.read(pushTokenRepositoryProvider);
