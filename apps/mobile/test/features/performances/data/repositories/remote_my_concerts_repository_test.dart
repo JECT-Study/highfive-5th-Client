@@ -7,13 +7,25 @@ import 'package:highfive/features/performances/models/concert_status.dart';
 
 import '../../../../helpers/concert_http_adapter.dart';
 
+Map<String, Object?> _concert(int id, {String? place, String? region}) => {
+  'concertId': id,
+  'title': '공연 $id',
+  'status': 'PREPARING',
+  'isHost': false,
+  'place': place,
+  'region': region,
+};
+
 void main() {
   late Dio dio;
   late RemoteMyConcertsRepository repository;
 
   setUp(() {
     dio = Dio(BaseOptions(baseUrl: 'https://concert.test'));
-    repository = RemoteMyConcertsRepository(MyConcertsService(dio));
+    repository = RemoteMyConcertsRepository(
+      MyConcertsService(dio),
+      loadRegionNames: () async => fail('지역 코드 조회가 필요하지 않은 목록입니다.'),
+    );
   });
   tearDown(() => dio.close(force: true));
 
@@ -102,6 +114,77 @@ void main() {
     expect(concert.startTime, '19:30:00');
     expect(concert.area, '마포 라이브홀');
     expect(concert.posterImageUrl, 'https://images.example/poster.png');
+  });
+
+  test('공연장 또는 지역 이름이 있는 목록은 지역 코드를 조회하지 않는다', () async {
+    var lookups = 0;
+    repository = RemoteMyConcertsRepository(
+      MyConcertsService(dio),
+      loadRegionNames: () async {
+        lookups++;
+        return {'SEOUL': '서울'};
+      },
+    );
+    dio.httpClientAdapter = ConcertHttpAdapter(
+      (_) => concertResponse({
+        'page': 1,
+        'hasNext': false,
+        'content': [
+          _concert(1, place: '  마포 라이브홀 ', region: 'SEOUL'),
+          _concert(2, place: ' ', region: ' 서울 마포구 '),
+          _concert(3, region: ' '),
+        ],
+      }),
+    );
+
+    final page = await repository.fetchPage(MyConcertType.ongoing, page: 1);
+    expect(page.items.map((item) => item.area), ['마포 라이브홀', '서울 마포구', null]);
+    expect(lookups, 0);
+  });
+
+  test('한 페이지의 지역 코드는 한 번만 조회하고 없는 코드는 장소 미정으로 둔다', () async {
+    var lookups = 0;
+    repository = RemoteMyConcertsRepository(
+      MyConcertsService(dio),
+      loadRegionNames: () async {
+        lookups++;
+        return {'SEOUL': '서울', 'BUSAN': '부산'};
+      },
+    );
+    dio.httpClientAdapter = ConcertHttpAdapter(
+      (_) => concertResponse({
+        'page': 1,
+        'hasNext': true,
+        'content': [
+          _concert(1, region: 'SEOUL'),
+          _concert(2, place: ' ', region: ' BUSAN '),
+          _concert(3, region: 'NEW_REGION'),
+        ],
+      }),
+    );
+
+    final page = await repository.fetchPage(MyConcertType.ongoing, page: 1);
+    expect(page.items.map((item) => item.area), ['서울', '부산', null]);
+    expect(page.hasNext, isTrue);
+    expect(lookups, 1);
+  });
+
+  test('지역 코드 조회가 실패해도 공연과 서버의 다음 페이지 정보는 유지한다', () async {
+    repository = RemoteMyConcertsRepository(
+      MyConcertsService(dio),
+      loadRegionNames: () async => throw const NetworkException(),
+    );
+    dio.httpClientAdapter = ConcertHttpAdapter(
+      (_) => concertResponse({
+        'page': 1,
+        'hasNext': true,
+        'content': [_concert(1, region: 'SEOUL'), _concert(2, region: '부산')],
+      }),
+    );
+
+    final page = await repository.fetchPage(MyConcertType.ongoing, page: 1);
+    expect(page.items.map((item) => item.area), [null, '부산']);
+    expect(page.hasNext, isTrue);
   });
 
   test('hasNext가 없거나 요청한 페이지와 다르면 빈 목록으로 처리하지 않는다', () async {

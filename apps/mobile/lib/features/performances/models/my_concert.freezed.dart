@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$MyConcert {
 
- int get concertId; String get title; ConcertStatus get status; String? get performDate; String? get startTime;/// 서버가 내려준 공연 장소(place). 미정이면 null이다.
+ int get concertId; String get title; ConcertStatus get status; String? get performDate; String? get startTime;/// 카드에 표시할 공연장 또는 지역 이름. 모두 미정이면 null이다.
  String? get area;/// 내 소속 밴드가 이 공연을 주최하는지 나타낸다.
  bool get isHost; String? get posterImageUrl;
 /// Create a copy of MyConcert
@@ -229,7 +229,7 @@ class _MyConcert implements MyConcert {
 @override final  ConcertStatus status;
 @override final  String? performDate;
 @override final  String? startTime;
-/// 서버가 내려준 공연 장소(place). 미정이면 null이다.
+/// 카드에 표시할 공연장 또는 지역 이름. 모두 미정이면 null이다.
 @override final  String? area;
 /// 내 소속 밴드가 이 공연을 주최하는지 나타낸다.
 @override final  bool isHost;

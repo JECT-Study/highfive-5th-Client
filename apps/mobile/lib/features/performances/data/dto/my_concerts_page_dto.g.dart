@@ -26,6 +26,7 @@ MyConcertDto _$MyConcertDtoFromJson(Map<String, dynamic> json) => MyConcertDto(
   performDate: json['performDate'] as String?,
   startTime: json['startTime'] as String?,
   place: json['place'] as String?,
+  region: json['region'] as String?,
   posterImageUrl: json['posterImageUrl'] as String?,
 );
 

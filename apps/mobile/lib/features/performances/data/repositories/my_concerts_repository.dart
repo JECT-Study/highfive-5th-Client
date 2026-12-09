@@ -11,9 +11,10 @@ abstract interface class MyConcertsRepository {
 }
 
 class RemoteMyConcertsRepository implements MyConcertsRepository {
-  RemoteMyConcertsRepository(this._service);
+  RemoteMyConcertsRepository(this._service, {required this.loadRegionNames});
 
   final MyConcertsService _service;
+  final Future<Map<String, String>> Function() loadRegionNames;
 
   @override
   Future<MyConcertPage> fetchPage(
@@ -21,9 +22,23 @@ class RemoteMyConcertsRepository implements MyConcertsRepository {
     required int page,
   }) async {
     final result = await _service.fetchPage(type: type.code, page: page);
+    final regionNames = result.content.any((concert) => concert.needsRegionName)
+        ? await _regionNames()
+        : const <String, String>{};
     return (
-      items: [for (final concert in result.content) concert.toModel()],
+      items: [
+        for (final concert in result.content) concert.toModel(regionNames),
+      ],
       hasNext: result.hasNext,
     );
+  }
+
+  Future<Map<String, String>> _regionNames() async {
+    try {
+      return await loadRegionNames();
+    } on Exception {
+      // 지역 이름 조회 실패로 이미 받은 공연 목록까지 숨기지 않는다.
+      return const {};
+    }
   }
 }

@@ -9,7 +9,9 @@
 
 각 섹션은 `page=1`에서 시작한다. 기본 크기는 10개다. 해당 응답의 `data.hasNext`가 참일 때만 다음 페이지를 요청한다. 화면은 서버가 보낸 분류와 순서를 유지한다.
 
-`data.content[]` 한 항목이 공연 하나다. 같은 공연에 내 밴드 두 팀이 참여하면 그 항목의 `myBands`에 두 팀이 들어간다. 카드와 상세 이동에는 `concertId`를, 주최 표시는 `isHost`를 사용한다. `performDate`, `startTime`, `place`, `posterImageUrl`은 미정일 수 있다.
+`data.content[]` 한 항목이 공연 하나다. 같은 공연에 내 밴드 두 팀이 참여하면 그 항목의 `myBands`에 두 팀이 들어간다. 카드와 상세 이동에는 `concertId`를, 주최 표시는 `isHost`를 사용한다. `performDate`, `startTime`, `place`, `region`, `posterImageUrl`은 미정일 수 있다.
+
+내 공연 카드는 공연장 이름(`place`)을 우선 표시한다. 공연장이 비어 있으면 `region`의 지명을 사용하고, `SEOUL` 같은 코드는 공통 지역 목록에서 이름을 찾는다. 장소와 지역을 모두 표시할 수 없으면 기존 장소 미정 안내를 보여 준다. [서버 PR #85](https://github.com/JECT-Study/highfive-5th-Server/pull/85)
 
 상세에서 **이 세션에서 공연 숨기기**를 누르면 현재 로그인 세션의 목록에서도 그 공연이 사라진다. 한 페이지의 공연을 모두 숨겨도 서버가 다음 페이지를 알려주면 더보기는 유지된다.
 
