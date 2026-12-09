@@ -1,5 +1,6 @@
 import '../../../../core/error/app_exception.dart';
 import '../../models/lineup.dart';
+import '../../models/setlist_limits.dart';
 import 'lineup_repository.dart';
 
 /// 지정한 개발용 공연에 밴드 3, 7, 12의 데이터를 세션별로 생성한다.
@@ -70,6 +71,9 @@ class FakeLineupRepository implements LineupRepository {
     final order = _orders[concertId];
     return order != null && (bandId == null || order.contains(bandId));
   }
+
+  @override
+  bool supportsManualCovers(int concertId) => _orders.containsKey(concertId);
 
   void forgetBand(int concertId, int bandId) {
     _orders[concertId]?.remove(bandId);
@@ -145,13 +149,12 @@ class FakeLineupRepository implements LineupRepository {
     List<LineupSong> songs,
   ) async {
     _order(concertId);
+    if (songs.length > maxSetlistSongs) {
+      throw const ApiException(statusCode: 400, code: 'COMMON_004');
+    }
     for (final song in songs) {
       final validTypeFields = switch (song.type) {
-        SongType.original =>
-          song.trackId == null &&
-              song.artist == null &&
-              song.albumImageUrl == null,
-        SongType.manual =>
+        SongType.original || SongType.manual =>
           song.trackId == null &&
               song.albumImageUrl == null &&
               song.externalUrl == null &&
@@ -164,7 +167,7 @@ class FakeLineupRepository implements LineupRepository {
               song.trackId!.trim().isNotEmpty &&
               song.artist != null &&
               song.artist!.trim().isNotEmpty &&
-              song.artist!.runes.length <= 100 &&
+              song.artist!.length <= 100 &&
               song.durationSeconds != null,
       };
       if (song.songTitle.trim().isEmpty ||
@@ -184,7 +187,7 @@ class FakeLineupRepository implements LineupRepository {
   }
 
   @override
-  Future<List<LineupSong>> searchSongs(String keyword) async {
+  Future<List<LineupSong>> searchSongs(int concertId, String keyword) async {
     final query = keyword.trim();
     if (query.isEmpty || query.length > 50) {
       throw const ApiException(statusCode: 400, code: 'COMMON_004');

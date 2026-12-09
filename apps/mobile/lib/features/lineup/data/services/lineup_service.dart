@@ -60,15 +60,28 @@ class LineupService {
 
   Future<BandSetlistDto> getSetlist(int concertId, int bandId) async {
     try {
-      final response = await _dio.get<Map<String, dynamic>>(
+      final response = await _dio.get<Object?>(
         '/api/v1/concerts/$concertId/teams/$bandId/setlist',
+        options: Options(followRedirects: false),
       );
-      return ApiResponse.fromJson(
-        response.data!,
-        (data) => BandSetlistDto.fromJson(data! as Map<String, dynamic>),
-      ).data;
+      if ((response.statusCode, response.data) case (
+        200,
+        {
+          'status': 200,
+          'code': 'COMMON_000',
+          'data': final Map<String, dynamic> data,
+        },
+      )) {
+        final setlist = BandSetlistDto.fromJson(data);
+        if (setlist.band.bandId == bandId) return setlist;
+      }
+      throw const FormatException('셋리스트 응답이 계약과 다릅니다.');
     } on DioException catch (error) {
       throw mapDioException(error);
+    } on TypeError catch (error) {
+      throw UnknownApiException(error);
+    } on FormatException catch (error) {
+      throw UnknownApiException(error);
     }
   }
 
@@ -78,10 +91,18 @@ class LineupService {
     Map<String, Object?> request,
   ) async {
     try {
-      await _dio.put<void>(
+      final response = await _dio.put<Object?>(
         '/api/v1/concerts/$concertId/teams/$bandId/setlist',
         data: request,
+        options: Options(followRedirects: false),
       );
+      if ((response.statusCode, response.data) case (
+        200,
+        {'status': 200, 'code': 'COMMON_000', 'data': Map<String, dynamic>()},
+      )) {
+        return;
+      }
+      throw const UnknownApiException(FormatException('셋리스트 저장 응답이 계약과 다릅니다.'));
     } on DioException catch (error) {
       throw mapDioException(error);
     }

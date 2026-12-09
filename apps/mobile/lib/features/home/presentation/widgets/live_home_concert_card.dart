@@ -63,7 +63,7 @@ class LiveHomeConcertCard extends StatelessWidget {
           stats: stats,
           nextSchedule: nextSchedule,
           onTap: onOpenDetail,
-          primaryLabel: hasEntry ? '현장 입장' : (hasTickets ? '티켓 관리' : null),
+          primaryLabel: hasEntry ? '입장 QR 스캔' : (hasTickets ? '티켓 관리' : null),
           onPrimaryPressed: onOpenEntry ?? onOpenTickets,
           secondaryLabel: hasEntry && hasTickets ? '티켓 관리' : null,
           onSecondaryPressed: hasEntry ? onOpenTickets : null,

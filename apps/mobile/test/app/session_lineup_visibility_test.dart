@@ -170,7 +170,7 @@ void main() {
         expect(lineup.supportsEditing(_id), isFalse);
         await lineup.getLineup(_id);
         expect(lineup.supportsEditing(_id), isTrue);
-        expect(lineup.supportsEditing(_id, bandId: 9), isFalse);
+        expect(lineup.supportsEditing(_id, bandId: 9), isTrue);
         final callsBeforeSave = http.requests.length;
         for (final invalid in [
           [9],
@@ -192,6 +192,16 @@ void main() {
         await management.removeBand(_id, 21);
         expect(lineup.supportsEditing(_id), isFalse);
         final afterHide = http.requests.length;
+        expect(lineup.supportsEditing(_id, bandId: 9), isTrue);
+        expect(lineup.supportsEditing(_id, bandId: 21), isFalse);
+        await expectLater(
+          lineup.getSetlist(_id, 21),
+          _throwsCode('CONCERT_007'),
+        );
+        await expectLater(
+          lineup.saveSetlist(_id, 21, []),
+          _throwsCode('CONCERT_007'),
+        );
         await expectLater(
           lineup.saveLineup(_id, [21, 9]),
           _throwsCode('CONCERT_014'),

@@ -7,6 +7,7 @@ import 'package:highfive/features/ticketing/data/repositories/live_ticket_page_r
 import 'package:highfive/features/ticketing/data/repositories/live_ticket_sales_repository.dart';
 import 'package:highfive/features/ticketing/models/live_account_owner_candidates.dart';
 import 'package:highfive/features/ticketing/models/live_ticket_page.dart';
+import 'package:highfive/features/ticketing/models/ticket_preview_concert.dart';
 import 'package:highfive/features/ticketing/models/ticket_sales_status.dart';
 import 'package:highfive/features/ticketing/presentation/providers/live_ticket_page_providers.dart';
 import 'package:highfive/features/ticketing/presentation/providers/live_ticket_sales_providers.dart';
@@ -121,7 +122,12 @@ void main() {
 
   Finder action(String id) => find.byKey(ValueKey('liveTicketSales_$id'));
 
-  Future<void> mount(WidgetTester tester, {VoidCallback? onChanged}) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    VoidCallback? onChanged,
+    String? performDate = '2032-12-24',
+    Future<List<TicketPreviewBand>> Function()? loadPreviewBands,
+  }) async {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -139,7 +145,10 @@ void main() {
                   return LiveTicketSalesControls(
                     concertId: 3,
                     page: page,
-                    performDate: '2032-12-24',
+                    concertTitle: '한겨울 합동공연',
+                    concertPlace: '겨울 공연장',
+                    loadPreviewBands: loadPreviewBands,
+                    performDate: performDate,
                     startTime: '20:00',
                     onManagementChanged: onChanged,
                   );
@@ -210,11 +219,44 @@ void main() {
     expect(sales.owners, [7]);
   });
 
+  testWidgets('공연이 이미 시작했으면 마감한 페이지의 재생성 진입을 닫는다', (tester) async {
+    pages.page = _page(status: TicketSalesStatus.closed);
+    await mount(tester, performDate: '2000-01-01');
+    expect(action('recreate'), findsNothing);
+    expect(action('owners'), findsOneWidget);
+    expect(sales.drafts, isEmpty);
+  });
+
+  testWidgets('입력 중 공연 일정이 해제되면 이전 폼에서 재생성할 수 없다', (tester) async {
+    pages.page = _page(status: TicketSalesStatus.closed);
+    await mount(tester);
+    await tap(tester, 'recreate');
+    await tap(tester, 'confirm');
+    final oldForm = tester.widget<ConcertTicketCreateForm>(
+      find.byType(ConcertTicketCreateForm),
+    );
+    await mount(tester, performDate: null);
+    expect(find.byType(ConcertTicketCreateForm), findsNothing);
+    expect(action('recreate'), findsNothing);
+    await oldForm.onSubmit(
+      const LiveTicketPageDraft(
+        salesLimit: 1,
+        bankName: '은행',
+        accountNumber: '1234',
+        accountHolder: '테스트',
+        policyConfirmed: true,
+      ),
+    );
+    expect(sales.drafts, isEmpty);
+  });
+
   testWidgets('재생성은 별도 확인을 거치며 권한 변경 시 폼과 후보를 닫는다', (tester) async {
     pages.page = _page(status: TicketSalesStatus.closed);
     await mount(tester);
     await tap(tester, 'recreate');
     expect(find.byType(ConcertTicketCreateForm), findsNothing);
+    expect(find.textContaining('신청 4매'), findsOneWidget);
+    expect(find.textContaining('입금 확인 2매'), findsOneWidget);
     await tap(tester, 'confirm');
     final form = tester.widget<ConcertTicketCreateForm>(
       find.byType(ConcertTicketCreateForm),
@@ -231,7 +273,14 @@ void main() {
 
   testWidgets('마감 페이지에서 새 판매 정보를 제출하면 다시 조회한 판매 상태를 보여 준다', (tester) async {
     pages.page = _page(status: TicketSalesStatus.closed);
-    await mount(tester);
+    var lineupReads = 0;
+    await mount(
+      tester,
+      loadPreviewBands: () async {
+        lineupReads++;
+        return const [TicketPreviewBand(name: '첫 밴드', setlistTotalCount: 0)];
+      },
+    );
     await tap(tester, 'recreate');
     await tap(tester, 'confirm');
 
@@ -269,6 +318,9 @@ void main() {
     await tester.pump();
     await next();
     expect(sales.drafts, isEmpty);
+    expect(find.text('한겨울 합동공연'), findsOneWidget);
+    expect(find.textContaining('겨울 공연장'), findsOneWidget);
+    expect(lineupReads, 1);
     pages.page = _page(status: TicketSalesStatus.paused);
     await tester.ensureVisible(field('submit'));
     await tester.tap(field('submit'));

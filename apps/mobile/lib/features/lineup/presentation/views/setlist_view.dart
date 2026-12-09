@@ -11,6 +11,7 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../models/lineup.dart';
+import '../../models/setlist_limits.dart';
 import '../view_models/lineup_view_models.dart';
 import '../widgets/lineup_feedback.dart';
 import '../widgets/lineup_formats.dart';
@@ -22,7 +23,7 @@ import '../widgets/song_row.dart';
 /// 편집 `셋리스트-편집` 2217:124234, 빈 상태 `셋리스트-아직 추가하지 않았을 때` 2217:124309).
 ///
 /// 편집(곡 추가·빼기·순서 바꾸기)은 화면 안 초안에서만 하고, "완료"에서 목록 전체를 한 번 저장한다 (명세 1.8).
-/// 저장이 실패하면 초안을 그대로 둬서 다시 "완료"를 누를 수 있다.
+/// 입력값이 거절되면 초안을 유지한다. 권한이 바뀌거나 저장 결과를 확인할 수 없으면 다시 조회한다.
 /// "편집"·"곡 추가"는 `canEdit`(그 밴드의 멤버)일 때만 보인다. 최종 권한은 서버가 판단한다.
 class SetlistView extends ConsumerStatefulWidget {
   const SetlistView({
@@ -108,13 +109,27 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
   Future<void> _openSongSheet() async {
     final draft = _draft;
     final setlist = ref.read(setlistProvider(_key)).value;
-    if (draft == null || setlist == null || !setlist.canEdit) return;
+    if (draft == null ||
+        draft.length >= maxSetlistSongs ||
+        setlist == null ||
+        !setlist.canEdit ||
+        _saving) {
+      return;
+    }
     await showSongAddSheet(
       context,
+      concertId: widget.concertId,
       bandName: setlist.band.name,
       addedTrackIds: {for (final entry in draft) ?entry.song.trackId},
       onAdd: (song) {
-        if (mounted) setState(() => _draft?.add(_draftOf(song)));
+        if (!mounted ||
+            !identical(_draft, draft) ||
+            draft.length >= maxSetlistSongs ||
+            ref.read(setlistProvider(_key)).value?.canEdit != true) {
+          return false;
+        }
+        setState(() => draft.add(_draftOf(song)));
+        return draft.length < maxSetlistSongs;
       },
     );
   }
@@ -126,9 +141,7 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
       for (final entry in draft) entry.song,
     ]);
     if (!mounted) return;
-    // 저장은 됐는데 다시 불러오기만 실패하면 조회 상태가 오류가 된다.
-    // 그때 초안은 이미 서버에 있으므로 버리고, 오류 화면의 "다시 시도"로 다시 불러온다.
-    if (saved || ref.read(setlistProvider(_key)).hasError) {
+    if (saved && _draft != null) {
       setState(() => _draft = null);
     }
   }
@@ -136,6 +149,11 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(setlistProvider(_key));
+    ref.listen(setlistProvider(_key), (_, next) {
+      if (_draft != null && (next.hasError || next.value?.canEdit == false)) {
+        setState(() => _draft = null);
+      }
+    });
     final saving = ref.watch(
       setlistWriteProvider(_key).select((write) => write.isSaving),
     );
@@ -152,7 +170,7 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
 
     final setlist = state.value;
     final failed = state.hasError && !state.isLoading;
-    final draft = failed || setlist == null ? null : _draft;
+    final draft = failed || setlist?.canEdit != true ? null : _draft;
     final editing = draft != null;
 
     final Widget? leading = editing
@@ -296,13 +314,17 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
               sliver: SliverToBoxAdapter(
                 child: AppButton(
                   key: SetlistView.addSongKey,
-                  label: '곡 추가',
+                  label: draft.length >= maxSetlistSongs
+                      ? '최대 $maxSetlistSongs곡'
+                      : '곡 추가',
                   variant: AppButtonVariant.weak,
                   // Figma: 24 칸 가운데에 add20을 16으로 놓음
                   icon: const Center(
                     child: AppIcon(AppIcons.add20, size: _addIconSize),
                   ),
-                  onPressed: saving ? null : _openSongSheet,
+                  onPressed: saving || draft.length >= maxSetlistSongs
+                      ? null
+                      : _openSongSheet,
                 ),
               ),
             ),

@@ -13,11 +13,11 @@ Map<String, Object?> setlistRequest(List<LineupSong> songs) => {
           ),
         },
         'songTitle': song.songTitle,
+        if (song.artist != null) 'artist': song.artist,
         if (song.durationSeconds != null)
           'durationSeconds': song.durationSeconds,
         if (song.type == SongType.searched) ...{
           'trackId': song.trackId,
-          'artist': song.artist,
           if (song.albumImageUrl != null) 'albumImageUrl': song.albumImageUrl,
         },
       },

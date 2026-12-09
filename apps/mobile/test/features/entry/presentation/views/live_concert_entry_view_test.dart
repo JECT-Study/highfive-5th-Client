@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:highfive/app/router.dart';
+import 'package:highfive/app/routes.dart';
 import 'package:highfive/core/error/app_exception.dart';
 import 'package:highfive/features/entry/data/repositories/live_entry_repository.dart';
 import 'package:highfive/features/entry/models/live_entry.dart';
@@ -19,6 +24,7 @@ class _Repository implements LiveEntryRepository {
   bool denyStatus = false;
   bool denySearch = false;
   bool loseReceipt = false;
+  bool onsite = false;
   final statusReads = <int>[];
   final searches = <String>[];
   final admissions = <(int, int)>[];
@@ -31,7 +37,8 @@ class _Repository implements LiveEntryRepository {
     phoneLast4: id == 31 ? '0310' : '0420',
     quantity: 2,
     remainingCount: remaining,
-    status: 'PAID',
+    status: onsite && remaining == null ? 'ONSITE' : 'PAID',
+    amount: onsite ? 24000 : null,
   );
 
   @override
@@ -92,7 +99,11 @@ class _DeniedCamera extends MobileScannerPlatform {
 
 Finder _key(String name) => find.byKey(ValueKey('live_entry_$name'));
 
-Future<void> _open(WidgetTester tester, _Repository repository) async {
+Future<void> _open(
+  WidgetTester tester,
+  _Repository repository, {
+  bool startWithScanner = false,
+}) async {
   usePhoneSize(tester);
   await tester.pumpWidget(
     capturable(
@@ -101,7 +112,10 @@ Future<void> _open(WidgetTester tester, _Repository repository) async {
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
-          home: const LiveConcertEntryView(concertId: 17),
+          home: LiveConcertEntryView(
+            concertId: 17,
+            startWithScanner: startWithScanner,
+          ),
         ),
       ),
     ),
@@ -111,6 +125,7 @@ Future<void> _open(WidgetTester tester, _Repository repository) async {
 
 Future<void> _tap(WidgetTester tester, Finder target) async {
   await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
   await tester.tap(target);
   await tester.pumpAndSettle();
 }
@@ -215,6 +230,27 @@ void main() {
     expect(_key('receipt'), findsOneWidget);
   });
 
+  testWidgets('현장 신청의 전체 입금액을 확인한 뒤 한 번만 입장 처리한다', (tester) async {
+    final repository = _Repository()..onsite = true;
+    await _open(tester, repository);
+    await _search(tester);
+    await _select(tester, 31);
+    expect(
+      tester
+          .widget<QrListCard>(find.byType(QrListCard))
+          .rows
+          .map((r) => r.value),
+      contains('24000원'),
+    );
+    expect(_key('onsite_payment'), findsOneWidget);
+    await _tap(tester, _key('cancel'));
+    expect(repository.admissions, isEmpty);
+    await _select(tester, 31);
+    await _tap(tester, _key('confirm'));
+    expect(repository.admissions, [(17, 31)]);
+    expect(_key('receipt'), findsOneWidget);
+  });
+
   testWidgets('응답을 놓치면 입장을 막고 쓰기 재시도 없이 최신 현황과 같은 명단을 재조회한다', (tester) async {
     final repository = _Repository()..loseReceipt = true;
     await _open(tester, repository);
@@ -231,6 +267,86 @@ void main() {
     expect(repository.statusReads, [17, 17]);
     expect(_key('reconcile'), findsNothing);
     expect(tester.widget<AppButton>(_key('scan')).onPressed, isNotNull);
+  });
+
+  testWidgets('홈 스캔 바로가기는 입장 권한을 확인하고 한 번만 카메라를 연다', (tester) async {
+    final original = MobileScannerPlatform.instance;
+    MobileScannerPlatform.instance = _DeniedCamera();
+    addTearDown(() => MobileScannerPlatform.instance = original);
+    final repository = _Repository();
+    await _open(tester, repository, startWithScanner: true);
+    expect(repository.statusReads, [17]);
+    expect(find.byType(LiveEntryScanner), findsOneWidget);
+    await _tap(tester, find.byTooltip('닫기'));
+    repository.denyStatus = true;
+    await _tap(tester, _key('refresh'));
+    repository.denyStatus = false;
+    await _tap(tester, _key('refresh'));
+    expect(_key('scan'), findsOneWidget);
+    expect(find.byType(LiveEntryScanner), findsNothing);
+    expect(repository.scans, isEmpty);
+  });
+
+  for (final fromHome in [true, false]) {
+    final origin = fromHome ? '홈에서 연' : '주소로 직접 연';
+    testWidgets('$origin 스캐너의 시스템 뒤로는 입장 관리로 돌아간다', (tester) async {
+      final camera = MobileScannerPlatform.instance;
+      MobileScannerPlatform.instance = _DeniedCamera();
+      addTearDown(() => MobileScannerPlatform.instance = camera);
+      final repository = _Repository();
+      final entryPath = AppRoutes.showEntryOf('17');
+      final showPath = AppRoutes.showOf('17');
+      final router = GoRouter(
+        initialLocation: fromHome ? AppRoutes.home : entryPath,
+        routes: [
+          GoRoute(path: AppRoutes.home, builder: (_, _) => const Scaffold()),
+          GoRoute(path: AppRoutes.show, builder: (_, _) => const Scaffold()),
+          concertEntryRoute(),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            liveEntryRepositoryProvider.overrideWithValue(repository),
+          ],
+          child: MaterialApp.router(
+            theme: AppTheme.light,
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (fromHome) {
+        unawaited(router.push<void>(entryPath, extra: 'entryScanner'));
+        await tester.pumpAndSettle();
+      } else {
+        await _tap(tester, _key('scan'));
+      }
+      expect(find.byType(LiveEntryScanner), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(LiveEntryScanner), findsNothing);
+      expect(_key('scan'), findsOneWidget);
+      expect(repository.scans, isEmpty);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        router.state.matchedLocation,
+        fromHome ? AppRoutes.home : showPath,
+      );
+    });
+  }
+
+  testWidgets('홈에서 스캔을 눌러도 서버가 거절하면 카메라를 열지 않고 재조회 뒤에는 현황을 연다', (tester) async {
+    final repository = _Repository()..denyStatus = true;
+    await _open(tester, repository, startWithScanner: true);
+    expect(find.byType(LiveEntryScanner), findsNothing);
+    repository.denyStatus = false;
+    await _tap(tester, _key('refresh'));
+    expect(_key('scan'), findsOneWidget);
+    expect(find.byType(LiveEntryScanner), findsNothing);
+    expect(repository.scans, isEmpty);
   });
 
   testWidgets('카메라는 직접 열고 닫을 때마다 입장 화면으로 돌아오며 QR 미감지는 입장 요청을 만들지 않는다', (

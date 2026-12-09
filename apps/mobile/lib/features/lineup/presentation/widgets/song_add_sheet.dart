@@ -11,6 +11,7 @@ import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/lineup.dart';
+import '../providers/lineup_providers.dart';
 import '../view_models/lineup_view_models.dart';
 import 'lineup_formats.dart';
 import 'manual_song_form.dart';
@@ -19,12 +20,14 @@ import 'song_row.dart';
 /// 셋리스트 편집의 곡 추가 시트를 띄운다 (Figma `라인업-곡추가` 2217:124203).
 ///
 /// 고른 곡은 [onAdd]로 화면의 편집 목록 끝에 바로 붙는다. 서버 저장은 편집의 "완료" 때 한 번이다 (명세 1.8).
+/// [onAdd]가 false이면 추가 가능한 자리가 없어 시트를 닫는다.
 /// [addedTrackIds]는 편집 목록에 이미 있는 검색 곡이다. 그 곡은 "추가됨"으로 보인다.
 Future<void> showSongAddSheet(
   BuildContext context, {
+  required int concertId,
   required String bandName,
   required Set<String> addedTrackIds,
-  required ValueChanged<LineupSong> onAdd,
+  required bool Function(LineupSong) onAdd,
 }) => showAppBottomSheet<void>(
   context,
   builder: (context) => Flexible(
@@ -34,6 +37,7 @@ Future<void> showSongAddSheet(
         child: SongAddSheet(
           key: SongAddSheet.sheetKey,
           addedTrackIds: addedTrackIds,
+          concertId: concertId,
           bandName: bandName,
           onAdd: onAdd,
         ),
@@ -42,13 +46,14 @@ Future<void> showSongAddSheet(
   ),
 );
 
-/// 곡 추가 시트 내용: 검색창 → 검색 결과("추가") → "직접 입력한 곡 추가".
+/// 곡 추가 시트 내용: 검색창 → 검색 결과("추가") → "자작곡 직접 입력".
 ///
 /// 검색은 키보드의 검색 동작으로만 한다. 한글 조합 중인 글자로 음악 검색(외부 API)을 여러 번 부르지 않기 위해서다.
 /// 검색 결과가 없거나 서버가 응답하지 않아도 직접 입력을 열 수 있다.
 class SongAddSheet extends ConsumerStatefulWidget {
   const SongAddSheet({
     super.key,
+    required this.concertId,
     required this.bandName,
     required this.addedTrackIds,
     required this.onAdd,
@@ -65,9 +70,10 @@ class SongAddSheet extends ConsumerStatefulWidget {
   static ValueKey<String> resultAddKey(int index) =>
       ValueKey('songAdd_resultAdd_$index');
 
+  final int concertId;
   final String bandName;
   final Set<String> addedTrackIds;
-  final ValueChanged<LineupSong> onAdd;
+  final bool Function(LineupSong) onAdd;
 
   @override
   ConsumerState<SongAddSheet> createState() => _SongAddSheetState();
@@ -107,19 +113,25 @@ class _SongAddSheetState extends ConsumerState<SongAddSheet> {
     if (keyword.isEmpty) return;
     if (keyword == _keyword) {
       // 같은 말을 다시 찾으면(실패 뒤 다시 찾기 포함) 새로 받는다.
-      ref.invalidate(songSearchProvider(keyword));
+      ref.invalidate(
+        songSearchProvider((concertId: widget.concertId, keyword: keyword)),
+      );
       return;
     }
     setState(() => _keyword = keyword);
   }
 
   void _addSearched(LineupSong song) {
-    widget.onAdd(song);
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    if (!widget.onAdd(song)) {
+      Navigator.of(context).pop();
+      return;
+    }
     final trackId = song.trackId;
     if (trackId != null) setState(() => _added.add(trackId));
   }
 
-  Future<void> _openManualForm() async {
+  Future<void> _openManualForm(bool allowManualCovers) async {
     if (_openingManual) return;
     _openingManual = true;
     try {
@@ -128,6 +140,7 @@ class _SongAddSheetState extends ConsumerState<SongAddSheet> {
         context,
         initialTitle: _query.text.trim(),
         bandName: widget.bandName,
+        allowManualCovers: allowManualCovers,
       );
       if (song == null ||
           !mounted ||
@@ -144,6 +157,9 @@ class _SongAddSheetState extends ConsumerState<SongAddSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final allowManualCovers = ref
+        .watch(lineupRepositoryProvider)
+        .supportsManualCovers(widget.concertId);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -166,16 +182,18 @@ class _SongAddSheetState extends ConsumerState<SongAddSheet> {
         if (_keyword.isNotEmpty) _results(context),
         AppButton(
           key: SongAddSheet.originalKey,
-          label: '직접 입력한 곡 추가',
+          label: allowManualCovers ? '직접 입력한 곡 추가' : '자작곡 직접 입력',
           variant: AppButtonVariant.weak,
-          onPressed: _openManualForm,
+          onPressed: () => _openManualForm(allowManualCovers),
         ),
       ],
     );
   }
 
   Widget _results(BuildContext context) {
-    final results = ref.watch(songSearchProvider(_keyword));
+    final results = ref.watch(
+      songSearchProvider((concertId: widget.concertId, keyword: _keyword)),
+    );
     final songs = results.value;
     if (results.hasError && !results.isLoading) {
       return _SearchNotice(

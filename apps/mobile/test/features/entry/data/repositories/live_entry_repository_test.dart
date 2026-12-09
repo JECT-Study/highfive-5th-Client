@@ -180,6 +180,22 @@ void main() {
     expect(logs.join(), isNot(contains(qr)));
   });
 
+  test('현장 신청의 입금 확인 금액은 서버가 준 신청 전체 금액을 사용한다', () async {
+    response = concertResponse({
+      'bookings': [
+        {
+          ..._guest,
+          'status': 'ONSITE',
+          'amount': 24000,
+          'depositorName': '현장 관객',
+        },
+      ],
+    });
+    final guest = (await repository.search(17, '현장')).single;
+    expect(guest.amount, 24000);
+    expect(guest.quantity, 3);
+  });
+
   test('이름 입장은 선택한 신청 ID 하나를 대상으로 한다', () async {
     response = concertResponse(_receipt);
     final receipt = await repository.enterBooking(17, 31);

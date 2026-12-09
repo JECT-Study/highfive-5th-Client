@@ -227,7 +227,7 @@ class _LineupViewState extends ConsumerState<LineupView> {
                   emptySlotCount: lineup.emptySlotCount,
                   // 저장·다시 불러오기 중에는 순서를 바꾸지 않는다 (ViewModel도 무시한다).
                   canReorder: canReorder,
-                  canEditBand: (bandId) => repository.supportsEditing(
+                  canOpenSetlist: (bandId) => repository.supportsEditing(
                     widget.concertId,
                     bandId: bandId,
                   ),
@@ -294,7 +294,7 @@ class _LineupTimeline extends StatelessWidget {
     required this.teams,
     required this.emptySlotCount,
     required this.canReorder,
-    required this.canEditBand,
+    required this.canOpenSetlist,
     required this.reorderEnabled,
     required this.onReorder,
     required this.onOpenSetlist,
@@ -304,7 +304,7 @@ class _LineupTimeline extends StatelessWidget {
   final List<LineupTeam> teams;
   final int emptySlotCount;
   final bool canReorder;
-  final bool Function(int bandId) canEditBand;
+  final bool Function(int bandId) canOpenSetlist;
   final bool reorderEnabled;
   final void Function(int oldIndex, int newIndex) onReorder;
   final ValueChanged<int> onOpenSetlist;
@@ -398,7 +398,7 @@ class _LineupTimeline extends StatelessWidget {
   Widget _teamItem(BuildContext context, int index) {
     final team = teams[index];
     final band = team.band;
-    final bandTools = canEditBand(band.bandId);
+    final canOpen = canOpenSetlist(band.bandId);
     final imageUrl = band.profileImageUrl;
     final hiddenSongs = team.setlistTotalCount - team.setlistPreview.length;
     final card = ShowLineupItem(
@@ -412,7 +412,7 @@ class _LineupTimeline extends StatelessWidget {
       setList: team.setlistPreview,
       setListMoreLabel: hiddenSongs > 0 ? '+$hiddenSongs' : null,
       image: imageUrl == null ? null : NetworkImage(imageUrl),
-      onTap: bandTools ? () => onOpenSetlist(band.bandId) : null,
+      onTap: canOpen ? () => onOpenSetlist(band.bandId) : null,
     );
     return Padding(
       key: ValueKey(band.bandId),
@@ -425,7 +425,7 @@ class _LineupTimeline extends StatelessWidget {
         children: [
           SizedBox(
             width: _timeColumnWidth,
-            child: !bandTools
+            child: !canReorder
                 ? Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.x3_5),
                     child: Text(

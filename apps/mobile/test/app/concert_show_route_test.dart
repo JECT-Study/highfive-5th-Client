@@ -403,8 +403,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     final open = find.byKey(const ValueKey('concertTicket_openEntry'));
-    await tester.ensureVisible(open);
-    await tester.tap(open);
+    await Scrollable.ensureVisible(tester.element(open), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(open.hitTestable());
     await tester.pumpAndSettle();
     expect(find.byType(LiveConcertEntryView), findsOneWidget);
     expect(find.byKey(const ValueKey('live_entry_scan')), findsNothing);

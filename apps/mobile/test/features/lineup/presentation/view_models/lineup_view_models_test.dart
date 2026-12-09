@@ -48,6 +48,9 @@ Lineup _lineup(List<int> ids) => Lineup(
 
 class _Repository implements LineupRepository {
   @override
+  bool supportsManualCovers(int concertId) => false;
+
+  @override
   bool supportsEditing(int concertId, {int? bandId}) => editingEnabled;
 
   bool editingEnabled = true;
@@ -106,7 +109,7 @@ class _Repository implements LineupRepository {
   }
 
   @override
-  Future<List<LineupSong>> searchSongs(String keyword) async {
+  Future<List<LineupSong>> searchSongs(int concertId, String keyword) async {
     searches.add(keyword);
     if (loadError case final error?) throw error;
     return [_song];
@@ -136,10 +139,10 @@ void main() {
 
     session.listen(lineupProvider(1), (_, _) {});
     session.listen(setlistProvider(key), (_, _) {});
-    session.listen(songSearchProvider('곡'), (_, _) {});
+    session.listen(songSearchProvider((concertId: 1, keyword: '곡')), (_, _) {});
     await session.read(lineupProvider(1).future);
     await session.read(setlistProvider(key).future);
-    await session.read(songSearchProvider('곡').future);
+    await session.read(songSearchProvider((concertId: 1, keyword: '곡')).future);
 
     expect(preview.lineupLoads, 1);
     expect(preview.setlistLoads, 1);
@@ -403,9 +406,10 @@ void main() {
   });
 
   test(
-    'setlist save failure retains data and retry submits one snapshot',
+    'validation failure retains data and retry submits one snapshot',
     () async {
-      final repository = _Repository()..saveError = const NetworkException();
+      final repository = _Repository()
+        ..saveError = const ApiException(statusCode: 400, code: 'COMMON_004');
       final container = _container(repository);
       container.listen(setlistProvider(key), (_, _) {});
       final previous = await container.read(setlistProvider(key).future);
@@ -414,7 +418,7 @@ void main() {
       expect(container.read(setlistProvider(key)).value, previous);
       expect(
         container.read(setlistWriteProvider(key)).error,
-        isA<NetworkException>(),
+        isA<ApiException>(),
       );
       repository
         ..saveError = null
@@ -471,6 +475,39 @@ void main() {
       expect(repository.setlistLoads, 4);
     },
   );
+
+  test('저장 응답 유실 시 명시적인 재조회 전까지 같은 초안을 재전송하지 않는다', () async {
+    final repository = _Repository()..saveError = const NetworkException();
+    final container = _container(repository);
+    container.listen(setlistProvider(key), (_, _) {});
+    await container.read(setlistProvider(key).future);
+    final vm = container.read(setlistProvider(key).notifier);
+    expect(await vm.save([_song]), isFalse);
+    expect(container.read(setlistProvider(key)).hasError, isTrue);
+    expect(await vm.save([_song]), isFalse);
+    repository.setlist = repository.setlist.copyWith(songs: [_song]);
+    vm.retry();
+    expect((await container.read(setlistProvider(key).future)).songs, [_song]);
+    expect(repository.setlists, hasLength(1));
+  });
+
+  for (final denied in [
+    const ApiException(statusCode: 403, code: 'AUTH_005'),
+    const ApiException(statusCode: 409, code: 'CONCERT_016'),
+  ]) {
+    test('편집 중 ${denied.code} 거절 시 최신 권한을 조회하고 재저장을 막는다', () async {
+      final repository = _Repository()..saveError = denied;
+      final container = _container(repository);
+      container.listen(setlistProvider(key), (_, _) {});
+      await container.read(setlistProvider(key).future);
+      repository.setlist = repository.setlist.copyWith(canEdit: false);
+      final vm = container.read(setlistProvider(key).notifier);
+      expect(await vm.save([_song]), isFalse);
+      expect(container.read(setlistProvider(key)).value!.canEdit, isFalse);
+      expect(await vm.save([_song]), isFalse);
+      expect(repository.setlists, hasLength(1));
+    });
+  }
 
   test(
     'successful PUT then failed GET requires reload without resending',
@@ -560,24 +597,58 @@ void main() {
     () async {
       final repository = _Repository();
       final container = _container(repository);
-      container.listen(songSearchProvider('  '), (_, _) {});
-      expect(await container.read(songSearchProvider('  ').future), isEmpty);
+      container.listen(
+        songSearchProvider((concertId: 1, keyword: '  ')),
+        (_, _) {},
+      );
+      expect(
+        await container.read(
+          songSearchProvider((concertId: 1, keyword: '  ')).future,
+        ),
+        isEmpty,
+      );
       expect(repository.searches, isEmpty);
-      container.listen(songSearchProvider(' A '), (_, _) {});
-      container.listen(songSearchProvider('B'), (_, _) {});
-      expect(await container.read(songSearchProvider(' A ').future), [_song]);
-      expect(await container.read(songSearchProvider('B').future), [_song]);
+      container.listen(
+        songSearchProvider((concertId: 1, keyword: ' A ')),
+        (_, _) {},
+      );
+      container.listen(
+        songSearchProvider((concertId: 1, keyword: 'B')),
+        (_, _) {},
+      );
+      expect(
+        await container.read(
+          songSearchProvider((concertId: 1, keyword: ' A ')).future,
+        ),
+        [_song],
+      );
+      expect(
+        await container.read(
+          songSearchProvider((concertId: 1, keyword: 'B')).future,
+        ),
+        [_song],
+      );
       expect(repository.searches, ['A', 'B']);
       repository.loadError = const NetworkException();
-      container.invalidate(songSearchProvider('B'));
+      container.invalidate(songSearchProvider((concertId: 1, keyword: 'B')));
       await expectLater(
-        container.read(songSearchProvider('B').future),
+        container.read(songSearchProvider((concertId: 1, keyword: 'B')).future),
         throwsA(isA<NetworkException>()),
       );
-      expect(container.read(songSearchProvider(' A ')).value, [_song]);
+      expect(
+        container
+            .read(songSearchProvider((concertId: 1, keyword: ' A ')))
+            .value,
+        [_song],
+      );
       repository.loadError = null;
-      container.invalidate(songSearchProvider('B'));
-      expect(await container.read(songSearchProvider('B').future), [_song]);
+      container.invalidate(songSearchProvider((concertId: 1, keyword: 'B')));
+      expect(
+        await container.read(
+          songSearchProvider((concertId: 1, keyword: 'B')).future,
+        ),
+        [_song],
+      );
     },
   );
 }

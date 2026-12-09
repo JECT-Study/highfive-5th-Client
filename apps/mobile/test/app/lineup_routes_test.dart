@@ -141,7 +141,7 @@ void main() {
     }
   });
 
-  testWidgets('실공연 셋리스트 주소는 전체 곡 API를 부르지 않고 읽기 전용 라인업을 연다', (tester) async {
+  testWidgets('해당 밴드의 셋리스트를 열 수 없으면 곡을 조회하지 않고 라인업으로 돌아간다', (tester) async {
     final repository = _ReadOnlyLineup();
     final container = await _open(
       tester,

@@ -21,6 +21,17 @@ class ConcertLineupSession extends FakeConcertManagementRepository {
     return ids != null && ids.isNotEmpty && canSeeAllTeams(concertId, ids);
   }
 
+  // 직접 주소로 열 때도 서버에서 팀별 권한을 읽되, 이 세션에서 숨긴 밴드는 제외한다.
+  bool _canOpenBand(int concertId, int bandId) =>
+      canSeeAllTeams(concertId, {bandId});
+
+  void _checkBand(int concertId, int bandId) {
+    checkAvailable(concertId);
+    if (!_canOpenBand(concertId, bandId)) {
+      throw const ApiException(statusCode: 404, code: 'CONCERT_007');
+    }
+  }
+
   Future<Lineup> _readVisibleLineup(
     int concertId,
     Future<Lineup> Function(int) fetch,
@@ -79,7 +90,28 @@ class _SessionLineupRepository extends NetworkLineupRepository {
   @override
   bool supportsEditing(int concertId, {int? bandId}) =>
       super.supportsEditing(concertId, bandId: bandId) &&
-      _session._canReorder(concertId);
+      (bandId == null
+          ? _session._canReorder(concertId)
+          : _session._canOpenBand(concertId, bandId));
+
+  @override
+  Future<BandSetlist> getSetlist(int concertId, int bandId) async {
+    _session._checkBand(concertId, bandId);
+    final setlist = await super.getSetlist(concertId, bandId);
+    _session._checkBand(concertId, bandId);
+    return setlist;
+  }
+
+  @override
+  Future<void> saveSetlist(
+    int concertId,
+    int bandId,
+    List<LineupSong> songs,
+  ) async {
+    _session._checkBand(concertId, bandId);
+    await super.saveSetlist(concertId, bandId, songs);
+    _session._checkBand(concertId, bandId);
+  }
 
   @override
   Future<void> saveLineup(int concertId, List<int> bandIds) =>

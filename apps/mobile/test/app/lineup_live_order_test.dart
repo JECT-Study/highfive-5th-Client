@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -41,7 +42,7 @@ Map<String, Object?> _lineupData(List<int> bands) => {
 };
 
 void main() {
-  testWidgets('실공연에서 팀을 끌어 전체 순서를 저장하고 미배포 셋리스트는 열지 않는다', (tester) async {
+  testWidgets('실공연에서 순서를 저장하고 카드와 직접 주소로 팀 권한에 맞는 셋리스트를 연다', (tester) async {
     final preferences = SharedPreferencesAsyncPlatform.instance;
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
@@ -61,6 +62,8 @@ void main() {
     addTearDown(() => getIt.reset());
 
     var bands = [9, 21, 37];
+    List<Object?> hostSongs = [];
+    const hostSetlist = '/api/v1/concerts/84/teams/9/setlist';
     final http = ConcertHttpAdapter((request) {
       if (request.path == _lineup) {
         if (request.method == 'GET') return concertResponse(_lineupData(bands));
@@ -68,6 +71,39 @@ void main() {
           final body = request.data as Map<String, Object?>;
           bands = List<int>.from(body['bandIds']! as List);
           return concertResponse({});
+        }
+      }
+      if (request.path == '/api/v1/songs' && request.method == 'GET') {
+        expect(request.queryParameters['keyword'], 'Oasis');
+        return concertResponse({
+          'songs': [
+            {
+              'trackId': 'a123',
+              'songTitle': 'Live search',
+              'artist': 'Oasis',
+              'durationSeconds': 200,
+            },
+          ],
+        });
+      }
+      if (request.path == hostSetlist && request.method == 'PUT') {
+        hostSongs = (request.data as Map)['songs'] as List;
+        return concertResponse({});
+      }
+      for (final bandId in bands) {
+        if (request.path == '/api/v1/concerts/84/teams/$bandId/setlist' &&
+            request.method == 'GET') {
+          return concertResponse({
+            'band': {
+              'bandId': bandId,
+              'name': '테스트 팀 $bandId',
+              'genres': [],
+              'memberCount': 1,
+            },
+            'isHost': bandId == 9,
+            'canEdit': bandId == 9,
+            'songs': bandId == 9 ? hostSongs : [],
+          });
         }
       }
       throw StateError('예상하지 않은 요청 ${request.method} ${request.path}');
@@ -91,11 +127,6 @@ void main() {
     final host = find.byKey(LineupView.teamKey(9));
     final other = find.byKey(LineupView.teamKey(21));
     expect(tester.getCenter(host).dy, lessThan(tester.getCenter(other).dy));
-    expect(find.byKey(LineupView.positionKey(0)), findsNothing);
-    await tester.tap(host);
-    await tester.pumpAndSettle();
-    expect(router.state.uri.path, path);
-    expect(find.byType(SetlistView), findsNothing);
 
     final distance = tester.getCenter(other).dy - tester.getCenter(host).dy;
     final drag = await tester.startGesture(tester.getCenter(host));
@@ -118,12 +149,50 @@ void main() {
     });
     expect(tester.getCenter(other).dy, lessThan(tester.getCenter(host).dy));
 
+    await tester.tap(host);
+    await tester.pumpAndSettle();
+    expect(find.byKey(SetlistView.emptyAddKey), findsOneWidget);
+    await tester.tap(find.byKey(SetlistView.emptyAddKey));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'Oasis');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('songAdd_resultAdd_0')));
+    await tester.pumpAndSettle();
+    // 실공연에서 검색 ID가 없는 입력은 자작곡으로만 저장할 수 있다.
+    final original = find.byKey(const ValueKey('songAdd_original'));
+    await tester.ensureVisible(original);
+    await tester.tap(original);
+    await tester.pumpAndSettle();
+    final title = find.byKey(const ValueKey('songManual_title'));
+    await tester.ensureVisible(title);
+    await tester.enterText(title, '직접 만든 곡');
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const ValueKey('songManual_submit'));
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(hostSongs, isEmpty);
+    await tester.tap(find.byKey(SetlistView.doneKey));
+    await tester.pumpAndSettle();
+    expect(hostSongs, [
+      {
+        'type': 'SEARCHED',
+        'trackId': 'a123',
+        'songTitle': 'Live search',
+        'artist': 'Oasis',
+        'durationSeconds': 200,
+      },
+      {'type': 'ORIGINAL', 'songTitle': '직접 만든 곡'},
+    ]);
+    expect(find.byKey(SetlistView.songKey(0)), findsOneWidget);
+    expect(find.byKey(SetlistView.songKey(1)), findsOneWidget);
     router.go(AppRoutes.showSetlistOf('84', '21'));
     await tester.pumpAndSettle();
-    expect(router.state.uri.path, path);
-    expect(find.byType(LineupView), findsOneWidget);
-    expect(find.byType(SetlistView), findsNothing);
-    expect(http.requests.every((request) => request.path == _lineup), isTrue);
+    expect(router.state.uri.path, AppRoutes.showSetlistOf('84', '21'));
+    expect(find.byType(SetlistView), findsOneWidget);
+    expect(find.byKey(SetlistView.emptyAddKey), findsNothing);
+    expect(http.requests.last.path, '/api/v1/concerts/84/teams/21/setlist');
     expect(tester.takeException(), isNull);
   });
 }

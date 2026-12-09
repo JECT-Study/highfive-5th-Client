@@ -16,6 +16,10 @@ import 'package:highfive/shared/widgets/show/show_lineup_item.dart';
 
 class _ControlledRepository implements LineupRepository {
   bool editingEnabled = true;
+  bool manualCovers = false;
+
+  @override
+  bool supportsManualCovers(int concertId) => manualCovers;
 
   @override
   bool supportsEditing(int concertId, {int? bandId}) => editingEnabled;
@@ -40,7 +44,7 @@ class _ControlledRepository implements LineupRepository {
   }
 
   @override
-  Future<List<LineupSong>> searchSongs(String keyword) {
+  Future<List<LineupSong>> searchSongs(int concertId, String keyword) {
     searchKeywords.add(keyword);
     final request = Completer<List<LineupSong>>();
     searches.add(request);
@@ -399,50 +403,100 @@ void main() {
     expect(find.byKey(SetlistView.songKey(0)), findsNothing);
   });
 
-  testWidgets('직접 입력은 글자 수와 재생 시간을 검사하고 자작곡 해제 시 이전 아티스트를 복원한다', (
+  for (final (mode, covers) in [('미리보기 공연', true), ('실제 공연', false)]) {
+    testWidgets('$mode 직접 입력이 허용 문자를 검사하고 밴드명 선택을 풀면 이전 아티스트를 복원한다', (
+      tester,
+    ) async {
+      await _openSearch(tester, _ControlledRepository()..manualCovers = covers);
+      await tester.tap(find.byKey(SongAddSheet.originalKey));
+      await tester.pumpAndSettle();
+
+      Finder field(String name) => find.byKey(ValueKey('songManual_$name'));
+      bool canAdd() =>
+          tester.widget<AppButton>(field('submit')).onPressed != null;
+      Future<void> enter(String name, String value) async {
+        await tester.ensureVisible(field(name));
+        await tester.enterText(field(name), value);
+        await tester.pumpAndSettle();
+      }
+
+      for (final (name, value, valid) in [
+        if (covers) ...[
+          ('title', '🎵' * 51, false),
+          ('title', '🎵' * 50, true),
+        ] else ...[
+          ('title', '🎵', false),
+          ('title', '⏰', false),
+          ('title', '가' * 51, false),
+          ('title', '${'가' * 49}𠀀', false),
+          ('title', '${'가' * 48}𠀀', true),
+          ('title', '★ ♪ ♥', true),
+          ('artist', '☕', false),
+        ],
+        ('artist', '가' * 31, false),
+        ('artist', '가' * 30, true),
+        ('minutes', '0', false),
+        ('seconds', '60', false),
+        ('seconds', '00', false),
+        ('seconds', '59', true),
+      ]) {
+        await enter(name, value);
+        expect(canAdd(), valid, reason: '$name=$value');
+      }
+
+      final artistInput = find.descendant(
+        of: field('artist'),
+        matching: find.byType(EditableText),
+      );
+      for (final expected in [_band.name, '가' * 30]) {
+        await tester.ensureVisible(field('original'));
+        await tester.tap(field('original'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<EditableText>(artistInput).controller.text,
+          expected,
+        );
+        expect(canAdd(), isTrue);
+      }
+    });
+  }
+
+  testWidgets('49곡에서 검색 곡을 한 번 더 추가하면 50곡에서 시트가 닫히고 추가가 비활성화된다', (
     tester,
   ) async {
-    await _openSearch(tester, _ControlledRepository());
-    await tester.tap(find.byKey(SongAddSheet.originalKey));
-    await tester.pumpAndSettle();
-
-    Finder field(String name) => find.byKey(ValueKey('songManual_$name'));
-    bool canAdd() =>
-        tester.widget<AppButton>(field('submit')).onPressed != null;
-    Future<void> enter(String name, String value) async {
-      await tester.ensureVisible(field(name));
-      await tester.enterText(field(name), value);
-      await tester.pumpAndSettle();
-    }
-
-    for (final (name, value, valid) in [
-      ('title', '🎵' * 51, false),
-      ('title', '🎵' * 50, true),
-      ('artist', '가' * 31, false),
-      ('artist', '가' * 30, true),
-      ('minutes', '0', false),
-      ('seconds', '60', false),
-      ('seconds', '00', false),
-      ('seconds', '59', true),
-    ]) {
-      await enter(name, value);
-      expect(canAdd(), valid, reason: '$name=$value');
-    }
-
-    final artistInput = find.descendant(
-      of: field('artist'),
-      matching: find.byType(EditableText),
+    final repository = _ControlledRepository();
+    await _open(
+      tester,
+      repository,
+      const SetlistView(concertId: 5, bandId: 17),
     );
-    for (final expected in [_band.name, '가' * 30]) {
-      await tester.ensureVisible(field('original'));
-      await tester.tap(field('original'));
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<EditableText>(artistInput).controller.text,
-        expected,
-      );
-      expect(canAdd(), isTrue);
-    }
+    repository.setlists.single.complete(
+      BandSetlist(
+        isHost: false,
+        canEdit: true,
+        band: _band,
+        songs: List.filled(49, _song),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(SetlistView.editKey));
+    await tester.pumpAndSettle();
+    final addButton = find.byKey(SetlistView.addSongKey);
+    await tester.scrollUntilVisible(addButton, 450);
+    await tester.ensureVisible(addButton);
+    await tester.tap(addButton);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(SongAddSheet.queryKey), _song.songTitle);
+    await _submitSearch(tester);
+    repository.searches.single.complete([_song]);
+    await tester.pumpAndSettle();
+    final resultAdd = find.byKey(SongAddSheet.resultAddKey(0));
+    await tester.ensureVisible(resultAdd);
+    await tester.tap(resultAdd);
+    await tester.pumpAndSettle();
+    expect(find.byKey(SongAddSheet.sheetKey), findsNothing);
+    await tester.scrollUntilVisible(addButton, 250);
+    expect(tester.widget<AppButton>(addButton).onPressed, isNull);
   });
 
   testWidgets('검색 실패 후 검색어를 직접 입력 제목으로 이어받아 자작곡으로 추가한다', (tester) async {

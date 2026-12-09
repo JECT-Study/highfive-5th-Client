@@ -510,6 +510,9 @@ GoRoute feedPostDetailRoute() => GoRoute(
   },
 );
 
+// 홈에서 사용자가 직접 QR 스캔을 선택한 경우에만 카메라를 열도록 전달한다.
+const _entryScannerShortcut = 'entryScanner';
+
 GoRoute concertEntryRoute({bool usesConcertMock = false}) => GoRoute(
   path: AppRoutes.showEntry,
   redirect: (_, state) {
@@ -530,14 +533,18 @@ GoRoute concertEntryRoute({bool usesConcertMock = false}) => GoRoute(
       }
     }
 
-    return PopScope(
-      canPop: context.canPop(),
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) close();
+    return BackButtonListener(
+      onBackButtonPressed: () async {
+        if (ModalRoute.of(context)?.isCurrent != true) return false;
+        // 스캐너가 먼저 닫히도록 하고, 입장 관리가 첫 화면일 때만 공연으로 돌아간다.
+        final handled = await Navigator.of(context).maybePop();
+        if (!handled && context.mounted) close();
+        return true;
       },
       child: LiveConcertEntryView(
         key: ValueKey(showId),
         concertId: int.parse(showId),
+        startWithScanner: state.extra == _entryScannerShortcut,
         onClose: close,
       ),
     );
@@ -1248,9 +1255,9 @@ final routerProvider = Provider<GoRouter>(
                             .lastOrNull
                             ?.pageKey ==
                         state.pageKey;
-                    void open(String path, {ConcertPageTab? tab}) {
+                    void open(String path, {String? extra}) {
                       if (context.mounted && isActive()) {
-                        router.push<void>(path, extra: tab?.name);
+                        router.push<void>(path, extra: extra);
                       }
                     }
 
@@ -1262,10 +1269,12 @@ final routerProvider = Provider<GoRouter>(
                           onOpenDetail: (id) => open(AppRoutes.showOf('$id')),
                           onOpenTickets: (id) => open(
                             AppRoutes.showOf('$id'),
-                            tab: ConcertPageTab.tickets,
+                            extra: ConcertPageTab.tickets.name,
                           ),
-                          onOpenEntry: (id) =>
-                              open(AppRoutes.showEntryOf('$id')),
+                          onOpenEntry: (id) => open(
+                            AppRoutes.showEntryOf('$id'),
+                            extra: _entryScannerShortcut,
+                          ),
                         ),
                       ),
                     );
