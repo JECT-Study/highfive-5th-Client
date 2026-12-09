@@ -44,7 +44,10 @@ class BandInviteSheet extends ConsumerWidget {
         BandFailureReason.userNotFound ||
         BandFailureReason.inviteNotFound ||
         BandFailureReason.alreadyMember => null,
+        // 사진 업로드 실패는 합류에서 오지 않는다.
         BandFailureReason.invalidInput ||
+        BandFailureReason.photoRejected ||
+        BandFailureReason.photoUploadFailed ||
         BandFailureReason.unknown => '잠시 후 다시 시도해 주세요.',
       };
 

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,6 +14,7 @@ import '../../models/band_failure.dart';
 import '../../models/created_band.dart';
 import '../view_models/band_create_view_model.dart';
 import '../widgets/band_created_dialog.dart';
+import '../widgets/band_photo_picker.dart';
 
 /// Figma 사진 원 지름·카메라 버튼 지름 (개인 프로필 사진 화면과 같다).
 const _avatarSize = 136.0;
@@ -23,10 +26,8 @@ const _cameraButtonOverhang = 5.0;
 
 /// 온보딩 새 밴드 만들기의 사진 화면. 밴드 정보 2 위에 쌓여 같은 [bandCreateViewModelProvider]를 본다.
 ///
-/// 밴드 사진 업로드 용도(`purpose`)가 서버에 아직 없어 "사진 고르기"는 꺼 두고
-/// "건너뛰기"(기본 이미지)로만 만든다 (docs/api/band-create.md "확인 필요").
-/// 용도가 생기면 사진 고르기를 켜고 생성 전에 업로드한다.
-/// 만들면 방 코드 팝업(코드 복사·공유)을 띄운다.
+/// 사진을 고르면 "다음", 아니면 "건너뛰기"(기본 이미지)로 만든다. 사진은 만들기 직전에 올린다.
+/// 고르는 흐름은 개인 프로필 사진 화면과 같다. 만들면 방 코드 팝업(코드 복사·공유)을 띄운다.
 class BandPhotoView extends ConsumerWidget {
   const BandPhotoView({
     super.key,
@@ -50,6 +51,19 @@ class BandPhotoView extends ConsumerWidget {
     final colors = context.colors;
     final textStyles = context.textStyles;
 
+    Future<void> choosePhoto() async {
+      final source = await pickBandPhotoSource(context);
+      if (source != null) await viewModel.pickPhoto(source);
+    }
+
+    ref.listen(bandCreateViewModelProvider.select((s) => s.photoProblem), (
+      _,
+      problem,
+    ) {
+      if (problem != null) {
+        showBandPhotoProblem(context, problem, retry: choosePhoto);
+      }
+    });
     ref.listen(bandCreateViewModelProvider, (previous, next) {
       if (previous?.creating != true || next.creating) return;
       if (next.created case final band?) {
@@ -59,6 +73,8 @@ class BandPhotoView extends ConsumerWidget {
       }
     });
 
+    final photo = state.photo;
+    final onPick = state.canPickPhoto ? choosePhoto : null;
     return PopScope(
       // 만드는 중·만든 뒤에는 뒤로 가지 않는다 (같은 밴드를 다시 만들지 않게).
       canPop: !state.locked,
@@ -95,7 +111,7 @@ class BandPhotoView extends ConsumerWidget {
                       mainAxisSize: MainAxisSize.min,
                       spacing: AppSpacing.x5,
                       children: [
-                        const _Avatar(),
+                        _Avatar(photoPath: photo?.path, onTap: onPick),
                         Text(
                           state.name.trim(),
                           textAlign: TextAlign.center,
@@ -103,14 +119,15 @@ class BandPhotoView extends ConsumerWidget {
                             color: colors.labelNormal,
                           ),
                         ),
-                        // 업로드 용도가 생기기 전까지 꺼 둔다.
-                        Text(
-                          '사진 고르기',
+                        InkWell(
                           key: pickButtonKey,
-                          style: textStyles.body1Medium.copyWith(
-                            color: colors.labelDisable,
-                            decoration: TextDecoration.underline,
-                            decorationColor: colors.labelDisable,
+                          onTap: onPick,
+                          child: Text(
+                            '사진 고르기',
+                            style: textStyles.body1Medium.copyWith(
+                              color: colors.labelNormal,
+                              decoration: TextDecoration.underline,
+                            ),
                           ),
                         ),
                       ],
@@ -132,7 +149,7 @@ class BandPhotoView extends ConsumerWidget {
                       Expanded(
                         child: AppButton(
                           key: submitButtonKey,
-                          label: '건너뛰기',
+                          label: photo == null ? '건너뛰기' : '다음',
                           loading: state.creating,
                           onPressed: state.canCreate && !state.locked
                               ? viewModel.create
@@ -164,6 +181,14 @@ class BandPhotoView extends ConsumerWidget {
   ) async {
     final (title, message) = switch (failure) {
       BandFailureReason.invalidInput => ('밴드를 만들지 못했어요', '입력한 정보를 다시 확인해 주세요.'),
+      BandFailureReason.photoRejected => (
+        '사진을 올리지 못했어요',
+        '사진은 10MB까지 올릴 수 있어요. 다시 시도해 주세요.',
+      ),
+      BandFailureReason.photoUploadFailed => (
+        '사진을 올리지 못했어요',
+        '잠시 후 다시 시도해 주세요.',
+      ),
       BandFailureReason.network => (
         '밴드를 만들지 못했어요',
         '네트워크 상태를 확인하고 다시 시도해 주세요.',
@@ -184,43 +209,60 @@ class BandPhotoView extends ConsumerWidget {
   }
 }
 
-/// 빈 사진 원(기본 이미지) + 오른쪽 아래 카메라 표시. 사진 고르기가 꺼져 있어 누를 수 없다.
+/// 사진 원 + 오른쪽 아래 카메라 버튼. 사진이 없으면 빈 원(기본 이미지)이다.
 class _Avatar extends StatelessWidget {
-  const _Avatar();
+  const _Avatar({required this.photoPath, required this.onTap});
+
+  final String? photoPath;
+
+  /// 사진 고르기. 만드는 중·고르는 중에는 null이다.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return SizedBox.square(
-      dimension: _avatarSize,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          ClipOval(
-            child: SizedBox.square(
-              dimension: _avatarSize,
-              child: ColoredBox(color: colors.fillStrong),
-            ),
-          ),
-          Positioned(
-            right: 0,
-            bottom: -_cameraButtonOverhang,
-            child: Container(
-              width: _cameraButtonSize,
-              height: _cameraButtonSize,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: colors.lineStrong,
-              ),
-              child: AppIcon(
-                AppIcons.camera,
-                size: _cameraIconSize,
-                color: colors.labelDisable,
+    final photoPath = this.photoPath;
+    return GestureDetector(
+      onTap: onTap,
+      child: SizedBox.square(
+        dimension: _avatarSize,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            ClipOval(
+              child: SizedBox.square(
+                dimension: _avatarSize,
+                child: photoPath == null
+                    ? ColoredBox(color: colors.fillStrong)
+                    : Image.file(
+                        File(photoPath),
+                        fit: BoxFit.cover,
+                        // 임시 파일이 지워졌으면 빈 원으로 둔다.
+                        errorBuilder: (_, _, _) =>
+                            ColoredBox(color: colors.fillStrong),
+                      ),
               ),
             ),
-          ),
-        ],
+            Positioned(
+              right: 0,
+              bottom: -_cameraButtonOverhang,
+              child: Container(
+                width: _cameraButtonSize,
+                height: _cameraButtonSize,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: colors.lineStrong,
+                ),
+                child: AppIcon(
+                  AppIcons.camera,
+                  size: _cameraIconSize,
+                  color: colors.labelNormal,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

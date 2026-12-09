@@ -5,6 +5,8 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/network/session_expiry.dart';
+import 'package:highfive/core/sdk/photo_picker.dart';
+import 'package:highfive/features/auth/models/photo_pick_problem.dart';
 import 'package:highfive/features/bands/data/repositories/band_repository.dart';
 import 'package:highfive/features/bands/data/services/band_service.dart';
 import 'package:highfive/features/bands/models/band_draft.dart';
@@ -14,6 +16,11 @@ import 'package:highfive/features/bands/models/band_rules.dart';
 import 'package:highfive/features/bands/models/created_band.dart';
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
 import 'package:highfive/features/bands/presentation/view_models/band_create_view_model.dart';
+import 'package:highfive/features/uploads/data/repositories/upload_repository.dart';
+import 'package:highfive/features/uploads/data/services/upload_service.dart';
+import 'package:highfive/features/uploads/models/upload_failure.dart';
+import 'package:highfive/features/uploads/models/upload_purpose.dart';
+import 'package:image_picker/image_picker.dart';
 
 const _band = (id: 12, name: '새벽세시', inviteCode: 'K7QX');
 const _seoulDistricts = [
@@ -62,14 +69,65 @@ class _FakeBandRepository extends BandRepository {
   }
 }
 
+/// 사진 선택기 대신 [result]를 돌려준다. [error]가 있으면 그것을 던진다.
+class _FakePhotoPicker extends PhotoPicker {
+  _FakePhotoPicker() : super(ImagePicker());
+
+  PickedPhoto? result;
+  Object? error;
+
+  @override
+  Future<PickedPhoto?> pick(PhotoSource source) async {
+    if (error case final error?) throw error;
+    return result;
+  }
+}
+
+PickedPhoto _photo({
+  int sizeBytes = 1024,
+  String? contentType = 'image/jpeg',
+}) => PickedPhoto(
+  path: '/tmp/band.jpg',
+  sizeBytes: sizeBytes,
+  contentType: contentType,
+);
+
+/// 저장소 대신 [fileUrl]을 돌려주고 올린 용도를 기록한다. [error]가 있으면 실패한다.
+class _FakeUploadRepository extends UploadRepository {
+  _FakeUploadRepository() : super(UploadService(Dio(), Dio()));
+
+  Object? error;
+  final purposes = <UploadPurpose>[];
+
+  static const fileUrl = 'https://cdn.test/bands/profile/a.jpg';
+
+  @override
+  Future<String> uploadImage({
+    required UploadPurpose purpose,
+    required String path,
+    required int sizeBytes,
+    required String contentType,
+  }) async {
+    purposes.add(purpose);
+    if (error case final error?) throw error;
+    return fileUrl;
+  }
+}
+
 ProviderContainer _container(
   _FakeBandRepository repository, [
   SessionExpiry? expiry,
+  _FakePhotoPicker? picker,
+  _FakeUploadRepository? upload,
 ]) {
   final container = ProviderContainer(
     overrides: [
       bandRepositoryProvider.overrideWithValue(repository),
       bandSessionExpiryProvider.overrideWithValue(expiry ?? SessionExpiry()),
+      bandPhotoPickerProvider.overrideWithValue(picker ?? _FakePhotoPicker()),
+      bandUploadRepositoryProvider.overrideWithValue(
+        upload ?? _FakeUploadRepository(),
+      ),
     ],
   );
   addTearDown(container.dispose);
@@ -88,8 +146,10 @@ BandCreateViewModel _viewModel(ProviderContainer container) =>
 ProviderContainer _basicsFilled(
   _FakeBandRepository repository, [
   SessionExpiry? expiry,
+  _FakePhotoPicker? picker,
+  _FakeUploadRepository? upload,
 ]) {
-  final container = _container(repository, expiry);
+  final container = _container(repository, expiry, picker, upload);
   _viewModel(container)
     ..changeName('새벽세시')
     ..toggleGenre('ROCK')
@@ -101,8 +161,10 @@ ProviderContainer _basicsFilled(
 Future<ProviderContainer> _filled(
   _FakeBandRepository repository, [
   SessionExpiry? expiry,
+  _FakePhotoPicker? picker,
+  _FakeUploadRepository? upload,
 ]) async {
-  final container = _basicsFilled(repository, expiry);
+  final container = _basicsFilled(repository, expiry, picker, upload);
   final viewModel = _viewModel(container);
   await viewModel.selectRegion('SEOUL');
   viewModel
@@ -548,6 +610,124 @@ void main() {
       expect(_state(container).failure, BandFailureReason.network);
       expect(_state(container).creating, isFalse);
       expect(_state(container).canCreate, isTrue);
+    });
+  });
+
+  group('대표 사진', () {
+    test('고른 사진을 BAND_PROFILE로 올리고 받은 주소로 만든다', () async {
+      final repository = _FakeBandRepository();
+      final picker = _FakePhotoPicker()..result = _photo();
+      final upload = _FakeUploadRepository();
+      final container = await _filled(repository, null, picker, upload);
+
+      await _viewModel(container).pickPhoto(PhotoSource.album);
+      expect(_state(container).photo?.path, '/tmp/band.jpg');
+      await _viewModel(container).create();
+
+      expect(upload.purposes, [UploadPurpose.bandProfile]);
+      expect(
+        repository.created.single.profileImageUrl,
+        _FakeUploadRepository.fileUrl,
+      );
+      expect(_state(container).created, isNotNull);
+    });
+
+    test('사진 없이 만들면 올리지 않고 기본 이미지(null)로 만든다', () async {
+      final repository = _FakeBandRepository();
+      final upload = _FakeUploadRepository();
+      final container = await _filled(repository, null, null, upload);
+
+      await _viewModel(container).create();
+
+      expect(upload.purposes, isEmpty);
+      expect(repository.created.single.profileImageUrl, isNull);
+    });
+
+    test('10MB가 넘거나 받지 않는 형식이면 고르지 않고 이유를 담는다', () async {
+      final picker = _FakePhotoPicker()
+        ..result = _photo(sizeBytes: bandPhotoMaxBytes + 1);
+      final container = _container(_FakeBandRepository(), null, picker);
+
+      await _viewModel(container).pickPhoto(PhotoSource.album);
+      expect(_state(container).photo, isNull);
+      expect(_state(container).photoProblem, PhotoPickProblem.tooLarge);
+
+      picker.result = _photo(contentType: null);
+      await _viewModel(container).pickPhoto(PhotoSource.album);
+      expect(_state(container).photo, isNull);
+      expect(_state(container).photoProblem, PhotoPickProblem.unsupportedType);
+    });
+
+    test('권한을 거부하면 그 이유를 담고, 취소하면 이전 사진을 둔다', () async {
+      final picker = _FakePhotoPicker()..result = _photo();
+      final container = _container(_FakeBandRepository(), null, picker);
+      await _viewModel(container).pickPhoto(PhotoSource.album);
+
+      picker
+        ..result = null
+        ..error = const PhotoAccessDenied(PhotoSource.camera);
+      await _viewModel(container).pickPhoto(PhotoSource.camera);
+      expect(_state(container).photoProblem, PhotoPickProblem.cameraDenied);
+      expect(_state(container).photo?.path, '/tmp/band.jpg');
+
+      picker.error = null;
+      await _viewModel(container).pickPhoto(PhotoSource.album);
+      expect(_state(container).photoProblem, isNull);
+      expect(_state(container).photo?.path, '/tmp/band.jpg');
+    });
+
+    test('업로드가 실패하면 만들지 않고, 다시 누르면 업로드부터 한다', () async {
+      final repository = _FakeBandRepository();
+      final picker = _FakePhotoPicker()..result = _photo();
+      final upload = _FakeUploadRepository()
+        ..error = const UploadFailure(UploadFailureReason.rejected);
+      final container = await _filled(repository, null, picker, upload);
+      await _viewModel(container).pickPhoto(PhotoSource.album);
+
+      await _viewModel(container).create();
+      expect(repository.created, isEmpty);
+      expect(_state(container).failure, BandFailureReason.photoRejected);
+      expect(_state(container).creating, isFalse);
+
+      upload.error = null;
+      await _viewModel(container).create();
+      expect(upload.purposes, hasLength(2));
+      expect(repository.created, hasLength(1));
+    });
+
+    test('올린 뒤 생성이 실패하면 다시 누를 때 같은 사진을 또 올리지 않는다', () async {
+      final repository = _FakeBandRepository(
+        createError: const BandFailure(BandFailureReason.network),
+      );
+      final picker = _FakePhotoPicker()..result = _photo();
+      final upload = _FakeUploadRepository();
+      final container = await _filled(repository, null, picker, upload);
+      await _viewModel(container).pickPhoto(PhotoSource.album);
+
+      await _viewModel(container).create();
+      await _viewModel(container).create();
+
+      expect(upload.purposes, hasLength(1));
+      expect(repository.created, hasLength(2));
+      expect(
+        repository.created.last.profileImageUrl,
+        _FakeUploadRepository.fileUrl,
+      );
+    });
+
+    test('만드는 중에는 사진을 고를 수 없다', () async {
+      final picker = _FakePhotoPicker()..result = _photo();
+      final container = await _filled(
+        _FakeBandRepository(create: Completer<CreatedBand>()),
+        null,
+        picker,
+      );
+
+      unawaited(_viewModel(container).create());
+      await _viewModel(container).pickPhoto(PhotoSource.album);
+
+      expect(_state(container).canPickPhoto, isFalse);
+      expect(_state(container).photo, isNull);
     });
   });
 }

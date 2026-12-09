@@ -26,6 +26,8 @@ class UploadUrlRequestDto {
 
   static String purposeOf(UploadPurpose purpose) => switch (purpose) {
     UploadPurpose.userProfile => 'USER_PROFILE',
+    UploadPurpose.bandProfile => 'BAND_PROFILE',
+    UploadPurpose.bandPhoto => 'BAND_PHOTO',
   };
 }
 

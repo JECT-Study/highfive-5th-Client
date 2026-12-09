@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/network/session_expiry.dart';
+import 'package:highfive/core/sdk/photo_picker.dart';
 import 'package:highfive/features/bands/data/repositories/band_repository.dart';
 import 'package:highfive/features/bands/data/services/band_service.dart';
 import 'package:highfive/features/bands/models/band_draft.dart';
@@ -14,8 +15,13 @@ import 'package:highfive/features/bands/models/created_band.dart';
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
 import 'package:highfive/features/bands/presentation/view_models/band_create_view_model.dart';
 import 'package:highfive/features/bands/presentation/views/band_photo_view.dart';
+import 'package:highfive/features/bands/presentation/widgets/band_photo_picker.dart';
+import 'package:highfive/features/uploads/data/repositories/upload_repository.dart';
+import 'package:highfive/features/uploads/data/services/upload_service.dart';
+import 'package:highfive/features/uploads/models/upload_purpose.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:image_picker/image_picker.dart';
 
 const _band = (id: 12, name: '새벽세시', inviteCode: 'K7QX');
 
@@ -41,17 +47,45 @@ class _FakeBandRepository extends BandRepository {
   }
 }
 
+/// 사진 선택기 대신 [result]를 돌려준다.
+class _FakePhotoPicker extends PhotoPicker {
+  _FakePhotoPicker([this.result]) : super(ImagePicker());
+
+  final PickedPhoto? result;
+
+  @override
+  Future<PickedPhoto?> pick(PhotoSource source) async => result;
+}
+
+/// 저장소 대신 정해진 주소를 돌려준다.
+class _FakeUploadRepository extends UploadRepository {
+  _FakeUploadRepository() : super(UploadService(Dio(), Dio()));
+
+  static const fileUrl = 'https://cdn.test/bands/profile/a.jpg';
+
+  @override
+  Future<String> uploadImage({
+    required UploadPurpose purpose,
+    required String path,
+    required int sizeBytes,
+    required String contentType,
+  }) async => fileUrl;
+}
+
 /// 두 정보 화면을 채운 뒤 사진 화면을 띄우고, 콜백 기록을 돌려받는다.
 Future<List<Object>> _pump(
   WidgetTester tester,
   _FakeBandRepository repository, {
   bool filled = true,
+  PickedPhoto? photo,
 }) async {
   final calls = <Object>[];
   final container = ProviderContainer(
     overrides: [
       bandRepositoryProvider.overrideWithValue(repository),
       bandSessionExpiryProvider.overrideWithValue(SessionExpiry()),
+      bandPhotoPickerProvider.overrideWithValue(_FakePhotoPicker(photo)),
+      bandUploadRepositoryProvider.overrideWithValue(_FakeUploadRepository()),
     ],
   );
   addTearDown(container.dispose);
@@ -88,17 +122,60 @@ AppButton _submit(WidgetTester tester) =>
     tester.widget<AppButton>(find.byKey(BandPhotoView.submitButtonKey));
 
 void main() {
-  testWidgets('밴드 이름을 보이고, 사진 고르기는 꺼져 있다', (tester) async {
+  testWidgets('밴드 이름을 보인다', (tester) async {
     await _pump(tester, _FakeBandRepository());
 
     expect(find.text('새벽세시'), findsOneWidget);
-    expect(
-      find.ancestor(
-        of: find.byKey(BandPhotoView.pickButtonKey),
-        matching: find.byType(InkWell),
+  });
+
+  testWidgets('앨범에서 사진을 고르면 다음으로 바뀌고, 올린 주소로 만든다', (tester) async {
+    final repository = _FakeBandRepository();
+    await _pump(
+      tester,
+      repository,
+      photo: const PickedPhoto(
+        path: '/tmp/band.jpg',
+        sizeBytes: 1024,
+        contentType: 'image/jpeg',
       ),
-      findsNothing,
     );
+
+    await tester.tap(find.byKey(BandPhotoView.pickButtonKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(bandPhotoAlbumKey));
+    await tester.pumpAndSettle();
+
+    expect(_submit(tester).label, '다음');
+
+    await tester.tap(find.byKey(BandPhotoView.submitButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(
+      repository.created.single.profileImageUrl,
+      _FakeUploadRepository.fileUrl,
+    );
+  });
+
+  testWidgets('10MB를 넘는 사진이면 안내하고 사진 없이 둔다', (tester) async {
+    await _pump(
+      tester,
+      _FakeBandRepository(),
+      photo: const PickedPhoto(
+        path: '/tmp/band.jpg',
+        sizeBytes: 11 * 1024 * 1024,
+        contentType: 'image/jpeg',
+      ),
+    );
+
+    await tester.tap(find.byKey(BandPhotoView.pickButtonKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(bandPhotoAlbumKey));
+    await tester.pumpAndSettle();
+
+    expect(find.text('사진을 올릴 수 없어요'), findsOneWidget);
+    await tester.tap(find.text('닫기'));
+    await tester.pumpAndSettle();
+    expect(_submit(tester).label, '건너뛰기');
   });
 
   testWidgets('건너뛰기를 누르면 사진 없이 만들고, 방 코드 팝업을 닫으면 만든 밴드를 넘긴다', (tester) async {

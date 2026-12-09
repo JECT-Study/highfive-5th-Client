@@ -12,6 +12,12 @@ enum BandFailureReason {
   /// 서버 검증에 걸렸다 (`COMMON_004`). 앱이 같은 규칙으로 막으므로 정상이면 안 온다.
   invalidInput,
 
+  /// 저장소가 사진을 받지 않았다 (형식·용량, 업로드 `COMMON_004`).
+  photoRejected,
+
+  /// 사진을 올리지 못했다 (주소 만료 등). 처음부터 다시 올린다.
+  photoUploadFailed,
+
   /// 토큰의 회원이 없다 (합류 `USER_005`, 확인 `AUTH_004`). 로그아웃한다.
   userNotFound,
 
