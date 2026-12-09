@@ -16,25 +16,43 @@ import '../widgets/entry_status_display.dart';
 import '../widgets/live_entry_guest_search.dart';
 import '../widgets/live_entry_scanner.dart';
 
-class LiveConcertEntryView extends ConsumerWidget {
+class LiveConcertEntryView extends ConsumerStatefulWidget {
   const LiveConcertEntryView({
     super.key,
     required this.concertId,
+    this.startWithScanner = false,
     this.onClose,
   });
 
   final int concertId;
+  final bool startWithScanner;
   final VoidCallback? onClose;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LiveConcertEntryView> createState() =>
+      _LiveConcertEntryViewState();
+}
+
+class _LiveConcertEntryViewState extends ConsumerState<LiveConcertEntryView> {
+  // 한 번 확인한 공연은 현황 조회가 실패했다가 복구돼도 카메라를 다시 열지 않는다.
+  int? _handledShortcutFor;
+
+  @override
+  Widget build(BuildContext context) {
+    final concertId = widget.concertId;
     final provider = liveEntryProvider(concertId);
     final state = ref.watch(provider);
     final vm = ref.read(provider.notifier);
-    final close = onClose ?? () => Navigator.of(context).maybePop();
+    final close = widget.onClose ?? () => Navigator.of(context).maybePop();
     final status = state.status.asData?.value;
+    final startWithScanner =
+        widget.startWithScanner && _handledShortcutFor != concertId;
+    if (status != null || state.status.hasError) {
+      _handledShortcutFor = concertId;
+    }
     if (status != null) {
       return _EntryWorkspace(
+        startWithScanner: startWithScanner,
         key: ValueKey(concertId),
         state: state,
         vm: vm,
@@ -92,12 +110,14 @@ class _EntryWorkspace extends StatefulWidget {
     required this.vm,
     required this.status,
     required this.close,
+    required this.startWithScanner,
   });
 
   final LiveEntryState state;
   final LiveEntryViewModel vm;
   final LiveEntryStatus status;
   final VoidCallback close;
+  final bool startWithScanner;
 
   @override
   State<_EntryWorkspace> createState() => _EntryWorkspaceState();
@@ -111,6 +131,12 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
   @override
   void initState() {
     super.initState();
+    if (widget.startWithScanner &&
+        !widget.state.admission.isLoading &&
+        !widget.state.needsReconciliation) {
+      widget.vm.armScan();
+      _scanning = true;
+    }
     WidgetsBinding.instance.addObserver(this);
     _statusTimer = Timer.periodic(
       const Duration(seconds: 30),

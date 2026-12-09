@@ -75,10 +75,12 @@ class LiveEntryRepository {
         }
         when id > 0 && quantity > 0) {
       final remaining = row['remainingCount'];
+      final amount = row['amount'];
       // 전체 번호·잘못된 타입이 전달되어도 화면이나 오류에 노출하지 않는다.
       if (RegExp(r'^\d{4}$').hasMatch(last4) &&
           row['invitedBandName'] is String? &&
           row['depositorName'] is String? &&
+          (amount == null || (amount is int && amount >= 0)) &&
           (remaining == null ||
               (remaining is int && remaining >= 0 && remaining <= quantity))) {
         return LiveEntryGuest(
@@ -89,6 +91,7 @@ class LiveEntryRepository {
           quantity: quantity,
           remainingCount: remaining as int?,
           status: status,
+          amount: amount as int?,
           invitedBandName: row['invitedBandName'] as String?,
         );
       }

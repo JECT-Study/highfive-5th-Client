@@ -23,6 +23,7 @@ class LiveEntryGuest {
     required this.remainingCount,
     required this.status,
     this.invitedBandName,
+    this.amount,
   });
 
   final int bookingId;
@@ -34,6 +35,8 @@ class LiveEntryGuest {
   final int? remainingCount;
   final String status;
   final String? invitedBandName;
+  // 명단의 신청 전체 금액. 입장 영수증은 이 값을 제공하지 않는다.
+  final int? amount;
 
   // 여러 장을 신청하면 첫 입장 뒤에도 남은 인원이 있을 수 있다.
   bool get canEnter =>
@@ -49,6 +52,7 @@ class LiveEntryGuest {
     remainingCount: 0,
     status: status,
     invitedBandName: invitedBandName,
+    amount: amount,
   );
 }
 

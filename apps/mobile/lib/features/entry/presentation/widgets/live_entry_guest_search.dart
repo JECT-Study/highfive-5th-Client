@@ -99,13 +99,22 @@ class _LiveEntryGuestSearchState extends State<LiveEntryGuestSearch> {
                       : '${selected.remainingCount}명',
                 ),
                 (label: '신청 상태', value: _bookingStatus(selected.status)),
+                if (selected.status == 'ONSITE' && selected.amount != null)
+                  (label: '신청 전체 입금액', value: '${selected.amount}원'),
                 if (selected.invitedBandName case final band?)
                   (label: '초대 밴드', value: band),
               ],
             ),
+            if (selected.status == 'ONSITE')
+              const AppNotice(
+                key: ValueKey('live_entry_onsite_payment'),
+                message: '첫 입장을 처리하면 신청 전체가 입금 확인돼요. 전체 금액이 입금됐는지 확인해 주세요.',
+              ),
             AppButton(
               key: const ValueKey('live_entry_confirm'),
-              label: '이 신청에서 1명 입장',
+              label: selected.status == 'ONSITE'
+                  ? '입금 확인 후 1명 입장'
+                  : '이 신청에서 1명 입장',
               onPressed: widget.busy || !selected.canEnter
                   ? null
                   : () {

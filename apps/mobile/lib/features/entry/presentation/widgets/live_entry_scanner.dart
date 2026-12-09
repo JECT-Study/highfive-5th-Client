@@ -181,9 +181,7 @@ class _LiveEntryScannerState extends State<LiveEntryScanner>
               child: Semantics(
                 liveRegion: true,
                 child: Text(
-                  _invalid
-                      ? '입장권 QR 하나만 화면에 비춰 주세요.'
-                      : '입장할 한 명의 입장권 QR을 비춰 주세요.',
+                  _invalid ? '입장권 QR 하나만 화면에 비춰 주세요.' : '현장 결제는 신청 전체 금액의 입금을 먼저 확인해 주세요.\n입장권 QR을 비추면 1명이 입장해요.',
                   textAlign: TextAlign.center,
                   style: context.textStyles.body1Medium,
                 ),
