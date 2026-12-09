@@ -1,6 +1,8 @@
 import 'package:json_annotation/json_annotation.dart';
 
+import '../../models/band_draft.dart';
 import '../../models/band_profile.dart';
+import '../../models/band_profile_form.dart';
 
 part 'band_profile_dto.g.dart';
 
@@ -82,6 +84,92 @@ class BandProfileDto {
 
   /// 이 밴드에서 내 역할 `LEADER`·`MEMBER`. 팀원이 아니면 null.
   final String? myRole;
+
+  /// 수정 화면을 채울 값. 필수 코드가 빠진 응답이면 null이다 (고칠 수 없는 것으로 본다).
+  BandProfileForm? toForm() {
+    final careerLevel = this.careerLevel;
+    final regionCode = this.regionCode;
+    if (careerLevel == null || regionCode == null) return null;
+    return BandProfileForm(
+      name: name,
+      genreCodes: genreCodes,
+      genreCustomName: genreCustomName,
+      positionCodes: positionCodes,
+      positionCustomName: positionCustomName,
+      careerLevel: careerLevel,
+      regionCode: regionCode,
+      districtCodes: districtCodes,
+      introduction: introduction ?? '',
+      profileImageUrl: profileImageUrl,
+      snsUrls: snsLinks,
+      photoUrls: photos,
+      videoUrls: videos,
+    );
+  }
+}
+
+/// `PUT /api/v1/bands/{bandId}` 요청 본문. 프로필을 통째로 바꾼다 (보내지 않은 목록은 지워진다).
+@JsonSerializable(createFactory: false)
+class BandUpdateRequestDto {
+  const BandUpdateRequestDto({
+    required this.name,
+    required this.genreCodes,
+    required this.genreCustomName,
+    required this.positionCodes,
+    required this.positionCustomName,
+    required this.careerLevel,
+    required this.regionCode,
+    required this.districtCodes,
+    required this.introduction,
+    required this.profileImageUrl,
+    required this.snsLinks,
+    required this.photos,
+    required this.videos,
+  });
+
+  /// 직접입력 값은 그 코드를 골랐을 때만, 글자는 앞뒤 공백을 빼고 보낸다.
+  factory BandUpdateRequestDto.fromForm(BandProfileForm form) =>
+      BandUpdateRequestDto(
+        name: form.name.trim(),
+        genreCodes: form.genreCodes,
+        genreCustomName: form.genreCodes.contains(BandDraft.genreCustomCode)
+            ? form.genreCustomName?.trim()
+            : null,
+        positionCodes: form.positionCodes,
+        positionCustomName:
+            form.positionCodes.contains(BandDraft.positionCustomCode)
+            ? form.positionCustomName?.trim()
+            : null,
+        careerLevel: form.careerLevel,
+        regionCode: form.regionCode,
+        districtCodes: form.districtCodes,
+        introduction: form.introduction.trim(),
+        profileImageUrl: form.profileImageUrl,
+        snsLinks: [
+          for (final url in form.snsUrls)
+            if (url.trim().isNotEmpty) url.trim(),
+        ],
+        photos: form.photoUrls,
+        videos: form.videoUrls,
+      );
+
+  final String name;
+  final List<String> genreCodes;
+  final String? genreCustomName;
+  final List<String> positionCodes;
+  final String? positionCustomName;
+  final String careerLevel;
+  final String regionCode;
+  final List<String> districtCodes;
+  final String introduction;
+
+  /// null이면 대표 사진을 지운다.
+  final String? profileImageUrl;
+  final List<String> snsLinks;
+  final List<String> photos;
+  final List<String> videos;
+
+  Map<String, dynamic> toJson() => _$BandUpdateRequestDtoToJson(this);
 }
 
 /// [BandProfileDto.members] 한 명. 포지션은 개인 프로필의 값이다.

@@ -9,6 +9,7 @@ import 'package:highfive/features/bands/data/services/band_profile_service.dart'
 import 'package:highfive/features/bands/data/services/band_service.dart';
 import 'package:highfive/features/bands/models/band_failure.dart';
 import 'package:highfive/features/bands/models/band_profile.dart';
+import 'package:highfive/features/bands/models/band_profile_form.dart';
 
 /// 서버 대신 정해진 선택지를 돌려준다.
 class _FakeBandService extends BandService {
@@ -50,6 +51,20 @@ class _FakeProfileService extends BandProfileService {
   @override
   Future<BandProfileDto> fetchProfile(int bandId) async {
     if (error case final error?) throw error;
+    return profile!;
+  }
+
+  /// 저장 요청. [updateError]가 있으면 그것을 던진다.
+  final updates = <BandUpdateRequestDto>[];
+  AppException? updateError;
+
+  @override
+  Future<BandProfileDto> updateProfile(
+    int bandId,
+    BandUpdateRequestDto request,
+  ) async {
+    updates.add(request);
+    if (updateError case final error?) throw error;
     return profile!;
   }
 
@@ -104,6 +119,7 @@ BandProfileDto _dto({
   String? careerLevel = 'Y1_TO_3',
   String? regionCode = 'SEOUL',
   String? myRole,
+  bool isMyBand = true,
 }) => BandProfileDto(
   bandId: 3,
   name: '새벽세시',
@@ -121,7 +137,7 @@ BandProfileDto _dto({
   photos: const ['https://img.test/1.jpg'],
   videos: const ['https://youtu.be/x'],
   members: members,
-  isMyBand: true,
+  isMyBand: isMyBand,
   inviteCode: 'K7QX',
   myRole: myRole,
 );
@@ -467,5 +483,94 @@ void main() {
         );
       }
     }
+  });
+
+  group('프로필 수정', () {
+    const form = BandProfileForm(
+      name: '새벽세시',
+      genreCodes: ['ROCK'],
+      positionCodes: ['VOCAL'],
+      careerLevel: 'Y1_TO_3',
+      regionCode: 'SEOUL',
+      districtCodes: ['11440'],
+      introduction: '홍대 밴드',
+    );
+
+    test('조회 응답의 코드로 수정 화면 값을 채운다 (영상도 그대로 담는다)', () async {
+      final (repository, _) = _repository(
+        profile: _dto(
+          genreCodes: ['ROCK', 'ETC'],
+          genreCustomName: '시티팝',
+          districtCodes: ['11440'],
+          snsLinks: ['https://instagram.com/dawn3'],
+        ),
+      );
+
+      final form = (await repository.fetchForm(3))!;
+
+      expect(form.genreCodes, ['ROCK', 'ETC']);
+      expect(form.genreCustomName, '시티팝');
+      expect(form.positionCodes, ['VOCAL']);
+      expect(form.careerLevel, 'Y1_TO_3');
+      expect(form.regionCode, 'SEOUL');
+      expect(form.districtCodes, ['11440']);
+      expect(form.introduction, '  홍대 밴드  ');
+      expect(form.snsUrls, ['https://instagram.com/dawn3']);
+      expect(form.photoUrls, ['https://img.test/1.jpg']);
+      expect(form.videoUrls, ['https://youtu.be/x']);
+    });
+
+    test('팀원이 아니거나 없는 밴드면 고칠 값이 없다(null)', () async {
+      final (other, _) = _repository(profile: _dto(isMyBand: false));
+      final (gone, _) = _repository(
+        error: const ApiException(statusCode: 404, code: 'BAND_004'),
+      );
+
+      expect(await other.fetchForm(3), isNull);
+      expect(await gone.fetchForm(3), isNull);
+    });
+
+    test('저장하면 true, 없는 밴드·팀원 아님은 false다', () async {
+      final (repository, service) = _repository(profile: _dto());
+
+      expect(await repository.updateProfile(3, form), isTrue);
+      expect(service.updates.single.name, '새벽세시');
+
+      for (final code in ['BAND_004', 'AUTH_005']) {
+        service.updateError = ApiException(statusCode: 403, code: code);
+        expect(await repository.updateProfile(3, form), isFalse);
+      }
+    });
+
+    test('형식 오류는 invalidInput, 연결 실패는 network 실패다', () async {
+      final (repository, service) = _repository(profile: _dto());
+
+      service.updateError = const ApiException(
+        statusCode: 400,
+        code: 'COMMON_004',
+      );
+      await expectLater(
+        repository.updateProfile(3, form),
+        throwsA(
+          isA<BandFailure>().having(
+            (f) => f.reason,
+            'reason',
+            BandFailureReason.invalidInput,
+          ),
+        ),
+      );
+
+      service.updateError = const NetworkException();
+      await expectLater(
+        repository.updateProfile(3, form),
+        throwsA(
+          isA<BandFailure>().having(
+            (f) => f.reason,
+            'reason',
+            BandFailureReason.network,
+          ),
+        ),
+      );
+    });
   });
 }

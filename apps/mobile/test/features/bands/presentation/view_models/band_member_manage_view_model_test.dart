@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/bands/data/repositories/band_profile_repository.dart';
 import 'package:highfive/features/bands/models/band_failure.dart';
 import 'package:highfive/features/bands/models/band_profile.dart';
+import 'package:highfive/features/bands/models/band_profile_form.dart';
 import 'package:highfive/features/bands/presentation/providers/band_profile_providers.dart';
 import 'package:highfive/features/bands/presentation/view_models/band_member_manage_view_model.dart';
 
@@ -30,6 +31,12 @@ class _Repository implements BandProfileRepository {
 
   @override
   Future<List<MyBand>> fetchMyBands() async => const [];
+
+  @override
+  Future<BandProfileForm?> fetchForm(int bandId) async => null;
+
+  @override
+  Future<bool> updateProfile(int bandId, BandProfileForm form) async => false;
 }
 
 const _member = BandMember(userId: 7, nickname: '임선우', isLeader: false);

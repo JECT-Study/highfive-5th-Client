@@ -5,6 +5,7 @@ import '../../models/band_draft.dart';
 import '../../models/band_failure.dart';
 import '../../models/band_options.dart';
 import '../../models/band_profile.dart';
+import '../../models/band_profile_form.dart';
 import '../dto/band_profile_dto.dart';
 import '../services/band_profile_service.dart';
 import 'band_option_labels.dart';
@@ -113,6 +114,33 @@ class RemoteBandProfileRepository implements BandProfileRepository {
     );
   }
 
+  /// 조회와 같은 `GET /api/v1/bands/{bandId}`의 코드를 그대로 쓴다. 팀원이 아니면 고칠 수 없다.
+  @override
+  Future<BandProfileForm?> fetchForm(int bandId) async {
+    final BandProfileDto dto;
+    try {
+      dto = await _service.fetchProfile(bandId);
+    } on AppException catch (error) {
+      if (error case ApiException(code: 'BAND_004')) return null;
+      throw BandFailure(_reasonOf(error), error);
+    }
+    return dto.isMyBand ? dto.toForm() : null;
+  }
+
+  /// 없는 밴드(`BAND_004`)·팀원이 아님(`AUTH_005`)은 false. 형식 오류(`COMMON_004`)는 `invalidInput`.
+  @override
+  Future<bool> updateProfile(int bandId, BandProfileForm form) async {
+    try {
+      await _service.updateProfile(bandId, BandUpdateRequestDto.fromForm(form));
+      return true;
+    } on AppException catch (error) {
+      if (error case ApiException(code: 'BAND_004' || 'AUTH_005')) {
+        return false;
+      }
+      throw BandFailure(_reasonOf(error), error);
+    }
+  }
+
   @override
   Future<List<MyBand>> fetchMyBands() async {
     try {
@@ -173,6 +201,7 @@ class RemoteBandProfileRepository implements BandProfileRepository {
   static BandFailureReason _reasonOf(AppException error) => switch (error) {
     NetworkException() => BandFailureReason.network,
     ApiException(code: 'USER_005') => BandFailureReason.userNotFound,
+    ApiException(code: 'COMMON_004') => BandFailureReason.invalidInput,
     ApiException() || UnknownApiException() => BandFailureReason.unknown,
   };
 }

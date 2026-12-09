@@ -4,7 +4,9 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/error/app_exception.dart';
+import 'package:highfive/features/bands/data/dto/band_profile_dto.dart';
 import 'package:highfive/features/bands/data/services/band_profile_service.dart';
+import 'package:highfive/features/bands/models/band_profile_form.dart';
 
 /// 네트워크 대신 정해진 응답을 돌려주고 받은 요청을 기록한다.
 class _FakeAdapter implements HttpClientAdapter {
@@ -167,6 +169,83 @@ void main() {
     final (service, _) = _service(200, _ok({'concerts': <Object>[]}));
 
     expect((await service.fetchConcerts(3)).concerts, isEmpty);
+  });
+
+  test('PUT bands/{id}로 프로필을 통째로 보내고 직접입력은 고른 코드만 보낸다', () async {
+    final (service, adapter) = _service(
+      200,
+      _ok({
+        'bandId': 3,
+        'name': '새벽 세시',
+        'isMyBand': true,
+        'myRole': 'MEMBER',
+        'inviteCode': 'K7QX',
+      }),
+    );
+
+    await service.updateProfile(
+      3,
+      BandUpdateRequestDto.fromForm(
+        const BandProfileForm(
+          name: '  새벽 세시 ',
+          genreCodes: ['ROCK', 'ETC'],
+          genreCustomName: ' 시티팝 ',
+          positionCodes: ['VOCAL'],
+          positionCustomName: '남은 값',
+          careerLevel: 'Y1_TO_3',
+          regionCode: 'SEOUL',
+          districtCodes: ['11440'],
+          introduction: ' 홍대 밴드 ',
+          snsUrls: [' https://instagram.com/dawn3 ', ''],
+          photoUrls: ['https://img.test/1.jpg'],
+          videoUrls: ['https://youtu.be/x'],
+        ),
+      ),
+    );
+
+    expect(adapter.request!.method, 'PUT');
+    expect(adapter.request!.path, '/api/v1/bands/3');
+    expect(adapter.request!.data, {
+      'name': '새벽 세시',
+      'genreCodes': ['ROCK', 'ETC'],
+      'genreCustomName': '시티팝',
+      'positionCodes': ['VOCAL'],
+      'positionCustomName': null,
+      'careerLevel': 'Y1_TO_3',
+      'regionCode': 'SEOUL',
+      'districtCodes': ['11440'],
+      'introduction': '홍대 밴드',
+      'profileImageUrl': null,
+      'snsLinks': ['https://instagram.com/dawn3'],
+      'photos': ['https://img.test/1.jpg'],
+      'videos': ['https://youtu.be/x'],
+    });
+  });
+
+  test('팀원이 아니면 AUTH_005 ApiException으로 던진다', () async {
+    final (service, _) = _service(403, {
+      'status': 403,
+      'code': 'AUTH_005',
+      'message': '권한이 없습니다.',
+    });
+
+    await expectLater(
+      service.updateProfile(
+        3,
+        BandUpdateRequestDto.fromForm(
+          const BandProfileForm(
+            name: '새벽세시',
+            genreCodes: ['ROCK'],
+            positionCodes: ['VOCAL'],
+            careerLevel: 'Y1_TO_3',
+            regionCode: 'SEOUL',
+            districtCodes: ['ALL'],
+            introduction: '소개',
+          ),
+        ),
+      ),
+      throwsA(isA<ApiException>().having((e) => e.code, 'code', 'AUTH_005')),
+    );
   });
 
   test('시·군·구는 DISTRICT와 시·도를 함께 요청한다', () async {

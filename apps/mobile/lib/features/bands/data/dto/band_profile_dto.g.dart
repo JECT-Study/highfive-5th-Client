@@ -52,6 +52,24 @@ BandProfileDto _$BandProfileDtoFromJson(
   myRole: json['myRole'] as String?,
 );
 
+Map<String, dynamic> _$BandUpdateRequestDtoToJson(
+  BandUpdateRequestDto instance,
+) => <String, dynamic>{
+  'name': instance.name,
+  'genreCodes': instance.genreCodes,
+  'genreCustomName': instance.genreCustomName,
+  'positionCodes': instance.positionCodes,
+  'positionCustomName': instance.positionCustomName,
+  'careerLevel': instance.careerLevel,
+  'regionCode': instance.regionCode,
+  'districtCodes': instance.districtCodes,
+  'introduction': instance.introduction,
+  'profileImageUrl': instance.profileImageUrl,
+  'snsLinks': instance.snsLinks,
+  'photos': instance.photos,
+  'videos': instance.videos,
+};
+
 BandMemberDto _$BandMemberDtoFromJson(Map<String, dynamic> json) =>
     BandMemberDto(
       userId: (json['userId'] as num).toInt(),
