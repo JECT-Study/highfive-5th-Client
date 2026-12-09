@@ -17,6 +17,7 @@ import 'package:highfive/features/auth/data/repositories/session_repository.dart
 import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
+import 'package:highfive/features/home/presentation/views/home_view.dart';
 import 'package:highfive/features/notifications/data/repositories/notification_preferences_repository.dart';
 import 'package:highfive/features/notifications/data/repositories/notification_repository.dart';
 import 'package:highfive/features/notifications/data/repositories/push_token_repository.dart';
@@ -405,6 +406,26 @@ void main() {
 
       expect(_path(container), AppRoutes.home);
     });
+  });
+
+  testWidgets('홈 종 점은 안 읽은 알림이 있을 때 보이고, 모두 읽고 돌아오면 사라진다', (tester) async {
+    final push = _FakePushService();
+    final container = await _open(
+      tester,
+      push: push,
+      notifications: FakeNotificationRepository([testNotification(1)]),
+    );
+    expect(find.byKey(HomeView.unreadDotKey), findsOneWidget);
+
+    await tester.tap(find.byKey(HomeView.notificationsKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(NotificationListView.markAllReadKey));
+    await tester.pumpAndSettle();
+    container.read(routerProvider).pop();
+    await tester.pumpAndSettle();
+
+    expect(_path(container), AppRoutes.home);
+    expect(find.byKey(HomeView.unreadDotKey), findsNothing);
   });
 
   testWidgets('계정을 바꾸면 이전 계정의 알림이 보이지 않는다', (tester) async {

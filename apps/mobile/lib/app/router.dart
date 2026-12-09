@@ -37,6 +37,7 @@ import '../features/lineup/presentation/views/setlist_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
 import '../features/my_page/presentation/views/settings_view.dart';
 import '../features/notifications/models/app_notification.dart';
+import '../features/notifications/presentation/providers/notification_providers.dart';
 import '../features/notifications/presentation/view_models/notification_permission_view_model.dart';
 import '../features/notifications/presentation/views/notification_list_view.dart';
 import '../features/notifications/presentation/views/notification_permission_prompt.dart';
@@ -1259,66 +1260,76 @@ final routerProvider = Provider<GoRouter>(
               routes: [
                 GoRoute(
                   path: AppRoutes.home,
-                  builder: (context, state) {
-                    HomeView home([Widget? operations]) => HomeView(
-                      onCreateConcert: () => context.push(AppRoutes.showNew),
-                      onFindRecruitments: () => context.go(AppRoutes.recruit),
-                      onOpenNotifications: () =>
-                          context.push(AppRoutes.notifications),
-                      onOpenSettings: () => context.push(AppRoutes.settings),
-                      operations: operations,
-                      // 홈 탭은 다른 탭에 가도 남아 있어, 돌아올 때 섹션이 공고를 다시 읽도록 지금 경로를 넘긴다.
-                      recruiting: ValueListenableBuilder(
-                        valueListenable: GoRouter.of(context)
-                            .routeInformationProvider,
-                        builder: (context, route, _) => HomeRecruitingSection(
-                          isActive: route.uri.path == AppRoutes.home,
-                          onSeeAll: () => context.go(AppRoutes.recruit),
-                          // 상세에서 돌아오면 경로가 홈으로 바뀌어 섹션이 다시 읽는다(마감·삭제 반영).
-                          onOpenPost: (postId) => context.push(
-                            AppRoutes.recruitDetailOf('$postId'),
+                  // 홈 종 점은 서버 안 읽은 수로 그린다.
+                  builder: (context, state) => Consumer(
+                    builder: (context, homeRef, _) {
+                      final hasUnreadNotifications =
+                          (homeRef
+                                  .watch(notificationUnreadCountProvider)
+                                  .value ??
+                              0) >
+                          0;
+                      HomeView home([Widget? operations]) => HomeView(
+                        hasUnreadNotifications: hasUnreadNotifications,
+                        onCreateConcert: () => context.push(AppRoutes.showNew),
+                        onFindRecruitments: () => context.go(AppRoutes.recruit),
+                        onOpenNotifications: () =>
+                            context.push(AppRoutes.notifications),
+                        onOpenSettings: () => context.push(AppRoutes.settings),
+                        operations: operations,
+                        // 홈 탭은 다른 탭에 가도 남아 있어, 돌아올 때 섹션이 공고를 다시 읽도록 지금 경로를 넘긴다.
+                        recruiting: ValueListenableBuilder(
+                          valueListenable: GoRouter.of(context)
+                              .routeInformationProvider,
+                          builder: (context, route, _) => HomeRecruitingSection(
+                            isActive: route.uri.path == AppRoutes.home,
+                            onSeeAll: () => context.go(AppRoutes.recruit),
+                            // 상세에서 돌아오면 경로가 홈으로 바뀌어 섹션이 다시 읽는다(마감·삭제 반영).
+                            onOpenPost: (postId) => context.push(
+                              AppRoutes.recruitDetailOf('$postId'),
+                            ),
                           ),
                         ),
-                      ),
-                    );
-                    if (env.usesConcertMock) {
-                      return DevHomeDemo(
-                        homeReselections: homeReselections,
-                        buildHome: home,
                       );
-                    }
-                    final router = GoRouter.of(context);
-                    bool isActive() =>
-                        router
-                            .routerDelegate
-                            .currentConfiguration
-                            .lastOrNull
-                            ?.pageKey ==
-                        state.pageKey;
-                    void open(String path, {String? extra}) {
-                      if (context.mounted && isActive()) {
-                        router.push<void>(path, extra: extra);
+                      if (env.usesConcertMock) {
+                        return DevHomeDemo(
+                          homeReselections: homeReselections,
+                          buildHome: home,
+                        );
                       }
-                    }
+                      final router = GoRouter.of(context);
+                      bool isActive() =>
+                          router
+                              .routerDelegate
+                              .currentConfiguration
+                              .lastOrNull
+                              ?.pageKey ==
+                          state.pageKey;
+                      void open(String path, {String? extra}) {
+                        if (context.mounted && isActive()) {
+                          router.push<void>(path, extra: extra);
+                        }
+                      }
 
-                    return home(
-                      ListenableBuilder(
-                        listenable: router.routerDelegate,
-                        builder: (_, _) => LiveHomeOperationsSection(
-                          isActive: isActive(),
-                          onOpenDetail: (id) => open(AppRoutes.showOf('$id')),
-                          onOpenTickets: (id) => open(
-                            AppRoutes.showOf('$id'),
-                            extra: ConcertPageTab.tickets.name,
-                          ),
-                          onOpenEntry: (id) => open(
-                            AppRoutes.showEntryOf('$id'),
-                            extra: _entryScannerShortcut,
+                      return home(
+                        ListenableBuilder(
+                          listenable: router.routerDelegate,
+                          builder: (_, _) => LiveHomeOperationsSection(
+                            isActive: isActive(),
+                            onOpenDetail: (id) => open(AppRoutes.showOf('$id')),
+                            onOpenTickets: (id) => open(
+                              AppRoutes.showOf('$id'),
+                              extra: ConcertPageTab.tickets.name,
+                            ),
+                            onOpenEntry: (id) => open(
+                              AppRoutes.showEntryOf('$id'),
+                              extra: _entryScannerShortcut,
+                            ),
                           ),
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
               ],
             ),

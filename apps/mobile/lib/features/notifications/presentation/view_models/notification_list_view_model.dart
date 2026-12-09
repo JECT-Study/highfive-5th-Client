@@ -20,6 +20,7 @@ final notificationListViewModelProvider =
         notificationRepositoryProvider,
         notificationClockProvider,
         notificationRevisionProvider,
+        notificationUnreadCountProvider,
       ],
     );
 
@@ -185,6 +186,8 @@ class NotificationListViewModel extends AsyncNotifier<NotificationListState> {
           .read(notificationRepositoryProvider)
           .fetchNotifications(page: 1);
       if (!ref.mounted || loadId != _loadId) return;
+      // 당겨서 새로고침이면 종 점도 맞춘다.
+      ref.invalidate(notificationUnreadCountProvider);
       final latest = state.value ?? current;
       state = AsyncData(
         latest.copyWith(
@@ -266,6 +269,7 @@ class NotificationListViewModel extends AsyncNotifier<NotificationListState> {
     _setRead(id, read: true);
     try {
       await ref.read(notificationRepositoryProvider).markRead(id);
+      if (ref.mounted) ref.invalidate(notificationUnreadCountProvider);
     } catch (error) {
       if (!ref.mounted) return;
       if (kDebugMode) debugPrint('[NotificationList] 읽음 실패: $error');
@@ -299,6 +303,7 @@ class NotificationListViewModel extends AsyncNotifier<NotificationListState> {
     try {
       await ref.read(notificationRepositoryProvider).markAllRead();
       if (!ref.mounted) return;
+      ref.invalidate(notificationUnreadCountProvider);
       final latest = state.value ?? current;
       state = AsyncData(
         latest.copyWith(

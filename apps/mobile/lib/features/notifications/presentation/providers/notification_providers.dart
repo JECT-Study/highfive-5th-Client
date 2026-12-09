@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/di/locator.dart';
@@ -57,6 +58,22 @@ class NotificationRevision extends Notifier<int> {
 
   void bump() => state++;
 }
+
+/// 홈 종 점에 쓰는 서버의 안 읽은 알림 수. 새 알림 신호가 오면 다시 읽는다.
+/// 알림 화면에서 읽음을 바꾸면 알림 ViewModel이 다시 읽게 한다. 읽지 못하면 점을 숨긴다(0).
+final notificationUnreadCountProvider = FutureProvider.autoDispose<int>(
+  (ref) async {
+    ref.watch(notificationRevisionProvider);
+    try {
+      return await ref.watch(notificationRepositoryProvider).fetchUnreadCount();
+    } catch (error) {
+      if (kDebugMode) debugPrint('[NotificationUnreadCount] 실패: $error');
+      return 0;
+    }
+  },
+  retry: (_, _) => null,
+  dependencies: [notificationRepositoryProvider, notificationRevisionProvider],
+);
 
 /// 푸시 설정(허용 팝업 답·설정 > 푸시 알림 받기)이 바뀐 횟수.
 /// 바뀌면 로그인 중인 앱이 토큰을 다시 등록하거나 해제한다 (`app/push_session_binding.dart`).
