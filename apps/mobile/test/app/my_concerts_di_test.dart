@@ -51,6 +51,41 @@ void main() {
   });
   tearDown(() => getIt.reset());
 
+  test('공연장 없는 카드는 공통 지역 이름을 사용하고 다음 조회에서도 재사용한다', () async {
+    setupDi(AppEnv.forFlavorName('dev'));
+    final http = ConcertHttpAdapter((request) {
+      if (request.path == '/api/v1/codes') {
+        expect(request.queryParameters, {'types': 'REGION'});
+        return concertResponse({
+          'REGION': [
+            {'code': 'BUSAN', 'name': '부산'},
+          ],
+        });
+      }
+      return concertResponse({
+        'page': 1,
+        'hasNext': false,
+        'content': [
+          {
+            'concertId': 21,
+            'title': '여름 공연',
+            'status': 'PREPARING',
+            'isHost': true,
+            'region': 'BUSAN',
+          },
+        ],
+      });
+    });
+    final dio = getIt<Dio>()..httpClientAdapter = http;
+    addTearDown(() => dio.close(force: true));
+    final repository = getIt<MyConcertsRepository>();
+    for (final type in MyConcertType.values) {
+      final page = await repository.fetchPage(type, page: 1);
+      expect(page.items.single.area, '부산');
+    }
+    expect(http.requests.where((r) => r.path == '/api/v1/codes'), hasLength(1));
+  });
+
   for (final flavor in Flavor.values) {
     test('${flavor.name} 기본 목록은 공연 상세 요청 없이 종류별 목록 API로 조회한다', () async {
       setupDi(AppEnv.forFlavorName(flavor.name));

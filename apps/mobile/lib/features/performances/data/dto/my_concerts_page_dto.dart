@@ -27,6 +27,7 @@ class MyConcertDto {
     this.performDate,
     this.startTime,
     this.place,
+    this.region,
     this.posterImageUrl,
   });
 
@@ -41,15 +42,19 @@ class MyConcertDto {
   final String? performDate;
   final String? startTime;
   final String? place;
+  final String? region;
   final String? posterImageUrl;
 
-  MyConcert toModel() => MyConcert(
+  bool get needsRegionName =>
+      (place?.trim().isEmpty ?? true) && isConcertRegionCode(region);
+
+  MyConcert toModel(Map<String, String> regionNames) => MyConcert(
     concertId: concertId,
     title: title,
     status: status,
     performDate: performDate,
     startTime: startTime,
-    area: (place?.trim().isEmpty ?? true) ? null : place,
+    area: myConcertCardLocation(place, region, regionNames),
     isHost: isHost,
     posterImageUrl: (posterImageUrl?.trim().isEmpty ?? true)
         ? null

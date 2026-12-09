@@ -202,10 +202,9 @@ MyConcert _toMyConcert(ConcertDetail detail) => MyConcert(
   status: detail.status,
   performDate: detail.performDate,
   startTime: detail.startTime,
-  area: switch (detail.place?.trim()) {
-    null || '' => null,
-    final place => place,
-  },
+  area: myConcertCardLocation(detail.place, detail.region, const {
+    'SEOUL': '서울',
+  }),
   // 대표자 권한(myPermissions)이 아니라 내 밴드가 주최 팀인지로 본다.
   isHost: detail.myBandIds.contains(detail.hostBandId),
   posterImageUrl: detail.posterImageUrl,

@@ -21,6 +21,8 @@ void main() {
             'concertId': 41,
             'title': '두 팀이 참여한 공연',
             'performDate': '2026-12-07',
+            'place': '마포 라이브홀',
+            'region': '서울 마포구',
             'status': 'SELLING',
             'isHost': true,
             'myBands': [
@@ -32,11 +34,18 @@ void main() {
             'concertId': 42,
             'title': '날짜를 정할 공연',
             'performDate': null,
+            'region': '부산 해운대구',
             'status': 'PREPARING',
             'isHost': false,
             'myBands': [
               {'bandId': 1, 'name': '첫 번째 팀'},
             ],
+          },
+          {
+            'concertId': 43,
+            'title': '장소를 정할 공연',
+            'status': 'PREPARING',
+            'isHost': false,
           },
         ],
         'PAST' => [
@@ -63,7 +72,10 @@ void main() {
       ProviderScope(
         overrides: [
           myConcertsRepositoryProvider.overrideWithValue(
-            RemoteMyConcertsRepository(MyConcertsService(dio)),
+            RemoteMyConcertsRepository(
+              MyConcertsService(dio),
+              loadRegionNames: () async => fail('서버가 지역 이름을 제공했습니다.'),
+            ),
           ),
           // UTC는 아직 6일, 한국은 7일 00:01이다.
           myConcertsClockProvider.overrideWithValue(
@@ -87,11 +99,27 @@ void main() {
 
     final sharedConcert = find.byKey(MyConcertsSection.cardKey(41));
     expect(sharedConcert, findsOneWidget);
-    expect(find.byKey(MyConcertsSection.cardKey(42)), findsOneWidget);
+    final regionOnly = find.byKey(MyConcertsSection.cardKey(42));
+    expect(
+      find.descendant(of: sharedConcert, matching: find.text('마포 라이브홀')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: regionOnly, matching: find.text('부산 해운대구')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(MyConcertsSection.cardKey(43)),
+        matching: find.text('장소가 확정되면 열 수 있어요'),
+      ),
+      findsOneWidget,
+    );
     expect(find.byKey(MyConcertsSection.historyKey(40)), findsOneWidget);
     expect(find.byKey(MyConcertsSection.cardKey(40)), findsNothing);
-    await tester.tap(sharedConcert);
+    await tester.ensureVisible(regionOnly);
+    await tester.tap(regionOnly);
     await tester.pumpAndSettle();
-    expect(opened, [41]);
+    expect(opened, [42]);
   });
 }

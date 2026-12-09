@@ -92,7 +92,7 @@ void main() {
     expect(concert.posterImageUrl, 'https://example.com/poster.png');
   });
 
-  test('공연장이 없거나 공백인 공연은 장소 미정이다', () async {
+  test('개발 예시도 공연장과 지역 순서로 표시하고 둘 다 비면 장소 미정이다', () async {
     final details = FakeConcertRepository(
       concerts: [
         FakeConcertRepository.sample.copyWith(
@@ -103,11 +103,13 @@ void main() {
           concertId: 13,
           address: null,
           place: null,
+          region: 'SEOUL',
         ),
         FakeConcertRepository.sample.copyWith(
           concertId: 14,
           address: null,
           place: '   ',
+          region: '   ',
         ),
       ],
     );
@@ -117,7 +119,7 @@ void main() {
       concertIds: [12, 13, 14],
     ).fetchPage(MyConcertType.ongoing, page: 1)).items;
 
-    expect(concerts.map((concert) => concert.area), ['홍대 롤링홀', null, null]);
+    expect(concerts.map((concert) => concert.area), ['홍대 롤링홀', '서울', null]);
   });
 
   test('참여 밴드가 없는 공연은 내 공연 목록에 포함하지 않는다', () async {

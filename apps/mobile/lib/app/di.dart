@@ -203,7 +203,14 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
     ..registerLazySingleton<PushTokenRepository>(PendingPushTokenRepository.new)
     ..registerLazySingleton(() => MyConcertsService(getIt<Dio>()))
     ..registerLazySingleton<MyConcertsRepository>(
-      () => RemoteMyConcertsRepository(getIt<MyConcertsService>()),
+      () => RemoteMyConcertsRepository(
+        getIt<MyConcertsService>(),
+        loadRegionNames: () async {
+          final regions = await getIt<RecruitPostListRepository>()
+              .fetchRegions();
+          return {for (final region in regions) region.code: region.name};
+        },
+      ),
     )
     ..registerLazySingleton(() => ConcertEditService(getIt<Dio>()))
     ..registerLazySingleton<ConcertEditRepository>(
