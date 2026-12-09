@@ -30,6 +30,7 @@ class BandProfileView extends ConsumerWidget {
     required this.bandId,
     required this.onClose,
     this.onConcertTap,
+    this.onEdit,
     this.inquiryAction,
     this.now,
   });
@@ -40,6 +41,9 @@ class BandProfileView extends ConsumerWidget {
 
   /// 우리 밴드 공연 카드를 누르면 그 공연 페이지로 간다. null이면 카드를 누를 수 없다.
   final ValueChanged<int>? onConcertTap;
+
+  /// 프로필 수정하기 (내 밴드에만 보인다). null이면 버튼이 꺼진다.
+  final VoidCallback? onEdit;
 
   /// 다른 팀 프로필에서 앱이 현재 계정의 문의 권한과 채팅방 이동을 연결한다.
   final Widget Function(int bandId)? inquiryAction;
@@ -133,6 +137,7 @@ class BandProfileView extends ConsumerWidget {
                   profile: profile,
                   today: now ?? DateTime.now(),
                   onConcertTap: onConcertTap,
+                  onEdit: onEdit,
                   inquiryAction: profile.isMyBand
                       ? null
                       : inquiryAction?.call(profile.bandId),
@@ -153,6 +158,7 @@ class _Profile extends StatelessWidget {
     required this.profile,
     required this.today,
     required this.onConcertTap,
+    required this.onEdit,
     required this.inquiryAction,
     required this.onMemberMenu,
   });
@@ -161,6 +167,7 @@ class _Profile extends StatelessWidget {
   final DateTime today;
   final Widget? inquiryAction;
   final ValueChanged<int>? onConcertTap;
+  final VoidCallback? onEdit;
   final ValueChanged<BandMember>? onMemberMenu;
 
   @override
@@ -179,7 +186,7 @@ class _Profile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: AppSpacing.x8,
           children: [
-            BandProfileHeader(profile: profile),
+            BandProfileHeader(profile: profile, onEdit: onEdit),
             ?inquiryAction,
             if (profile.intro.isNotEmpty)
               BandIntroSection(intro: profile.intro),
