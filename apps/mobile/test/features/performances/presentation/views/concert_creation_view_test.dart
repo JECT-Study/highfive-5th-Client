@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/core/sdk/photo_picker.dart';
 import 'package:highfive/features/performances/data/repositories/concert_creation_repository.dart';
 import 'package:highfive/features/performances/models/concert_creation_failure.dart';
 import 'package:highfive/features/performances/models/concert_draft.dart';
@@ -10,6 +11,7 @@ import 'package:highfive/features/performances/models/concert_genre.dart';
 import 'package:highfive/features/performances/models/concert_venue.dart';
 import 'package:highfive/features/performances/models/host_band.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_creation_providers.dart';
+import 'package:highfive/features/performances/presentation/providers/concert_poster_picker_provider.dart';
 import 'package:highfive/features/performances/presentation/views/concert_creation_view.dart';
 import 'package:highfive/features/performances/presentation/widgets/perform_date_sheet.dart';
 import 'package:highfive/shared/theme/app_colors.dart';
@@ -23,6 +25,7 @@ import 'package:highfive/shared/widgets/app_text_field.dart';
 import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/show/image_input.dart';
 
+import '../../../../helpers/concert_poster_album.dart';
 import '../../../../support/capture.dart';
 
 /// 서버 대신 받은 값을 기록한다. [error]가 있으면 그 실패로, 없으면 [pending](없으면 12)으로 끝난다.
@@ -63,6 +66,7 @@ const _band = HostBand(
 Future<void> _open(
   WidgetTester tester,
   _FakeRepository repository, {
+  PhotoPicker? picker,
   ValueChanged<int>? onCreated,
   Future<ConcertVenue?> Function()? onSearchVenue,
   VoidCallback? onClose,
@@ -72,6 +76,8 @@ Future<void> _open(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        if (picker != null)
+          concertPosterPickerProvider.overrideWithValue(picker),
         concertCreationRepositoryProvider.overrideWithValue(repository),
         concertTodayProvider.overrideWithValue(() => DateTime(2026, 11, 28)),
       ],
@@ -144,7 +150,7 @@ void main() {
     await _open(tester, _FakeRepository());
     await capture(tester, 'concert-creation-1-initial-top');
 
-    expect(tester.widget<ImageInput>(find.byType(ImageInput)).onTap, isNull);
+    expect(tester.widget<ImageInput>(find.byType(ImageInput)).onTap, isNotNull);
     await _reveal(tester, find.byKey(ConcertCreationView.rentalFeeKey));
     final checkboxes = tester
         .widgetList<AppCheckbox>(find.byType(AppCheckbox))
@@ -278,6 +284,7 @@ void main() {
     await tester.tap(find.byKey(ConcertCreationView.submitKey));
     await tester.pump();
     expect(_submitButton(tester).loading, isTrue);
+    expect(tester.widget<ImageInput>(find.byType(ImageInput)).onTap, isNull);
     expect(_submitButton(tester).onPressed, isNull);
     await tester.tap(find.byKey(ConcertCreationView.submitKey));
     await tester.pump();
@@ -514,6 +521,25 @@ void main() {
     final title = tester.getRect(find.byKey(ConcertCreationView.titleKey));
     expect(title.top, greaterThanOrEqualTo(0));
     expect(title.bottom, lessThanOrEqualTo(844));
+  });
+
+  testWidgets('앨범에서 포스터를 골라도 공연 만들기를 누르기 전에는 생성하지 않는다', (tester) async {
+    final picker = TestPosterAlbum();
+    final repository = _FakeRepository();
+    cachePosterImage(picker.preview);
+    await _open(tester, repository, picker: picker);
+    await _fillRequired(tester);
+    final poster = find.byType(ImageInput);
+    await _reveal(tester, poster);
+    await tester.tap(
+      find.descendant(of: poster, matching: find.byType(InkWell)).first,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<ImageInput>(poster).image, picker.preview);
+    expect(repository.drafts, isEmpty);
+
+    await _submit(tester);
+    expect(repository.drafts.single.title, '겨울 합동공연');
   });
 
   testWidgets('좁은 폭(320)에서도 넘치지 않고 끝까지 내려간다', (tester) async {

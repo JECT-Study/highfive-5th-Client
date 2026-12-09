@@ -17,7 +17,6 @@ import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../../../shared/widgets/qr/qr_list_card.dart';
-import '../../../../shared/widgets/show/image_input.dart';
 import '../../../../shared/widgets/show/show_confirm_popup.dart';
 import '../../../bands/models/band_rules.dart' show customNameMaxLength;
 import '../../models/concert_detail.dart';
@@ -31,6 +30,7 @@ import '../providers/concert_detail_providers.dart';
 import '../providers/concert_edit_providers.dart';
 import '../view_models/concert_edit_view_model.dart';
 import '../widgets/concert_date_sheet.dart';
+import '../widgets/concert_poster_input.dart';
 
 /// 다른 경로에 가려진 동안 끝난 저장 결과를 복귀 시 처리한다.
 final concertEditRouteObserver = RouteObserver<ModalRoute<Object?>>();
@@ -600,19 +600,7 @@ class _EditFormState extends ConsumerState<_EditForm> {
       const AppNotice(
         message: '수정한 공연 정보는 모집 공고에도 반영돼요. 티켓 신청 페이지에는 반영되지 않아요.',
       ),
-      ImageInput(
-        title: '공연 포스터',
-        placeholder: '포스터 이미지',
-        changeLabel: '사진 변경',
-        helperText: '모집 공고와 공연페이지의 대표 이미지로 보여요',
-        image: switch (detail.posterImageUrl) {
-          final url? => NetworkImage(url),
-          null => null,
-        },
-        // 포스터 업로드 용도가 서버에 아직 없다 (presigned URL purpose는 USER_PROFILE만).
-        // 기존 포스터는 [ConcertUpdate.posterImageUrl]로 그대로 보낸다.
-        onTap: null,
-      ),
+      ConcertPosterInput(existingUrl: detail.posterImageUrl, enabled: !locked),
       AppFormSection(
         title: '공연 제목',
         required: true,
