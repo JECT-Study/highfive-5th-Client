@@ -1,6 +1,6 @@
 # 알림·푸시 (JECT-205)
 
-2026-12-09 dev Swagger(`https://dev-api.highfive-app.link/swagger-ui/index.html`)의 알림 API 8개를 연결했다. 2026-12-03 첫 PR(#65)은 API 없이 메모리 목록·기기 저장으로 만들었고, 이번에 서버로 바꿨다.
+2026-12-09 dev Swagger(`https://dev-api.highfive-app.link/swagger-ui/index.html`)의 알림 API 8개를 연결하고, BE 알림 연동 가이드(김두현)의 푸시 형식·앱 상태별 처리를 따랐다. 2026-12-03 첫 PR(#65)은 API 없이 메모리 목록·기기 저장으로 만들었고, 이번에 서버로 바꿨다.
 
 ## 연결한 API
 
@@ -28,8 +28,8 @@
 | 홈 종 | 안 읽은 알림이 있으면 오른쪽 위에 점 (알림 목록의 안 읽음 점과 같은 지름 7·`accentStrong`). Figma 홈에 점이 없어 정한 모양이다 |
 | 설정 > 알림 | "푸시 알림 받기"는 서버에 따로 없다. OS 권한이 있고 4개 중 하나라도 켜져 있으면 켜진 것으로 보인다. 끄면 4개를 모두 끈다. 켜면 OS 권한을 묻고, 4개가 모두 꺼져 있었으면 모두 켠다 |
 | 알림 허용 팝업 | 로그인 성공 뒤 로그인 화면에 머문 채 한 번 묻는다. 물었는지는 기기에 남긴다. 허용이면 OS 권한 창, 나중에·거부면 OS 권한이 없어 푸시가 오지 않는다(알림 화면에는 쌓인다). 서버 설정은 바꾸지 않는다 |
-| 푸시를 받으면 | 앱이 켜져 있으면 OS 배너 없이 열린 알림 화면(고른 칩 유지)과 홈 종 점을 다시 읽는다. 앱 안에서 알림을 만들지 않는다 |
-| 푸시를 누르면 | 알림 화면을 열고 다시 읽는다. 로그인 전이면 로그인 뒤 연다 |
+| 앱을 켜 둔 동안 푸시를 받으면 | OS가 띄우지 않으므로 `notification.title`(없으면 본문)을 공통 토스트로 안내하고, 열린 알림 화면(고른 칩 유지)과 홈 종 점을 다시 읽는다. 앱 안에서 알림을 만들지 않는다 |
+| 푸시를 누르면 | `data.notificationId`를 읽음으로 바꾸고(`PATCH .../read`, 실패해도 이동) `targetType`·`targetId`로 대상 화면을 연다. 대상 키가 없거나 열 화면이 없으면(`TICKET_APPLICATION`) 알림 화면. 로그인 전이면 로그인 뒤 연다 |
 | dev 예시 | `--flavor dev --dart-define=MOCK_NOTIFICATIONS=true`면 서버 대신 합성 알림 9개(메모리, 세션마다 새로)와 기기 저장 설정을 쓰고 토큰을 보내지 않는다 |
 
 ## 서버 응답과 앱 모델
@@ -44,7 +44,19 @@
 
 - `type`(13종)은 화면이 쓰지 않는다. 제목은 서버 `title`이다.
 - 모르는 `targetType`이나 `targetId`가 없는 알림은 누르면 읽음만 바꾼다.
-- `createdAt`은 오프셋 없는 시각이면 기기 시간대로 읽는다 (채팅과 같다).
+- `createdAt`은 시간대 표기 없는 서울 시간이다. 앱은 `+09:00`으로 읽어 기기 시간대로 보인다 (`seoulDateTime`).
+
+## 푸시 `data` (BE 가이드 3-1)
+
+```json
+{
+  "notification": { "title": "겨울 합동공연 새 공지가 올라왔어요", "body": "리허설 장소 공지" },
+  "data": { "type": "NOTICE_POSTED", "notificationId": "101", "targetType": "CONCERT", "targetId": "12" }
+}
+```
+
+- 값은 모두 문자열이다. 이동 대상이 없으면 `targetType`·`targetId` 키가 없다 (`NotificationPushDto`).
+- Android: 서버가 채널을 지정하지 않아 `AndroidManifest.xml`의 `default_notification_channel_id`(`highfive_default`)로 받는다. 채널은 `MainActivity`가 중요도 높음으로 만든다(배너가 뜬다).
 - 설정 토글과 서버 값: 채팅 메세지 = `chatEnabled`, 초대 및 합류 = `inviteEnabled`, 공연 일정 및 공지 = `concertEnabled`, 입금 확인 / 환불 요청 = `ticketEnabled`.
 
 ## 방별 알림 끄기 (JECT-157)와의 관계
@@ -54,7 +66,7 @@
 ## Firebase
 
 - 프로젝트 `highfive-514104`. 앱 4개(Android·iOS × dev·prod) 값은 `lib/app/env.dart`의 `firebaseOptions`에 있다. 네이티브 설정 파일(google-services.json, GoogleService-Info.plist)은 두지 않는다.
-- APNs 인증 키는 Firebase 콘솔에 올렸다.
+- APNs 인증 키는 Firebase 콘솔에 올렸다. 개발·프로덕션 칸 **둘 다** 필요하다. Release(Ad Hoc·TestFlight) 빌드는 프로덕션 APNs를 써서, 개발 칸에만 있으면 오류 없이 푸시가 오지 않는다 (2026-12-09 프로덕션 칸 추가).
 - `firebase_messaging` 16.x를 쓴다. 17.x는 FCM 토큰 대신 Firebase Installation ID(FID) 직접 전송으로 바뀌어 BE 발송 방식과 함께 정해야 한다.
 - iOS는 Push Notifications(`Runner.entitlements`의 `aps-environment`)와 Background Modes `remote-notification`을 켰다. Android 13+는 `POST_NOTIFICATIONS` 권한을 쓴다.
 
@@ -65,8 +77,8 @@
 
 ## BE·기획에 물어볼 것
 
-- **푸시 `data` 형식**: Swagger에 없다. `notificationId`·`targetType`·`targetId`를 함께 보내면 푸시를 눌렀을 때 대상 화면을 바로 열고 읽음 처리할 수 있다. 지금은 알림 화면을 연다.
 - **방별 알림 끄기**: 서버가 사용자·방별 설정을 저장하고 발송 전에 확인해야 앱의 "앱 안 알림 끄기"가 실제로 동작한다.
-- **티켓 신청(`TICKET_APPLICATION`) 대상**: 신청 ID만으로 여는 화면이 없다. 공연 ID를 함께 주면 공연 > 티켓 탭으로 열 수 있다.
+- **티켓 신청(`TICKET_APPLICATION`) 대상**: 가이드는 해당 신청의 티켓 관리 화면을 열라고 하지만, 티켓 API는 모두 공연 ID가 필요하다(`/concerts/{concertId}/ticket-page/bookings/...`). 공연 ID(`concertId`)를 함께 주면 공연 > 티켓 탭으로 연다. 지금은 목록에서는 읽음만, 푸시는 알림 화면을 연다.
+- **실제 푸시 발송**: dev 서버의 Firebase 서비스 계정 키는 앱과 같은 프로젝트 `highfive-514104`여야 한다. 앱은 네이티브 설정 파일 없이 `env.dart`의 값으로 이 프로젝트에 붙는다.
 - 설정의 공지사항은 연결할 화면·API가 없어 "준비 중"이다.
 - 설정 화면 Figma 프레임 링크가 없어 `NotificationSettingRow`와 머리글(Caption) 조합으로 만들었다. 홈 종 점도 Figma에 없다.
