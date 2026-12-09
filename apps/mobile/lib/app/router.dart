@@ -1231,18 +1231,9 @@ final routerProvider = Provider<GoRouter>(
             onBack: () =>
                 context.canPop() ? context.pop() : context.go(AppRoutes.home),
             onOpenTarget: (target) {
-              final path = switch (target.type) {
-                NotificationTargetType.band => AppRoutes.bandOf('${target.id}'),
-                NotificationTargetType.chatRoom => AppRoutes.chatRoomOf(
-                  '${target.id}',
-                ),
-                NotificationTargetType.concert => AppRoutes.showOf(
-                  '${target.id}',
-                ),
-                // 신청 ID로 여는 화면이 없다. 읽음만 바꾼다.
-                NotificationTargetType.ticketApplication => null,
-              };
-              if (path != null) context.push<void>(path);
+              if (notificationTargetPath(target) case final path?) {
+                context.push<void>(path);
+              }
             },
           ),
         ),
@@ -1626,3 +1617,14 @@ final routerProvider = Provider<GoRouter>(
     notificationPermissionViewModelProvider,
   ],
 );
+
+/// 알림·푸시를 누르면 열 화면 (BE 알림 연동 가이드 3-3). 열 화면이 없으면 null.
+///
+/// `TICKET_APPLICATION`은 티켓 신청(booking) ID만 와서 열 수 없다. 티켓 화면은 공연 ID가 필요하다.
+String? notificationTargetPath(NotificationTarget target) =>
+    switch (target.type) {
+      NotificationTargetType.band => AppRoutes.bandOf('${target.id}'),
+      NotificationTargetType.chatRoom => AppRoutes.chatRoomOf('${target.id}'),
+      NotificationTargetType.concert => AppRoutes.showOf('${target.id}'),
+      NotificationTargetType.ticketApplication => null,
+    };

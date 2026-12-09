@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/error/app_exception.dart';
 import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/features/notifications/data/dto/notification_dto.dart';
+import 'package:highfive/features/notifications/data/dto/notification_push_dto.dart';
 import 'package:highfive/features/notifications/data/dto/notification_settings_dto.dart';
 import 'package:highfive/features/notifications/data/repositories/notification_preferences_repository.dart';
 import 'package:highfive/features/notifications/data/repositories/dev_notification_samples.dart';
@@ -114,7 +115,70 @@ void main() {
       expect(item.message, '오프비트가 문의했어요.');
       expect(item.target, (type: NotificationTargetType.chatRoom, id: 42));
       expect(item.read, isFalse);
-      expect(item.receivedAt, DateTime(2026, 12, 9, 10, 30));
+      // 서울 10:30 = UTC 01:30
+      expect(item.receivedAt, DateTime.utc(2026, 12, 9, 1, 30));
+    });
+
+    test('시각은 서울 시간으로 읽고, 시간대가 붙어 오면 그대로 읽는다', () {
+      expect(
+        seoulDateTime('2026-12-09T00:30:00'),
+        DateTime.utc(2026, 12, 8, 15, 30),
+      );
+      expect(
+        seoulDateTime('2026-12-09T00:30:00.123'),
+        DateTime.utc(2026, 12, 8, 15, 30, 0, 123),
+      );
+      expect(
+        seoulDateTime('2026-12-09T00:30:00Z'),
+        DateTime.utc(2026, 12, 9, 0, 30),
+      );
+      expect(
+        seoulDateTime('2026-12-09T09:30:00+09:00'),
+        DateTime.utc(2026, 12, 9, 0, 30),
+      );
+    });
+
+    test('푸시 data: 문자열 ID를 읽고, 대상 키가 없거나 모르면 대상 없음', () {
+      final full = NotificationPushDto.fromData(const {
+        'type': 'NOTICE_POSTED',
+        'notificationId': '101',
+        'targetType': 'CONCERT',
+        'targetId': '12',
+      });
+      expect(full.notificationId, 101);
+      expect(full.target, (type: NotificationTargetType.concert, id: 12));
+
+      final noTarget = NotificationPushDto.fromData(const {
+        'type': 'CONCERT_DELETED',
+        'notificationId': '102',
+      });
+      expect(noTarget.notificationId, 102);
+      expect(noTarget.target, isNull);
+
+      expect(
+        NotificationPushDto.fromData(const {
+          'targetType': 'FEED_POST',
+          'targetId': '3',
+        }).target,
+        isNull,
+      );
+      expect(
+        NotificationPushDto.fromData(const {
+          'notificationId': 'abc',
+          'targetType': 'BAND',
+          'targetId': '',
+        }),
+        isA<NotificationPushDto>()
+            .having((dto) => dto.notificationId, 'notificationId', isNull)
+            .having((dto) => dto.target, 'target', isNull),
+      );
+      expect(
+        NotificationPushDto.fromData(const {
+          'targetType': 'TICKET_APPLICATION',
+          'targetId': '7',
+        }).target,
+        (type: NotificationTargetType.ticketApplication, id: 7),
+      );
     });
 
     test('분류마다 칩이 정해진다', () {

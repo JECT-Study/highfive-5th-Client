@@ -7,7 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/push/push_service.dart';
 import '../features/auth/models/next_step.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
+import '../features/notifications/data/dto/notification_push_dto.dart';
 import '../features/notifications/presentation/providers/notification_providers.dart';
+import '../shared/widgets/app_toast.dart';
+import 'providers.dart';
 import 'router.dart';
 import 'routes.dart';
 
@@ -18,8 +21,8 @@ import 'routes.dart';
 /// - 허용 팝업에 답하거나 설정에서 권한을 켰을 때, 앱으로 돌아왔는데 OS 권한이 바뀌었을 때 다시 맞춘다.
 /// - 로그아웃·탈퇴하면 서버가 토큰을 지운다. 앱은 진행 중인 등록 결과를 버리고 기기 토큰도 버려,
 ///   늦게 끝난 등록이 있어도 이전 계정의 푸시가 이 기기로 오지 않게 한다.
-/// - 푸시를 받거나 앱으로 돌아오면 서버 알림 목록·안 읽은 수를 다시 읽고, 푸시를 누르면 알림 화면을 연다.
-///   로그인 전에 눌렀으면 로그인이 끝난 뒤 연다.
+/// - 앱을 켜 둔 동안 푸시를 받으면 제목을 토스트로 안내한다. 받거나 앱으로 돌아오면 서버 알림 목록·안 읽은 수를 다시 읽는다.
+/// - 푸시를 누르면 그 알림을 읽음으로 바꾸고 대상 화면(없으면 알림 화면)을 연다. 로그인 전에 눌렀으면 로그인이 끝난 뒤 연다.
 class PushSessionBinding extends ConsumerStatefulWidget {
   const PushSessionBinding({super.key, required this.child});
 
@@ -175,22 +178,52 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding>
     if (state == AppLifecycleState.resumed) unawaited(_onResumed());
   }
 
-  /// 앱을 켜 둔 동안 받은 푸시. OS 배너는 없고, 열린 알림 화면과 홈 종 점이 서버에서 다시 읽는다.
+  /// 앱을 켜 둔 동안 받은 푸시. OS가 띄우지 않으므로 앱이 제목을 짧게 안내하고(BE 가이드 3-2),
+  /// 열린 알림 화면과 홈 종 점이 서버에서 다시 읽는다.
   void _receiveForeground(PushMessage message) {
     if (!_signedIn) return;
     ref.read(notificationRevisionProvider.notifier).bump();
+    final text = switch ((message.title, message.body)) {
+      (final title?, _) when title.isNotEmpty => title,
+      (_, final body?) when body.isNotEmpty => body,
+      _ => null,
+    };
+    final context = ref
+        .read(routerProvider)
+        .routerDelegate
+        .navigatorKey
+        .currentContext;
+    if (text != null && context != null && context.mounted) {
+      showAppToast(context, text);
+    }
   }
 
-  /// 푸시를 눌렀다. 알림 화면을 열고 서버 목록을 다시 읽는다.
-  ///
-  /// 명세 없음: 푸시 형식을 아직 받지 못해 대상 화면 대신 알림 화면을 연다 (docs/api/notifications.md).
+  /// 푸시를 눌렀다 (BE 가이드 3-3). 그 알림을 읽음으로 바꾸고 대상 화면을 연다.
+  /// 대상이 없거나 열 화면이 없으면 알림 화면을 연다.
   void _open(PushMessage message) {
     if (!_signedIn) {
       _pendingOpen = message;
       return;
     }
+    final push = NotificationPushDto.fromData(message.data);
     ref.read(notificationRevisionProvider.notifier).bump();
-    ref.read(routerProvider).push(AppRoutes.notifications);
+    if (push.notificationId case final id?) unawaited(_markRead(id));
+    final path = switch (push.target) {
+      final target? => notificationTargetPath(target),
+      null => null,
+    };
+    ref.read(routerProvider).push(path ?? AppRoutes.notifications);
+  }
+
+  /// 읽음 처리가 실패해도 화면 이동은 막지 않는다. 알림 화면에서 다시 누를 수 있다.
+  Future<void> _markRead(int notificationId) async {
+    try {
+      await ref
+          .read(sessionNotificationRepositoryProvider)
+          .markRead(notificationId);
+    } catch (error) {
+      if (kDebugMode) debugPrint('[PushSession] 푸시 읽음 실패: $error');
+    }
   }
 
   @override

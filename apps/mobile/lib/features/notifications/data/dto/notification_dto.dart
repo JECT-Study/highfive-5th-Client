@@ -50,6 +50,9 @@ class NotificationDto {
   final NotificationTargetTypeDto? targetType;
   final int? targetId;
   final bool isRead;
+
+  /// 서울 시간이고 시간대 표기가 없다. UTC로 바꿔 두고 화면이 기기 시간대로 보인다.
+  @JsonKey(fromJson: seoulDateTime)
   final DateTime createdAt;
 
   AppNotification toModel() => AppNotification(
@@ -102,3 +105,9 @@ enum NotificationTargetTypeDto {
     ticketApplication => NotificationTargetType.ticketApplication,
   };
 }
+
+/// 서버 시각(`2026-12-09T19:00:00`, 서울 시간)을 UTC로. 시간대가 붙어 오면 그대로 읽는다.
+DateTime seoulDateTime(String value) =>
+    DateTime.parse(_hasOffset.hasMatch(value) ? value : '$value+09:00');
+
+final _hasOffset = RegExp(r'(Z|[+-]\d{2}:?\d{2})$', caseSensitive: false);

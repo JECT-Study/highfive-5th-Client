@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -371,6 +371,110 @@ void main() {
       expect(_path(container), AppRoutes.notifications);
       expect(find.byType(NotificationListView), findsOneWidget);
       expect(_row(1), findsOneWidget);
+    });
+
+    PushMessage serverPush({String? targetType, String? targetId}) =>
+        PushMessage(
+          title: '겨울 합동공연 새 공지가 올라왔어요',
+          data: {
+            'type': 'NOTICE_POSTED',
+            'notificationId': '101',
+            'targetType': ?targetType,
+            'targetId': ?targetId,
+          },
+        );
+
+    testWidgets('서버 푸시를 누르면 그 알림을 읽음으로 바꾸고 대상 화면을 연다', (tester) async {
+      final push = _FakePushService();
+      final notifications = FakeNotificationRepository([testNotification(101)]);
+      final container = await _open(
+        tester,
+        push: push,
+        notifications: notifications,
+      );
+
+      push.opened.add(serverPush(targetType: 'CONCERT', targetId: '12'));
+      await tester.pump();
+
+      expect(_path(container), AppRoutes.showOf('12'));
+      expect(notifications.markReadIds, [101]);
+    });
+
+    for (final (name, type, id) in [
+      ('대상이 없는', null, null),
+      ('열 화면이 없는(티켓 신청)', 'TICKET_APPLICATION', '7'),
+    ]) {
+      testWidgets('$name 푸시를 누르면 읽음으로 바꾸고 알림 화면을 연다', (tester) async {
+        final push = _FakePushService();
+        final notifications = FakeNotificationRepository([
+          testNotification(101),
+        ]);
+        final container = await _open(
+          tester,
+          push: push,
+          notifications: notifications,
+        );
+
+        push.opened.add(serverPush(targetType: type, targetId: id));
+        await tester.pumpAndSettle();
+
+        expect(_path(container), AppRoutes.notifications);
+        expect(notifications.markReadIds, [101]);
+        expect(_row(101), findsOneWidget);
+      });
+    }
+
+    testWidgets('읽음 처리가 실패해도 대상 화면은 연다', (tester) async {
+      final push = _FakePushService();
+      final notifications = FakeNotificationRepository()
+        ..markReadError = const NotificationFailure(
+          NotificationFailureReason.network,
+        );
+      final container = await _open(
+        tester,
+        push: push,
+        notifications: notifications,
+      );
+
+      push.opened.add(serverPush(targetType: 'CONCERT', targetId: '12'));
+      await tester.pump();
+
+      expect(_path(container), AppRoutes.showOf('12'));
+    });
+
+    testWidgets('앱을 켜 둔 동안 받은 푸시는 제목을 토스트로 안내한다', (tester) async {
+      final push = _FakePushService();
+      await _open(
+        tester,
+        push: push,
+        notifications: FakeNotificationRepository(),
+      );
+
+      push.foreground.add(serverPush(targetType: 'CONCERT', targetId: '12'));
+      await tester.pump();
+
+      final toast = find.byType(SnackBar);
+      expect(toast, findsOneWidget);
+      expect(
+        find.descendant(of: toast, matching: find.text('겨울 합동공연 새 공지가 올라왔어요')),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+    });
+
+    testWidgets('제목·본문이 없는 푸시는 토스트 없이 다시 읽기만 한다', (tester) async {
+      final push = _FakePushService();
+      final container = await _open(
+        tester,
+        push: push,
+        notifications: FakeNotificationRepository(),
+      );
+
+      push.foreground.add(const PushMessage());
+      await tester.pump();
+
+      expect(find.byType(SnackBar), findsNothing);
+      expect(container.read(notificationRevisionProvider), 1);
     });
 
     testWidgets('꺼진 앱을 연 푸시도 알림 화면을 연다', (tester) async {
