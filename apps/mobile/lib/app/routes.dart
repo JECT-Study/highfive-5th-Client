@@ -71,7 +71,8 @@ abstract final class AppRoutes {
 
   // 합동공연
   static const showNew = '/shows/new';
-  static const showNewPlace = '/shows/new/place';
+  static const showNewPlaceSegment = 'place';
+  static const showNewPlace = '$showNew/$showNewPlaceSegment';
   static const show = '/shows/:showId';
   static String showOf(String showId) => '/shows/$showId';
   static const showEdit = '/shows/:showId/edit';
@@ -150,6 +151,7 @@ abstract final class AppRoutes {
 
   // dev 빌드 전용 (prod 라우터에는 등록하지 않는다)
   static const devWidgets = '/dev/widgets';
+  static const devVenueMap = '/dev/venue-map';
   static const devTicketPage = '/dev/ticket-page';
   static const devEntry = '/dev/entry';
   static const devHome = '/dev/home';

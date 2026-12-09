@@ -43,6 +43,7 @@ import '../features/notifications/presentation/views/notification_settings_secti
 import '../features/performances/data/repositories/dev_mock_concert_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
 import '../features/performances/models/concert_genre_label.dart';
+import '../features/performances/models/concert_venue.dart';
 import '../features/performances/models/host_band.dart';
 import '../features/performances/presentation/providers/concert_creation_providers.dart';
 import '../features/performances/presentation/providers/my_concerts_providers.dart';
@@ -57,6 +58,8 @@ import '../features/schedules/presentation/views/schedule_detail_view.dart';
 import '../features/schedules/presentation/views/schedule_write_view.dart';
 import '../features/schedules/presentation/widgets/schedule_tab.dart';
 import '../features/performances/presentation/views/concert_edit_view.dart';
+import '../features/performances/presentation/views/concert_venue_map_preview.dart';
+import '../features/performances/presentation/views/concert_venue_search_view.dart';
 import '../features/performances/presentation/views/my_concerts_section.dart';
 import '../features/recruitments/presentation/views/recruit_post_create_view.dart';
 import '../features/recruitments/presentation/views/recruit_post_edit_view.dart';
@@ -131,6 +134,7 @@ String? sessionRedirect(
   // dev 위젯 모음은 로그인과 상관없이 연다 (dev flavor 라우터에만 등록된다).
   if (location == AppRoutes.devWidgets) return null;
   if (allowDevEntry && location == AppRoutes.devEntry) return null;
+  if (allowDevEntry && location == AppRoutes.devVenueMap) return null;
   if (allowDevEntry && location == AppRoutes.devHome) return null;
   if (allowDevEntry && location == AppRoutes.devTicketPage) return null;
   if (session.isLoading && !session.hasError) {
@@ -966,6 +970,17 @@ final routerProvider = Provider<GoRouter>(
               initialFolder: state.uri.queryParameters['folder'],
               onOpenEntry: () => context.push(AppRoutes.devEntry),
               onOpenHome: () => context.push(AppRoutes.devHome),
+              onOpenVenueMap: () => context.push(AppRoutes.devVenueMap),
+            ),
+          ),
+        if (isDev)
+          GoRoute(
+            path: AppRoutes.devVenueMap,
+            builder: (context, state) => ConcertVenueMapPreview(
+              nativeAppKey: env.kakaoNativeAppKey,
+              onBack: () => context.canPop()
+                  ? context.pop()
+                  : context.go(AppRoutes.devWidgets),
             ),
           ),
         if (isDev)
@@ -1101,9 +1116,19 @@ final routerProvider = Provider<GoRouter>(
                 _ => null,
               },
               onClose: () => _leave(context),
+              onSearchVenue: () =>
+                  context.push<ConcertVenue>(AppRoutes.showNewPlace),
               onCreated: (id) => _finishConcertCreation(context, id),
             ),
           ),
+          routes: [
+            GoRoute(
+              path: AppRoutes.showNewPlaceSegment,
+              builder: (context, state) => ConcertVenueSearchView(
+                javascriptAppKey: env.kakaoMapJavascriptKey,
+              ),
+            ),
+          ],
         ),
         GoRoute(
           path: AppRoutes.showEdit,

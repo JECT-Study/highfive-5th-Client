@@ -12,6 +12,7 @@ class LocationListItem extends StatelessWidget {
     required this.name,
     required this.address,
     this.onTap,
+    this.iconColor,
   });
 
   static const _iconSize = 30.0; // Figma: 위치 아이콘 틀 30
@@ -19,6 +20,7 @@ class LocationListItem extends StatelessWidget {
   final String name;
   final String address;
   final VoidCallback? onTap;
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +42,7 @@ class LocationListItem extends StatelessWidget {
               AppIcon(
                 AppIcons.location,
                 size: _iconSize,
-                color: colors.labelNeutral,
+                color: iconColor ?? colors.labelNeutral,
               ),
               Expanded(
                 child: Column(

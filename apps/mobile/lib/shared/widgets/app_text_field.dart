@@ -31,6 +31,7 @@ class AppTextField extends StatefulWidget {
     this.hintText,
     this.subtext,
     this.variant = AppTextFieldVariant.standard,
+    this.radius = AppInputTokens.radius,
     this.enabled = true,
     this.invalid = false,
     this.prefix,
@@ -52,6 +53,7 @@ class AppTextField extends StatefulWidget {
   /// (최소 높이 56, 줄상자 17, Body-1(R) label.neutral).
   final String? subtext;
   final AppTextFieldVariant variant;
+  final double radius;
   final bool enabled;
 
   /// 테두리를 오류 색으로 바꾼다. 오류 문구는 화면이 입력창 아래에 따로 둔다.
@@ -123,7 +125,7 @@ class _AppTextFieldState extends State<AppTextField> {
     // M3는 OutlineInputBorder.gapPadding(기본 4)을 입력 앞뒤 여백에도 더한다.
     // 떠 있는 라벨이 없으므로 0으로 두어 글자를 Figma처럼 테두리 안쪽 여백에 둔다.
     OutlineInputBorder border(Color color) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(AppInputTokens.radius),
+      borderRadius: BorderRadius.circular(widget.radius),
       borderSide: BorderSide(color: color, width: _borderWidth),
       gapPadding: 0,
     );

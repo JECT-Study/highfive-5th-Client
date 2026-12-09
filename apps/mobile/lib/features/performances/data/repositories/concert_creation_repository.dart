@@ -65,6 +65,7 @@ class ConcertCreationRepository {
       throw ConcertCreationFailure(reason);
     }
     if (band.isFixture) return _local!.create(band, draft);
+    final address = draft.venue?.address.trim();
     final request = ConcertCreateRequestDto(
       bandId: band.id,
       title: draft.title.trim(),
@@ -75,6 +76,8 @@ class ConcertCreationRepository {
       genreCustomName: draft.genreCustomName,
       recruitTeamCount: draft.recruitTeamCount,
       performDate: _isoDate(draft.performDate!),
+      place: draft.venue?.name.trim(),
+      address: address == null || address.isEmpty ? null : address,
       rentalFee: draft.rentalFee,
     );
     final cancellation = Completer<void>();

@@ -25,8 +25,8 @@
 | recruitTeamCount | Integer | O | 1 이상 | 주최 팀 제외, 1부터 |
 | performDate | LocalDate | - | 오늘보다 이전이면 거절, null = 미정 | 생성 시안에서 필수 정보라 꼭 고르게 한다 |
 | startTime · endTime | LocalTime | - | 함께 보내거나 함께 null | 생성 시안에 없어 보내지 않는다 |
-| place · address | String | - | 100자 · 200자 | 장소 검색 계약이 없어 보내지 않는다 (미정) |
-| region | String | - | 시·도 코드 (예: `SEOUL`) | `GET /api/v1/codes?types=REGION`으로 시·도 목록을 조회할 수 있다. 생성 폼에서는 장소 검색과 지역 선택을 제공하지 않아 생략한다 |
+| place · address | String | - | 100자 · 200자 | 검색에서 선택한 장소명과 주소. 장소가 미정이면 두 필드를 생략한다 |
+| region | String | - | 시·도 코드 (예: `SEOUL`) | 생성 폼에 시·도 선택이 없어 생략한다 |
 | rentalFee | Integer | - | 0 이상, null = 미정 | "아직 미정이에요"면 null |
 | posterImageUrl | String | - | 업로드 API의 `fileUrl` | 업로드 API는 `USER_PROFILE`, `BAND_PROFILE`, `BAND_PHOTO`를 지원한다. 공연 포스터 용도가 추가될 때까지 생략한다 |
 
@@ -38,9 +38,23 @@
   "genreCustomName": "슈게이즈",
   "recruitTeamCount": 3,
   "performDate": "2026-12-20",
+  "place": "예시 공연장",
+  "address": "서울 마포구 예시로 10",
   "rentalFee": null
 }
 ```
+
+## 공연장 지도와 좌표
+
+홈이나 내 공연에서 **합동 공연 만들기 → 공연 장소**를 열어 이름을 입력한다. 검색 결과에는 카카오 장소명과 주소가 표시된다. 도로명 주소가 비어 있으면 지번 주소를 사용한다. 선택한 결과가 생성 폼에 반영되고 공연 생성 시 함께 전송된다.
+
+검색은 등록된 `http://localhost` 출처에서 카카오맵 JavaScript SDK의 `Places.keywordSearch`를 호출한다. 앱 설정에는 JavaScript 앱 키를 사용한다. 검색 오류가 계속되면 네트워크, 카카오맵 사용 설정, JavaScript 키의 등록 도메인을 확인한다. [카카오 장소 키워드 검색](https://apis.map.kakao.com/web/documentation/#services_Places_keywordSearch)
+
+Android와 iOS의 dev 빌드에서 왼쪽 위 **DEV 띠를 길게 누른 뒤 → DEV · 공연장 지도**를 열면 홍대 일대의 카카오 지도를 확인할 수 있다. 지도 화면을 열 때 해당 flavor의 기존 카카오 네이티브 앱 키로 초기화한다. 기기 위치 권한은 필요하지 않다. [카카오맵 설정](https://developers.kakao.com/docs/latest/ko/kakaomap/common)
+
+Android는 ARM 기기나 ARM64 에뮬레이터에서 확인한다. 인증 오류가 나면 사용한 flavor의 네이티브 앱 키에 Android 패키지명과 **설치된 APK의 서명 키 해시**가 함께 등록되어 있는지 확인한다. 로컬 디버그와 Play 배포 앱은 서명이 다를 수 있다. [Android 키 해시](https://developers.kakao.com/docs/latest/ko/android/getting-started#before-you-begin-add-key-hash)
+
+검색 응답의 `place_name`은 장소명, `y`는 위도, `x`는 경도다. 2026-12-09 기준 하이파이브 공연 생성·수정 요청과 상세 응답에서 지원하는 위치 필드는 `place`, `address`, `region`이다. 선택한 좌표를 저장하고 다시 조회하려면 서버 계약에 위·경도를 추가해야 한다. [개발 서버 명세](https://dev-api.highfive-app.link/v3/api-docs)
 
 ## 응답 (201)
 
@@ -69,4 +83,4 @@
 ## 아직 없는 것
 
 - 현재 공연 생성은 홈과 마이페이지의 내 공연에서 `/shows/new`로 진입한다. 밴드 프로필에는 공연 생성 버튼이 없다.
-- 장소명과 주소로 공연장을 찾는 검색 API(Figma `합동공연생성-장소검색` 2217:123484)와 공연 포스터 업로드 용도가 필요하다. 선택할 수 있는 장르의 최대 개수는 합의가 필요하다.
+- 공연 포스터 업로드 용도가 필요하다. 선택할 수 있는 장르의 최대 개수는 합의가 필요하다.

@@ -90,6 +90,7 @@ import 'package:highfive/features/performances/models/concert_draft.dart';
 import 'package:highfive/features/performances/models/concert_genre.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_creation_providers.dart';
 import 'package:highfive/features/performances/presentation/views/concert_creation_view.dart';
+import 'package:highfive/features/performances/presentation/views/concert_venue_search_view.dart';
 import 'package:highfive/features/performances/presentation/widgets/host_band_picker_sheet.dart';
 import 'package:highfive/features/performances/presentation/widgets/perform_date_sheet.dart';
 import 'package:highfive/features/recruitments/presentation/widgets/recruit_favorite_list_body.dart';
@@ -1276,6 +1277,31 @@ void main() {
     expect(find.byType(ConcertCreationView), findsNothing);
     expect(find.byType(HostBandPickerSheet), findsNothing);
     expect(api.requestsTo('POST /api/v1/concerts'), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('작성하던 공연에서 장소 검색을 열고 뒤로 가면 같은 폼으로 돌아온다', (tester) async {
+    await _start(
+      tester,
+      {SecureStore.accessTokenKey: 'a'},
+      hostBands: FakeHostBandRepository(
+        bands: [FakeHostBandRepository.devBands.first],
+      ),
+    );
+    await tester.tap(find.byKey(HomeView.createConcertKey));
+    await tester.pumpAndSettle();
+    const title = '작성 중인 공연';
+    await tester.enterText(find.byKey(ConcertCreationView.titleKey), title);
+    final field = find.byKey(ConcertCreationView.venueKey);
+    await tester.ensureVisible(field);
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    expect(find.byType(ConcertVenueSearchView), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ConcertCreationView), findsOneWidget);
+    expect(find.text(title), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

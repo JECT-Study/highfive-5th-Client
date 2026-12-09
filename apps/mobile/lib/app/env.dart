@@ -14,6 +14,7 @@ class AppEnv {
     required this.flavor,
     required this.apiBaseUrl,
     required this.kakaoNativeAppKey,
+    this.kakaoMapJavascriptKey = '797d6db4c8c8228ebdd523d8a77317d5',
     required this.googleIosClientId,
     required this.googleServerClientId,
     this.chatFakeEnabled = false,
@@ -80,6 +81,9 @@ class AppEnv {
   /// 카카오 네이티브 앱 키. 같은 값이 네이티브 설정에도 있다 (iOS 빌드 설정
   /// `KAKAO_NATIVE_APP_KEY`, Android `build.gradle.kts`의 `manifestPlaceholders`). 바꿀 때 셋 다 바꾼다.
   final String kakaoNativeAppKey;
+
+  /// 카카오맵 JavaScript SDK용 공개 키. 콘솔에 등록한 웹 도메인에서만 쓴다.
+  final String kakaoMapJavascriptKey;
 
   /// Google OAuth iOS 클라이언트 ID (bundle ID별). iOS 빌드 설정 `GOOGLE_REVERSED_CLIENT_ID`에
   /// 뒤집은 값이 같이 있다. Android는 패키지명·SHA-1로 Google 콘솔에서 알아보므로 코드에 ID가 없다.

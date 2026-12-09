@@ -1,5 +1,6 @@
 import '../../bands/models/band_rules.dart' show isValidCustomName;
 import 'concert_genre.dart';
+import 'concert_venue.dart';
 
 /// 생성 폼에서 고칠 수 있는 항목. 순서는 화면 위에서 아래 순서다.
 enum ConcertDraftField {
@@ -7,6 +8,7 @@ enum ConcertDraftField {
   genres,
   performDate,
   recruitTeamCount,
+  venue,
   rentalFee,
 }
 
@@ -15,7 +17,7 @@ enum ConcertDraftError {
   /// 비었다 (제목·장르·날짜, 미정이 아닌데 비운 대관비).
   missing,
 
-  /// 제목이 [ConcertDraft.titleMaxLength]자를 넘는다.
+  /// 제목·장소명·주소가 서버의 길이 제한을 넘는다.
   tooLong,
 
   /// 직접입력 장르가 비었거나 형식에 맞지 않는다.
@@ -33,7 +35,7 @@ enum ConcertDraftError {
 
 /// 합동공연 만들기 폼의 입력값. Swagger `ConcertCreateRequest` 검증과 같은 규칙으로 [validate]한다.
 ///
-/// Figma 생성 화면(2217:123040)에 없는 시작·종료 시간과, 아직 열 수 없는 장소 검색 결과(장소·주소·지역)·포스터는 담지 않는다.
+/// 장소는 선택 사항이며 미정인 경우 null이다.
 class ConcertDraft {
   const ConcertDraft({
     required this.title,
@@ -41,6 +43,7 @@ class ConcertDraft {
     this._genreCustomName,
     required this.recruitTeamCount,
     required this.performDate,
+    this.venue,
     required this.rentalFeeUndecided,
     required this.rentalFeeText,
   });
@@ -66,6 +69,7 @@ class ConcertDraft {
 
   final int recruitTeamCount;
   final DateTime? performDate;
+  final ConcertVenue? venue;
 
   /// 전체 대관비 "아직 미정이에요".
   final bool rentalFeeUndecided;
@@ -99,6 +103,9 @@ class ConcertDraft {
       errors[ConcertDraftField.recruitTeamCount] =
           ConcertDraftError.belowMinimum;
     }
+    if (validateVenue(venue) case final error?) {
+      errors[ConcertDraftField.venue] = error;
+    }
     if (!rentalFeeUndecided) {
       final fee = rentalFeeText.trim();
       if (fee.isEmpty) {
@@ -109,6 +116,16 @@ class ConcertDraft {
       }
     }
     return errors;
+  }
+
+  static ConcertDraftError? validateVenue(ConcertVenue? venue) {
+    if (venue == null) return null;
+    if (venue.name.trim().isEmpty) return ConcertDraftError.missing;
+    if (venue.name.trim().length > ConcertVenue.nameMaxLength ||
+        venue.address.trim().length > ConcertVenue.addressMaxLength) {
+      return ConcertDraftError.tooLong;
+    }
+    return null;
   }
 
   static ConcertDraftError? validateGenres(
