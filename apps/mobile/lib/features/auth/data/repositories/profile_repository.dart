@@ -36,6 +36,16 @@ class ProfileRepository {
     }
   }
 
+  /// 서버에 저장된 개인 프로필. 아직 만들지 않았으면 null.
+  /// 온보딩 밴드 시작에서 "이전"으로 프로필을 고치러 돌아올 때 화면을 채운다.
+  Future<ProfileDraft?> fetchSavedProfile() async {
+    try {
+      return (await _service.fetchMyInfo()).toModel();
+    } on AppException catch (error) {
+      throw ProfileFailure(_reasonOf(error), error);
+    }
+  }
+
   /// 돌려주는 값은 서버가 정한 다음 화면 (밴드 기능 전까지는 `bandStart`).
   Future<NextStep> saveProfile(ProfileDraft draft) async {
     final request = ProfileRequestDto(
@@ -75,7 +85,8 @@ class ProfileRepository {
     ApiException(code: 'USER_001') => ProfileFailureReason.nicknameTaken,
     ApiException(code: 'COMMON_004') => ProfileFailureReason.invalidInput,
     ApiException(code: 'USER_003') => ProfileFailureReason.termsRequired,
-    ApiException(code: 'USER_005') => ProfileFailureReason.userNotFound,
+    ApiException(code: 'USER_005' || 'AUTH_004') =>
+      ProfileFailureReason.userNotFound,
     ApiException() || UnknownApiException() => ProfileFailureReason.unknown,
   };
 }

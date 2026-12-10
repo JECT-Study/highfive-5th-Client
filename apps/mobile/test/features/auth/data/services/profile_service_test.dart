@@ -8,6 +8,7 @@ import 'package:highfive/features/auth/data/dto/profile_dto.dart';
 import 'package:highfive/features/auth/data/services/profile_service.dart';
 import 'package:highfive/features/auth/models/next_step.dart';
 import 'package:highfive/features/auth/models/nickname_check_result.dart';
+import 'package:highfive/features/auth/models/profile_draft.dart';
 
 /// 네트워크 대신 정해진 응답을 돌려주고 받은 요청을 기록한다.
 class _FakeAdapter implements HttpClientAdapter {
@@ -126,6 +127,63 @@ void main() {
 
         expect(response.toModel(), expected, reason: '$reason');
       }
+    });
+  });
+
+  group('fetchMyInfo', () {
+    test('GET users/me의 저장된 프로필을 모델로 읽는다', () async {
+      final (service, adapter) = _service(
+        200,
+        _ok({
+          'id': 12,
+          'status': 'ACTIVE',
+          'nickname': '두현',
+          'profileImageUrl': 'https://cdn.test/users/12/profile/a.jpg',
+          'genreCodes': ['ROCK', 'ETC'],
+          'positionCodes': ['VOCAL'],
+          'genreCustomName': '시티팝',
+          'positionCustomName': null,
+          'hasBand': false,
+          'nextStep': 'BAND_START',
+        }),
+      );
+
+      final response = await service.fetchMyInfo();
+
+      expect(adapter.request?.method, 'GET');
+      expect(adapter.request?.path, '/api/v1/users/me');
+      expect(
+        response.toModel(),
+        const ProfileDraft(
+          nickname: '두현',
+          genreCodes: ['ROCK', 'ETC'],
+          genreCustomName: '시티팝',
+          positionCodes: ['VOCAL'],
+          profileImageUrl: 'https://cdn.test/users/12/profile/a.jpg',
+        ),
+      );
+    });
+
+    test('프로필을 만들기 전(닉네임 null)이면 저장된 프로필이 없다', () async {
+      final (service, _) = _service(
+        200,
+        _ok({
+          'id': 12,
+          'status': 'PENDING',
+          'nickname': null,
+          'profileImageUrl': null,
+          'genreCodes': <String>[],
+          'positionCodes': <String>[],
+          'genreCustomName': null,
+          'positionCustomName': null,
+          'hasBand': false,
+          'nextStep': 'PROFILE',
+        }),
+      );
+
+      final response = await service.fetchMyInfo();
+
+      expect(response.toModel(), isNull);
     });
   });
 
