@@ -8,6 +8,7 @@ import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/app_selection_controls.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/show/show_lineup_item.dart';
 import '../../models/lineup.dart';
@@ -309,11 +310,8 @@ class _BandRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (selected)
-              Icon(
-                Icons.radio_button_checked,
-                color: context.colors.labelNormal,
-              ),
+            // 줄 전체가 눌리므로 라디오는 모양만 빌려 쓴다. 고르지 않은 줄도 빈 라디오를 두어 높이를 맞춘다.
+            ExcludeSemantics(child: AppRadio(selected: selected, onTap: null)),
           ],
         ),
       ),

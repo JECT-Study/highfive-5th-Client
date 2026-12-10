@@ -7,6 +7,7 @@ import '../../../../core/error/app_exception.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/loading_view.dart';
@@ -103,7 +104,7 @@ class _LiveConcertEntryViewState extends ConsumerState<LiveConcertEntryView> {
 AppTopBar _topBar(VoidCallback close) => AppTopBar(
   title: '공연 입장 관리',
   leading: AppIconButton(
-    icon: const Icon(Icons.arrow_back_ios_new),
+    icon: const AppIcon(AppIcons.arrowBack),
     tooltip: '뒤로 가기',
     onPressed: close,
   ),
@@ -284,7 +285,7 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
             AppButton(
               key: const ValueKey('live_entry_scan'),
               label: state.admission.isLoading ? '입장 처리 중' : 'QR 스캔으로 1명 입장',
-              icon: const Icon(Icons.qr_code_scanner),
+              icon: const AppIcon(AppIcons.qr),
               loading: state.admission.isLoading,
               onPressed: busy
                   ? null

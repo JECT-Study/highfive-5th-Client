@@ -75,7 +75,7 @@ class ShowActionRow extends StatelessWidget {
         variant: type == ShowActionRowType.link
             ? AppButtonVariant.fill
             : AppButtonVariant.weak,
-        icon: const Icon(Icons.content_copy),
+        icon: const AppIcon(AppIcons.copy16),
       ),
     };
 

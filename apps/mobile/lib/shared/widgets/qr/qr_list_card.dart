@@ -12,7 +12,7 @@ typedef QrListCardRow = ({String label, String value});
 class QrListCard extends StatelessWidget {
   const QrListCard({super.key, required this.rows});
 
-  static const _paddingX = 18.0; // Figma: 좌우 여백 18 (간격 토큰 16과 20 사이)
+  static const _paddingX = AppSpacing.x4_5; // Figma: 좌우 여백 18
 
   final List<QrListCardRow> rows;
 

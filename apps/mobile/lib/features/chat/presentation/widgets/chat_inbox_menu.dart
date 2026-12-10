@@ -31,7 +31,7 @@ Future<ChatInboxAction?> showChatInboxMenu(
       AppListRow(
         key: const ValueKey('chat_inbox_edit'),
         title: '채팅 편집',
-        leading: const Icon(Icons.done_all),
+        leading: const AppIcon(AppIcons.checkDouble),
         enabled: canEdit,
         onTap: () => Navigator.pop(sheet, ChatInboxAction.edit),
       ),

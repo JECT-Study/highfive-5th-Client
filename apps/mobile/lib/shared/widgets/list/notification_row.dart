@@ -33,7 +33,7 @@ class NotificationRow extends StatelessWidget {
   final VoidCallback? onTap;
 
   static const _iconCircleSize = 38.0; // Figma: notice 동그라미 지름
-  static const _gap = 18.0; // Figma: 동그라미·글·시간 사이
+  static const _gap = AppSpacing.x4_5; // Figma: 동그라미·글·시간 사이
   static const _unreadDotSize = 7.0; // Figma: 안 읽음 점 지름
 
   @override

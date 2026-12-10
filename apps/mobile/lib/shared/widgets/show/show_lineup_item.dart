@@ -185,7 +185,7 @@ class ShowLineupPlaceholder extends StatelessWidget {
   }
 }
 
-/// Figma `LineUp` (공연페이지). `Property 1 = 팀추가`: 주최자가 라인업에 팀을 직접 더하는 진한 버튼 줄.
+/// Figma `LineUp` (공연페이지). `Property 1 = 팀추가`: 주최자가 라인업에 팀을 직접 더하는 강조색 버튼 줄.
 class ShowLineupAddButton extends StatelessWidget {
   const ShowLineupAddButton({
     super.key,
@@ -206,7 +206,7 @@ class ShowLineupAddButton extends StatelessWidget {
       button: true,
       enabled: onTap != null,
       child: Material(
-        color: colors.gray800,
+        color: colors.actionFill,
         borderRadius: BorderRadius.circular(AppRadius.md),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -222,14 +222,14 @@ class ShowLineupAddButton extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: context.textStyles.body1Regular.copyWith(
-                      color: colors.staticWhite,
+                      color: colors.actionForeground,
                     ),
                   ),
                 ),
                 AppIcon(
                   AppIcons.add20,
                   size: _iconSize,
-                  color: colors.staticWhite,
+                  color: colors.actionForeground,
                 ),
               ],
             ),

@@ -50,7 +50,7 @@ class OnboardingPopup extends StatelessWidget {
   final String confirmLabel;
   final VoidCallback? onConfirmPressed;
 
-  static const _gap = 18.0; // Figma: 구역 사이
+  static const _gap = AppSpacing.x4_5; // Figma: 구역 사이
   static const _iconSize = 54.0; // Figma: 체크 원 53.84
   static const _codeLetterSpacing = 6.8; // Figma: 코드 글자 사이 (tracking)
 

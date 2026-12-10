@@ -36,7 +36,7 @@ class RecruitEmptyState extends StatelessWidget {
   static const _circleSize = 90.0; // Figma: 아이콘 원
   static const _iconSize = 64.0; // Figma: 아이콘
   static const _messageWidth = 160.0; // Figma: 설명 두 줄 폭
-  static const _actionGap = 30.0; // Figma: 글 묶음과 버튼 사이 (AppSpacing에 없는 값)
+  static const _actionGap = AppSpacing.x7_5; // Figma: 글 묶음과 버튼 사이
 
   @override
   Widget build(BuildContext context) {

@@ -24,7 +24,7 @@ class HomeActionButton extends StatelessWidget {
   final HomeActionButtonType type;
 
   static const _minHeight = 112.0; // Figma: 버튼 높이
-  static const _paddingY = 18.0; // Figma: 위아래 여백
+  static const _paddingY = AppSpacing.x4_5; // Figma: 위아래 여백
 
   @override
   Widget build(BuildContext context) {

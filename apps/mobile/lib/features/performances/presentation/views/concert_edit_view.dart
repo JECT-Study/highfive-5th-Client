@@ -743,10 +743,7 @@ class _EditFormState extends ConsumerState<_EditForm> {
             invalid: _issues.containsKey(ConcertEditField.performDate),
             hintText: '날짜를 골라 주세요',
             onTap: _pickDate,
-            suffix: Icon(
-              Icons.calendar_today_outlined,
-              color: colors.labelAlternative,
-            ),
+            suffix: AppIcon(AppIcons.calendar, color: colors.labelAlternative),
           ),
           ?_error(ConcertEditField.performDate),
         ],

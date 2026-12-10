@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_icon.dart';
 import 'package:highfive/shared/widgets/app_selection_controls.dart';
 import 'package:highfive/shared/widgets/message/inquiry_list_item.dart';
 
@@ -63,9 +64,15 @@ void main() {
         tester,
         InquiryListItem(name: '밴드', message: '', time: '', muted: muted),
       );
-      final icon = find.byIcon(Icons.notifications_off_outlined);
+      final icon = find.byWidgetPredicate(
+        (widget) => widget is AppIcon && widget.icon == AppIcons.bellSlash,
+      );
       expect(icon, muted ? findsOneWidget : findsNothing);
-      if (muted) expect(tester.widget<Icon>(icon).semanticLabel, isNotEmpty);
+      // 줄 전체가 하나의 버튼으로 읽히므로 합쳐진 설명에 알림 상태가 들어 있는지 본다.
+      expect(
+        find.bySemanticsLabel(RegExp('알림 꺼짐')),
+        muted ? findsOneWidget : findsNothing,
+      );
     }
   });
 

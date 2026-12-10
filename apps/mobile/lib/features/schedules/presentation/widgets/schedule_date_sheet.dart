@@ -5,6 +5,7 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/show/calendar_day_cell.dart';
 import '../../../../shared/widgets/show/calendar_week_row.dart';
 
@@ -97,14 +98,14 @@ class _ScheduleDateSheetState extends State<ScheduleDateSheet> {
 
     Widget monthButton(
       Key key,
-      IconData icon,
+      Widget icon,
       String tooltip, {
       required int delta,
     }) => IconButton(
       key: key,
       onPressed: () => _moveMonth(delta),
       tooltip: tooltip,
-      icon: Icon(icon),
+      icon: icon,
       color: colors.labelNormal,
     );
 
@@ -123,7 +124,7 @@ class _ScheduleDateSheetState extends State<ScheduleDateSheet> {
             children: [
               monthButton(
                 ScheduleDateSheet.previousMonthKey,
-                Icons.chevron_left,
+                const AppIcon(AppIcons.arrowBack),
                 '이전 달',
                 delta: -1,
               ),
@@ -138,7 +139,11 @@ class _ScheduleDateSheetState extends State<ScheduleDateSheet> {
               ),
               monthButton(
                 ScheduleDateSheet.nextMonthKey,
-                Icons.chevron_right,
+                // 다음 달은 이전 달 화살표를 좌우로 뒤집어 쓴다.
+                Transform.flip(
+                  flipX: true,
+                  child: const AppIcon(AppIcons.arrowBack),
+                ),
                 '다음 달',
                 delta: 1,
               ),

@@ -6,6 +6,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../app_button.dart';
 import '../app_form_section.dart';
+import '../app_icon.dart';
 
 /// Figma `InputImg` (show). 폼에서 이미지 한 장(공연 포스터 등)을 고르는 칸: 제목, 점선 상자, 안내 문구.
 ///
@@ -87,8 +88,8 @@ class ImageInput extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     spacing: AppSpacing.x1_5,
                     children: [
-                      Icon(
-                        Icons.image_outlined,
+                      AppIcon(
+                        AppIcons.image,
                         size: _iconSize,
                         color: colors.labelAlternative,
                       ),
