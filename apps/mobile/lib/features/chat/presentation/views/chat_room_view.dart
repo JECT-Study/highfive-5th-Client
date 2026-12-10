@@ -18,6 +18,8 @@ import '../../models/chat_room.dart';
 import '../providers/chat_providers.dart';
 import '../view_models/chat_command_view_model.dart';
 import '../view_models/chat_leave_view_model.dart';
+import '../view_models/chat_moderation_view_model.dart';
+import '../view_models/chat_room_mute_view_model.dart';
 import '../widgets/chat_read_boundary.dart';
 import '../widgets/chat_leave_confirmation.dart';
 import '../widgets/chat_room_actions.dart';
@@ -61,6 +63,9 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
   final _scroll = ScrollController();
   final _messageRows = <String, GlobalKey>{};
 
+  /// 사용할 수 없는 단어로 거절된 글. 입력창에 그대로 남아 있는 동안 오류로 표시한다.
+  String? _rejectedText;
+
   /// 가장 오래된 메시지까지 이만큼 남으면 더 불러온다.
   static const _olderThreshold = 200.0;
 
@@ -68,6 +73,13 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
   void initState() {
     super.initState();
     _scroll.addListener(_loadOlderIfNeeded);
+    _input.addListener(_clearRejectedText);
+  }
+
+  void _clearRejectedText() {
+    if (_rejectedText != null && _input.text != _rejectedText) {
+      setState(() => _rejectedText = null);
+    }
   }
 
   /// 목록이 뒤집혀 있어 스크롤 끝이 가장 오래된 메시지다.
@@ -130,6 +142,8 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
     final command = ref.watch(chatCommandProvider);
     final commandError = command.error;
     final leave = ref.watch(chatLeaveProvider(widget.roomId));
+    final moderation = ref.watch(chatModerationProvider(widget.roomId));
+    final muting = ref.watch(chatRoomMuteProvider);
     final history = ref.watch(chatHistoryProvider(widget.roomId));
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     return roomState.when(
@@ -185,7 +199,7 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
             backTooltip: '뒤로',
             onBack: widget.onBack,
             moreTooltip: '더보기',
-            onMore: leave.isLoading
+            onMore: leave.isLoading || moderation.isLoading || muting
                 ? null
                 : widget.onMore ??
                       () => showChatRoomActions(
@@ -194,6 +208,7 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                         room: room,
                         isSameRoom: () => widget.roomId == room.id,
                         onLeave: confirmLeave,
+                        onBlocked: widget.onLeft ?? widget.onBack,
                       ),
           ),
           body: SafeArea(
@@ -294,7 +309,9 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                 ),
                 if (commandError != null &&
                     !(commandError is ChatException &&
-                        commandError.reason == ChatFailure.senderBandRequired))
+                        (commandError.reason ==
+                                ChatFailure.senderBandRequired ||
+                            commandError.reason == ChatFailure.forbiddenWord)))
                   ChatStatus(error: commandError),
                 if (chooseBand)
                   Padding(
@@ -323,6 +340,18 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                     onRetry: canLeave ? confirmLeave : null,
                   ),
                 if (widget.commandStatus != null) widget.commandStatus!,
+                if (_rejectedText != null)
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      AppSpacing.x5,
+                      AppSpacing.x2,
+                      AppSpacing.x5,
+                      0,
+                    ),
+                    child: ChatForbiddenWordNotice(
+                      key: ValueKey('chat_forbidden_word'),
+                    ),
+                  ),
                 Padding(
                   padding: const EdgeInsets.all(AppSpacing.x5),
                   child: !room.access.canSend
@@ -339,6 +368,7 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                             hintText: '궁금한 점을 입력해 주세요.',
                             sendLabel: '보내기',
                             enabled: !command.isLoading,
+                            invalid: _rejectedText != null,
                             onSend: command.isLoading || needsBand
                                 ? null
                                 : () async {
@@ -362,6 +392,17 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                                               room.access.roleRevision,
                                           bandId: senderBandId,
                                         );
+                                    if (!sent && context.mounted) {
+                                      final failure = ref
+                                          .read(chatCommandProvider)
+                                          .error;
+                                      if (failure case ChatException(
+                                        reason: ChatFailure.forbiddenWord,
+                                      )) {
+                                        // Figma 2640:33091: 글은 남기고 입력창과 바로 위 안내로 알린다.
+                                        setState(() => _rejectedText = text);
+                                      }
+                                    }
                                     if (sent &&
                                         mounted &&
                                         widget.roomId == room.id &&

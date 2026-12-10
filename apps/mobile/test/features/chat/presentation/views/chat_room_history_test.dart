@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/chat/data/repositories/chat_repository.dart';
 import 'package:highfive/features/chat/models/chat_inbox_item.dart';
+import 'package:highfive/features/chat/models/chat_report_reason.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/models/chat_room_summary.dart';
 import 'package:highfive/features/chat/models/inquiry_decision.dart';
@@ -110,6 +111,18 @@ class _PagedRepository implements ChatRepository {
       throw UnimplementedError();
   @override
   Future<ConcertMembershipGrant?> membershipGrant(String roomId) async => null;
+  @override
+  Future<void> report(
+    String roomId,
+    ChatReportReason reason, {
+    String? detail,
+  }) => throw UnimplementedError();
+  @override
+  Future<void> block(String roomId) => throw UnimplementedError();
+
+  @override
+  Future<void> setMuted(String roomId, bool muted) =>
+      throw UnimplementedError();
   @override
   void dispose() {}
 }

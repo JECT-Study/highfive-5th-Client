@@ -10,7 +10,6 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../models/chat_inbox_item.dart';
 import '../../models/chat_room.dart';
 import '../providers/chat_providers.dart';
-import '../providers/chat_room_alerts.dart';
 import '../view_models/chat_command_view_model.dart';
 import '../view_models/chat_inbox_view_model.dart';
 import '../view_models/chat_inbox_leave_view_model.dart';
@@ -135,8 +134,6 @@ class _ChatListViewState extends ConsumerState<ChatListView> {
     final busy =
         _editing == ChatInboxAction.edit &&
         ref.watch(chatInboxLeaveProvider(_tab));
-    final muted =
-        ref.watch(chatRoomAlertsProvider).asData?.value ?? const <String>{};
     return PopScope(
       canPop: _editing == null,
       onPopInvokedWithResult: (didPop, _) {
@@ -234,7 +231,6 @@ class _ChatListViewState extends ConsumerState<ChatListView> {
                           key: ValueKey((repository, _tab)),
                           tab: _tab,
                           items: items,
-                          mutedRoomIds: muted,
                           onOpenRoom: widget.onOpenRoom,
                           onLeaveRoom: leave?.isLoading == true
                               ? null

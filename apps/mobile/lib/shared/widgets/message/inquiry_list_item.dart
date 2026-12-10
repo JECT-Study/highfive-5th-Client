@@ -78,7 +78,7 @@ class InquiryListItem extends StatelessWidget {
         children: [
           if (showCheckbox)
             AppCheckbox(checked: checked, onChanged: onCheckedChanged),
-          ProfileBadge(image: image, count: unreadCount),
+          ProfileBadge(image: image, count: unreadCount, muted: muted),
           const SizedBox(width: AppSpacing.x4),
           Expanded(
             child: Padding(

@@ -1,74 +1,56 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/sdk/mail_composer.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
-import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/message/report_item.dart';
-import '../../models/chat_room.dart';
+import '../../models/chat_report_reason.dart';
+import '../view_models/chat_moderation_view_model.dart';
+import 'chat_status.dart';
 
-enum _ReportReason {
-  spam('스팸, 광고'),
-  abuse('욕설, 괴롭힘'),
-  explicit('음란, 폭력'),
-  impersonation('사칭'),
-  other('기타');
+typedef _Report = ({ChatReportReason reason, String? detail});
 
-  const _ReportReason(this.label);
-  final String label;
-}
-
-/// 신고 API가 생기기 전에는 운영팀 수신 메일의 초안까지만 작성한다.
-/// 메시지·닉네임·연락처는 첨부하지 않고, 사용자가 메일 앱에서 내용을 확인해 보낸다.
-Future<void> composeChatReport(
-  BuildContext context, {
-  required ChatRoom room,
+/// 신고 사유를 고르게 한 뒤 서버에 신고한다 (Figma 신고 시트 2654:45300과 같은 구성).
+/// 신고한 사실은 상대에게 알리지 않고, 접수되면 "신고가 접수됐어요." 안내만 띄운다.
+Future<void> reportChatRoom(
+  BuildContext context,
+  WidgetRef ref, {
+  required String roomId,
   required bool Function() isCurrentRoom,
-  Future<bool> Function(String, {String? subject, String? body}) openMail =
-      openMailTo,
 }) async {
-  final reason = await showAppBottomSheet<_ReportReason>(
+  final picked = await showAppBottomSheet<_Report>(
     context,
     scrollable: true,
     backgroundColor: context.colors.fillNormal,
     builder: (_) => const _ReportSheet(),
   );
-  if (reason == null || !context.mounted || !isCurrentRoom()) return;
-  final type = room.kind == ChatRoomKind.inquiry ? '문의 채팅' : '공연 채팅';
-  const subject = '하이파이브 채팅 신고';
-  final body = '채팅 종류: $type\n채팅방 번호: ${room.id}\n신고 사유: ${reason.label}';
-  final opened = await openMail(
-    supportEmailAddress,
-    subject: subject,
-    body: body,
-  );
-  if (opened || !context.mounted || !isCurrentRoom()) return;
-
-  final copy = await showAppDialog(
+  if (picked == null || !context.mounted || !isCurrentRoom()) return;
+  final moderation = chatModerationProvider(roomId);
+  final reported = await ref
+      .read(moderation.notifier)
+      .report(picked.reason, detail: picked.detail);
+  if (!context.mounted || !isCurrentRoom()) return;
+  showAppToast(
     context,
-    title: '메일 앱을 열 수 없어요',
-    message: '받는 주소와 신고 내용을 복사해 사용하시는 메일에서 보내 주세요.\n$supportEmailAddress',
-    cancelLabel: '닫기',
-    confirmLabel: '메일 내용 복사',
+    reported
+        ? '신고가 접수됐어요.'
+        : chatFailureMessage(
+            ref.read(moderation).error,
+            fallback: '신고하지 못했어요. 다시 시도해 주세요.',
+          ),
   );
-  if (!copy || !context.mounted || !isCurrentRoom()) return;
-  try {
-    await Clipboard.setData(
-      ClipboardData(text: '받는 사람: $supportEmailAddress\n제목: $subject\n\n$body'),
-    );
-    if (context.mounted && isCurrentRoom()) {
-      showAppToast(context, '받는 주소와 신고 내용을 복사했어요.');
-    }
-  } on PlatformException {
-    if (context.mounted && isCurrentRoom()) {
-      showAppToast(context, '메일 내용을 복사하지 못했어요. $supportEmailAddress');
-    }
-  }
 }
+
+String _label(ChatReportReason reason) => switch (reason) {
+  ChatReportReason.spamAd => '스팸, 광고',
+  ChatReportReason.abuseHarassment => '욕설, 괴롭힘',
+  ChatReportReason.obsceneViolent => '음란, 폭력',
+  ChatReportReason.impersonation => '사칭',
+  ChatReportReason.etc => '기타',
+};
 
 class _ReportSheet extends StatefulWidget {
   const _ReportSheet();
@@ -78,38 +60,59 @@ class _ReportSheet extends StatefulWidget {
 }
 
 class _ReportSheetState extends State<_ReportSheet> {
-  _ReportReason? _reason;
+  ChatReportReason? _reason;
+  final _detail = TextEditingController();
+
+  @override
+  void dispose() {
+    _detail.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: AppSpacing.x4,
+    spacing: AppSpacing.x7_5,
     children: [
       const AppModalHeader(
-        title: '신고 사유를 선택해 주세요',
-        subtitle: '선택한 사유와 채팅방 번호로 메일을 작성해요. 메일 앱에서 직접 보내 주세요.',
+        title: '이 채팅방에 어떤 문제가 있었나요?',
+        subtitle: '해당하는 항목을 하나 선택해 주세요.',
       ),
-      for (final reason in _ReportReason.values)
-        ReportItem(
-          key: ValueKey('chat_report_reason_${reason.name}'),
-          label: reason.label,
-          selected: _reason == reason,
-          onTap: () => setState(() => _reason = reason),
-        ),
-      AppButton(
-        key: const ValueKey('chat_report_compose'),
-        label: '운영팀에 메일 작성',
-        onPressed: _reason == null
-            ? null
-            : () => Navigator.pop(context, _reason),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.x2_5,
+        children: [
+          for (final reason in ChatReportReason.values)
+            ReportItem(
+              key: ValueKey('chat_report_reason_${reason.name}'),
+              label: _label(reason),
+              selected: _reason == reason,
+              onTap: () => setState(() => _reason = reason),
+              reasonController: reason == ChatReportReason.etc ? _detail : null,
+              reasonHintText: '(필수)구체적인 사유를 자세히 적어 주세요.',
+              reasonMaxLength: ChatReportReason.detailMaxLength,
+            ),
+        ],
       ),
-      AppButton(
-        key: const ValueKey('chat_report_close'),
-        label: '닫기',
-        variant: AppButtonVariant.weak,
-        onRaisedSurface: true,
-        onPressed: () => Navigator.pop(context),
+      ValueListenableBuilder(
+        valueListenable: _detail,
+        builder: (context, value, _) {
+          final reason = _reason;
+          final detail = value.text.trim();
+          final missingDetail =
+              reason == ChatReportReason.etc && detail.isEmpty;
+          return AppButton(
+            key: const ValueKey('chat_report_submit'),
+            label: '신고 제출',
+            onPressed: reason == null || missingDetail
+                ? null
+                : () => Navigator.pop<_Report>(context, (
+                    reason: reason,
+                    detail: reason == ChatReportReason.etc ? detail : null,
+                  )),
+          );
+        },
       ),
     ],
   );

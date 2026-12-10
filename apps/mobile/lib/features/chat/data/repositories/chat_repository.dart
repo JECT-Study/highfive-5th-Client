@@ -1,4 +1,5 @@
 import '../../models/chat_inbox_item.dart';
+import '../../models/chat_report_reason.dart';
 import '../../models/chat_room.dart';
 import '../../models/chat_room_summary.dart';
 import '../../models/inquiry_decision.dart';
@@ -44,6 +45,16 @@ abstract interface class ChatRepository {
 
   /// 수락된 방의 공연+밴드 합류 정보. 수락 전이면 null.
   Future<ConcertMembershipGrant?> membershipGrant(String roomId);
+
+  /// 방을 신고한다. [reason]이 기타면 [detail]이 필요하다.
+  /// 신고 시점의 최근 메시지는 서버가 운영자에게 함께 보낸다.
+  Future<void> report(String roomId, ChatReportReason reason, {String? detail});
+
+  /// 문의방의 상대 대표자를 차단한다. 성공하면 이 방은 내 메시지함에서 사라진다.
+  Future<void> block(String roomId);
+
+  /// 이 방의 새 메시지 알림을 끄거나 켠다. 서버에 사람마다 저장되고, 방과 메시지함의 [ChatRoom.muted]에 반영된다.
+  Future<void> setMuted(String roomId, bool muted);
 
   /// 로그아웃·계정 전환 시 캐시·소켓과 함께 폐기한다.
   /// 보관된 이전 핸들의 읽기·쓰기·구독도 반드시 거부한다.

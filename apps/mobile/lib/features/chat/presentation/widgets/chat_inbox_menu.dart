@@ -23,7 +23,7 @@ Future<ChatInboxAction?> showChatInboxMenu(
     children: [
       AppListRow(
         key: const ValueKey('chat_inbox_settings'),
-        title: '앱 안 알림 설정',
+        title: '채팅 알림 설정',
         leading: const AppIcon(AppIcons.bell),
         enabled: canEdit,
         onTap: () => Navigator.pop(sheet, ChatInboxAction.notifications),

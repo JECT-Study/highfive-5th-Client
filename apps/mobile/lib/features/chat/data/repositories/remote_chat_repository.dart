@@ -8,6 +8,7 @@ import '../../../../core/network/session_expiry.dart';
 import '../../models/chat_inbox_item.dart';
 import '../../../performances/data/repositories/my_band_membership_repository.dart';
 import '../../models/chat_room.dart';
+import '../../models/chat_report_reason.dart';
 import '../../models/chat_room_summary.dart';
 import '../../models/inquiry_decision.dart';
 import '../dto/chat_dto.dart';
@@ -485,6 +486,48 @@ class RemoteChatRepository
   }
 
   @override
+  Future<void> report(
+    String roomId,
+    ChatReportReason reason, {
+    String? detail,
+  }) async {
+    _ensureActive();
+    final serverId = _serverIdOf(roomId);
+    final text = detail?.trim() ?? '';
+    if (reason == ChatReportReason.etc && text.isEmpty) {
+      throw const ChatException(ChatFailure.reportDetailRequired);
+    }
+    await _guard(
+      () => _service.report(
+        serverId,
+        reason: chatReportReasonCode(reason),
+        detail: reason == ChatReportReason.etc ? text : null,
+      ),
+    );
+  }
+
+  @override
+  Future<void> block(String roomId) async {
+    _ensureActive();
+    final serverId = _serverIdOf(roomId);
+    await _guard(() => _service.block(serverId));
+    _refreshInbox();
+  }
+
+  @override
+  Future<void> setMuted(String roomId, bool muted) async {
+    _ensureActive();
+    final serverId = _serverIdOf(roomId);
+    await _guard(() => _service.setNotification(serverId, muted: muted));
+    final room = _rooms[roomId];
+    if (room != null && _isOpen(room) && !room.accessLost) {
+      room.muted = muted;
+      _emit(room);
+    }
+    _refreshInbox();
+  }
+
+  @override
   void dispose() {
     if (_disposed) return;
     _disposed = true;
@@ -956,6 +999,9 @@ class _OpenRoom {
   int detailRequest = 0;
   bool senderBandRequired = false;
 
+  /// 방 상세의 `muted`. 알림 설정을 바꾸면 상세를 다시 받기 전에도 바로 반영한다.
+  bool muted = false;
+
   /// 첫 메시지 쪽을 받았다.
   bool loaded = false;
   int? filledThrough;
@@ -981,6 +1027,7 @@ class _OpenRoom {
 
   void setDetail(ChatRoomDetailDto value) {
     detail = value;
+    muted = value.muted ?? false;
     read.confirm(value.myLastReadMessageId ?? 0);
     _decide(inquiryDecisionOf(value.inquiryStatus));
   }
@@ -1054,6 +1101,10 @@ class _OpenRoom {
         userId: viewerUserId,
       ),
       hasOlder: hasOlder,
+      blockTarget: kind == ChatRoomKind.inquiry
+          ? chatBlockTargetOf(detail.blockTarget)
+          : null,
+      muted: muted,
     );
   }
 }

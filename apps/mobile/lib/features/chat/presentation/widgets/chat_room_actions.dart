@@ -6,22 +6,28 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_list_row.dart';
 import '../../../../shared/widgets/app_toast.dart';
 import '../../models/chat_room.dart';
 import '../providers/chat_providers.dart';
-import '../providers/chat_room_alerts.dart';
+import '../view_models/chat_moderation_view_model.dart';
+import '../view_models/chat_room_mute_view_model.dart';
 import 'chat_room_report.dart';
+import 'chat_status.dart';
 
-enum _Action { mute, unmute, report, leave }
+enum _Action { mute, unmute, report, block, leave }
 
+/// 채팅방 더보기 (Figma 문의방 2216:138226, 공연방 2543:31165).
+/// 차단하기는 서버가 차단할 상대([ChatRoom.blockTarget])를 줄 때만 보이고, 차단하면 [onBlocked]로 방을 나간다.
 Future<void> showChatRoomActions(
   BuildContext context,
   WidgetRef ref, {
   required ChatRoom room,
   required bool Function() isSameRoom,
   required VoidCallback onLeave,
+  VoidCallback? onBlocked,
 }) async {
   final concert = room.kind == ChatRoomKind.performance;
   final route = ModalRoute.of(context);
@@ -49,10 +55,6 @@ Future<void> showChatRoomActions(
           final current = sameSession
               ? ref.watch(chatRoomProvider(room.id)).asData?.value
               : null;
-          final alerts = ref.watch(chatRoomAlertsProvider);
-          final muted = alerts.isLoading || alerts.hasError
-              ? null
-              : alerts.asData?.value.contains(room.id);
           void pick(_Action value) => Navigator.pop(context, value);
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -63,33 +65,27 @@ Future<void> showChatRoomActions(
                 _RoomActionRow(
                   key: const ValueKey('chat_room_menu_alerts'),
                   concert: concert,
-                  title: alerts.hasError
-                      ? '알림 설정 다시 불러오기'
-                      : muted == true
-                      ? '앱 안 알림 켜기'
-                      : '앱 안 알림 끄기',
+                  title: current.muted ? '알림 켜기' : '알림 끄기',
                   leading: AppIcon(
-                    muted == true ? AppIcons.bell : AppIcons.bellSlash,
+                    current.muted ? AppIcons.bell : AppIcons.bellSlash,
                   ),
-                  onTap: alerts.hasError
-                      ? () => ref.invalidate(chatRoomAlertsProvider)
-                      : muted == null
-                      ? null
-                      : () => pick(muted ? _Action.unmute : _Action.mute),
+                  onTap: () =>
+                      pick(current.muted ? _Action.unmute : _Action.mute),
                 ),
                 _RoomActionRow(
                   key: const ValueKey('chat_room_menu_report'),
                   concert: concert,
-                  title: '메일로 신고하기',
+                  title: '신고하기',
                   leading: const AppIcon(AppIcons.report),
                   onTap: () => pick(_Action.report),
                 ),
-                if (current.kind == ChatRoomKind.inquiry)
-                  const AppListRow(
-                    key: ValueKey('chat_room_menu_block'),
-                    title: '차단하기 (이용 불가)',
-                    leading: AppIcon(AppIcons.prohibition),
-                    enabled: false,
+                if (current.blockTarget != null && onBlocked != null)
+                  _RoomActionRow(
+                    key: const ValueKey('chat_room_menu_block'),
+                    concert: concert,
+                    title: '차단하기',
+                    leading: const AppIcon(AppIcons.prohibition),
+                    onTap: () => pick(_Action.block),
                   ),
                 if (current.access.canLeave)
                   _RoomActionRow(
@@ -123,26 +119,75 @@ Future<void> showChatRoomActions(
     case _Action.mute:
     case _Action.unmute:
       final mute = action == _Action.mute;
-      try {
-        await ref.read(chatRoomAlertsProvider.notifier).setMuted({
-          room.id,
-        }, mute);
-        if (context.mounted && stillHere()) {
-          showAppToast(
-            context,
-            mute ? '이 기기의 앱 안에서 이 채팅방 알림을 껐어요.' : '이 기기의 앱 안에서 이 채팅방 알림을 켰어요.',
-          );
-        }
-      } catch (_) {
-        if (context.mounted && stillHere()) {
-          showAppToast(context, '채팅방 알림을 변경하지 못했어요. 다시 시도해 주세요.');
-        }
-      }
+      final changed = await ref.read(chatRoomMuteProvider.notifier).setMuted({
+        room.id,
+      }, mute);
+      if (changed == null || !context.mounted || !stillHere()) return;
+      showAppToast(
+        context,
+        changed.isEmpty
+            ? '채팅방 알림을 바꾸지 못했어요. 다시 시도해 주세요.'
+            : mute
+            ? '이 채팅방 알림을 껐어요.'
+            : '이 채팅방 알림을 켰어요.',
+      );
     case _Action.report:
-      await composeChatReport(context, room: latest, isCurrentRoom: stillHere);
+      await reportChatRoom(
+        context,
+        ref,
+        roomId: room.id,
+        isCurrentRoom: stillHere,
+      );
+    case _Action.block:
+      final target = latest.blockTarget;
+      if (target == null || onBlocked == null) return;
+      await _block(
+        context,
+        ref,
+        roomId: room.id,
+        target: target,
+        stillHere: stillHere,
+        onBlocked: onBlocked,
+      );
     case _Action.leave:
       if (latest.access.canLeave) onLeave();
   }
+}
+
+/// Figma 2614:35196 차단 확인 팝업. 차단에 성공하면 이 방은 메시지함에서 사라지므로 방을 나간다.
+Future<void> _block(
+  BuildContext context,
+  WidgetRef ref, {
+  required String roomId,
+  required ChatBlockTarget target,
+  required bool Function() stillHere,
+  required VoidCallback onBlocked,
+}) async {
+  final confirmed = await showAppDialog(
+    context,
+    title: '${target.bandName}의\n${target.nickname}님을 차단할까요?',
+    message: '차단하면 이 사람의 메시지를 받지 않고\n이 채팅방은 목록에서 사라져요.',
+    cancelLabel: '취소',
+    confirmLabel: '차단하기',
+    destructive: true,
+    raisedSurface: true,
+  );
+  if (!confirmed || !context.mounted || !stillHere()) return;
+  final moderation = chatModerationProvider(roomId);
+  final blocked = await ref.read(moderation.notifier).block();
+  if (!context.mounted || !stillHere()) return;
+  if (blocked) {
+    showAppToast(context, '차단했어요.');
+    onBlocked();
+    return;
+  }
+  showAppToast(
+    context,
+    chatFailureMessage(
+      ref.read(moderation).error,
+      fallback: '차단하지 못했어요. 다시 시도해 주세요.',
+    ),
+  );
 }
 
 /// 문의방은 아이콘 행, 공연방은 Figma 2543:31165의 텍스트 행과 구분선을 쓴다.
