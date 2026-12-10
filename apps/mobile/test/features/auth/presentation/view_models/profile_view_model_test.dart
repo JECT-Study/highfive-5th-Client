@@ -49,6 +49,20 @@ class _FakeProfileRepository extends ProfileRepository {
     return check?.future ?? Future.value(NicknameCheckResult.available);
   }
 
+  /// [fetchSavedProfile]이 돌려줄 값. [load]가 있으면 응답 시점을 테스트가 정하고,
+  /// [loadError]가 있으면 실패한다.
+  ProfileDraft? savedProfile;
+  Completer<ProfileDraft?>? load;
+  Object? loadError;
+  int loadCount = 0;
+
+  @override
+  Future<ProfileDraft?> fetchSavedProfile() {
+    loadCount++;
+    if (loadError case final error?) return Future.error(error);
+    return load?.future ?? Future.value(savedProfile);
+  }
+
   @override
   Future<NextStep> saveProfile(ProfileDraft draft) {
     saved.add(draft);
@@ -107,14 +121,16 @@ class _FakeUploadRepository extends UploadRepository {
   }
 }
 
+/// [nextStep]이 프로필 다음 단계면 밴드 시작에서 "이전"으로 돌아온 것이다 (프로필을 이미 저장했다).
 Future<ProviderContainer> _container(
   _FakeProfileRepository repository, [
   _FakePhotoPicker? picker,
   _FakeUploadRepository? upload,
+  NextStep nextStep = NextStep.profile,
 ]) async {
   FlutterSecureStorage.setMockInitialValues({
     SecureStore.accessTokenKey: 'a',
-    SecureStore.nextStepKey: NextStep.profile.name,
+    SecureStore.nextStepKey: nextStep.name,
   });
   final container = ProviderContainer(
     overrides: [
@@ -130,9 +146,10 @@ Future<ProviderContainer> _container(
     ],
   );
   addTearDown(container.dispose);
+  // 화면은 세션을 읽은 뒤에만 열린다.
+  await container.read(sessionProvider.future);
   // autoDispose라 테스트 동안 구독해 둔다.
   container.listen(profileViewModelProvider, (_, _) {});
-  await container.read(sessionProvider.future);
   return container;
 }
 
@@ -491,6 +508,7 @@ void main() {
         container.read(sessionProvider).value!.nextStep,
         NextStep.bandStart,
       );
+      expect(_state(container).saved, isTrue);
     });
 
     test('사진을 올리는 사이 계정이 바뀌면 이전 초안과 주소를 새 계정에서 저장하지 않는다', () async {
@@ -668,6 +686,135 @@ void main() {
       expect(_state(container).failure, ProfileFailureReason.network);
       expect(_state(container).saving, isFalse);
       expect(_state(container).canProceed, isTrue);
+    });
+  });
+
+  group('저장된 프로필 고치기 (밴드 시작에서 이전)', () {
+    const savedProfile = ProfileDraft(
+      nickname: '두현',
+      genreCodes: ['ROCK', 'ETC'],
+      genreCustomName: '시티팝',
+      positionCodes: ['VOCAL'],
+      profileImageUrl: 'https://cdn.test/users/12/profile/old.jpg',
+    );
+
+    Future<ProviderContainer> editing(
+      _FakeProfileRepository repository, [
+      _FakePhotoPicker? picker,
+      _FakeUploadRepository? upload,
+    ]) => _container(repository, picker, upload, NextStep.bandStart);
+
+    test('프로필 단계에서는 저장된 프로필을 읽지 않는다', () async {
+      final repository = _FakeProfileRepository();
+      final container = await _container(repository);
+
+      expect(repository.loadCount, 0);
+      expect(_state(container).loadingSaved, isFalse);
+    });
+
+    test('읽는 동안 로딩이고, 읽으면 저장된 값으로 채우며 닉네임은 확인을 통과한 것으로 둔다', () async {
+      final load = Completer<ProfileDraft?>();
+      final repository = _FakeProfileRepository()..load = load;
+      final container = await editing(repository);
+      expect(_state(container).loadingSaved, isTrue);
+      expect(_state(container).canProceed, isFalse);
+
+      load.complete(savedProfile);
+      await pumpEventQueue();
+
+      final state = _state(container);
+      expect(state.loadingSaved, isFalse);
+      expect(state.nickname, '두현');
+      expect(state.nicknameAvailable, isTrue);
+      expect(state.genreCodes, ['ROCK', 'ETC']);
+      expect(state.genreCustomName, '시티팝');
+      expect(state.positionCodes, ['VOCAL']);
+      expect(state.positionCustomName, '');
+      expect(state.savedImageUrl, savedProfile.profileImageUrl);
+      expect(state.hasPhoto, isTrue);
+      expect(state.canProceed, isTrue);
+      expect(repository.checked, isEmpty);
+    });
+
+    test('새 사진을 고르지 않으면 올리지 않고 저장된 사진 주소로 저장한 뒤 saved를 켠다', () async {
+      final repository = _FakeProfileRepository()..savedProfile = savedProfile;
+      final upload = _FakeUploadRepository();
+      final container = await editing(repository, null, upload);
+      await pumpEventQueue();
+
+      await _viewModel(container).save();
+
+      expect(upload.uploaded, isEmpty);
+      // 고르지 않은 직접입력 값은 빈 칸으로 담긴다 (저장소가 null로 보낸다).
+      expect(
+        repository.saved.single,
+        savedProfile.copyWith(positionCustomName: ''),
+      );
+      expect(_state(container).saved, isTrue);
+      expect(
+        container.read(sessionProvider).value!.nextStep,
+        NextStep.bandStart,
+      );
+    });
+
+    test('새 사진을 고르면 올린 주소로 바꿔 저장한다', () async {
+      final repository = _FakeProfileRepository()..savedProfile = savedProfile;
+      final upload = _FakeUploadRepository();
+      final container = await editing(
+        repository,
+        _FakePhotoPicker()..result = _photo(),
+        upload,
+      );
+      await pumpEventQueue();
+      await _viewModel(container).pickPhoto(PhotoSource.album);
+
+      await _viewModel(container).save();
+
+      expect(upload.uploaded, ['/tmp/a.jpg']);
+      expect(
+        repository.saved.single.profileImageUrl,
+        _FakeUploadRepository.fileUrl,
+      );
+    });
+
+    test('읽지 못하면 이유를 담고, 다시 시도하면 채운다', () async {
+      final repository = _FakeProfileRepository()
+        ..loadError = const ProfileFailure(ProfileFailureReason.network);
+      final container = await editing(repository);
+      await pumpEventQueue();
+      expect(_state(container).loadFailure, ProfileFailureReason.network);
+      expect(_state(container).loadingSaved, isFalse);
+
+      repository
+        ..loadError = null
+        ..savedProfile = savedProfile;
+      await _viewModel(container).retryLoad();
+
+      expect(repository.loadCount, 2);
+      expect(_state(container).loadFailure, isNull);
+      expect(_state(container).nickname, '두현');
+    });
+
+    test('회원이 없으면 로그아웃한다', () async {
+      final repository = _FakeProfileRepository()
+        ..loadError = const ProfileFailure(ProfileFailureReason.userNotFound);
+      final container = await editing(repository);
+      await pumpEventQueue();
+
+      expect(container.read(sessionProvider).value, isNull);
+    });
+
+    test('읽는 사이 로그아웃하면 늦게 온 값으로 채우지 않는다', () async {
+      final load = Completer<ProfileDraft?>();
+      final repository = _FakeProfileRepository()..load = load;
+      final container = await editing(repository);
+
+      await container.read(sessionProvider.notifier).signOut();
+      load.complete(savedProfile);
+      await pumpEventQueue();
+
+      expect(_state(container).nickname, isEmpty);
+      expect(_state(container).savedImageUrl, isNull);
     });
   });
 }

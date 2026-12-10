@@ -34,6 +34,19 @@ void _expectFits(WidgetTester tester, Finder text, String counter) {
 }
 
 void main() {
+  testWidgets('입력칸 밖을 누르면 키보드를 내린다', (tester) async {
+    await _pump(tester, const AppTextArea());
+
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    // 화면 아래 빈 곳.
+    await tester.tapAt(const Offset(10, 590));
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
   testWidgets('입력하면 글자 수가 바뀌고 최대 글자 수를 넘지 않는다', (tester) async {
     await _pump(tester, const AppTextArea(maxLength: 5));
     expect(find.text('0/5'), findsOneWidget);

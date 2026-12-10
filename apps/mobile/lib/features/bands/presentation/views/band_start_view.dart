@@ -25,6 +25,7 @@ class BandStartView extends ConsumerStatefulWidget {
     required this.onCreate,
     required this.onJoined,
     required this.onOpenBand,
+    required this.onBack,
   });
 
   /// 새 밴드 만들기. 라우터가 밴드 정보 1을 위에 쌓는다.
@@ -36,10 +37,14 @@ class BandStartView extends ConsumerStatefulWidget {
   /// 코드로 합류했고 완료 팝업에서 "밴드 프로필 보기"를 눌렀다. 라우터가 합류한 밴드의 프로필로 보낸다.
   final ValueChanged<int> onOpenBand;
 
+  /// "이전": 저장한 개인 프로필을 고치러 간다. 라우터가 프로필 정보 화면을 위에 쌓는다.
+  final VoidCallback onBack;
+
   static const createCardKey = ValueKey('band_start_create');
   static const codeFieldKey = ValueKey('band_start_code');
   static const codeMessageKey = ValueKey('band_start_code_message');
   static const nextButtonKey = ValueKey('band_start_next');
+  static const backButtonKey = ValueKey('band_start_back');
 
   /// 입력칸 아래 안내. 회원 없음은 세션이 끝나 라우터가 옮기므로 비운다.
   static String? _codeMessage(BandFailureReason reason) => switch (reason) {
@@ -203,12 +208,13 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
                 child: Row(
                   spacing: AppSpacing.x2_5,
                   children: [
-                    // 앞 단계(개인 프로필)는 이미 저장되어 되돌릴 수 없다. 기획 확인 전까지 막아 둔다.
-                    const Expanded(
+                    // 앞 단계(개인 프로필)는 저장되어 있어 고치는 화면으로 연다. 코드를 확인하는 동안은 막는다.
+                    Expanded(
                       child: AppButton(
+                        key: BandStartView.backButtonKey,
                         label: '이전',
                         variant: AppButtonVariant.weak,
-                        onPressed: null,
+                        onPressed: state.locked ? null : widget.onBack,
                       ),
                     ),
                     // 코드로 합류하기용. 4자리가 다 차야 켜지고, 밴드를 찾는 동안 로딩으로 보인다.

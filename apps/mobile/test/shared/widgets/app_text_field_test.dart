@@ -36,6 +36,42 @@ void main() {
     }
   });
 
+  testWidgets('입력칸 밖을 누르면 키보드를 내리고, 다른 입력칸을 누르면 그 칸으로 옮긴다', (tester) async {
+    final first = FocusNode();
+    final second = FocusNode();
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: Column(
+            children: [
+              AppTextField(focusNode: first),
+              AppTextField(focusNode: second),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(TextField).first);
+    await tester.pump();
+    expect(first.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    await tester.tap(find.byType(TextField).last);
+    await tester.pump();
+    expect(second.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    // 화면 아래 빈 곳.
+    await tester.tapAt(const Offset(10, 590));
+    await tester.pump();
+    expect(second.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
   testWidgets('입력하면 onChanged로 값을 넘긴다', (tester) async {
     String? value;
     await _pump(tester, AppTextField(onChanged: (v) => value = v));

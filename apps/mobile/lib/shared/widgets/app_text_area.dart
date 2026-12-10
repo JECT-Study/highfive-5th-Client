@@ -80,6 +80,8 @@ class _AppTextAreaState extends State<AppTextArea> {
       enabled: enabled,
       maxLength: maxLength,
       onChanged: widget.onChanged,
+      // 입력칸 밖을 누르면 키보드를 내린다 ([AppTextField]와 같다).
+      onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
       expands: !grows,
       maxLines: null,
       textAlignVertical: TextAlignVertical.top,

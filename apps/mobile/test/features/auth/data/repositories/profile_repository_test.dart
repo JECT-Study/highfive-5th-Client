@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/error/app_exception.dart';
 import 'package:highfive/features/auth/data/dto/codes_response_dto.dart';
+import 'package:highfive/features/auth/data/dto/my_info_dto.dart';
 import 'package:highfive/features/auth/data/dto/nickname_availability_dto.dart';
 import 'package:highfive/features/auth/data/dto/profile_dto.dart';
 import 'package:highfive/features/auth/data/repositories/profile_repository.dart';
@@ -35,6 +36,19 @@ class _FakeProfileService extends ProfileService {
     return const NicknameAvailabilityDto(
       available: false,
       reason: 'DUPLICATED',
+    );
+  }
+
+  @override
+  Future<MyInfoDto> fetchMyInfo() async {
+    if (error case final error?) throw error;
+    return const MyInfoDto(
+      nickname: '두현',
+      profileImageUrl: null,
+      genreCodes: ['ROCK'],
+      genreCustomName: null,
+      positionCodes: ['VOCAL'],
+      positionCustomName: null,
     );
   }
 
@@ -183,6 +197,38 @@ void main() {
         reason: '$error',
       );
     }
+  });
+
+  test('저장된 프로필을 모델로 돌려준다', () async {
+    final repository = ProfileRepository(_FakeProfileService());
+
+    expect(
+      await repository.fetchSavedProfile(),
+      const ProfileDraft(
+        nickname: '두현',
+        genreCodes: ['ROCK'],
+        positionCodes: ['VOCAL'],
+      ),
+    );
+  });
+
+  test('내 정보 조회에서 회원이 없으면(AUTH_004) 로그아웃할 이유로 던진다', () async {
+    final repository = ProfileRepository(
+      _FakeProfileService(
+        const ApiException(statusCode: 404, code: 'AUTH_004'),
+      ),
+    );
+
+    await expectLater(
+      repository.fetchSavedProfile(),
+      throwsA(
+        isA<ProfileFailure>().having(
+          (failure) => failure.reason,
+          'reason',
+          ProfileFailureReason.userNotFound,
+        ),
+      ),
+    );
   });
 
   test('닉네임 확인 중 연결 실패도 ProfileFailure로 던진다', () async {

@@ -32,6 +32,15 @@ import 'package:highfive/features/auth/presentation/providers/auth_providers.dar
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/auth/presentation/views/login_view.dart';
+import 'package:highfive/features/auth/presentation/views/profile_info_view.dart';
+import 'package:highfive/features/auth/presentation/view_models/profile_view_model.dart';
+import 'package:highfive/features/auth/data/repositories/profile_repository.dart';
+import 'package:highfive/features/auth/data/services/profile_service.dart';
+import 'package:highfive/features/auth/models/nickname_check_result.dart';
+import 'package:highfive/features/auth/models/profile_draft.dart';
+import 'package:highfive/features/auth/models/profile_options.dart';
+import 'package:highfive/features/auth/presentation/providers/profile_providers.dart';
+import 'package:highfive/features/auth/presentation/views/profile_photo_view.dart';
 import 'package:highfive/features/auth/presentation/views/terms_agreement_sheet.dart';
 import 'package:highfive/features/bands/data/repositories/band_repository.dart';
 import 'package:highfive/features/bands/data/repositories/fake_band_profile_repository.dart';
@@ -147,6 +156,39 @@ class _CountingHostBands extends RemoteHostBandRepository {
 }
 
 /// 탈퇴 API 대신 바로 성공한다. 확인 결과는 [check] (기본: 대표자인 밴드 없음).
+/// 저장된 개인 프로필(사진 있음)을 돌려주고 저장 요청을 기록한다.
+class _FakeProfileRepository extends ProfileRepository {
+  _FakeProfileRepository() : super(ProfileService(Dio()));
+
+  static const savedImageUrl = 'https://cdn.test/users/12/profile/old.jpg';
+
+  final saved = <ProfileDraft>[];
+
+  @override
+  Future<ProfileOptions> fetchOptions() async => (
+    genres: [(code: 'ROCK', label: '록')],
+    positions: [(code: 'VOCAL', label: '보컬')],
+  );
+
+  @override
+  Future<ProfileDraft?> fetchSavedProfile() async => const ProfileDraft(
+    nickname: '두현',
+    genreCodes: ['ROCK'],
+    positionCodes: ['VOCAL'],
+    profileImageUrl: savedImageUrl,
+  );
+
+  @override
+  Future<NicknameCheckResult> checkNickname(String nickname) async =>
+      NicknameCheckResult.available;
+
+  @override
+  Future<NextStep> saveProfile(ProfileDraft draft) async {
+    saved.add(draft);
+    return NextStep.bandStart;
+  }
+}
+
 class _FakeAccountRepository implements AccountRepository {
   _FakeAccountRepository([this.check = const WithdrawalCheck()]);
 
@@ -317,6 +359,7 @@ Future<void> _start(
   BandRepository? bands,
   SecureStore? store,
   AccountRepository? account,
+  ProfileRepository? profile,
   List<RecruitPostSummary> recruiting = const [],
   FakeRecruitPostListRepository? homePosts,
   RecruitPostRepository? recruitPosts,
@@ -416,6 +459,8 @@ Future<void> _start(
           FakeRecruitFavoriteRepository(),
         ),
         bandJoinRepositoryProvider.overrideWithValue(_FakeBandJoinRepository()),
+        if (profile != null)
+          profileRepositoryProvider.overrideWithValue(profile),
       ],
       child: capturable(const HighfiveApp()),
     ),
@@ -507,7 +552,7 @@ void main() {
       }
     });
 
-    test('밴드가 없으면(밴드 시작) 밴드 시작·새 밴드 화면만 허용하고 나머지는 밴드 시작으로 보낸다', () {
+    test('밴드가 없으면(밴드 시작) 밴드 시작·새 밴드·프로필 고치기 화면만 허용하고 나머지는 밴드 시작으로 보낸다', () {
       const needsBand = AsyncData<Session?>(
         Session(accessToken: 'a', nextStep: NextStep.bandStart),
       );
@@ -516,6 +561,8 @@ void main() {
         AppRoutes.onboardingBandNew,
         AppRoutes.onboardingBandNewDetails,
         AppRoutes.onboardingBandNewPhoto,
+        AppRoutes.onboardingProfile,
+        AppRoutes.onboardingProfilePhoto,
       ]) {
         expect(sessionRedirect(needsBand, location), isNull, reason: location);
       }
@@ -523,8 +570,7 @@ void main() {
         AppRoutes.splash,
         AppRoutes.login,
         AppRoutes.home,
-        AppRoutes.onboardingProfile,
-        AppRoutes.onboardingProfilePhoto,
+        AppRoutes.termsDetailOf(1),
       ]) {
         expect(
           sessionRedirect(needsBand, location),
@@ -577,6 +623,105 @@ void main() {
     await _start(tester, {SecureStore.accessTokenKey: 'a'});
 
     expect(find.byType(HomeView), findsOneWidget);
+  });
+
+  testWidgets('프로필 정보에서 이전 → 그만두기면 로그아웃해 로그인 화면이고, 다시 켜도 로그인이다', (
+    tester,
+  ) async {
+    await _start(tester, {
+      SecureStore.accessTokenKey: 'a',
+      SecureStore.nextStepKey: NextStep.profile.name,
+    });
+    expect(find.byType(ProfileInfoView), findsOneWidget);
+
+    await tester.tap(find.byKey(ProfileInfoView.leaveButtonKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(AppButton, '그만두기'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginView), findsOneWidget);
+
+    final stored = await const FlutterSecureStorage().readAll();
+    expect(stored, isNot(contains(SecureStore.accessTokenKey)));
+    await tester.pumpWidget(const SizedBox());
+    await _start(tester, stored);
+    expect(find.byType(LoginView), findsOneWidget);
+  });
+
+  testWidgets('밴드 시작에서 이전을 누르면 저장된 프로필로 채운 화면이 열리고, 다시 저장하면 밴드 시작이다', (
+    tester,
+  ) async {
+    final profile = _FakeProfileRepository();
+    await _start(tester, {
+      SecureStore.accessTokenKey: 'a',
+      SecureStore.nextStepKey: NextStep.bandStart.name,
+    }, profile: profile);
+    expect(find.byType(BandStartView), findsOneWidget);
+
+    await tester.tap(find.byKey(BandStartView.backButtonKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileInfoView), findsOneWidget);
+    expect(find.text('두현'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(ProfileInfoView.nextButtonKey));
+    await tester.tap(find.byKey(ProfileInfoView.nextButtonKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfilePhotoView), findsOneWidget);
+    // 새로 고르지 않아도 저장된 사진이 있어 건너뛰기가 아니다.
+    expect(
+      tester
+          .widget<AppButton>(find.byKey(ProfilePhotoView.submitButtonKey))
+          .label,
+      '다음',
+    );
+
+    await tester.tap(find.byKey(ProfilePhotoView.submitButtonKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(BandStartView), findsOneWidget);
+    expect(find.byType(ProfileInfoView), findsNothing);
+    expect(
+      profile.saved.single.profileImageUrl,
+      _FakeProfileRepository.savedImageUrl,
+    );
+  });
+
+  testWidgets('밴드 시작에서 연 프로필 정보는 시스템 뒤로 가기로 밴드 시작에 돌아온다', (tester) async {
+    await _start(tester, {
+      SecureStore.accessTokenKey: 'a',
+      SecureStore.nextStepKey: NextStep.bandStart.name,
+    }, profile: _FakeProfileRepository());
+    await tester.tap(find.byKey(BandStartView.backButtonKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileInfoView), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BandStartView), findsOneWidget);
+    expect(find.byType(ProfileInfoView), findsNothing);
+  });
+
+  testWidgets('처음 프로필을 저장하면 사진 화면에서 밴드 시작으로 간다', (tester) async {
+    await _start(tester, {
+      SecureStore.accessTokenKey: 'a',
+      SecureStore.nextStepKey: NextStep.profile.name,
+    }, profile: _FakeProfileRepository());
+    expect(find.byType(ProfileInfoView), findsOneWidget);
+    await tester.enterText(find.byKey(ProfileInfoView.nicknameFieldKey), '새벽');
+    await tester.pump(ProfileViewModel.nicknameValidationDelay);
+    await tester.tap(find.byKey(ProfileInfoView.checkButtonKey));
+    await tester.tap(find.text('록'));
+    await tester.ensureVisible(find.text('보컬'));
+    await tester.tap(find.text('보컬'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(ProfileInfoView.nextButtonKey));
+    await tester.tap(find.byKey(ProfileInfoView.nextButtonKey));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(ProfilePhotoView.submitButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BandStartView), findsOneWidget);
+    expect(find.byType(ProfilePhotoView), findsNothing);
   });
 
   testWidgets('밴드가 없으면 밴드 시작으로 가고, 새 밴드를 만들어 방 코드 팝업을 닫으면 홈이다', (tester) async {

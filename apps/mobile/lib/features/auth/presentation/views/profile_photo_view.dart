@@ -29,13 +29,21 @@ const _cameraButtonOverhang = 5.0;
 /// 온보딩 개인 프로필 1단계의 사진 화면 (Figma `2216:139829`). docs/api/profile.md
 ///
 /// 정보 화면 위에 쌓여 같은 [profileViewModelProvider]를 본다.
-/// 사진 없이 "건너뛰기"하면 기본 이미지로 저장하고, 성공하면 라우터가 밴드 시작으로 옮긴다.
+/// 사진 없이 "건너뛰기"하면 기본 이미지로 저장하고, 성공하면 [onSaved]로 밴드 시작에 간다.
+/// 저장된 프로필을 고치는 중이면 새 사진을 고르기 전까지 저장된 사진을 보인다.
 /// 색은 공통 토큰·위젯을 그대로 쓴다 (시안은 다크 팔레트).
 class ProfilePhotoView extends ConsumerWidget {
-  const ProfilePhotoView({super.key, required this.onBack});
+  const ProfilePhotoView({
+    super.key,
+    required this.onBack,
+    required this.onSaved,
+  });
 
   /// 정보 화면으로 돌아간다. 저장 때 닉네임이 겹치면 이것으로 돌려보낸다.
   final VoidCallback onBack;
+
+  /// 프로필을 저장했다. 라우터가 밴드 시작으로 보낸다.
+  final VoidCallback onSaved;
 
   static const pickButtonKey = ValueKey('profile_pick_photo');
   static const albumKey = ValueKey('profile_photo_album');
@@ -65,6 +73,7 @@ class ProfilePhotoView extends ConsumerWidget {
         if (problem != null) _showPhotoProblem(context, problem, choosePhoto);
       })
       ..listen(profileViewModelProvider, (previous, next) {
+        if (next.saved && previous?.saved != true) onSaved();
         final failure = next.failure;
         if (previous?.saving == true && !next.saving && failure != null) {
           _showSaveFailure(context, failure);
@@ -110,6 +119,7 @@ class ProfilePhotoView extends ConsumerWidget {
                       children: [
                         _Avatar(
                           photoPath: photo?.path,
+                          photoUrl: state.savedImageUrl,
                           onTap: state.saving ? null : choosePhoto,
                         ),
                         Text(
@@ -149,7 +159,7 @@ class ProfilePhotoView extends ConsumerWidget {
                       Expanded(
                         child: AppButton(
                           key: submitButtonKey,
-                          label: photo == null ? '건너뛰기' : '다음',
+                          label: state.hasPhoto ? '다음' : '건너뛰기',
                           loading: state.saving,
                           onPressed: viewModel.save,
                         ),
@@ -242,17 +252,23 @@ class ProfilePhotoView extends ConsumerWidget {
   }
 }
 
-/// 사진 원 + 오른쪽 아래 카메라 버튼. 사진이 없으면 빈 원(기본 이미지)이다.
+/// 사진 원 + 오른쪽 아래 카메라 버튼. 새로 고른 사진([photoPath])이 먼저, 없으면 저장된 사진([photoUrl]),
+/// 둘 다 없으면 빈 원(기본 이미지)이다.
 class _Avatar extends StatelessWidget {
-  const _Avatar({required this.photoPath, required this.onTap});
+  const _Avatar({
+    required this.photoPath,
+    required this.photoUrl,
+    required this.onTap,
+  });
 
   final String? photoPath;
+  final String? photoUrl;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final photoPath = this.photoPath;
+    final placeholder = ColoredBox(color: colors.fillStrong);
     return GestureDetector(
       onTap: onTap,
       child: SizedBox.square(
@@ -263,15 +279,20 @@ class _Avatar extends StatelessWidget {
             ClipOval(
               child: SizedBox.square(
                 dimension: _avatarSize,
-                child: photoPath == null
-                    ? ColoredBox(color: colors.fillStrong)
-                    : Image.file(
-                        File(photoPath),
-                        fit: BoxFit.cover,
-                        // 임시 파일이 지워졌으면 빈 원으로 둔다.
-                        errorBuilder: (_, _, _) =>
-                            ColoredBox(color: colors.fillStrong),
-                      ),
+                child: switch ((photoPath, photoUrl)) {
+                  (final path?, _) => Image.file(
+                    File(path),
+                    fit: BoxFit.cover,
+                    // 임시 파일이 지워졌으면 빈 원으로 둔다.
+                    errorBuilder: (_, _, _) => placeholder,
+                  ),
+                  (null, final url?) => Image.network(
+                    url,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => placeholder,
+                  ),
+                  (null, null) => placeholder,
+                },
               ),
             ),
             Positioned(

@@ -1,6 +1,6 @@
 # 개인 프로필
 
-`GET /api/v1/codes` · `GET /api/v1/users/nickname-availability` · `PUT /api/v1/users/me/profile` · `POST /api/v1/uploads/presigned-url`
+`GET /api/v1/codes` · `GET /api/v1/users/nickname-availability` · `GET /api/v1/users/me` · `PUT /api/v1/users/me/profile` · `POST /api/v1/uploads/presigned-url`
 
 - dev 서버: `https://dev-api.highfive-app.link` (Swagger `/swagger-ui/index.html`)
 - 사진 업로드(presigned URL)는 아직 동작하지 않는다. 사진을 고르고 "다음"을 누르면 업로드 실패 안내가 뜨고, "건너뛰기"(`profileImageUrl: null`)는 저장된다.
@@ -10,6 +10,7 @@
 BE 명세를 앱에서 쓰는 부분만 옮겼다. 명세가 바뀌면 이 파일과 프로필 DTO를 같이 고친다.
 
 - 호출 시점: 약관 동의 저장 응답(또는 로그인 응답)의 `nextStep`이 `PROFILE`일 때 온보딩 프로필 화면에서. 마이페이지 프로필 수정도 같은 API를 쓴다.
+- 밴드 시작(2/3단계)에서 "이전"을 누르면 같은 두 화면이 저장된 프로필(`GET /users/me`)로 채워져 열린다. 저장하면 밴드 시작으로 돌아간다. 정보 화면의 "이전"은 가입을 그만두는 것이라 "가입을 그만둘까요?" 팝업(Figma `2901:36007`)에서 "그만두기"를 고르면 로그아웃하고 로그인 화면으로 간다.
 - 순서: 정보 화면이 열리면 코드 목록을 받는다 → 닉네임 확인 통과, 장르·포지션 선택 → 사진 화면 "다음"(사진 있음: 업로드 URL 발급 → S3 업로드 → 저장) 또는 "건너뛰기"(바로 저장).
 
 ## 코드 목록 `GET /api/v1/codes?types=GENRE,POSITION`
@@ -77,6 +78,56 @@ BE 명세를 앱에서 쓰는 부분만 옮겼다. 명세가 바뀌면 이 파�
 | 401 | AUTH_002 | 액세스 토큰 만료 | 인터셉터가 재발급 후 다시 요청 |
 
 확인 결과는 참고용이다. 저장 직전 다른 사람이 가져갈 수 있어 프로필 저장의 `USER_001`이 최종 판단이다.
+
+## 내 정보 조회 `GET /api/v1/users/me`
+
+밴드 시작에서 "이전"으로 프로필을 고치러 돌아올 때 정보·사진 화면을 채운다 (`ProfileRepository.fetchSavedProfile`). 온보딩 중(`PENDING`)에도 부를 수 있다. 자기 닉네임은 닉네임 확인에서 "사용 가능"이라 채운 닉네임은 확인을 통과한 것으로 둔다. 못 받으면 "다시 시도"를 보인다.
+
+| 위치 | 이름 | 값 |
+| --- | --- | --- |
+| Header | Authorization | `Bearer {accessToken}` |
+
+### 응답 (200)
+
+| 필드 | 타입 | Null | 설명 | 앱 |
+| --- | --- | --- | --- | --- |
+| id | Long | X | 회원 ID | 안 씀 |
+| status | String | X | `PENDING` / `ACTIVE` / `WITHDRAWN` | 안 씀 |
+| nickname | String | O | 프로필을 만들기 전에는 `null` | 채움 (`null`이면 저장된 프로필 없음) |
+| profileImageUrl | String | O | 없으면 `null` (기본 이미지) | 채움. 새 사진을 고르지 않으면 그대로 다시 보낸다 |
+| genreCodes | String[] | X | 프로필을 만들기 전에는 빈 배열 | 채움 |
+| genreCustomName | String | O | `ETC`를 고르지 않았으면 `null` | 채움 |
+| positionCodes | String[] | X | 프로필을 만들기 전에는 빈 배열 | 채움 |
+| positionCustomName | String | O | `CUSTOM`을 고르지 않았으면 `null` | 채움 |
+| hasBand | Boolean | X | 살아 있는 밴드에 지금 속해 있는지 | 안 씀 |
+| nextStep | String | X | `TERMS` / `PROFILE` / `BAND_START` / `HOME`. 필수 약관이 개정되면 `ACTIVE`도 다시 `TERMS` | 안 씀 (앱 실행 시 화면 고르기는 아직 저장된 값) |
+
+```json
+{
+  "status": 200,
+  "code": "COMMON_000",
+  "message": "요청이 성공했습니다.",
+  "data": {
+    "id": 12,
+    "status": "ACTIVE",
+    "nickname": "두현",
+    "profileImageUrl": null,
+    "genreCodes": ["ROCK", "ETC"],
+    "genreCustomName": "시티팝",
+    "positionCodes": ["VOCAL"],
+    "positionCustomName": null,
+    "hasBand": false,
+    "nextStep": "BAND_START"
+  }
+}
+```
+
+### 에러
+
+| HTTP | code | 상황 | 앱 처리 |
+| --- | --- | --- | --- |
+| 404 | AUTH_004 | 탈퇴했거나 없는 회원 | 토큰 삭제 후 로그인 화면 |
+| 401 | AUTH_002 | 액세스 토큰 만료 | 인터셉터가 재발급 후 다시 요청 |
 
 ## 프로필 저장 `PUT /api/v1/users/me/profile`
 

@@ -17,7 +17,7 @@ import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
 
-/// 화면을 띄우고 "새 밴드 만들기"·합류 완료·밴드 프로필 열기가 알려진 기록을 돌려받는다.
+/// 화면을 띄우고 "새 밴드 만들기"·합류 완료·밴드 프로필 열기·"이전"이 알려진 기록을 돌려받는다.
 /// 저장소를 주지 않으면 [_CodeRepository]를 쓴다.
 Future<List<String>> _pump(
   WidgetTester tester, [
@@ -40,6 +40,7 @@ Future<List<String>> _pump(
           onCreate: () => calls.add('create'),
           onJoined: () => calls.add('joined'),
           onOpenBand: (bandId) => calls.add('open $bandId'),
+          onBack: () => calls.add('back'),
         ),
       ),
     ),
@@ -131,6 +132,14 @@ void main() {
     expect(calls, ['create']);
   });
 
+  testWidgets('이전을 누르면 프로필을 고치러 간다고 알린다', (tester) async {
+    final calls = await _pump(tester);
+
+    await tester.tap(find.byKey(BandStartView.backButtonKey));
+
+    expect(calls, ['back']);
+  });
+
   testWidgets('입력은 대문자 4자리로 맞추고, 4자리가 되어야 다음이 켜진다', (tester) async {
     await _pump(tester);
     expect(_next(tester).onPressed, isNull);
@@ -188,6 +197,12 @@ void main() {
     await tester.pump();
     expect(_next(tester).loading, isTrue);
     expect(find.byType(BandInviteSheet), findsNothing);
+    expect(
+      tester
+          .widget<AppButton>(find.byKey(BandStartView.backButtonKey))
+          .onPressed,
+      isNull,
+    );
 
     previewResult.complete(_preview);
     await tester.pumpAndSettle();

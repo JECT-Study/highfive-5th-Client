@@ -19,7 +19,7 @@ enum ProfileFailureReason {
   /// 필수 약관 미동의 (`USER_003`). 약관 시트로 돌아간다.
   termsRequired,
 
-  /// 토큰의 회원이 없다 (`USER_005`). 로그아웃한다.
+  /// 토큰의 회원이 없다 (저장 `USER_005`, 내 정보 조회 `AUTH_004`). 로그아웃한다.
   userNotFound,
 
   /// 그 밖의 오류.

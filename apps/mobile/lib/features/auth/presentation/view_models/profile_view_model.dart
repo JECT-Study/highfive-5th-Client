@@ -23,6 +23,8 @@ part 'profile_view_model.freezed.dart';
 ///
 /// 사진 화면은 정보 화면 위에 쌓이므로 두 화면이 같은 상태를 본다.
 /// 둘 다 닫히면(저장 성공·로그아웃) 정리된다.
+///
+/// 프로필을 이미 저장했으면(밴드 시작에서 "이전"으로 돌아왔다) 저장된 값을 서버에서 읽어 채운다.
 final profileViewModelProvider =
     NotifierProvider.autoDispose<ProfileViewModel, ProfileState>(
       ProfileViewModel.new,
@@ -31,6 +33,12 @@ final profileViewModelProvider =
 @freezed
 abstract class ProfileState with _$ProfileState {
   const factory ProfileState({
+    /// 저장된 프로필을 읽는 중. 화면은 입력 대신 로딩을 보인다.
+    @Default(false) bool loadingSaved,
+
+    /// 저장된 프로필을 읽지 못한 이유. 화면은 "다시 시도"를 보인다.
+    ProfileFailureReason? loadFailure,
+
     @Default('') String nickname,
 
     /// [nickname]의 확인 결과. 형식 오류는 입력이 멈추면 검사기가,
@@ -50,8 +58,11 @@ abstract class ProfileState with _$ProfileState {
     @Default(<String>[]) List<String> positionCodes,
     @Default('') String positionCustomName,
 
-    /// 고른 프로필 사진. 없으면 기본 이미지 (건너뛰기).
+    /// 고른 프로필 사진. 없으면 [savedImageUrl], 그것도 없으면 기본 이미지 (건너뛰기).
     PickedPhoto? photo,
+
+    /// 이미 저장된 프로필 사진 주소. 새 사진을 고르지 않으면 이것을 그대로 다시 저장한다.
+    String? savedImageUrl,
 
     /// 사진 선택기가 열려 있다. 다시 열리지 않는다.
     @Default(false) bool pickingPhoto,
@@ -64,6 +75,9 @@ abstract class ProfileState with _$ProfileState {
 
     /// 마지막 저장이 실패한 이유. 화면은 이 값이 생길 때 안내를 띄운다.
     ProfileFailureReason? failure,
+
+    /// 저장했다. 화면은 이 값이 생기면 밴드 시작으로 간다.
+    @Default(false) bool saved,
   }) = _ProfileState;
 
   const ProfileState._();
@@ -75,6 +89,9 @@ abstract class ProfileState with _$ProfileState {
       !checkingNickname;
 
   bool get nicknameAvailable => nicknameCheck == NicknameCheckResult.available;
+
+  /// 보여 줄 사진이 있다 (새로 고른 것이나 저장된 것). 없으면 "건너뛰기"다.
+  bool get hasPhoto => photo != null || savedImageUrl != null;
 
   bool get genreCustomSelected =>
       genreCodes.contains(ProfileDraft.genreCustomCode);
@@ -112,7 +129,51 @@ class ProfileViewModel extends Notifier<ProfileState> {
         owner.mounted && sessions.sessionGeneration == generation;
     _uploaded = null;
     ref.onDispose(() => _nicknameValidationTimer?.cancel());
-    return const ProfileState();
+    // 프로필 단계를 지났다: 이미 저장한 프로필을 고치러 왔다.
+    final nextStep = ref.read(sessionProvider).value?.nextStep;
+    if (nextStep == null || nextStep == NextStep.profile) {
+      return const ProfileState();
+    }
+    unawaited(_loadSaved());
+    return const ProfileState(loadingSaved: true);
+  }
+
+  /// 저장된 프로필로 입력을 채운다. 자기 닉네임은 서버 확인에서 "사용 가능"이라 확인을 통과한 것으로 둔다.
+  Future<void> _loadSaved() async {
+    final isCurrent = _isCurrentDraft;
+    ProfileDraft? saved;
+    ProfileFailureReason? failure;
+    try {
+      saved = await ref.read(profileRepositoryProvider).fetchSavedProfile();
+    } on ProfileFailure catch (error) {
+      failure = error.reason;
+    }
+    if (!isCurrent()) return;
+    // 서버가 회원이 없다고 했다: 토큰을 지우고 로그인 화면으로.
+    if (failure == ProfileFailureReason.userNotFound) {
+      await ref.read(sessionProvider.notifier).signOut();
+      return;
+    }
+    state = switch (saved) {
+      null => state.copyWith(loadingSaved: false, loadFailure: failure),
+      final saved => state.copyWith(
+        loadingSaved: false,
+        nickname: saved.nickname,
+        nicknameCheck: NicknameCheckResult.available,
+        genreCodes: saved.genreCodes,
+        genreCustomName: saved.genreCustomName ?? '',
+        positionCodes: saved.positionCodes,
+        positionCustomName: saved.positionCustomName ?? '',
+        savedImageUrl: saved.profileImageUrl,
+      ),
+    };
+  }
+
+  /// 저장된 프로필을 다시 읽는다 (읽기 실패의 "다시 시도").
+  Future<void> retryLoad() async {
+    if (state.loadingSaved || state.loadFailure == null) return;
+    state = state.copyWith(loadingSaved: true, loadFailure: null);
+    await _loadSaved();
   }
 
   /// 닉네임을 고치면 이전 결과는 버리고, 입력이 [nicknameValidationDelay]만큼 멈추면
@@ -228,7 +289,8 @@ class ProfileViewModel extends Notifier<ProfileState> {
 
   /// 사진 화면의 "다음"·"건너뛰기". 정보가 다 맞지 않거나 저장 중이면 무시한다.
   /// 사진을 골랐으면 먼저 저장소에 올리고, 받은 주소로 프로필을 저장한다.
-  /// 성공하면 세션의 `nextStep`이 바뀌고 라우터가 밴드 시작 화면으로 옮긴다.
+  /// 새로 고르지 않았으면 저장된 사진 주소를 그대로 보낸다.
+  /// 성공하면 세션의 `nextStep`을 바꾸고 [ProfileState.saved]를 켠다 (화면이 밴드 시작으로 간다).
   Future<void> save() async {
     final current = state;
     if (current.saving || !current.canProceed) return;
@@ -239,7 +301,7 @@ class ProfileViewModel extends Notifier<ProfileState> {
     ProfileFailureReason? failure;
     try {
       final photo = current.photo;
-      String? imageUrl;
+      var imageUrl = current.savedImageUrl;
       if (photo != null) {
         imageUrl = await _uploadPhoto(photo);
         if (!isCurrent()) return;
@@ -282,11 +344,13 @@ class ProfileViewModel extends Notifier<ProfileState> {
         await session.updateNextStep(NextStep.terms);
       case _:
     }
-    // 성공하면 화면이 바뀌며 이 ViewModel도 정리된다. 남아 있으면 버튼을 풀어 둔다.
+    // 성공: [ProfileState.saved]로 화면이 밴드 시작으로 간다 (세션이 홈이 되면 라우터가 먼저 옮긴다).
+    // 실패: 버튼을 풀어 둔다.
     if (!isCurrent()) return;
     state = state.copyWith(
       saving: false,
       failure: failure,
+      saved: failure == null,
       // 그 사이 다른 사람이 가져갔다: 정보 화면에서 다시 확인해야 한다.
       nicknameCheck: failure == ProfileFailureReason.nicknameTaken
           ? NicknameCheckResult.duplicated

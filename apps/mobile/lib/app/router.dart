@@ -106,7 +106,8 @@ const _signedOutRoutes = {AppRoutes.login, AppRoutes.signup};
 bool _isTermsDetail(String location) =>
     location.startsWith('${AppRoutes.terms}/');
 
-/// 온보딩 개인 프로필 두 화면. 프로필을 만들기 전(`nextStep` profile)에만 연다.
+/// 온보딩 개인 프로필 두 화면. 프로필을 만들기 전(`nextStep` profile)과,
+/// 밴드 시작에서 "이전"으로 저장한 프로필을 고칠 때(`nextStep` bandStart) 연다.
 const _profileRoutes = {
   AppRoutes.onboardingProfile,
   AppRoutes.onboardingProfilePhoto,
@@ -133,8 +134,8 @@ Session? _activeSession(AsyncValue<Session?>? state) =>
 /// - 로그인 됨 + 약관 동의 전(`nextStep` terms) → 로그인 화면에 머문다. 약관 동의 시트는 로그인 화면이 띄우고,
 ///   약관 상세는 그 위에 쌓인다. 나머지는 로그인으로
 /// - 로그인 됨 + 프로필 만들기 전(`nextStep` profile) → 프로필 정보·사진 화면만, 나머지는 프로필 정보로
-/// - 로그인 됨 + 속한 밴드가 없음(`nextStep` bandStart) → 밴드 시작·새 밴드 화면만, 나머지는 밴드 시작으로
-///   (프로필을 저장하면 세션이 바뀌어 사진 화면에서 밴드 시작으로 간다)
+/// - 로그인 됨 + 속한 밴드가 없음(`nextStep` bandStart) → 밴드 시작·새 밴드·프로필 고치기 화면만, 나머지는 밴드 시작으로
+///   (프로필을 저장하면 사진 화면이 밴드 시작으로 보낸다)
 /// - 로그인 됨 → 스플래시·로그인 전 화면·약관 상세·프로필·밴드 시작 화면에 있으면 홈으로
 ///   (밴드를 만들고 방 코드 팝업을 닫으면 세션이 바뀌어 홈으로 간다)
 String? sessionRedirect(
@@ -169,7 +170,8 @@ String? sessionRedirect(
         : AppRoutes.onboardingProfile;
   }
   if (active.nextStep == NextStep.bandStart) {
-    return _bandStartRoutes.contains(location)
+    return _bandStartRoutes.contains(location) ||
+            _profileRoutes.contains(location)
         ? null
         : AppRoutes.onboardingBand;
   }
@@ -1126,12 +1128,17 @@ final routerProvider = Provider<GoRouter>(
           // push: 사진 화면을 정보 화면 위에 쌓아 두 화면이 같은 입력을 본다.
           builder: (context, state) => ProfileInfoView(
             onNext: () => context.push(AppRoutes.onboardingProfilePhoto),
+            // 세션이 비면 redirect가 로그인 화면으로 옮긴다.
+            onLeave: () => ref.read(sessionProvider.notifier).logout(),
           ),
           routes: [
             GoRoute(
               path: 'photo',
-              builder: (context, state) =>
-                  ProfilePhotoView(onBack: () => context.pop()),
+              builder: (context, state) => ProfilePhotoView(
+                onBack: () => context.pop(),
+                // 처음 저장했든 고쳤든 다음은 밴드 시작이다. 세션이 홈이 됐으면 redirect가 홈으로 옮긴다.
+                onSaved: () => context.go(AppRoutes.onboardingBand),
+              ),
             ),
           ],
         ),
@@ -1140,6 +1147,8 @@ final routerProvider = Provider<GoRouter>(
           // push: 새 밴드 화면들을 차례로 쌓아 모두 같은 입력(BandCreateViewModel)을 본다.
           builder: (context, state) => BandStartView(
             onCreate: () => context.push(AppRoutes.onboardingBandNew),
+            // 저장한 개인 프로필을 고친다. 시스템 뒤로 가기는 이 화면으로 돌아온다.
+            onBack: () => context.push(AppRoutes.onboardingProfile),
             // 밴드에 합류했다: 생성과 같이 다음은 홈이다 (docs/api/band-join.md).
             // 세션이 바뀌면 redirect가 홈으로 옮긴다.
             onJoined: () => ref

@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../../../../core/network/api_error_mapper.dart';
 import '../../../../core/network/api_response.dart';
 import '../dto/codes_response_dto.dart';
+import '../dto/my_info_dto.dart';
 import '../dto/nickname_availability_dto.dart';
 import '../dto/profile_dto.dart';
 
@@ -40,6 +41,19 @@ class ProfileService {
         response.data!,
         (data) =>
             NicknameAvailabilityDto.fromJson(data! as Map<String, dynamic>),
+      ).data;
+    } on DioException catch (error) {
+      throw mapDioException(error);
+    }
+  }
+
+  /// 저장된 내 정보. 온보딩 중(`PENDING`)에도 부를 수 있다.
+  Future<MyInfoDto> fetchMyInfo() async {
+    try {
+      final response = await _dio.get<Map<String, dynamic>>('/api/v1/users/me');
+      return ApiResponse.fromJson(
+        response.data!,
+        (data) => MyInfoDto.fromJson(data! as Map<String, dynamic>),
       ).data;
     } on DioException catch (error) {
       throw mapDioException(error);
