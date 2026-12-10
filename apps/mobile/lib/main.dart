@@ -1,12 +1,24 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart';
 
 import 'app/app.dart';
 import 'app/di.dart';
 import 'app/env.dart';
+import 'app/firebase_setup.dart';
+import 'features/notifications/presentation/providers/notification_providers.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  setupDi(AppEnv.fromEnvironment());
-  runApp(const ProviderScope(child: HighfiveApp()));
+  final env = AppEnv.fromEnvironment();
+  await KakaoSdk.init(nativeAppKey: env.kakaoNativeAppKey);
+  final pushReady = await initializeFirebase(env);
+  setupDi(env, pushReady: pushReady);
+  await clearSessionIfReinstalled();
+  runApp(
+    ProviderScope(
+      overrides: [pushAvailableProvider.overrideWithValue(true)],
+      child: const HighfiveApp(),
+    ),
+  );
 }

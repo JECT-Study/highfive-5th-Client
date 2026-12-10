@@ -1,0 +1,454 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_colors.dart';
+import '../../../../shared/theme/app_typography.dart';
+import '../../../../shared/widgets/message/chat_top_bar.dart';
+import '../../../../shared/widgets/message/message_bubble.dart';
+import '../../../../shared/widgets/message/message_input_bar.dart';
+import '../../../../shared/widgets/message/post_link_bar.dart';
+import '../../../../shared/widgets/message/system_message.dart';
+import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/app_chip_group.dart';
+import '../../../../shared/widgets/app_notice.dart';
+import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/loading_view.dart';
+import '../../models/chat_room.dart';
+import '../providers/chat_providers.dart';
+import '../view_models/chat_command_view_model.dart';
+import '../view_models/chat_leave_view_model.dart';
+import '../widgets/chat_read_boundary.dart';
+import '../widgets/chat_leave_confirmation.dart';
+import '../widgets/chat_room_actions.dart';
+import '../widgets/chat_status.dart';
+
+/// Layout: 상단 바/공고 띠, 메시지 ListView 하나, SafeArea 안의 입력창.
+/// 문의 결정과 결과는 composition에서 주입하며 권한은 저장소가 판단한다.
+/// 메시지는 최신 쪽부터 받고, 위로 스크롤하면 더 오래된 메시지를 불러온다.
+class ChatRoomView extends ConsumerStatefulWidget {
+  const ChatRoomView({
+    super.key,
+    required this.roomId,
+    required this.onBack,
+    this.onViewPost,
+    this.postDetails,
+    this.onMore,
+    this.onLeft,
+    this.demoControls,
+    this.decisionBuilder,
+    this.resultBuilder,
+    this.commandStatus,
+  });
+  final String roomId;
+  final VoidCallback onBack;
+  final ValueChanged<InquiryTarget>? onViewPost;
+  final List<String>? postDetails;
+  final VoidCallback? onMore;
+  final VoidCallback? onLeft;
+  final Widget? demoControls;
+  final Widget Function(BuildContext, ChatRoom)? decisionBuilder;
+  final Widget Function(BuildContext, ChatRoom)? resultBuilder;
+  final Widget? commandStatus;
+
+  @override
+  ConsumerState<ChatRoomView> createState() => _ChatRoomViewState();
+}
+
+class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
+  String? _senderBandId;
+  final _input = TextEditingController();
+  final _scroll = ScrollController();
+  final _messageRows = <String, GlobalKey>{};
+
+  /// 가장 오래된 메시지까지 이만큼 남으면 더 불러온다.
+  static const _olderThreshold = 200.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_loadOlderIfNeeded);
+  }
+
+  /// 목록이 뒤집혀 있어 스크롤 끝이 가장 오래된 메시지다.
+  /// 실패한 뒤에는 '다시 시도'로만 다시 부른다.
+  void _loadOlderIfNeeded() {
+    if (!mounted || !_scroll.hasClients) return;
+    final room = ref.read(chatRoomProvider(widget.roomId)).value;
+    if (room == null || !room.hasOlder) return;
+    if (_scroll.position.extentAfter > _olderThreshold) return;
+    final history = chatHistoryProvider(widget.roomId);
+    if (ref.read(history).hasError) return;
+    ref.read(history.notifier).loadOlder();
+  }
+
+  @override
+  void didUpdateWidget(ChatRoomView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.roomId != widget.roomId) {
+      _messageRows.clear();
+      _clearDraft();
+    }
+  }
+
+  void _clearDraft() {
+    _senderBandId = null;
+    _input.clear();
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// 방 정보가 없는 로딩·오류 화면의 상단 바. 성공 화면은 ChatTopBar를 그대로 쓴다.
+  PreferredSizeWidget _fallbackTopBar() => AppTopBar(
+    leading: AppIconButton(
+      icon: const AppIcon(AppIcons.arrowBack),
+      tooltip: '뒤로',
+      onPressed: widget.onBack,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(chatRepositoryProvider, (_, _) => _clearDraft());
+    ref.listen(chatRoomProvider(widget.roomId), (previous, next) {
+      final before = previous?.value?.access;
+      final after = next.value?.access;
+      if (before != null &&
+          after != null &&
+          (before.roleRevision != after.roleRevision ||
+              (before.canSend && !after.canSend))) {
+        _clearDraft();
+      }
+    });
+    final repository = ref.watch(chatRepositoryProvider);
+    final roomState = ref.watch(chatRoomProvider(widget.roomId));
+    final command = ref.watch(chatCommandProvider);
+    final commandError = command.error;
+    final leave = ref.watch(chatLeaveProvider(widget.roomId));
+    final history = ref.watch(chatHistoryProvider(widget.roomId));
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return roomState.when(
+      loading: () =>
+          Scaffold(appBar: _fallbackTopBar(), body: const LoadingView()),
+      error: (error, _) => Scaffold(
+        appBar: _fallbackTopBar(),
+        body: Center(
+          child: ChatStatus(
+            error: error,
+            onRetry: repository == null
+                ? null
+                : () => ref.invalidate(chatRoomProvider(widget.roomId)),
+          ),
+        ),
+      ),
+      data: (room) {
+        final messageIds = room.messages.map((message) => message.id).toSet();
+        _messageRows.removeWhere((id, _) => !messageIds.contains(id));
+        final host = room.isHostSide;
+        final canLeave = room.access.canLeave && repository != null;
+        void confirmLeave() => confirmChatRoomLeave(
+          context,
+          ref,
+          roomId: room.id,
+          isCurrentRoom: () =>
+              widget.roomId == room.id &&
+              identical(repository, ref.read(chatRepositoryProvider)),
+          onLeft: widget.onLeft ?? widget.onBack,
+        );
+        final chooseBand =
+            room.access.canSend && room.access.senderBandRequired;
+        final teams = [room.target.host, room.target.applicant];
+        final senderBandId =
+            chooseBand && teams.any((team) => team.id == _senderBandId)
+            ? _senderBandId
+            : null;
+        final needsBand = chooseBand && senderBandId == null;
+        if (room.hasOlder) {
+          // 받은 쪽이 화면을 다 채우지 못하면 스크롤 없이도 이어서 불러온다.
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _loadOlderIfNeeded(),
+          );
+        }
+        return Scaffold(
+          appBar: ChatTopBar(
+            type: ChatTopBarType.chat,
+            title: host ? room.target.applicant.name : room.target.host.name,
+            subtitles: widget.demoControls == null ? const [] : const ['FAKE'],
+            inquiryDirection: host
+                ? InquiryDirection.received
+                : InquiryDirection.sent,
+            backTooltip: '뒤로',
+            onBack: widget.onBack,
+            moreTooltip: '더보기',
+            onMore: leave.isLoading
+                ? null
+                : widget.onMore ??
+                      () => showChatRoomActions(
+                        context,
+                        ref,
+                        room: room,
+                        isSameRoom: () => widget.roomId == room.id,
+                        onLeave: confirmLeave,
+                      ),
+          ),
+          body: SafeArea(
+            top: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!keyboardOpen && room.decision != null)
+                  PostLinkBar(
+                    title: room.target.title,
+                    details: widget.postDetails ?? room.target.details,
+                    actionLabel: '공고 보기',
+                    showAction: widget.onViewPost != null,
+                    onTap: widget.onViewPost == null
+                        ? null
+                        : () => widget.onViewPost!(room.target),
+                  ),
+                if (!keyboardOpen && widget.demoControls != null)
+                  widget.demoControls!,
+                if (!keyboardOpen &&
+                    room.access.canDecide &&
+                    widget.decisionBuilder != null)
+                  widget.decisionBuilder!(context, room),
+                Expanded(
+                  child: ChatReadBoundary(
+                    roomId: room.id,
+                    observedRows: _messageRows,
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ListView(
+                        key: const ValueKey('chat_messages'),
+                        controller: _scroll,
+                        reverse: true,
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.all(AppSpacing.x5),
+                        children: [
+                          for (final message in room.messages.reversed) ...[
+                            if (widget.resultBuilder != null &&
+                                message.id == room.decisionAfterMessageId)
+                              if (message.kind == ChatMessageKind.rejection)
+                                _observedRow(
+                                  message,
+                                  widget.resultBuilder!(context, room),
+                                )
+                              else
+                                widget.resultBuilder!(context, room),
+                            // 거절 SYSTEM 메시지는 위의 결과 카드가 대신한다.
+                            if (message.kind == ChatMessageKind.rejection)
+                              const SizedBox.shrink()
+                            else if (message.kind != ChatMessageKind.text)
+                              _observedRow(
+                                message,
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: AppSpacing.x5,
+                                  ),
+                                  child: SystemMessage(
+                                    key: ValueKey(message.id),
+                                    message: message.text,
+                                  ),
+                                ),
+                              )
+                            else
+                              _observedRow(
+                                message,
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: AppSpacing.x5,
+                                  ),
+                                  child: _textMessage(room, message),
+                                ),
+                              ),
+                          ],
+                          // 더 오래된 메시지가 남아 있으면 여기는 대화의 시작이 아니다.
+                          if (!room.hasOlder) ...[
+                            if (widget.resultBuilder != null &&
+                                room.decisionAfterMessageId == null)
+                              widget.resultBuilder!(context, room),
+                            SystemMessage(
+                              message: room.decision == null
+                                  ? '밴드 프로필에서 문의를 시작했어요.'
+                                  : '${room.target.title}에 문의를 시작했어요.',
+                            ),
+                          ] else if (history.hasError)
+                            ChatStatus(
+                              key: const ValueKey('chat_older_error'),
+                              error: history.error!,
+                              onRetry: () => ref
+                                  .read(
+                                    chatHistoryProvider(widget.roomId).notifier,
+                                  )
+                                  .loadOlder(),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                if (commandError != null &&
+                    !(commandError is ChatException &&
+                        commandError.reason == ChatFailure.senderBandRequired))
+                  ChatStatus(error: commandError),
+                if (chooseBand)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.x5,
+                    ),
+                    child: AppChipGroup(
+                      title: '보낼 밴드',
+                      labels: [for (final team in teams) team.name],
+                      selectedIndexes: {
+                        for (final (i, team) in teams.indexed)
+                          if (team.id == senderBandId) i,
+                      },
+                      onTap: command.isLoading
+                          ? null
+                          : (index) => setState(() {
+                              final id = teams[index].id;
+                              _senderBandId = _senderBandId == id ? null : id;
+                            }),
+                    ),
+                  ),
+                if (leave.hasError)
+                  ChatStatus(
+                    error: leave.error!,
+                    fallbackMessage: '채팅방에서 나가지 못했어요. 다시 시도해 주세요.',
+                    onRetry: canLeave ? confirmLeave : null,
+                  ),
+                if (widget.commandStatus != null) widget.commandStatus!,
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.x5),
+                  child: !room.access.canSend
+                      ? const AppNotice(
+                          key: ValueKey('inquiry_chat_read_only'),
+                          message: '대표자만 메시지를 보낼 수 있어요.',
+                          icon: AppIcon(AppIcons.lock),
+                        )
+                      : Semantics(
+                          label: '메시지 입력',
+                          child: MessageInputBar(
+                            key: const ValueKey('chat_input'),
+                            controller: _input,
+                            hintText: '궁금한 점을 입력해 주세요.',
+                            sendLabel: '보내기',
+                            enabled: !command.isLoading,
+                            onSend: command.isLoading || needsBand
+                                ? null
+                                : () async {
+                                    if (!mounted ||
+                                        widget.roomId != room.id ||
+                                        (chooseBand &&
+                                            _senderBandId != senderBandId) ||
+                                        !identical(
+                                          repository,
+                                          ref.read(chatRepositoryProvider),
+                                        )) {
+                                      return;
+                                    }
+                                    final text = _input.text;
+                                    final sent = await ref
+                                        .read(chatCommandProvider.notifier)
+                                        .send(
+                                          room.id,
+                                          text,
+                                          expectedRevision:
+                                              room.access.roleRevision,
+                                          bandId: senderBandId,
+                                        );
+                                    if (sent &&
+                                        mounted &&
+                                        widget.roomId == room.id &&
+                                        identical(
+                                          repository,
+                                          ref.read(chatRepositoryProvider),
+                                        ) &&
+                                        repository!.roleRevision ==
+                                            room.access.roleRevision &&
+                                        _input.text == text) {
+                                      _input.clear();
+                                      WidgetsBinding.instance
+                                          .addPostFrameCallback((_) {
+                                            if (mounted && _scroll.hasClients) {
+                                              _scroll.jumpTo(0);
+                                            }
+                                          });
+                                    }
+                                  },
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _observedRow(ChatMessage message, Widget child) => KeyedSubtree(
+    key: _messageRows.putIfAbsent(message.id, GlobalKey.new),
+    child: child,
+  );
+
+  Widget _textMessage(ChatRoom room, ChatMessage message) {
+    final right = room.isMine(message);
+    final authorship = switch (room.viewer.userId) {
+      null => '메시지',
+      final userId => message.authorId == userId ? '내가 보냄' : '받은 메시지',
+    };
+    return Align(
+      alignment: right ? Alignment.centerRight : Alignment.centerLeft,
+      child: Semantics(
+        key: ValueKey('chat_author_${message.id}'),
+        label: '${message.authorName}, $authorship',
+        child: Column(
+          crossAxisAlignment: right
+              ? CrossAxisAlignment.end
+              : CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // sent 말풍선은 이름을 숨긴다. 밴드 기준 오른쪽 정렬이어도
+            // 읽기 전용 팀원은 작성자를 알아야 하므로 이름을 바깥에 표시한다.
+            if (right && !room.access.canSend)
+              Padding(
+                padding: const EdgeInsets.only(
+                  left: AppSpacing.x2_5,
+                  right: AppSpacing.x2_5,
+                  bottom: AppSpacing.x1,
+                ),
+                child: Text(
+                  message.authorName,
+                  style: context.textStyles.caption1Regular.copyWith(
+                    color: context.colors.labelStrong,
+                  ),
+                ),
+              ),
+            MessageBubble(
+              key: ValueKey(message.id),
+              direction: right
+                  ? MessageBubbleDirection.sent
+                  : MessageBubbleDirection.received,
+              message: message.text,
+              senderName: room.access.canSend ? null : message.authorName,
+              time: _koreanTime(message.sentAt),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _koreanTime(DateTime sentAt) {
+  final local = sentAt.toLocal();
+  final hour = local.hour % 12;
+  return '${local.hour < 12 ? '오전' : '오후'}'
+      '${hour == 0 ? 12 : hour}:${local.minute.toString().padLeft(2, '0')}';
+}

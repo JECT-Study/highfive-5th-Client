@@ -52,7 +52,7 @@ lib/
 ├── main.dart          앱 시작: 환경 결정 → DI 등록 → 화면
 ├── app/               앱 전체를 묶는 것. app.dart · di.dart · env.dart · providers.dart · router.dart
 ├── core/              기술 기반 (통신·저장·DI 컨테이너). 공연·예매 같은 단어를 모른다
-├── shared/            공통 UI (디자인 토큰·공통 위젯). 역시 도메인을 모른다
+├── shared/            공통 UI (디자인 토큰·값만 받아 그리는 공통 위젯). 도메인 모델·데이터를 모른다
 └── features/<기능>/   한 기능의 모델·데이터·화면이 전부 여기
     ├── models/        도메인 모델 (freezed)
     ├── data/          dto · services · repositories
@@ -264,7 +264,7 @@ flowchart LR
   doc --> dart["앱 토큰 파일<br/>lib/shared/theme/app_*.dart"]
   doc --> css["웹 토큰 파일<br/>src/shared/styles/tokens.css"]
   dart --> theme["app_theme.dart<br/>ThemeData로 묶기"]
-  theme --> w["위젯<br/>context.colors · AppSpacing · textTheme"]
+  theme --> w["위젯<br/>context.colors · AppSpacing · context.textStyles"]
   css --> comp["컴포넌트 CSS<br/>var(--color-*) · var(--space-*)"]
 ```
 
@@ -385,7 +385,7 @@ flowchart LR
 
 | 영역 | 없는 것 | 언제 |
 | --- | --- | --- |
-| 앱 | `shared/widgets`(Loading·Error·Empty), `core/error`, 토큰 갱신·세션 복원 | 첫 기능(로그인) 만들 때 |
+| 앱 | `shared/widgets`(Loading·Error·Empty), `core/error`, 토큰 갱신 | 첫 기능(로그인) 만들 때 |
 | 웹 | `shared/ui`, `shared/bridge`, 서버 데이터 라이브러리 결정, 호스팅 | 첫 API 연동 때 |
 | 배포 | Shorebird, Fastlane, 스토어 서명 (CI 검사는 있음) | 첫 내부 테스트 배포 전 |
 | 팀 합의 | `develop` 브랜치, 문구 톤·용어집, 공통 위젯 1차 목록, 캡처 기준 기기 | 첫 PR 전 |

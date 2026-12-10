@@ -1,0 +1,422 @@
+import 'package:flutter/material.dart';
+
+import '../../../../core/sdk/link_opener.dart';
+import '../../../../shared/theme/app_colors.dart';
+import '../../../../shared/theme/app_component_tokens.dart';
+import '../../../../shared/theme/app_radius.dart';
+import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_typography.dart';
+import '../../../../shared/utils/date_format.dart';
+import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/app_tag.dart';
+import '../../../../shared/widgets/app_toast.dart';
+import '../../../../shared/widgets/loading_view.dart';
+import '../../models/live_ticket_page.dart';
+import '../../models/ticket_preview_concert.dart';
+import 'ticket_concert_poster.dart';
+import 'ticket_preview_setlists.dart';
+
+import 'ticket_price_format.dart';
+
+/// 티켓을 개설하기 전에 관객에게 공개할 값만 보여주는 공연 페이지.
+class TicketAudiencePreview extends StatefulWidget {
+  const TicketAudiencePreview({
+    super.key,
+    required this.draft,
+    required this.concert,
+    this.concertTitle,
+    this.concertPlace,
+    this.concertStart,
+    this.loadPreviewBands,
+    this.initialBands,
+    this.linkOpener = const LinkOpener(),
+  });
+
+  final LiveTicketPageDraft draft;
+  final TicketPreviewConcert concert;
+  final String? concertTitle;
+  final String? concertPlace;
+  final DateTime? concertStart;
+  final Future<List<TicketPreviewBand>> Function()? loadPreviewBands;
+  final Future<List<TicketPreviewBand>>? initialBands;
+  final LinkOpener linkOpener;
+
+  @override
+  State<TicketAudiencePreview> createState() => _TicketAudiencePreviewState();
+}
+
+class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
+  Future<List<TicketPreviewBand>>? _bands;
+
+  @override
+  void initState() {
+    super.initState();
+    _load(initial: widget.initialBands);
+  }
+
+  @override
+  void didUpdateWidget(TicketAudiencePreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialBands != oldWidget.initialBands ||
+        widget.loadPreviewBands != oldWidget.loadPreviewBands) {
+      _load(initial: widget.initialBands);
+    }
+  }
+
+  void _load({Future<List<TicketPreviewBand>>? initial}) {
+    final loader = widget.loadPreviewBands;
+    _bands = initial ?? (loader == null ? null : Future.sync(loader));
+  }
+
+  Future<void> _searchAddress(String address) async {
+    final uri = Uri(
+      scheme: 'https',
+      host: 'map.kakao.com',
+      pathSegments: ['link', 'search', address],
+    );
+    try {
+      if (await widget.linkOpener.openWeb(uri.toString())) return;
+    } on Exception {
+      // 지도 앱이나 브라우저를 실행할 수 없어도 등록 주소는 그대로 보여 준다.
+    }
+    if (mounted) showAppToast(context, '카카오맵을 열 수 없어요.');
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<TicketPreviewBand>>(
+    future: _bands,
+    builder: (context, snapshot) {
+      final request = _bands;
+      final loaded = snapshot.connectionState == ConnectionState.done;
+      final bands = loaded ? snapshot.data : null;
+      final concert = widget.concert;
+      final draft = widget.draft;
+      final free = draft.price == null;
+      final start = widget.concertStart;
+      final deadline = draft.cancelDeadline ?? start;
+      final place = widget.concertPlace?.trim() ?? '';
+      final address = concert.address?.trim() ?? '';
+      final location = [
+        if (place.isNotEmpty) place,
+        if (address.isNotEmpty && address != place) address,
+      ];
+      final phone = draft.contactPhone?.trim() ?? '';
+      final link = draft.contactLink?.trim() ?? '';
+      final end = formatLocalTime(concert.endTime);
+      final time = start == null ? null : _dateTime(start);
+      final styles = context.textStyles;
+      final colors = context.colors;
+      return DefaultTextStyle(
+        style: styles.body1Regular.copyWith(color: colors.labelNormal),
+        child: ColoredBox(
+          color: colors.backgroundAlternative,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TicketConcertPoster(url: concert.posterImageUrl),
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.x5),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: AppSpacing.x2,
+                  children: [
+                    Wrap(
+                      spacing: AppSpacing.x1,
+                      runSpacing: AppSpacing.x1,
+                      children: [
+                        const _ReceptionTag(),
+                        if (free)
+                          AppTag(
+                            label: '무료',
+                            style: AppTagStyle.filled,
+                            backgroundColor: colors.actionFill,
+                          ),
+                      ],
+                    ),
+                    Text(
+                      widget.concertTitle ?? '공연',
+                      style: styles.headBold.copyWith(
+                        color: colors.labelNormal,
+                      ),
+                    ),
+                    if (concert.genres.isNotEmpty)
+                      Text(
+                        concert.genres.join(', '),
+                        style: styles.caption1Regular.copyWith(
+                          color: colors.labelNeutral,
+                        ),
+                      ),
+                    _DetailRow(
+                      label: '일시',
+                      value: time == null
+                          ? '미정'
+                          : (end == null ? time : '$time - $end'),
+                    ),
+                    if (bands != null && bands.isNotEmpty)
+                      _DetailRow(
+                        label: '출연',
+                        value: bands.map((band) => band.name).join(', '),
+                      ),
+                  ],
+                ),
+              ),
+              if (draft.intro case final intro? when intro.isNotEmpty)
+                _Section(title: '공연 소개', children: [Text(intro)]),
+              _Section(
+                title: '장소',
+                children: [
+                  if (location.isEmpty)
+                    const Text('미정')
+                  else
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.x4),
+                      decoration: BoxDecoration(
+                        color: colors.fillStrong,
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: AppSpacing.x3,
+                        children: [
+                          AppIcon(
+                            AppIcons.location,
+                            size: AppSpacing.x5,
+                            color: colors.iconNormal,
+                          ),
+                          Expanded(child: Text(location.join('\n'))),
+                        ],
+                      ),
+                    ),
+                  if (address.isNotEmpty)
+                    AppButton(
+                      key: const ValueKey('ticketPreview_mapSearch'),
+                      label: '카카오맵에서 주소 검색',
+                      variant: AppButtonVariant.weak,
+                      size: AppButtonSize.small,
+                      onPressed: () => _searchAddress(address),
+                    ),
+                ],
+              ),
+              if (draft.notice case final notice? when notice.isNotEmpty)
+                _Section(title: '유의 사항', children: [Text(notice)]),
+              _Section(
+                title: '티켓',
+                children: [
+                  _DetailRow(
+                    label: '티켓 가격',
+                    value: formatTicketPrice(draft.price),
+                    emphasized: true,
+                  ),
+                  _DetailRow(
+                    label: '신청 마감',
+                    value: time ?? '공연 시작 시각',
+                    emphasized: true,
+                  ),
+                ],
+              ),
+              if (_bands != null)
+                _Section(
+                  title: '출연 순서와 셋리스트',
+                  children: [
+                    if (!loaded)
+                      const LoadingView()
+                    else if (snapshot.hasError) ...[
+                      const Text('출연 정보를 불러오지 못했어요.'),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: AppButton(
+                          variant: AppButtonVariant.weak,
+                          key: const ValueKey('ticketPreview_retryBands'),
+                          size: AppButtonSize.small,
+                          label: '다시 시도',
+                          onPressed: () {
+                            if (identical(request, _bands)) setState(_load);
+                          },
+                        ),
+                      ),
+                    ] else if (bands == null || bands.isEmpty)
+                      const Text('등록된 출연 팀이 없어요.')
+                    else
+                      TicketPreviewSetlists(bands: bands),
+                  ],
+                ),
+              _Section(
+                title: '예매 안내',
+                children: [
+                  const Text('1. 예매하기에서 신청하고 비밀번호 4자리를 정해요.'),
+                  if (free)
+                    const Text('2. 신청이 완료되면 내 티켓의 QR을 현장에서 보여주세요.')
+                  else ...[
+                    const Text(
+                      '2. 온라인 입금은 신청한 입금자명으로 송금해 주세요. 입금이 확인되면 QR이 발급돼요.',
+                    ),
+                    const Text(
+                      '3. 현장 결제는 신청 즉시 QR이 발급돼요. 현장에서 내 티켓의 QR을 보여주세요.',
+                    ),
+                  ],
+                ],
+              ),
+              _Section(
+                title: free ? '취소 안내' : '취소와 환불',
+                children: [
+                  _DetailRow(
+                    label: '취소 마감',
+                    value: deadline == null ? '공연 시작 시각' : _dateTime(deadline),
+                    emphasized: true,
+                  ),
+                  if (!free)
+                    const _DetailRow(
+                      label: '환불 규정',
+                      value: '환불 관련 요청은 주최 측에게 문의 바랍니다.',
+                    ),
+                ],
+              ),
+              if (phone.isNotEmpty || link.isNotEmpty)
+                _Section(
+                  title: '문의',
+                  children: [
+                    Container(
+                      decoration: BoxDecoration(
+                        color: colors.fillStrong,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                      padding: const EdgeInsets.all(AppSpacing.x4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: AppSpacing.x2_5,
+                        children: [
+                          if (phone.isNotEmpty)
+                            _DetailRow(
+                              label: '전화',
+                              value: phone,
+                              emphasized: true,
+                            ),
+                          if (link.isNotEmpty)
+                            _DetailRow(
+                              label:
+                                  Uri.tryParse(link)?.host.toLowerCase() ==
+                                      'open.kakao.com'
+                                  ? '오픈채팅'
+                                  : '문의 링크',
+                              value: link,
+                              emphasized: true,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+String _dateTime(DateTime instant) {
+  final seoul = instant.toUtc().add(const Duration(hours: 9));
+  final iso = seoul.toIso8601String();
+  return '${formatLocalDate(iso.substring(0, 10))} ${iso.substring(11, 16)}';
+}
+
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ColoredBox(
+        color: context.colors.lineNormal,
+        child: const SizedBox(height: AppSpacing.x2_5),
+      ),
+      Padding(
+        padding: const EdgeInsets.all(AppSpacing.x5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.x2_5,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: context.textStyles.title2SemiBold.copyWith(
+                  color: context.colors.labelNormal,
+                ),
+              ),
+            ),
+            ...children,
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({
+    required this.label,
+    required this.value,
+    this.emphasized = false,
+  });
+
+  final String label;
+  final String value;
+  final bool emphasized;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: AppSpacing.x4,
+    children: [
+      SizedBox(
+        width: AppSpacing.x8 * 2,
+        child: Text(
+          label,
+          style: context.textStyles.caption1Regular.copyWith(
+            color: context.colors.labelNeutral,
+          ),
+        ),
+      ),
+      Expanded(
+        child: Text(
+          value,
+          style:
+              (emphasized
+                      ? context.textStyles.body1SemiBold
+                      : context.textStyles.body1Regular)
+                  .copyWith(color: context.colors.labelNormal),
+        ),
+      ),
+    ],
+  );
+}
+
+class _ReceptionTag extends StatelessWidget {
+  const _ReceptionTag();
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: context.colors.interactionInactive,
+      borderRadius: BorderRadius.circular(AppTagTokens.squareRadius),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTagTokens.squarePaddingX,
+        vertical: AppTagTokens.squarePaddingY,
+      ),
+      child: Text(
+        '접수 중',
+        style: context.textStyles.tag2.copyWith(
+          color: context.colors.accentText,
+        ),
+      ),
+    ),
+  );
+}

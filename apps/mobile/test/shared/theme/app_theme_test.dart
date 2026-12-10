@@ -1,9 +1,86 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/theme/app_typography.dart';
 
 void main() {
-  test('글자 스타일의 색은 textPrimary 토큰이다', () {
+  test('라이트의 Material 강조색과 공용 버튼 및 홈 버튼의 색을 보존한다', () {
+    final theme = AppTheme.light;
+    final colors = theme.extension<AppColors>()!;
+
+    expect(theme.brightness, Brightness.light);
+    expect(theme.colorScheme.primary, colors.pink500);
+    expect(colors.actionFill, const Color(0xFF000000));
+    expect(colors.shortcutFill, const Color(0xFF171719));
+    expect(colors.raisedSurface, colors.backgroundNormal);
+    expect(colors.navSelectedIcon, colors.gray800);
+  });
+
+  test('공연 팔레트로 만든 Material 테마의 본문과 컨트롤도 어두운 표면을 쓴다', () {
+    final theme = AppTheme.concertDark;
+    final colors = theme.extension<AppColors>()!;
+
+    expect(theme.brightness, Brightness.dark);
+    expect(theme.scaffoldBackgroundColor, colors.backgroundNormal);
+    expect(theme.colorScheme.surfaceContainer, colors.raisedSurface);
+    expect(theme.colorScheme.surfaceContainerHigh, colors.fillStrong);
+    expect(theme.colorScheme.primary, colors.actionFill);
+    expect(theme.colorScheme.onPrimary, colors.actionForeground);
+    expect(theme.textTheme.bodyMedium?.color, colors.labelNormal);
+    expect(theme.iconTheme.color, colors.iconNormal);
+  });
+
+  test('공용 버튼의 색을 바꾸거나 보간해도 본문과 다른 역할은 독립적이다', () {
+    final light = AppColors.light;
+    final dark = AppColors.concertDark;
+    final override = light.copyWith(actionFill: dark.actionFill);
+    expect(override.actionFill, dark.actionFill);
+    expect(override.labelStrong, light.labelStrong);
+    expect(override.brandedActionFill, light.brandedActionFill);
+
+    final middle = light.lerp(dark, 0.5);
+    expect(
+      middle.actionFill,
+      Color.lerp(light.actionFill, dark.actionFill, 0.5),
+    );
+    expect(
+      middle.raisedSurface,
+      Color.lerp(light.raisedSurface, dark.raisedSurface, 0.5),
+    );
+  });
+
+  test('아이콘, 강조면 위 전경, 안내문, 체크박스 색을 독립적으로 바꾸고 보간한다', () {
+    final light = AppColors.light;
+    final custom = light.copyWith(
+      iconNormal: Colors.indigo,
+      onEmphasis: Colors.orange,
+      infoForeground: Colors.amber,
+      checkboxSelectedFill: Colors.cyan,
+    );
+    final middle = light.lerp(custom, 0.5);
+    for (final (before, after, expected, blended) in [
+      (light.iconNormal, custom.iconNormal, Colors.indigo, middle.iconNormal),
+      (light.onEmphasis, custom.onEmphasis, Colors.orange, middle.onEmphasis),
+      (
+        light.infoForeground,
+        custom.infoForeground,
+        Colors.amber,
+        middle.infoForeground,
+      ),
+      (
+        light.checkboxSelectedFill,
+        custom.checkboxSelectedFill,
+        Colors.cyan,
+        middle.checkboxSelectedFill,
+      ),
+    ]) {
+      expect(after, expected);
+      expect(blended, Color.lerp(before, expected, 0.5));
+    }
+  });
+
+  test('글자 스타일의 색은 labelNormal 토큰이다', () {
     final t = AppTheme.light.textTheme;
 
     for (final style in [
@@ -12,7 +89,28 @@ void main() {
       t.bodyMedium,
       t.bodySmall,
     ]) {
-      expect(style?.color, AppColors.light.textPrimary);
+      expect(style?.color, AppColors.light.labelNormal);
     }
+  });
+
+  test('Material 글자 스타일은 Pretendard와 Figma 스타일 값을 쓴다', () {
+    final t = AppTheme.light.textTheme;
+    final s = AppTextStyles.standard;
+
+    expect(t.bodyMedium?.fontFamily, AppFontFamily.pretendard);
+    expect(t.bodyMedium?.fontSize, s.body1Regular.fontSize);
+    expect(t.bodyMedium?.fontWeight, FontWeight.w400);
+    expect(t.titleLarge?.fontSize, s.title1Bold.fontSize);
+    expect(t.titleLarge?.fontWeight, FontWeight.w700);
+  });
+
+  test('Head(B)는 Head(SB)와 크기·행간이 같고 굵기만 Bold다', () {
+    final s = AppTextStyles.standard;
+
+    expect(s.headBold.fontSize, s.head.fontSize);
+    expect(s.headBold.height, s.head.height);
+    expect(s.headBold.fontWeight, FontWeight.w700);
+    // 기존 화면이 쓰는 head는 Head(SB) 그대로다.
+    expect(s.head.fontWeight, FontWeight.w600);
   });
 }

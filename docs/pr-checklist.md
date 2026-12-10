@@ -88,7 +88,7 @@ PR 템플릿(`.github/PULL_REQUEST_TEMPLATE.md`)의 체크박스는 이 문서�
 
 ### A6. 디자인 토큰
 
-- 본다: 위젯·컴포넌트 코드에 hex, `Colors.*`, 숫자 패딩·폰트 크기·모서리가 없다. 전부 `context.colors.*` / `AppSpacing` / `AppRadius` / `textTheme`, 웹은 `var(--color-*)` 등. 토큰 값을 바꿨으면 앱·웹·`design-tokens.md` 셋 다 같은 PR에 있고 캡처가 있다.
+- 본다: 위젯·컴포넌트 코드에 hex, `Colors.*`, 숫자 패딩·폰트 크기·모서리가 없다. 전부 `context.colors.*` / `AppSpacing` / `AppRadius` / `context.textStyles`, 웹은 `var(--color-*)` 등. 토큰 값을 바꿨으면 앱·웹·`design-tokens.md` 셋 다 같은 PR에 있고 캡처가 있다.
 - 왜: 화면 리듬(여백·모서리·글자 크기)이 같으면 디자인이 달라도 "같은 앱"으로 느낀다. 반대로 한 화면만 14px 대신 15px이면 이유 없이 어색하다.
 - 확인:
   ```bash
@@ -202,5 +202,5 @@ PR 템플릿(`.github/PULL_REQUEST_TEMPLATE.md`)의 체크박스는 이 문서�
 - 문구 톤: 존댓말("~해요" / "~합니다"), 마침표 사용, 느낌표 금지 여부
 - 용어집: 공연·행사, 예매·예약, 신청·지원, 밴드·팀, 공연장·장소 — 각각 하나로
 - 오류 문구 사전: 네트워크·인증 만료·서버 오류·찾을 수 없음 네 가지의 표준 문구
-- 공통 위젯 1차 목록: Button, TextField, LoadingView, EmptyView, ErrorView, Card — 언제 만들지
+- 공통 위젯 1차 목록: Button·TextField·LoadingView·EmptyView·ErrorView는 있다. Card — 언제 만들지
 - 캡처 기준 기기: iOS 시뮬레이터 모델, Android 에뮬레이터 API, 웹 폭(예: 390px)

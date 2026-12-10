@@ -1,0 +1,79 @@
+import 'ticket_sales_status.dart';
+
+/// 공연의 티켓 관리 탭에서 서버가 확인한 판매 정보.
+class LiveTicketPage {
+  const LiveTicketPage({
+    required this.ticketPageId,
+    required this.slug,
+    required this.status,
+    required this.price,
+    required this.salesLimit,
+    required this.appliedCount,
+    required this.paidCount,
+    required this.remainingCount,
+    required this.canManage,
+    required this.autoClosesAt,
+    required this.cancelDeadline,
+    this.intro,
+    this.notice,
+    this.accountOwner,
+  });
+
+  final int ticketPageId;
+  final String slug;
+  final TicketSalesStatus status;
+  final int? price;
+  final int salesLimit;
+  final int appliedCount;
+  final int paidCount;
+  final int remainingCount;
+  final bool canManage;
+  final DateTime autoClosesAt;
+  final DateTime cancelDeadline;
+  final String? intro;
+  final String? notice;
+  final LiveTicketOwner? accountOwner;
+}
+
+class LiveTicketOwner {
+  const LiveTicketOwner({
+    required this.userId,
+    required this.nickname,
+    required this.bandNames,
+  });
+
+  final int userId;
+  final String? nickname;
+  final List<String> bandNames;
+}
+
+/// 생성 시에만 쓰는 폼 값. 계좌·연락처를 기기 저장소에 보관하지 않는다.
+class LiveTicketPageDraft {
+  const LiveTicketPageDraft({
+    this.price,
+    required this.salesLimit,
+    this.cancelDeadline,
+    required this.bankName,
+    required this.accountNumber,
+    required this.accountHolder,
+    this.contactPhone,
+    this.contactLink,
+    this.intro,
+    this.notice,
+    required this.policyConfirmed,
+  });
+
+  final int? price;
+  final int salesLimit;
+
+  /// 관객에게 안내할 절대 시각. null이면 서버가 공연 시작 시각을 적용한다.
+  final DateTime? cancelDeadline;
+  final String bankName;
+  final String accountNumber;
+  final String accountHolder;
+  final String? contactPhone;
+  final String? contactLink;
+  final String? intro;
+  final String? notice;
+  final bool policyConfirmed;
+}

@@ -16,36 +16,58 @@ lib/
 │   ├── di.dart                      (있음) setupDi: get_it 등록. Service·Repository는 여기에 추가
 │   ├── env.dart                     (있음) Flavor, AppEnv(apiBaseUrl 등 환경값)
 │   ├── providers.dart               (있음) 앱 전역 연결 Provider (appEnvProvider)
-│   └── router.dart                  (있음) AppRoutes 경로 상수 + routerProvider. 인증 redirect는 여기
+│   ├── main_shell.dart              (있음) 하단 탭 4개 화면 (StatefulShellRoute). 탭 바 모양은 shared/widgets/app_bottom_nav_bar.dart
+│   ├── routes.dart                  (있음) AppRoutes 경로 상수만 (11절 지도)
+│   └── router.dart                  (있음) routerProvider, GoRoute 등록. 인증 redirect는 여기
 │
 ├── core/                            기술 기반. 도메인(공연·예매)을 모른다
 │   ├── di/locator.dart              (있음) getIt 인스턴스
 │   ├── network/
 │   │   ├── dio_client.dart          (있음) createDio: baseUrl·timeout·디버그 로그
-│   │   ├── auth_interceptor.dart    토큰 첨부, 401 → 한 번만 갱신 후 재시도
-│   │   └── api_error_mapper.dart    DioException → AppException 변환
-│   ├── error/app_exception.dart     sealed class: network / unauthorized / notFound / conflict / server / unknown
+│   │   ├── auth_interceptor.dart    (있음) 토큰 첨부, AUTH_002 → 한 번만 재발급 후 재시도, AUTH_001·003·004 → SessionExpiry
+│   │   ├── session_expiry.dart      (있음) 서버가 세션을 끝냈다는 알림. 세션 ViewModel이 듣고 로그아웃
+│   │   ├── api_log_interceptor.dart (있음) 디버그 요청·응답 로그 (메서드·경로·상태와 서버 오류 코드)
+│   │   └── api_error_mapper.dart    (있음) DioException → AppException 변환 (서버 본문의 code를 담는다)
+│   ├── error/app_exception.dart     (있음) sealed class: NetworkException / ApiException(statusCode, code) / UnknownApiException
 │   ├── storage/
-│   │   ├── secure_store.dart        FlutterSecureStorage 래퍼 + 키 상수 (토큰)
+│   │   ├── secure_store.dart        (있음) FlutterSecureStorage 래퍼 + 키 상수 (토큰)
 │   │   └── prefs_store.dart         SharedPreferencesAsync 래퍼 + 키 상수 (설정)
-│   ├── sdk/                         소셜 로그인·지도·푸시·QR 스캔 SDK 래퍼 (각 1파일)
+│   ├── push/push_service.dart       (있음) 푸시 권한·토큰·수신 (Firebase Cloud Messaging). 어떤 알림인지는 모른다
+│   ├── sdk/                         소셜 로그인·지도·QR 스캔 SDK 래퍼 (각 1파일)
+│   │   ├── photo_picker.dart        (있음) 앨범·카메라 사진 고르기 (image_picker)
+│   │   └── app_settings.dart        (있음) 이 앱의 iOS 설정 화면 열기 (거부한 권한 다시 켜기)
 │   └── webview/app_bridge.dart      웹 → 앱 명령 수신·검증 (출처·명령·버전)
 │
-├── shared/                          공통 UI. 도메인을 모른다
+├── shared/                          공통 UI. 도메인 모델·데이터를 모른다 (값만 받아 그린다)
 │   ├── theme/
 │   │   ├── app_colors.dart          (있음) 색 토큰 (ThemeExtension), context.colors
 │   │   ├── app_spacing.dart         (있음) 간격 토큰
 │   │   ├── app_radius.dart          (있음) 모서리 토큰
 │   │   ├── app_typography.dart      (있음) 글자 크기 토큰 → TextTheme
+│   │   ├── app_shadows.dart         (있음) 그림자 토큰
+│   │   ├── app_component_tokens.dart (있음) Button·Input·Chip·Tag 크기·여백 (shared/widgets 안에서만)
 │   │   └── app_theme.dart           (있음) 토큰을 ThemeData로 묶음
-│   ├── widgets/                     app_button.dart, app_text_field.dart,
-│   │                                loading_view.dart, error_view.dart, empty_view.dart
-│   ├── utils/                       date_format.dart, money_format.dart 같은 순수 함수
+│   ├── widgets/                     (있음) app_icon.dart: Figma 아이콘(assets/icons/) SVG
+│   │                                (있음) app_button, app_text_field, app_text_area, app_dropdown, app_chip(+Filter),
+│   │                                app_tag, app_selection_controls(Checkbox·Radio·Toggle), app_notice, app_dialog,
+│   │                                app_bottom_sheet, app_list_row, app_tab_list, app_top_bar, app_badge(+Divider),
+│   │                                app_progress_bar, app_stepper, app_form_section:
+│   │                                Figma 공통 컴포넌트 (docs/design-tokens.md 컴포넌트 표)
+│   │   ├── message/                 (있음) Figma '메시지' 섹션: 말풍선, 채팅 목록 항목, 입력 바 등
+│   │   ├── show/                    (있음) Figma '공연페이지' 섹션: 라인업, 진행 카드, 피드, 일정, 입금확인, 팝업 등
+│   │   ├── home/                    (있음) Figma '홈' 섹션: 공연 카드, 홈 목록 등
+│   │   ├── onboarding/              (있음) Figma '온보딩' 섹션
+│   │   ├── list/                    (있음) Figma '목록' 섹션: 목록 카드, 알림 줄
+│   │   └── qr/                      (있음) Figma 'QR' 섹션
+│   │                                (있음) loading_view.dart, error_view.dart, empty_view.dart: 로딩·실패·빈 결과 (6절)
+│   ├── utils/                       (있음) date_format.dart: 서버의 시간대 없는 날짜·시간 → 화면 글자. money_format.dart 같은 순수 함수
 │   └── extensions/                  context_extensions.dart 등
 │
 └── features/
     └── <feature>/                   auth · bands · performances · recruitments · venues
         │                            · ticketing · payments · settlements · chat
+        │                            · uploads (사진을 저장소에 올리기. 개인·밴드 프로필이 repositories를 같이 쓴다)
+        │                            · schedules (공연 일정, docs/api/concert-schedule.md)
         ├── models/                  도메인 모델. 화면이 쓰는 모양
         │   ├── performance.dart           freezed 클래스
         │   └── performance_status.dart    enum
@@ -68,8 +90,12 @@ lib/
 ```
 
 - 파일 하나면 폴더를 만들지 않아도 된다. 둘 이상 되면 위 구조대로 나눈다.
-- `core`와 `shared`의 차이: core는 "어떻게 통신·저장하는가", shared는 "어떻게 보이는가". 둘 다 공연·예매 같은 도메인 단어를 모른다.
-- 여러 기능에서 쓴다는 이유만으로 기능 코드를 core/shared로 옮기지 않는다. 다른 기능이 필요하면 그 기능의 Repository·모델을 import한다.
+- `core`와 `shared`의 차이: core는 "어떻게 통신·저장하는가", shared는 "어떻게 보이는가". 둘 다 도메인 모델·Repository·Provider를 모른다.
+- `shared/widgets`에는 Figma 컴포넌트를 **값만 받아 그리는 표시용 위젯**으로 둔다. 버튼·입력창 같은 범용 위젯은 바로 아래에(`app_*.dart`), 특정 화면 영역의 위젯(말풍선, 공연 카드 등)은 Figma 섹션 이름의 하위 폴더(`message/`, `show/`, `home/` …)에 둔다. 여러 화면·기능이 같이 쓴다.
+  - 생성자는 글자·숫자·bool·enum·`ImageProvider`·`Widget` 슬롯·콜백만 받는다. 모델을 받지 않고, Provider를 읽지 않고, 화면 이동·요청을 하지 않는다.
+  - 모델을 위젯 값으로 풀어 넣고, 누르면 무엇을 할지 정하는 일은 기능의 View·ViewModel이 한다.
+  - 영역 폴더는 화면보다 먼저 만들어 둔 Figma 섹션별 위젯이다(AGENTS.md 1번의 예외, 이유는 design-tokens "영역별 컴포넌트"). 값만 받아 그리고 어느 기능에서든 쓴다. 화면을 만들 때 Figma와 다시 맞춘다. dev 빌드의 `/dev/widgets`에서 폴더별로 볼 수 있다.
+- 데이터·상태·규칙이 들어간 코드는 여러 기능에서 쓴다는 이유만으로 core/shared로 옮기지 않는다. 다른 기능이 필요하면 그 기능의 Repository·모델을 import한다. 한 기능의 데이터에 묶인 조각 위젯은 그 기능의 `presentation/widgets`에 둔다.
 
 ## 2. 의존성 방향
 
@@ -130,7 +156,9 @@ View ── 사용자 명령 ──► ViewModel ──► Repository ──► 
 | 영속 | `core/storage` (인증은 secure, 설정은 prefs) | 토큰, 마지막 본 탭 |
 
 - 결과가 남는 명령(신청·예매·결제·입금 확인)은 Provider `build()`에서 실행하지 않는다. 버튼 → ViewModel 메서드. ViewModel은 `state.isLoading`이면 무시한다. 서버 멱등성 키가 있으면 같은 작업에 같은 키를 쓴다. 타임아웃은 실패 확정이 아니므로 결과를 먼저 조회한다.
-- 로그아웃·계정 전환: 세션 Provider 초기화 → Repository 캐시·소켓 정리 → secure storage 삭제. 이전 세션 요청의 늦은 응답은 세션 ID를 비교해 버린다. Riverpod 초기화만으로 Repository 캐시가 사라졌다고 가정하지 않는다.
+- 로그인·로그아웃을 시작하면 `SecureStore`가 세션 번호를 바꾼다. Dio는 요청을 만들 때 번호를 보관한다. 응답·재시도·만료 알림·토큰 저장은 현재 세션과 번호가 맞을 때만 처리한다. 같은 세션의 동시 만료 요청은 재발급 결과를 공유한다.
+- 계정이 바뀌면 이전 계정의 Repository 캐시와 소켓을 정리한다. dev의 `MOCK_CONCERT=true`에서는 공연 990100의 목록·상세·정보 수정·공고가 같은 로그인 세션의 메모리를 사용한다. 목업 삭제·계정 전환은 실제 `setupDi`와 `ConcertSessionScope`를 거쳐 확인한다.
+- 알림 목록도 로그인 세션마다 새로 만든다(`sessionNotificationRepositoryProvider`). 로그아웃하면 `PushSessionBinding`이 푸시 토큰을 해제·삭제하고, 해제 뒤 늦게 끝난 등록 결과는 버린다.
 
 ## 5. 흐름 예시: 공연 상세
 
@@ -229,8 +257,9 @@ Service(DioException) ─► core/network/api_error_mapper ─► AppException
       ─► Repository(통과) ─► ViewModel(AsyncValue.guard → AsyncError) ─► View(ErrorView)
 ```
 
-- `AppException`은 `core/error/app_exception.dart`의 sealed class. 화면은 종류별로 문구·행동(재시도, 로그인 이동)을 정한다.
-- View는 `AsyncValue.when`으로 로딩·오류·빈 결과를 반드시 그린다. `shared/widgets`의 `LoadingView`·`ErrorView`·`EmptyView`를 쓴다(첫 화면 만들 때 생성).
+- `AppException`은 `core/error/app_exception.dart`의 sealed class. 서버 오류는 `ApiException`에 HTTP 상태와 서버 오류 코드(예: `AUTH_006`)를 담는다. 기능의 Repository가 코드를 그 기능의 실패 이유로 바꾸고(예: `AuthRepository` → `LoginFailureReason`), 화면은 이유별로 문구·행동(재시도, 로그인 이동)을 정한다. 코드별 처리는 `docs/api/`의 명세에 적는다.
+- View는 로딩·오류·빈 결과를 반드시 그린다. `shared/widgets`의 `LoadingView`·`ErrorView`·`EmptyView`를 쓴다.
+- Riverpod 3는 일시 오류를 자동 재시도하고, 그동안 상태는 오류를 담은 `AsyncLoading`(`retrying`)이다. `AsyncValue.when`은 이 상태를 로딩으로 그려 재시도가 끝날 때까지(기본 최대 10회) 진행 표시만 보인다. 실패를 바로 알리려면 `value`·`error`로 나눈다(예: `ConcertDetailView`). 다시 시도 버튼의 `ref.invalidate`는 기다리던 재시도를 취소하고 바로 다시 부른다.
 - 네트워크 단절·5xx로 로그아웃하지 않는다. `unauthorized`(갱신 실패)만 세션을 정리한다.
 
 ## 7. 하면 안 되는 것
@@ -241,7 +270,7 @@ Service(DioException) ─► core/network/api_error_mapper ─► AppException
 - ViewModel을 get_it에 등록
 - Provider `build()`에서 신청·예매·결제 같은 쓰기 요청
 - 다른 기능의 `presentation/` import (View·ViewModel·widgets·providers)
-- `Colors.*`, hex, 숫자 패딩·폰트 크기 직접 사용 — 토큰만 (`context.colors`, `AppSpacing`, `textTheme`)
+- `Colors.*`, hex, 숫자 패딩·폰트 크기 직접 사용 — 토큰만 (`context.colors`, `AppSpacing`, `context.textStyles`)
 - `*.g.dart`·`*.freezed.dart` 수정
 - 토큰·개인정보를 SharedPreferences·로그·URL·분석 이벤트에 넣기
 - 문구를 고정하는 테스트, 생성 파일 테스트
@@ -268,7 +297,7 @@ Service(DioException) ─► core/network/api_error_mapper ─► AppException
 | 파일 | snake_case + 역할 접미사 | `login_view.dart`, `login_view_model.dart`, `auth_repository.dart`, `auth_service.dart`, `login_request_dto.dart` |
 | 클래스 | 파일명의 PascalCase | `LoginViewModel` |
 | Provider | `xxxProvider` | `sessionProvider`, `performanceDetailProvider` |
-| 라우트 경로 | `AppRoutes`에만 | `AppRoutes.performanceDetail` |
+| 라우트 경로 | `AppRoutes`에만 | `AppRoutes.show`, `AppRoutes.showOf(id)` |
 | 테스트 | `<파일>_test.dart`, 테스트명은 한국어 문장 | `'중복 탭은 한 번만 요청한다'` |
 
 ## 10. 환경(flavor)
@@ -283,9 +312,113 @@ dev와 prod는 네이티브 flavor로 나눈다. 앱 ID가 달라서 두 앱이 
 | 홈 화면 이름 | `highfive DEV` | `highfive` |
 | 환경값 (`app/env.dart`) | `Flavor.dev`: dev API 주소 | `Flavor.prod`: prod API 주소 |
 | 화면 | 왼쪽 위 `DEV` 배너 | 배너 없음 |
+| 카카오 네이티브 앱 키 | Dev 키 (`8f7351ff…`) | Default 키 (`68320ddf…`) |
+| Google iOS 클라이언트 ID | `620350281095-0h5cs8o8…` | `620350281095-gadtuaqo…` |
+| Google 서버(웹) 클라이언트 ID | `620350281095-d3ubpmrm…` (같음) | 같음 |
+| Firebase(푸시) 앱 | `highfive-514104`의 `com.ject.highfive.dev` 앱 | 같은 프로젝트의 `com.ject.highfive` 앱 |
 
 - 값이 정해지는 순서: `--flavor dev`를 주면 Flutter가 `FLUTTER_APP_FLAVOR=dev`를 넣고, `AppEnv.fromEnvironment()`가 그 값을 먼저 읽는다. 없으면 `--dart-define=FLAVOR`(flavor 없이 도는 테스트·도구용)를, 그것도 없으면 dev를 쓴다. 모르는 값이면 시작할 때 바로 실패한다.
 - 설정 위치: Android는 `android/app/build.gradle.kts`의 `productFlavors`다. 앱 이름은 `resValue("string", "app_name", ...)`로 넣고, AGP 9는 이 기능이 기본으로 꺼져 있어 `buildFeatures.resValues = true`가 필요하다. iOS는 빌드 구성 `Debug-dev`·`Release-dev`·`Profile-dev`(prod도 같은 셋)와 공유 스킴 `dev`·`prod`다. Flutter는 스킴 이름이 flavor 이름과 같아야 찾는다. iOS 앱 이름은 빌드 설정 `APP_DISPLAY_NAME`이 `Info.plist`의 `CFBundleDisplayName`으로 들어간다.
+- 카카오 네이티브 앱 키는 한 카카오 앱의 키 두 개다(dev → Dev, prod → Default). Android 키 해시도 같은 키에 등록한다. 같은 값이 세 곳에 있어 바꿀 때 셋 다 바꾼다: `lib/app/env.dart`(`KakaoSdk.init`), iOS 빌드 설정 `KAKAO_NATIVE_APP_KEY`(`Info.plist`의 URL 스킴 `kakao$(KAKAO_NATIVE_APP_KEY)`), Android `build.gradle.kts`의 `manifestPlaceholders["kakaoNativeAppKey"]`(`AndroidManifest.xml`의 리다이렉트 스킴).
+- Google 로그인: iOS 클라이언트 ID는 `lib/app/env.dart`(`googleIosClientId`)와 iOS 빌드 설정 `GOOGLE_REVERSED_CLIENT_ID`(뒤집은 값, `Info.plist` URL 스킴) 두 곳에 있다. Android는 코드에 ID가 없고 Google Cloud 콘솔의 Android 클라이언트(패키지명 + SHA-1)로 알아본다. 그래서 서명 키가 늘면(다른 개발자 Mac의 debug 키, release 키, Play 앱 서명 키) 그 SHA-1로 Android 클라이언트를 추가해야 한다. 서버(웹) 클라이언트 ID는 ID 토큰의 대상이고 BE가 검증에 쓴다.
+- Firebase(푸시)는 네이티브 설정 파일 없이 `lib/app/env.dart`의 `firebaseOptions`로 시작한다(`app/firebase_setup.dart`). 시작하지 못하면 푸시 없이 서버 알림 목록만 쓴다. 서버 없이 보는 알림 예시는 `--dart-define=MOCK_NOTIFICATIONS=true`(dev만).
 - **명령에는 항상 `--flavor`를 붙인다.** Android는 flavor 없이 빌드하면 `Gradle build failed to produce an .apk file` 오류로 실패한다. iOS는 원래 `Runner` 스킴이 남아 있어 flavor 없이도 빌드되지만, 결과는 prod 앱 ID에 dev 환경(DEV 배너·dev API)이 섞인 앱이다. 이 빌드는 배포에 쓰지 않는다.
 - Xcode에서 직접 빌드할 때 Dart 쪽 flavor는 빌드 구성 이름에서 정해진다. `Debug-dev`처럼 `-` 뒤 이름이 스킴 이름과 같으면 그 flavor를 쓴다(flutter_tools `parseFlavorFromConfiguration`). 그래서 `dev`·`prod` 스킴을 고르면 맞게 들어간다. `Runner` 스킴(구성 `Debug`)은 구성 이름에 flavor가 없어서 마지막 `fvm flutter` 명령이 `ios/Flutter/Generated.xcconfig`에 남긴 `FLAVOR` 값을 쓴다. 그러니 Xcode에서는 `Runner` 스킴으로 빌드하지 않는다.
 - CocoaPods를 쓰게 되면 `ios/Podfile`의 `project 'Runner', {...}`에 새 구성 6개를 매핑해야 한다(`Debug-dev`는 `:debug`, `Release-dev`·`Profile-dev`는 `:release`, prod도 같게). 각 구성의 Pods xcconfig도 include해야 한다. 지금은 SwiftPM을 써서 Podfile이 없다.
+
+## 11. 화면 이동 경로
+
+Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까지` 기준으로 정한 지도다. 경로 상수는 `app/routes.dart`의 `AppRoutes`에 미리 두고, `GoRoute`는 그 화면을 만드는 PR에서 `app/router.dart`에 등록한다(빈 화면을 미리 만들지 않는다). 바꿀 때는 이 표와 `AppRoutes`를 같은 PR에서 고친다.
+
+- 하단 탭 4개: 홈 · 팀 모집 · 메시지 · 마이페이지 (`app/main_shell.dart`). `StatefulShellRoute.indexedStack`이라 탭을 바꿔도 각 탭의 스택·스크롤이 남는다. 지금 탭을 다시 누르면 그 탭 첫 화면으로 간다. 탭 안에서 이어지는 화면은 해당 branch 아래에 등록한다.
+- 하단 탭 라벨·아이콘: Figma 화면마다 라벨이 달라(채팅/메세지/티켓 관리, 내 프로필/마이페이지) 기능명세(기능 53) 기준으로 정했다. 아이콘은 Figma Icon 컴포넌트(Icon: home, search, message, Icon:my). 크기·간격·색은 Figma NavEX 그대로(아이콘 24, 라벨 선택 Caption-1(SB)/아니면 Caption-1(R), 아이콘-라벨 간격 2, 눌림 효과 없음). 크기·간격은 컴포넌트 토큰 `AppBottomNavTokens`, 그리는 위젯은 `AppBottomNavBar`(shared), 탭 목록은 `MainShell.tabs`. 색은 토큰: 선택 아이콘 `navSelectedIcon`·라벨 `labelStrong`, 선택 안 됨 `navInactive`, 구분선 `lineNeutral`. 글꼴은 Pretendard.
+- 화면 안의 탭(공연 페이지의 정보·피드·일정·티켓 관리, 메시지함의 전체·받은 문의·보낸 문의·공연 채팅, 마이의 내 공연·찜한 공연)은 경로를 나누지 않고 화면 상태로 둔다.
+- 팝업·바텀시트·토스트·확인창은 경로가 아니다. 띄운 화면의 ViewModel이 연다.
+- 고정 하위 경로(`/recruit/new`, `/recruit/search`, `/shows/new`)는 `:id` 경로보다 먼저 등록한다. 아니면 `new`가 id로 잡힌다.
+- 공연 페이지(`/shows/:showId`, `concertShowRoute`)는 하단 탭 밖 루트에 등록해 탭 바 없이 연다. 스택에 이전 화면이 없으면 상단·시스템 뒤로 가기가 홈으로 간다. 콜드 스타트 때 인증 복원 이후 원래 딥링크를 여는 것은 아직 지원하지 않는다. 다른 작업이 만드는 화면으로 가는 버튼(예: 정보 수정 → `/shows/:showId/edit`)은 `hasRoutePath(router.configuration, path)`로 그 경로가 라우트 표에 있을 때만 켠다. 그 화면의 `GoRoute`가 등록되면 따로 연결하지 않아도 버튼이 켜진다.
+- `/dev/widgets`(공통 위젯 모음)는 dev flavor 라우터에만 등록한다. 왼쪽 위 DEV 띠를 길게 누르거나 `fvm flutter run --flavor dev --route /dev/widgets`로 연다. 위쪽 칩으로 폴더(범용 · message · show · qr · home · onboarding · list)를 고르고, `--route "/dev/widgets?folder=message"`처럼 폴더를 바로 열 수도 있다. 화면은 `features/dev_gallery/`. 로그인 redirect(`sessionRedirect`)에서 제외해 로그아웃 상태에서도 열린다.
+- 로그인 전 화면 외에는 전부 로그인 필요. 인증 redirect는 `routerProvider`의 `sessionRedirect`: 앱 시작 → `/splash`에서 저장된 세션(`sessionProvider`, secure storage) 복원 → 세션 있으면 `/home`, 없거나 복원 실패면 `/login`. 로그아웃하면 `/login`. 온보딩 미완료 → 온보딩 분기는 온보딩 정보를 받을 때 추가한다.
+- 로그인 버튼은 `social_signin_kit`으로 표시한다. `LoginViewModel` → `AuthRepository`에서 각 SDK의 토큰(카카오·Google ID 토큰, Apple identityToken·authorizationCode)을 받아 앱 서버 세션으로 교환한다. Android는 카카오·Google 버튼을 표시하고, iOS에는 Apple 버튼도 표시한다. [로그인 API](./api/auth-login.md)
+
+### 로그인 전
+
+| 경로 | 화면 | Figma 프레임 |
+| --- | --- | --- |
+| `/splash` | 저장된 세션을 읽는 동안 잠깐 (빈 화면) | - |
+| `/login` | 로그인 (소셜 로그인 버튼). 약관 동의 전(`nextStep` terms)이면 닫히지 않는 약관 동의 시트를 띄운다 | 계정-회원가입 (1372:6594), 약관 동의 시트 (1965:11471) |
+| `/terms/:termId` | 약관 상세 (`contentUrl` WebView). 약관 동의 시트 위에 push | 약관 상세 (1965:11556) |
+| `/signup` | 회원가입 | 계정-회원가입 |
+| `/onboarding/profile` | 프로필 정보 입력 (닉네임·장르·포지션). `nextStep` profile인 동안 이 화면과 사진 화면만 열린다 | 온보딩-프로필정보 입력1 (2216:139626) |
+| `/onboarding/profile/photo` | 프로필 사진 (건너뛰기 가능). 정보 입력 위에 push, 여기서 한 번에 저장 | 온보딩-프로필정보 입력1 (2216:139829) |
+| `/onboarding/band` | 밴드 시작 (새 밴드 만들기·코드로 합류하기 고르기). `nextStep` bandStart인 동안 이 화면과 새 밴드 화면만 열린다. 코드로 합류하기는 합류 작업 전까지 꺼 둔다 | 온보딩-계정생성-새밴드만들기 (2216:140356) |
+| `/onboarding/band/new` | 새 밴드 만들기 1 (이름 형식 확인·장르·연주 기간). 밴드 시작 위에 push | 온보딩-밴드정보 입력1 (2216:140161) |
+| `/onboarding/band/new/details` | 새 밴드 만들기 2 (포지션·활동 시·도와 시·군·구·소개). 1 위에 push | 온보딩-밴드정보 입력2 (2216:139667) |
+| `/onboarding/band/new/details/photo` | 밴드 사진. 2 위에 push, 여기서 만든다. 업로드 용도가 없어 건너뛰기만 된다. 만들면 방 코드 팝업(복사·공유) → "다음"으로 `nextStep` home이 되어 홈으로 | 온보딩 `popup` |
+| `/onboarding/band/join` | 코드로 밴드 합류 | 온보딩-계정생성-코드로합류, 온보딩-코드합류-밴드확인 |
+
+### 하단 탭
+
+| 경로 | 화면 | Figma 프레임 |
+| --- | --- | --- |
+| `/home` | 홈 (공연 없음·판매 전·판매 중·공연 당일 상태) | 홈 화면, 합동공연을 만들기 전, 티켓판매 전, 티켓 판매중인 공연이 있음, 공연 당일 |
+| `/recruit` | 팀 모집 공고 목록 | 팀 모집 탭-공고목록 |
+| `/chat` | 전체·받은 문의·보낸 문의·공연 채팅을 조회하는 메시지함. 내 공고에서 `/chat?tab=received`로 열면 받은 문의를 선택한다. | 메세지함-공통 |
+| `/my` | 마이페이지 | 마이페이지, 마이페이지-찜한공연탭 |
+
+### 팀 모집 · 채팅 · 마이
+
+| 경로 | 화면 | Figma 프레임 |
+| --- | --- | --- |
+| `/recruit/search` | 공고 검색·필터 | 팀 모집 검색_결과, 필터 |
+| `/recruit/new` | 모집 공고 작성 | 모집 공고작성 |
+| `/recruit/:postId` | 모집 공고 상세 (내 공고·타 팀 공고·마감) | 모집공고-상세_내가 보는 내 밴드 공고, 모집공고-타 팀이 보는 내 밴드 공고 |
+| `/chat/:roomId` | 공고·밴드 문의방. 공고 없이 팀 검색·프로필에서 시작한 대화에서는 메시지를 보내거나 내 메시지함에서 방을 숨길 수 있다. 대표자 단체 채팅은 개발용 예시에서 제공한다 | 문의채팅-*, 캐주얼 문의, 합동공연 대표자 채팅 |
+| `/chat/:roomId/members` | 채팅 참여자 목록 | 합동공연 대표자 채팅-참여자 목록 |
+| `/my/profile/edit` | 내 프로필 수정 | 내 프로필 수정 |
+| `/settings` | 설정 (알림 토글·안내·고객지원·로그아웃). 홈 상단 톱니에서 연다 | 설정 |
+| `/notifications` | 알림 목록. 홈 상단 종과 푸시 알림을 누르면 연다 (docs/api/notifications.md) | 알림-목록 1698:8123, 알림-비어있음 1698:8023 |
+
+### 합동공연
+
+| 경로 | 화면 | Figma 프레임 |
+| --- | --- | --- |
+| `/shows/new` | 홈·내 공연에서 대표 밴드가 하나면 바로 생성 폼을 열고, 둘 이상이면 주최 밴드를 고른다. 대표자 목록은 `GET /api/v1/users/me/bands`에서 받고 서버가 돌려준 공연 ID로 이동한다. 개발용 공연 목업은 임시 ID를 반환하고 폼을 닫는다 | 공연열고 팀 모집 (2217:123040), 마이페이지-공연추가_밴드선택시트 (2216:138580) |
+| `/shows/new/place` | 공연 장소 검색 | 합동공연생성-장소검색 |
+| `/shows/new/place/confirm` | 선택한 장소의 위치 확인·상세 주소 입력 | 합동공연생성-위치확인 |
+| `/shows/:showId` | 공연 페이지 (정보·피드·일정·티켓 관리 탭) | 정보탭_*, 공고상세_피드, 공고상세_일정, N팀 모집 상태 |
+| `/shows/:showId/edit` | 공연 정보 수정 | 공연정보수정 |
+| `/shows/:showId/feed/new` | 피드 글쓰기 | 피드-글쓰기_대표자용·팀원용, 글쓰기v2 |
+| `/shows/:showId/feed/notices` | 공지사항 전체 (피드 탭 더보기) | 공지사항 |
+| `/shows/:showId/feed/:postId/edit` | 피드 글 수정 (글쓰기와 같은 화면) | 피드-글쓰기_대표자용·팀원용 |
+| `/shows/:showId/feed/:postId` | 게시글 상세·댓글 | 피드-게시글상세_댓글 |
+| `/shows/:showId/schedule/new` | 일정 등록. 공연 페이지 일정 탭의 "일정 등록"에서 push | 일정등록 (1372:5913·1959:19602·1742:17703) |
+| `/shows/:showId/schedule/:scheduleId` | 일정 상세. 등록한 본인만 삭제·수정 | 일정 (1742:17390·1946:17003), 삭제 시트 (1702:15553) |
+| `/shows/:showId/schedule/:scheduleId/edit` | 일정 수정. 상세의 "수정하기"에서 push | 일정등록 수정 완료 (1959:19926) |
+| `/shows/:showId/setlist/:bandId` | 목업 공연의 팀별 셋리스트 편집. 실제 공연은 읽을 수 있는 라인업으로 이동 | 라인업-각 밴드 셋리스트 페이지, 셋리스트-편집, 라인업-곡추가 |
+| `/shows/:showId/lineup` | 실제 공연의 참여 순서·팀별 셋리스트 미리보기. 명시적 개발 목업의 공연은 순서 편집도 가능 | 라인업-설정, 라인업-밴드불러오기 |
+| `/shows/:showId/bands/:bandId` | 정보 탭 참여 밴드의 읽기 전용 프로필. 알려진 참여자 값만 표시하며 밴드 소유자 화면과 분리 | 내밴드프로필 (2217:124048) |
+| `/shows/:showId/roles` | 역할 관리 (현장 담당자) | 역할관리-페이지, 역할관리-현장담당자추가 |
+| `/shows/:showId/account-owner` | 계좌 주인 지정·변경 | 계좌주인_지정화면, 계좌주인 변경-* |
+| `/shows/:showId/entry` | 현장 입장 QR 스캔 | 공연당일-현장 입장 시작, 현장입장_* |
+| `/shows/:showId/entry/search` | 이름으로 찾아 입장 처리 | 이름으로 찾기, 이름찾기_* |
+
+### 밴드
+
+| 경로 | 화면 | Figma 프레임 |
+| --- | --- | --- |
+| `/bands/:bandId` | 밴드 프로필 (내 밴드·타 팀) | 밴드프로필, 밴드프로필-타 팀 프로필 열람 |
+| `/bands/:bandId/edit` | 밴드 프로필 수정 | 밴드프로필-수정 |
+| `/bands/:bandId/members` | 팀원 관리 (대표자 위임·내보내기) | 팀원관리-페이지 |
+
+### 아직 안 정한 것
+
+- 관객 쪽(공유 링크로 공연 보기·예매·현장 신청·내 티켓·환불)은 확정 영역 밖이다. 앱인지 웹(`apps/web`)인지부터 정한다.
+- 공유 링크가 여는 딥링크 형식. 푸시 알림은 지금 종류와 무관하게 `/notifications`를 연다.
+
+## 12. 화면 크기·방향
+
+- **폰 세로 전용.** iOS는 iPhone만(`TARGETED_DEVICE_FAMILY = 1`, iPad에서는 iPhone 호환 모드), 방향은 세로만(`Info.plist`). Android는 `MainActivity`에 `screenOrientation="portrait"`.
+- Android 16(API 36) 이상을 대상으로 하면 짧은 변 600dp 이상 화면(펼친 폴더블·태블릿)에서는 방향 고정이 무시된다([Android 16 변경사항](https://developer.android.com/about/versions/16/behavior-changes-16)). 그래서 넓은·가로 화면도 깨지지 않게 아래 규칙을 지킨다.
+- **크기는 고정, 폭은 유연.** 글자·여백·높이는 토큰(dp) 그대로 두고 화면 폭 비율로 키우지 않는다(flutter_screenutil 같은 비율 확대 패키지를 쓰지 않는다). 가로 폭은 `Expanded`·`Flexible`·부모 폭으로 정한다.
+- **넓은 창은 본문 최대 폭 + 가운데 정렬**로 폰 레이아웃을 유지한다. 최대 폭 값과 감싸는 위젯은 처음 필요한 화면 PR에서 만든다(값은 디자이너 확인).
+- 크기 판단은 화면은 `MediaQuery.sizeOf(context)`(키보드가 열려도 다시 그리지 않는다), 컴포넌트는 `LayoutBuilder`. 폭 320에서 넘침이 없어야 한다.

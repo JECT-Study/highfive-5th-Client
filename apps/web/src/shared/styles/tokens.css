@@ -1,35 +1,119 @@
-:root {
-  /* primitive — use only inside this file */
-  --brand-500: #4f46e5;
-  --brand-600: #4338ca;
-  --gray-50: #f9fafb;
-  --gray-200: #e5e7eb;
-  --gray-600: #4b5563;
-  --gray-900: #111827;
-  --red-500: #ef4444;
-  --white: #ffffff;
+@import './colors.generated.css';
 
-  /* semantic — components use only these */
-  --color-primary: var(--brand-500);
-  --color-primary-pressed: var(--brand-600);
-  --color-on-primary: var(--white);
-  --color-background: var(--gray-50);
-  --color-surface: var(--white);
-  --color-text-primary: var(--gray-900);
-  --color-text-secondary: var(--gray-600);
-  --color-border: var(--gray-200);
-  --color-danger: var(--red-500);
+:root {
+  --space-0-5: 2px;
   --space-1: 4px;
+  --space-1-5: 6px;
   --space-2: 8px;
+  --space-2-5: 10px;
   --space-3: 12px;
+  --space-3-5: 14px;
   --space-4: 16px;
+  --space-4-5: 18px;
+  --space-5: 20px;
   --space-6: 24px;
+  --space-7-5: 30px;
   --space-8: 32px;
+  /* radius — Figma 디자인 시스템 v3 공통 컴포넌트 */
+  --radius-xs: 6px;
   --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --font-size-sm: 14px;
-  --font-size-md: 16px;
-  --font-size-lg: 20px;
-  --font-size-xl: 24px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-xxl: 20px;
+  --radius-full: 999px;
+
+  /* shadow — Figma 디자인 시스템 v3 Elevation (Shadow/Normal, Shadow/Spread) */
+  --shadow-xsmall: 0 1px 2px -1px rgb(23 23 23 / 0.1);
+  --shadow-small: 0 4px 6px -1px rgb(23 23 23 / 0.06), 0 2px 4px -2px rgb(23 23 23 / 0.06);
+  --shadow-medium: 0 10px 15px -3px rgb(23 23 23 / 0.07), 0 4px 6px -2px rgb(23 23 23 / 0.07);
+  --shadow-large: 0 16px 24px -6px rgb(23 23 23 / 0.08), 0 6px 10px -4px rgb(23 23 23 / 0.08);
+  --shadow-xlarge: 0 24px 38px -10px rgb(23 23 23 / 0.12), 0 10px 15px -5px rgb(23 23 23 / 0.1);
+  --shadow-spread-small: 0 0 60px 0 rgb(23 23 23 / 0.1);
+  --shadow-spread-medium: 0 15px 75px 0 rgb(23 23 23 / 0.16);
+
+  /* component — Figma 공통 컴포넌트 크기·여백. shared/ui 컴포넌트 안에서만 쓴다. 색은 의미 토큰을 고른다 */
+  --button-large-height: 52px;
+  --button-compact-large-height: 50px;
+  --button-medium-height: 42px;
+  --button-small-height: 32px;
+  --button-large-padding-x: 30px;
+  --button-medium-padding-x: 20px;
+  --button-small-padding-x: 8px;
+  --button-large-gap: 2px;
+  --button-medium-gap: 4px;
+  --button-small-gap: 6px;
+  --button-large-radius: var(--radius-md);
+  --button-medium-radius: var(--radius-lg);
+  --button-small-radius: var(--radius-sm);
+  --button-icon-size: 24px;
+  --button-small-icon-size: 16px;
+  --button-floating-padding: 12px 16px 12px 14px;
+  --button-floating-gap: 4px;
+  --button-floating-radius: var(--radius-full);
+  --button-loader-dot-size: 6px;
+  --button-loader-dot-gap: 8px;
+  --progress-compact-segment-gap: var(--space-1-5);
+  --input-height: 47px;
+  --input-concert-composer-bottom-padding: 19px;
+  --input-subtext-height: 56px;
+  --input-subtext-line-height: 17px;
+  --input-subtext-gap: 4px;
+  --input-padding-x: 14px;
+  --input-gap: 10px;
+  --input-search-gap: 8px;
+  --input-radius: var(--radius-md);
+  --chip-padding: 8px 12px;
+  --chip-radius: var(--radius-full);
+  --tag-square-padding: 5px 8px;
+  --tag-square-radius: var(--radius-xs);
+  --tag-round-small-padding: 8px;
+  --tag-round-medium-padding: 6px 10px;
+  --tag-round-large-padding: 4px 10px;
+  --tag-round-radius: var(--radius-full);
+  --text-area-height: 100px;
+  --text-area-padding: 14px;
+  --text-area-radius: var(--radius-md);
+  --selection-touch-size: 44px;
+  --checkbox-size: 14px;
+  --checkbox-radius: 2px;
+  --radio-size: 22px;
+  --radio-dot-size: 10px;
+  --notice-padding: 10px 12px;
+  --notice-gap: 4px;
+  --notice-icon-size: 24px;
+  --notice-radius: var(--radius-md);
+  --dialog-width: 323px;
+  --dialog-padding: 30px 10px 10px;
+  --dialog-gap: 20px;
+  --dialog-button-gap: 8px;
+  --dialog-radius: var(--radius-xxl);
+  --dialog-alert-icon-radius: 30px;
+  --form-section-gap: 8px;
+  --section-divider-thickness: 10px;
+
+  /* typography — Figma 디자인 시스템 v3 텍스트 스타일. `font: var(--text-body1-regular);`처럼 쓴다 */
+  --font-family: Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  --font-size-head: 24px;
+  --font-size-title1: 18px;
+  --font-size-title2: 16px;
+  --font-size-body1: 14px;
+  --font-size-caption1: 12px;
+  --font-size-tag: 10px;
+  --text-head: 600 var(--font-size-head) / 1.3 var(--font-family);
+  --text-head-bold: 700 var(--font-size-head) / 1.3 var(--font-family);
+  --text-title1-bold: 700 var(--font-size-title1) / normal var(--font-family);
+  --text-title1-regular: 400 var(--font-size-title1) / normal var(--font-family);
+  --text-title2-bold: 700 var(--font-size-title2) / normal var(--font-family);
+  --text-title2-semibold: 600 var(--font-size-title2) / normal var(--font-family);
+  --text-title2-regular: 400 var(--font-size-title2) / normal var(--font-family);
+  --text-body1-bold: 700 var(--font-size-body1) / 1.4 var(--font-family);
+  --text-body1-semibold: 600 var(--font-size-body1) / 1.4 var(--font-family);
+  --text-body1-medium: 500 var(--font-size-body1) / 1.4 var(--font-family);
+  --text-body1-regular: 400 var(--font-size-body1) / 1.4 var(--font-family);
+  --text-caption1-semibold: 600 var(--font-size-caption1) / 1.4 var(--font-family);
+  --text-caption1-medium: 500 var(--font-size-caption1) / 1.4 var(--font-family);
+  --text-caption1-regular: 400 var(--font-size-caption1) / 1.4 var(--font-family);
+  --text-tag1: 600 var(--font-size-tag) / normal var(--font-family);
+  --text-tag2: 500 var(--font-size-tag) / normal var(--font-family);
 }

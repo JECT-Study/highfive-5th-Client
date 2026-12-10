@@ -3,21 +3,60 @@ import 'package:flutter/material.dart';
 import 'app_colors.dart';
 import 'app_typography.dart';
 
-/// 토큰(app_colors, app_typography, app_spacing, app_radius)을 `ThemeData`로 묶는다.
-/// 색·크기 값은 여기서 새로 정하지 않고 토큰 파일에서만 가져온다.
+/// 앱 색 토큰과 Material 기본 위젯이 같은 테마를 따르도록 묶는다.
 abstract final class AppTheme {
-  static final light = ThemeData(
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: AppColors.light.primary,
-      primary: AppColors.light.primary,
-      onPrimary: AppColors.light.onPrimary,
-      surface: AppColors.light.surface,
-      // Material 3의 기본 글자색은 onSurface다. 토큰의 본문 색으로 맞춘다.
-      onSurface: AppColors.light.textPrimary,
-      error: AppColors.light.danger,
+  static ThemeData get appDefault =>
+      appDefaultBrightness == Brightness.dark ? concertDark : light;
+
+  static final light = _build(
+    AppColors.light,
+    ColorScheme.fromSeed(
+      seedColor: AppColors.light.pink500,
+      primary: AppColors.light.pink500,
+      onPrimary: AppColors.light.staticWhite,
+      secondary: AppColors.light.actionSecondary,
+      onSecondary: AppColors.light.staticWhite,
+      surface: AppColors.light.backgroundNormal,
+      onSurface: AppColors.light.labelNormal,
+      error: AppColors.light.statusDestructive,
     ),
-    scaffoldBackgroundColor: AppColors.light.background,
-    textTheme: AppTypography.textTheme,
-    extensions: const [AppColors.light],
   );
+
+  static final concertDark = _build(
+    AppColors.concertDark,
+    ColorScheme.fromSeed(
+      brightness: Brightness.dark,
+      seedColor: AppColors.concertDark.actionFill,
+      primary: AppColors.concertDark.actionFill,
+      onPrimary: AppColors.concertDark.actionForeground,
+      secondary: AppColors.concertDark.actionSecondary,
+      onSecondary: AppColors.concertDark.staticWhite,
+      surface: AppColors.concertDark.backgroundNormal,
+      surfaceContainerLowest: AppColors.concertDark.backgroundNormal,
+      surfaceContainerLow: AppColors.concertDark.interactionDisable,
+      surfaceContainer: AppColors.concertDark.raisedSurface,
+      surfaceContainerHigh: AppColors.concertDark.fillStrong,
+      surfaceContainerHighest: AppColors.concertDark.fillStrong,
+      onSurface: AppColors.concertDark.labelNormal,
+      onSurfaceVariant: AppColors.concertDark.labelNeutral,
+      outline: AppColors.concertDark.lineStrong,
+      outlineVariant: AppColors.concertDark.lineNeutral,
+      error: AppColors.concertDark.statusDestructive,
+    ),
+  );
+
+  static ThemeData _build(AppColors colors, ColorScheme scheme) {
+    final iconTheme = scheme.brightness == Brightness.dark
+        ? IconThemeData(color: colors.iconNormal)
+        : null;
+    return ThemeData(
+      colorScheme: scheme,
+      scaffoldBackgroundColor: colors.backgroundNormal,
+      iconTheme: iconTheme,
+      primaryIconTheme: iconTheme,
+      fontFamily: AppFontFamily.pretendard,
+      textTheme: AppTextStyles.standard.toTextTheme(),
+      extensions: [colors, AppTextStyles.standard],
+    );
+  }
 }
