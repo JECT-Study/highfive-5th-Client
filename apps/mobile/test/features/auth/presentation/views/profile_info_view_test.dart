@@ -227,11 +227,21 @@ void main() {
     expect(find.text('록'), findsOneWidget);
   });
 
-  testWidgets('이전을 누르면 가입을 그만둔다 (라우터가 로그아웃한다)', (tester) async {
+  testWidgets('이전을 누르면 그만둘지 묻고, 계속하기면 남고 그만두기면 그만둔다', (tester) async {
     final calls = await _pump(tester);
 
     await tester.tap(find.byKey(ProfileInfoView.leaveButtonKey));
+    await tester.pumpAndSettle();
+    expect(find.text('가입을 그만둘까요?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppButton, '계속하기'));
+    await tester.pumpAndSettle();
+    expect(find.text('가입을 그만둘까요?'), findsNothing);
+    expect(calls, isEmpty);
 
+    await tester.tap(find.byKey(ProfileInfoView.leaveButtonKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(AppButton, '그만두기'));
+    await tester.pumpAndSettle();
     expect(calls, ['leave']);
   });
 }

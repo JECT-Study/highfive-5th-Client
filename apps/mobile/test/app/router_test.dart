@@ -580,7 +580,9 @@ void main() {
     expect(find.byType(HomeView), findsOneWidget);
   });
 
-  testWidgets('프로필 정보에서 이전을 누르면 로그아웃해 로그인 화면이고, 다시 켜도 로그인이다', (tester) async {
+  testWidgets('프로필 정보에서 이전 → 그만두기면 로그아웃해 로그인 화면이고, 다시 켜도 로그인이다', (
+    tester,
+  ) async {
     await _start(tester, {
       SecureStore.accessTokenKey: 'a',
       SecureStore.nextStepKey: NextStep.profile.name,
@@ -588,6 +590,8 @@ void main() {
     expect(find.byType(ProfileInfoView), findsOneWidget);
 
     await tester.tap(find.byKey(ProfileInfoView.leaveButtonKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(AppButton, '그만두기'));
     await tester.pumpAndSettle();
     expect(find.byType(LoginView), findsOneWidget);
 

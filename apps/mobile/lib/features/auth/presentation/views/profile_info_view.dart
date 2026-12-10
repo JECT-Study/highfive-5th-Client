@@ -6,6 +6,7 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip_group.dart';
+import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_form_section.dart';
 import '../../../../shared/widgets/app_progress_bar.dart';
 import '../../../../shared/widgets/app_text_field.dart';
@@ -24,6 +25,7 @@ import '../view_models/profile_view_model.dart';
 /// 색은 공통 토큰·위젯을 그대로 쓴다 (시안은 다크 팔레트, 앱은 아직 라이트 토큰만 있다).
 /// "다음"을 누르면 사진 화면이 이 화면 위에 쌓이고, 저장은 사진 화면에서 한 번에 한다.
 /// "이전"은 가입을 그만두는 것이다 (약관 동의는 이미 저장되어 되돌릴 화면이 없다).
+/// 확인 팝업(Figma `2901:36007`)에서 "그만두기"를 골라야 그만둔다.
 class ProfileInfoView extends ConsumerStatefulWidget {
   const ProfileInfoView({
     super.key,
@@ -34,7 +36,7 @@ class ProfileInfoView extends ConsumerStatefulWidget {
   /// 정보를 다 채웠다. 라우터가 사진 화면을 위에 쌓는다.
   final VoidCallback onNext;
 
-  /// "이전": 가입을 그만둔다. 라우터가 로그아웃하고 로그인 화면으로 보낸다.
+  /// 확인 팝업에서 "그만두기"를 골랐다. 라우터가 로그아웃하고 로그인 화면으로 보낸다.
   final VoidCallback onLeave;
 
   static const nicknameFieldKey = ValueKey('profile_nickname');
@@ -71,6 +73,17 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
   final _nickname = TextEditingController();
   final _genreCustomName = TextEditingController();
   final _positionCustomName = TextEditingController();
+
+  /// "이전": 가입을 그만둘지 묻고, "그만두기"면 [ProfileInfoView.onLeave].
+  Future<void> _confirmLeave() async {
+    final leave = await showAppDialog(
+      context,
+      title: '가입을 그만둘까요?',
+      cancelLabel: '계속하기',
+      confirmLabel: '그만두기',
+    );
+    if (leave && mounted) widget.onLeave();
+  }
 
   @override
   void dispose() {
@@ -214,13 +227,13 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
                 child: Row(
                   spacing: AppSpacing.x2_5,
                   children: [
-                    // 가입을 그만두고 로그인 화면으로. "가입을 중단할까요?" 확인 팝업은 시안을 받으면 넣는다.
+                    // 그만둘지 물은 뒤 로그인 화면으로.
                     Expanded(
                       child: AppButton(
                         key: ProfileInfoView.leaveButtonKey,
                         label: '이전',
                         variant: AppButtonVariant.weak,
-                        onPressed: state.saving ? null : widget.onLeave,
+                        onPressed: state.saving ? null : _confirmLeave,
                       ),
                     ),
                     Expanded(
