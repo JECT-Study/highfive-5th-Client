@@ -36,8 +36,7 @@ class HeldDecisionRepository implements ChatRepository {
   @override
   Future<void> loadOlder(String roomId) => delegate.loadOlder(roomId);
   @override
-  Future<void> send(String roomId, String text, {String? bandId}) =>
-      delegate.send(roomId, text, bandId: bandId);
+  Future<void> send(String roomId, String text) => delegate.send(roomId, text);
   @override
   Future<ChatRoom> decideInquiry(
     String roomId,

@@ -25,12 +25,12 @@
 | 메시지함 | `GET /api/v1/chat-rooms?tab=ALL&page=1&size=20` | `ALL`·`RECEIVED`·`SENT`·`CONCERT`를 최근 활동순으로 조회합니다. 공연방 제목은 `concertTitle`로 표시하며 `direction`과 `counterpartBand`는 null입니다. |
 | 방 상세 | `GET /api/v1/chat-rooms/{roomId}` | 방 종류, 참여 밴드, 현재 권한, `myLastReadMessageId`(처음 읽으면 null)를 받습니다. |
 | 공연에서 방 열기 | `GET /api/v1/chat-rooms/concerts/{concertId}` | 방 상세와 같은 응답입니다. 응답의 `chatRoomId`로 이동·구독합니다. 첫 팀 합류 전에는 `CHAT_001`이므로 공연에 머물며 안내합니다. |
-| 방 나가기 | `POST /api/v1/chat-rooms/{roomId}/leave` | 본문 없이 호출합니다. 내 메시지함에서 숨기며 새 메시지가 오거나 재문의하면 다시 보입니다. 방 목록과 상세 각각의 `canLeave`로 나가기 노출을 정합니다. 공연일이 끝나기 전에는 서버가 `CHAT_009`로 거절합니다. |
+| 방 나가기 | `POST /api/v1/chat-rooms/{roomId}/leave` | 본문 없이 호출합니다. 나간 방은 새 메시지가 와도 다시 나타나지 않고 다시 열면 403입니다. 상대의 방 상세에는 `counterpartLeft: true`가 오고, 같은 공고·프로필에 다시 문의하면 새 방이 생깁니다. 방 목록과 상세 각각의 `canLeave`로 나가기 노출을 정합니다. 공연일이 끝나기 전에는 서버가 `CHAT_009`로 거절합니다. |
 | 읽음 처리 | `PATCH /api/v1/chat-rooms/{roomId}/read` | 본문 `{ "lastReadMessageId": 12 }`. 해당 방의 12번 **메시지까지** 누적으로 읽습니다. 성공 뒤 남은 수는 응답에서 추측하지 않고 메시지함에서 다시 받습니다. |
-| 메시지 보내기 | `POST /api/v1/chat-rooms/{roomId}/messages` | 본문 `{content}` (1~1000자). 이 방에서 여러 밴드를 대표하면 보낼 밴드를 골라 `bandId`를 함께 보냅니다(`CHAT_005`). 성공 시 201과 저장된 메시지를 받습니다. |
+| 메시지 보내기 | `POST /api/v1/chat-rooms/{roomId}/messages` | 본문 `{content}` (1~1000자). `bandId`는 보내지 않습니다(보내도 무시). 두 팀 모두의 대표자면 서버가 두 팀을 `senderBands`에 담습니다. 금지어면 `MODERATION_001`, 상대가 나간 문의방이면 `CHAT_014`. 성공 시 201과 저장된 메시지를 받습니다. |
 | 메시지 조회 | `GET /api/v1/chat-rooms/{roomId}/messages?before=&size=30` | **최신순**으로 옵니다. 화면에는 뒤집어 그리세요. 위로 스크롤하면 `nextCursor`를 `before`로 보냅니다. |
 | 수락 | `POST /api/v1/chat-rooms/{roomId}/accept` | 문의 밴드를 공연 참여 팀으로 추가하고 ACCEPTED 시스템 메시지를 돌려줍니다. 이 메시지에 합동공연 페이지 바로가기(`concertId`는 방 상세에 있음)를 붙여 주세요. |
-| 거절 | `POST /api/v1/chat-rooms/{roomId}/reject` | REJECTED 시스템 메시지를 돌려줍니다. |
+| 거절 | `POST /api/v1/chat-rooms/{roomId}/reject` | REJECTED 시스템 메시지를 돌려줍니다. 수락·거절 모두 상대가 나간 방이면 `CHAT_014`입니다. |
 | 신고 | `POST /api/v1/chat-rooms/{roomId}/reports` | 본문 `{reason, detail}`. `reason`은 `SPAM_AD`·`ABUSE_HARASSMENT`·`OBSCENE_VIOLENT`·`IMPERSONATION`·`ETC` 중 하나이고, `ETC`면 `detail`(100자 이하)이 필수입니다. 문의방·공연방 모두 가능하며 신고 시점의 최근 메시지 20개가 운영자에게 함께 전달됩니다. 201로 `reportId`를 돌려줍니다. |
 | 차단 | `POST /api/v1/chat-rooms/{roomId}/block` | 문의방 상대 밴드의 지금 대표자를 계정 단위로 차단합니다. 이 방은 내 메시지함에서 사라지고 상대에게는 알리지 않습니다. 확인 팝업 문구는 방 상세의 `blockTarget`(`bandName`·`nickname`)을 쓰고, `blockTarget`이 null이면 차단하기를 숨깁니다. |
 | 방 알림 끄기·켜기 | `PATCH /api/v1/chat-rooms/{roomId}/notification` | 본문 `{ "muted": true }`. 사람마다 따로 저장되고 방을 볼 수 있는 팀원도 바꿀 수 있습니다. 끈 방도 메시지함에 그대로 보이고 안 읽은 수도 셉니다. 지금 상태는 방 상세·메시지함의 `muted`로 받고, 값이 없으면 켜진 방으로 봅니다. |
@@ -46,7 +46,10 @@
   "type": "TEXT",              // TEXT | SYSTEM
   "systemType": null,          // SYSTEM일 때 ACCEPTED | REJECTED | LEADER_CHANGED
   "senderUserId": 7,           // SYSTEM이면 null
-  "senderBandId": 2,
+  "senderBandId": 2,           // 호환용 (보낸 팀 중 첫 번째)
+  "senderBands": [            // 보낸 대표자의 팀. 두 팀 모두의 대표자면 두 팀. SYSTEM이면 []
+    { "bandId": 2, "name": "블루노트", "profileImageUrl": "https://..." }
+  ],
   "senderNickname": "기타왕",
   "senderProfileImageUrl": "https://...",
   "subjectUserId": null,       // 대표자 변경 시 새 대표자
@@ -108,7 +111,6 @@ client.activate();
 | `CHAT_002` | 400 | 우리 밴드의 공고에 문의함 |
 | `CHAT_003` | 409 | 이미 수락 또는 거절한 문의 |
 | `CHAT_004` | 400 | 마감되었거나 문의할 수 없는 공고 |
-| `CHAT_005` | 400 | 참여 밴드 여러 곳의 대표자인데 보낼 밴드(`bandId`)를 안 보냄 |
 | `CHAT_006` | 409 | 같은 문의가 동시에 들어옴. 다시 요청하면 기존 방을 받습니다 |
 | `CHAT_007` | 400 | 읽음 위치로 보낸 메시지 ID가 해당 방의 메시지가 아님 |
 | `CHAT_008` | 400 | 밴드 프로필 문의방·공연방에 수락 또는 거절 요청 |
@@ -117,6 +119,7 @@ client.activate();
 | `CHAT_011` | 400 | 차단할 수 없는 상대 |
 | `CHAT_012` | 400 | 내가 차단한 상대에게 문의·수락함 |
 | `CHAT_013` | 400 | 나를 차단한 상대에게 문의·수락함 |
+| `CHAT_014` | 409 | 상대가 문의방을 나갔는데 보내기·수락·거절함 |
 | `MODERATION_001` | 400 | 메시지에 금지어가 들어 있음 |
 | `REPORT_001` | 400 | 기타(`ETC`) 신고에 내용이 없음 |
 | `BAND_004` | 404 | 밴드 프로필 문의 대상이 없거나 삭제됨 |
@@ -152,7 +155,8 @@ client.activate();
 
 - [ ] 문의하기 응답이 200이어도 같은 방으로 이동
 - [ ] 메시지 조회 결과를 뒤집어서 그리기, 위로 스크롤하면 `before`로 이전 메시지
-- [ ] `canWrite`가 false면 입력창 대신 "대표자만 메시지를 보낼 수 있어요" 안내
+- [ ] `canWrite`가 false면 입력창 대신 안내. `counterpartLeft`가 true면 "상대가 채팅방을 나갔어요", 아니면 "대표자만 메시지를 보낼 수 있어요"
+- [ ] 메시지 보내기에 `bandId`를 보내지 않고, 보낸 팀은 `senderBands`로 표시
 - [ ] `canAnswer`가 true인 공고 문의에서만 수락·거절 버튼
 - [ ] 목록과 상세 각각의 `canLeave`로 나가기 노출
 - [ ] 대표자 변경 시스템 메시지를 받으면 새 대표자를 표시하고 방 권한 재조회
@@ -193,7 +197,6 @@ client.activate();
 | `CHAT_002` | `ownPost` | 우리 밴드 공고에는 문의할 수 없다고 안내 |
 | `CHAT_003` | `decisionConflict` | 이미 처리됐다고 안내하고 방을 다시 받아 지금 결과를 보여 준다 |
 | `CHAT_004` | `postClosed` | 마감·문의 불가 안내 |
-| `CHAT_005` | `senderBandRequired` | 공연방에서 현재 대표인 참여 팀이 하나면 그 밴드를 사용하고, 둘 이상이면 발신 밴드를 고른다. 문의방은 양쪽 대표일 때 발신 밴드를 고른다. 메시지 초안은 유지하고 보내기를 다시 누르면 `bandId`를 함께 보낸다. |
 | `CHAT_006` | `inquiryBusy` | 한 번 자동으로 다시 요청해 기존 방을 받는다. 그래도 실패하면 안내 |
 | `CHAT_007` | `invalidReadPosition` | 읽음 요청이 거절됨. 서버에서 확인된 읽음 위치를 유지 |
 | `CHAT_008` | `notAnswerable` | 참가 결정을 지원하지 않는 방임을 안내 |
@@ -201,6 +204,7 @@ client.activate();
 | `CHAT_010`·`CHAT_011` | `notBlockable` | 이 방에서는 차단할 수 없다고 안내하고 방에 머문다 |
 | `CHAT_012` | `blockedByMe` | 차단한 상대에게는 문의할 수 없다고 안내 |
 | `CHAT_013` | `blockedByCounterpart` | 차단 사실을 드러내지 않고 지금은 문의를 주고받을 수 없다고 안내 |
+| `CHAT_014` | `counterpartLeft` | 방 상세를 다시 받아 `counterpartLeft`로 입력창을 닫는다. Figma(1190:10520)대로 전송 버튼 없는 비활성 입력창에 "메세지를 보낼 수 없는 채팅방이에요."를 보인다. 입력한 글은 보내지 않는다 |
 | `MODERATION_001` | `forbiddenWord` | 보낸 글을 입력창에 남기고 테두리를 빨갛게 표시한 뒤 "사용할 수 없는 단어가 포함돼 있어요" 안내를 띄운다 (Figma 2640:33091). 글을 고치면 오류 표시를 끈다 |
 | `REPORT_001` | `reportDetailRequired` | 기타 사유의 내용을 입력하라고 안내. 앱은 내용이 비면 제출 버튼을 끄고 요청하지 않는다 |
 | `BAND_004` | `bandMissing` | 문의할 밴드를 찾을 수 없다고 안내 |

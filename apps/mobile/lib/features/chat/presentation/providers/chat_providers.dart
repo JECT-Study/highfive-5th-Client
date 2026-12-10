@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../data/repositories/band_inquiry_repository.dart';
 import '../../data/repositories/chat_repository.dart';
 import '../../models/chat_inbox_item.dart';
 import '../../models/chat_room.dart';
@@ -35,24 +34,6 @@ final chatBandMembersProvider = FutureProvider.autoDispose
         return members;
       },
       dependencies: [chatRepositoryProvider, chatBandMembersLoaderProvider],
-      retry: (_, _) => null,
-    );
-
-/// 소속 밴드에는 일반 팀원으로 참여한 팀도 있다. 대표자가 바뀌면 선택지를 다시 읽는다.
-final chatLeaderBandIdsProvider = FutureProvider.autoDispose
-    .family<Set<String>, int>(
-      (ref, roleRevision) async {
-        final repository = ref.watch(chatRepositoryProvider);
-        if (repository case BandInquiryRepository bands) {
-          final memberships = await bands.fetchInquiryBands();
-          return {
-            for (final band in memberships)
-              if (band.isLeader) '${band.bandId}',
-          };
-        }
-        throw const ChatException(ChatFailure.unavailable);
-      },
-      dependencies: [chatRepositoryProvider],
       retry: (_, _) => null,
     );
 

@@ -21,6 +21,11 @@ ChatMessageDto _$ChatMessageDtoFromJson(Map<String, dynamic> json) =>
       systemType: json['systemType'] as String?,
       senderUserId: (json['senderUserId'] as num?)?.toInt(),
       senderBandId: (json['senderBandId'] as num?)?.toInt(),
+      senderBands:
+          (json['senderBands'] as List<dynamic>?)
+              ?.map((e) => ChatBandDto.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const [],
       senderNickname: json['senderNickname'] as String?,
       senderProfileImageUrl: json['senderProfileImageUrl'] as String?,
       subjectUserId: (json['subjectUserId'] as num?)?.toInt(),
@@ -70,6 +75,7 @@ ChatRoomDetailDto _$ChatRoomDetailDtoFromJson(Map<String, dynamic> json) =>
               json['blockTarget'] as Map<String, dynamic>,
             ),
       muted: json['muted'] as bool?,
+      counterpartLeft: json['counterpartLeft'] as bool?,
     );
 
 ChatBlockTargetDto _$ChatBlockTargetDtoFromJson(Map<String, dynamic> json) =>

@@ -284,7 +284,7 @@ class RemoteChatRepository
   }
 
   @override
-  Future<void> send(String roomId, String text, {String? bandId}) async {
+  Future<void> send(String roomId, String text) async {
     _ensureActive();
     final serverId = _serverIdOf(roomId);
     final content = text.trim();
@@ -301,27 +301,18 @@ class RemoteChatRepository
             detail?.canWrite == false)) {
       throw const ChatException(ChatFailure.forbidden);
     }
-    final band = bandId == null ? null : int.tryParse(bandId);
-    if (bandId != null &&
-        (band == null ||
-            band <= 0 ||
-            detail == null ||
-            !detail.myBandIds.contains(band) ||
-            !chatTeamsOf(detail).any((team) => team.id == bandId))) {
-      throw const ChatException(ChatFailure.invalidInput);
-    }
     final ChatMessageDto message;
     try {
       message = await _guard(
-        () => _service.sendMessage(serverId, content: content, bandId: band),
+        () => _service.sendMessage(serverId, content: content),
       );
     } on ChatException catch (error) {
       if (open != null && _isOpen(open) && !open.accessLost) {
-        if (error.reason == ChatFailure.senderBandRequired) {
-          open.senderBandRequired = true;
-          _emit(open);
+        if (error.reason == ChatFailure.counterpartLeft) {
+          // CHAT_014: 상세를 다시 받아 `counterpartLeft`로 입력창을 막는다.
+          await _loadDetail(open);
         } else if (error.reason == ChatFailure.forbidden) {
-          // 선택한 밴드로 거절돼도 이 계정의 방 작성 권한은 남아 있을 수 있다.
+          // 거절돼도 이 계정의 방 작성 권한은 남아 있을 수 있다.
           // 새 전송은 막고 상세에서 역할 변경이 확인될 때 초안을 폐기한다.
           open.checkingSendAccess = true;
           try {
@@ -463,6 +454,10 @@ class RemoteChatRepository
           !room.accessLost) {
         unawaited(_loadDetail(room));
         _refill(room);
+      } else if (error.reason == ChatFailure.counterpartLeft &&
+          _isOpen(room) &&
+          !room.accessLost) {
+        unawaited(_loadDetail(room));
       } else if (error.reason == ChatFailure.forbidden &&
           _isOpen(room) &&
           !room.accessLost) {
@@ -658,7 +653,6 @@ class RemoteChatRepository
 
   void _withholdPermissions(_OpenRoom room, {bool notify = true}) {
     room.permissionsPending = true;
-    room.senderBandRequired = false;
     _advanceRevision(room);
     if (notify) _emit(room);
   }
@@ -684,7 +678,6 @@ class RemoteChatRepository
               previous.myBandIds.length != detail.myBandIds.length ||
               !detail.myBandIds.every(previous.myBandIds.contains));
       if (accessChanged && !room.permissionsPending) {
-        room.senderBandRequired = false;
         _advanceRevision(room);
       }
       final recovered = room.permissionsPending;
@@ -997,7 +990,6 @@ class _OpenRoom {
   bool permissionsPending = false;
   bool checkingSendAccess = false;
   int detailRequest = 0;
-  bool senderBandRequired = false;
 
   /// 방 상세의 `muted`. 알림 설정을 바꾸면 상세를 다시 받기 전에도 바로 반영한다.
   bool muted = false;
@@ -1080,7 +1072,6 @@ class _OpenRoom {
         canSend: !permissionsPending && detail.canWrite,
         roleRevision: roleRevision,
         canLeave: chatCanLeave(detail.type, detail.canLeave),
-        senderBandRequired: senderBandRequired,
         canDecide:
             !permissionsPending &&
             detail.canAnswer &&
@@ -1105,6 +1096,8 @@ class _OpenRoom {
           ? chatBlockTargetOf(detail.blockTarget)
           : null,
       muted: muted,
+      counterpartLeft:
+          kind == ChatRoomKind.inquiry && (detail.counterpartLeft ?? false),
     );
   }
 }
