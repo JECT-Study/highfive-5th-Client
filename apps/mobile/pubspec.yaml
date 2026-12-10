@@ -2,7 +2,7 @@ name: highfive
 description: "highfive 5기 클라이언트 앱 (Flutter)"
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 1.0.1+1
 
 environment:
   sdk: ^3.13.5
