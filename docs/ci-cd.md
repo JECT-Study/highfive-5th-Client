@@ -3,7 +3,7 @@
 ```
 feature 브랜치 → PR 검사 → develop 머지 → 필요할 때 수동 dev 배포
 develop → main 머지 → 모바일 변경이 있으면 자동 prod 빌드·업로드
-develop push → 웹 dev 자동 배포 (Cloudflare Workers)
+develop push → 웹 dev 자동 배포 (Cloudflare Pages)
 ```
 
 | 대상 | 트리거 | 동작 |
@@ -12,7 +12,7 @@ develop push → 웹 dev 자동 배포 (Cloudflare Workers)
 | dev 앱 release | Actions → **App Release** → **Run workflow** → 브랜치 `develop` 선택 | Shorebird dev 빌드 → Fastlane 업로드 → TestFlight · Play 내부 테스트 |
 | prod 앱 release | 기존과 같이 `main` push (`apps/mobile/**` 변경 시) 자동 실행 또는 수동 실행 | Shorebird prod 빌드 → Fastlane 업로드 → TestFlight · Play 내부 테스트 |
 | 긴급 patch | Actions 탭에서 수동 실행 | Shorebird patch (Dart 코드만) → staging → 검증 후 수동 게시 |
-| 웹 dev 배포 | `develop` push (Cloudflare Git 연동, Actions 아님) | `pnpm build:dev` → Workers 배포. PR마다 미리보기 주소. [웹 배포](#웹-배포-cloudflare-workers) |
+| 웹 dev 배포 | `develop` push (Cloudflare Git 연동, Actions 아님) | `pnpm build:dev` → Pages 배포. 브랜치·배포마다 미리보기 주소. [웹 배포](#웹-배포-cloudflare-pages) |
 
 - `develop` → **dev** flavor (`com.ject.highfive.dev`), `main` → **prod** flavor (`com.ject.highfive`). flavor가 달라서 두 앱 동시 설치 가능.
 - TestFlight만 배포할 때는 수동 실행에서 **iOS TestFlight만 업로드**를 선택한다. PR을 기기에서 확인할 때는 해당 브랜치를 선택하면 dev 앱으로 올라간다. 빌드 번호는 App Release 실행 번호를 사용한다.
@@ -33,33 +33,32 @@ develop push → 웹 dev 자동 배포 (Cloudflare Workers)
 - Android release 서명: CI가 `android/key.properties`를 만들면 그 키로, 없으면(로컬) debug 키로 서명 (`android/app/build.gradle.kts`)
 - iOS `Release-dev`, `Release-prod`: manual signing, Team `Q4E6NKD9VN`, 프로파일 `Highfive Dev AppStore` / `Highfive AppStore`. Debug·Profile은 그대로
 
-## 웹 배포 (Cloudflare Workers)
+## 웹 배포 (Cloudflare Pages)
 
 2026-12-10에 dev만 연결했다. prod 배포와 정식 주소는 아직 없다.
 
 - 계정: 팀 대표 메일로 만든 Cloudflare 계정. 개인 계정은 Members로 초대해서 쓰고, 개인 메일로 계정을 따로 만들지 않는다.
-- 배포 방식: Cloudflare의 GitHub 연동(Workers Builds). GitHub Actions·Secrets는 쓰지 않는다. 빌드 로그는 Cloudflare 대시보드 → Workers & Pages → `highfive-5th-client` → Deployments에 있다.
-- 저장소에 wrangler 설정 파일이 없다. Cloudflare가 빌드 때 Vite 프로젝트로 인식해 `dist`를 올린다. 2026-12-10에 `/t/...` 같은 깊은 경로도 `index.html`을 주는 것을 확인했다.
+- 배포 방식: Cloudflare Pages의 GitHub 연동. GitHub Actions·Secrets는 쓰지 않는다. 빌드 로그는 Cloudflare 대시보드 → Workers & Pages → `highfive-5th-client` → Deployments에 있다.
+- 저장소에 Cloudflare 설정 파일이 없다. `dist`에 `404.html`이 없으면 Pages가 모르는 경로에 `index.html`을 준다. 2026-12-10에 `/t/...` 같은 깊은 경로가 열리는 것을 확인했다.
+- Workers가 아니라 Pages를 쓰는 이유: Workers에 도메인을 붙이려면 도메인 DNS가 Cloudflare에 있어야 한다. `highfive-app.link`의 DNS는 AWS Route 53(BE 관리)에 있고, Pages는 Route 53의 CNAME 하나로 연결된다.
 
 | 항목 | 값 |
 | --- | --- |
-| Worker 이름 | `highfive-5th-client` |
-| 배포 브랜치 | `develop` |
-| Path | `/apps/web` |
+| 프로젝트 이름 | `highfive-5th-client` (이름은 바꿀 수 없다. 바꾸려면 지우고 다시 만든다) |
+| Production branch | `develop` |
+| Framework preset | None |
+| Root directory | `apps/web` |
 | Build command | `pnpm build:dev` (`.env`의 dev API를 쓴다) |
-| Deploy / Preview command | `npx wrangler deploy` / `npx wrangler preview` |
-| 빌드 변수 | `NODE_VERSION=24` (`.nvmrc`와 같게) |
-| dev 주소 | `https://highfive-5th-client.highfive-admin.workers.dev` |
-| PR 미리보기 주소 | `https://<버전 또는 브랜치>-highfive-5th-client.highfive-admin.workers.dev` |
+| Build output directory | `dist` (앞뒤 공백 없이) |
+| 환경 변수 | `NODE_VERSION=24`, `PNPM_VERSION=12.16.1` (`.nvmrc`·`packageManager`와 같게) |
+| dev 주소 | `https://highfive-5th-client.pages.dev` |
+| 미리보기 주소 | 배포마다 `https://<해시>.highfive-5th-client.pages.dev`, 브랜치마다 `https://<브랜치>.highfive-5th-client.pages.dev` |
 
-**CORS.** 빌드 결과는 `VITE_API_BASE_URL`을 브라우저에서 바로 부른다. BE가 위 dev 주소와 미리보기 주소(`https://*-highfive-5th-client.highfive-admin.workers.dev`)를 허용해야 화면에 데이터가 나온다.
+**CORS.** 빌드 결과는 `VITE_API_BASE_URL`을 브라우저에서 바로 부른다. BE가 dev 주소와 미리보기 주소(`https://*.highfive-5th-client.pages.dev`)를 허용해야 화면에 데이터가 나온다.
 
-**정식 주소 (미정).** Workers에 `ticket.highfive-app.link` 같은 도메인을 붙이려면 그 도메인의 DNS가 Cloudflare에 있어야 한다. 지금 `highfive-app.link`의 DNS는 AWS Route 53(BE 관리)이라 Route 53에 CNAME만 추가해서는 연결되지 않는다. 방법은 둘이다. BE와 정한다.
+**정식 주소 (미정).** BE와 이름을 정한 뒤 프로젝트 → Custom domains → Set up a custom domain에 주소(예: `dev-ticket.highfive-app.link`)를 넣는다. Cloudflare가 보여 주는 CNAME(`dev-ticket` → `highfive-5th-client.pages.dev`)을 BE가 Route 53에 추가하면 연결된다. 이 주소도 CORS에 넣어야 한다.
 
-1. `highfive-app.link`의 DNS를 Cloudflare로 옮긴다. BE가 기존 레코드를 Cloudflare로 옮긴다.
-2. prod는 Cloudflare Pages 프로젝트로 만든다. Pages는 Route 53의 CNAME(`ticket` → `<프로젝트>.pages.dev`)으로 연결된다.
-
-**prod를 만들 때.** `main` 브랜치용 배포를 따로 만들고 Build command는 `pnpm build`(`.env.production`)로 한다. 그 전에 `.env.production`의 임시 API 주소(`api.highfive.example`)를 실제 prod API 주소로 바꾼다.
+**prod를 만들 때.** Pages 프로젝트를 하나 더 만들고 Production branch는 `main`, Build command는 `pnpm build`(`.env.production`)로 한다. 그 전에 `.env.production`의 임시 API 주소(`api.highfive.example`)를 실제 prod API 주소로 바꾼다.
 
 ## GitHub 설정
 

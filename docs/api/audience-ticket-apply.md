@@ -62,7 +62,7 @@
 9. **신청 마감 일시.** 별도 필드가 없어 공연 시작 일시를 보여준다 (서버는 공연 시작이 지나면 CLOSED).
 10. **셋리스트 카드의 밴드 사진·장르·인원**(Figma `락, 인디 | 4명`)은 응답에 없어 회색 원과 밴드 이름만 보인다.
 11. **토큰에 없는 색.** 상태 태그의 보라색(Figma purple-200/900)과 비활성 다음 버튼의 Primary/Tint(#2E4201)는 토큰이 없어 공통 Tag `filled`, 공통 버튼 비활성 색을 썼다. 매진(판매 중 + 남은 수량 0) 버튼 문구 `남은 티켓이 없어요`는 임의로 정했다.
-12. **CORS.** dev API가 CORS 헤더를 주지 않아 브라우저에서 직접 부를 수 없다. `pnpm dev`는 vite 프록시로 우회한다. 배포된 dev 웹(`https://highfive-5th-client.highfive-admin.workers.dev`, [ci-cd.md 웹 배포](../ci-cd.md#웹-배포-cloudflare-workers))에서 데이터가 나오려면 BE가 이 주소와 PR 미리보기 주소를 허용해야 한다.
+12. **CORS.** dev API가 CORS 헤더를 주지 않아 브라우저에서 직접 부를 수 없다. `pnpm dev`는 vite 프록시로 우회한다. 배포된 dev 웹(`https://highfive-5th-client.pages.dev`, [ci-cd.md 웹 배포](../ci-cd.md#웹-배포-cloudflare-pages))에서 데이터가 나오려면 BE가 이 주소와 PR 미리보기 주소를 허용해야 한다.
 13. **서버 데이터 라이브러리.** 첫 API 연동 기능이지만 호출이 두 개뿐이라 TanStack Query 없이 `useEffect` + `useState`로 만들었다 (web-architecture.md 3절).
 
 ## 직접 확인
