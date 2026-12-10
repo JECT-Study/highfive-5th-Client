@@ -23,11 +23,19 @@ import '../view_models/profile_view_model.dart';
 /// 장르·포지션 칩은 서버 코드 목록(`GET /api/v1/codes`)으로 그린다.
 /// 색은 공통 토큰·위젯을 그대로 쓴다 (시안은 다크 팔레트, 앱은 아직 라이트 토큰만 있다).
 /// "다음"을 누르면 사진 화면이 이 화면 위에 쌓이고, 저장은 사진 화면에서 한 번에 한다.
+/// "이전"은 가입을 그만두는 것이다 (약관 동의는 이미 저장되어 되돌릴 화면이 없다).
 class ProfileInfoView extends ConsumerStatefulWidget {
-  const ProfileInfoView({super.key, required this.onNext});
+  const ProfileInfoView({
+    super.key,
+    required this.onNext,
+    required this.onLeave,
+  });
 
   /// 정보를 다 채웠다. 라우터가 사진 화면을 위에 쌓는다.
   final VoidCallback onNext;
+
+  /// "이전": 가입을 그만둔다. 라우터가 로그아웃하고 로그인 화면으로 보낸다.
+  final VoidCallback onLeave;
 
   static const nicknameFieldKey = ValueKey('profile_nickname');
   static const checkButtonKey = ValueKey('profile_check_nickname');
@@ -36,6 +44,7 @@ class ProfileInfoView extends ConsumerStatefulWidget {
   static const genreCustomFieldKey = ValueKey('profile_genre_custom');
   static const positionCustomFieldKey = ValueKey('profile_position_custom');
   static const nextButtonKey = ValueKey('profile_next');
+  static const leaveButtonKey = ValueKey('profile_leave');
 
   /// 서버 결과·입력 규칙별 안내 (docs/api/profile.md "화면 문구").
   static String _nicknameMessage(NicknameCheckResult result) =>
@@ -205,12 +214,13 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
                 child: Row(
                   spacing: AppSpacing.x2_5,
                   children: [
-                    // 앞 단계(약관 동의)로는 되돌릴 수 없다. 동작은 기획 확인 후 정하고 그때까지 막아 둔다.
-                    const Expanded(
+                    // 가입을 그만두고 로그인 화면으로. "가입을 중단할까요?" 확인 팝업은 시안을 받으면 넣는다.
+                    Expanded(
                       child: AppButton(
+                        key: ProfileInfoView.leaveButtonKey,
                         label: '이전',
                         variant: AppButtonVariant.weak,
-                        onPressed: null,
+                        onPressed: state.saving ? null : widget.onLeave,
                       ),
                     ),
                     Expanded(

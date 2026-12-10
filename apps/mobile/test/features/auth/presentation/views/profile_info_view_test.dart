@@ -50,7 +50,7 @@ class _FakeProfileRepository extends ProfileRepository {
   }
 }
 
-/// 화면을 띄우고 "다음"이 눌린 기록을 돌려받는다.
+/// 화면을 띄우고 "다음"·"이전"이 눌린 기록을 돌려받는다.
 Future<List<String>> _pump(
   WidgetTester tester, [
   _FakeProfileRepository? repository,
@@ -75,7 +75,10 @@ Future<List<String>> _pump(
       ],
       child: MaterialApp(
         theme: AppTheme.light,
-        home: ProfileInfoView(onNext: () => calls.add('next')),
+        home: ProfileInfoView(
+          onNext: () => calls.add('next'),
+          onLeave: () => calls.add('leave'),
+        ),
       ),
     ),
   );
@@ -224,10 +227,11 @@ void main() {
     expect(find.text('록'), findsOneWidget);
   });
 
-  testWidgets('이전은 기획 확인 전이라 누를 수 없다', (tester) async {
-    await _pump(tester);
+  testWidgets('이전을 누르면 가입을 그만둔다 (라우터가 로그아웃한다)', (tester) async {
+    final calls = await _pump(tester);
 
-    final back = tester.widget<AppButton>(find.widgetWithText(AppButton, '이전'));
-    expect(back.onPressed, isNull);
+    await tester.tap(find.byKey(ProfileInfoView.leaveButtonKey));
+
+    expect(calls, ['leave']);
   });
 }

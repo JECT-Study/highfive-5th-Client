@@ -1126,6 +1126,8 @@ final routerProvider = Provider<GoRouter>(
           // push: 사진 화면을 정보 화면 위에 쌓아 두 화면이 같은 입력을 본다.
           builder: (context, state) => ProfileInfoView(
             onNext: () => context.push(AppRoutes.onboardingProfilePhoto),
+            // 세션이 비면 redirect가 로그인 화면으로 옮긴다.
+            onLeave: () => ref.read(sessionProvider.notifier).logout(),
           ),
           routes: [
             GoRoute(

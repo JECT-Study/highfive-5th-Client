@@ -32,6 +32,7 @@ import 'package:highfive/features/auth/presentation/providers/auth_providers.dar
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/auth/presentation/views/login_view.dart';
+import 'package:highfive/features/auth/presentation/views/profile_info_view.dart';
 import 'package:highfive/features/auth/presentation/views/terms_agreement_sheet.dart';
 import 'package:highfive/features/bands/data/repositories/band_repository.dart';
 import 'package:highfive/features/bands/data/repositories/fake_band_profile_repository.dart';
@@ -577,6 +578,24 @@ void main() {
     await _start(tester, {SecureStore.accessTokenKey: 'a'});
 
     expect(find.byType(HomeView), findsOneWidget);
+  });
+
+  testWidgets('프로필 정보에서 이전을 누르면 로그아웃해 로그인 화면이고, 다시 켜도 로그인이다', (tester) async {
+    await _start(tester, {
+      SecureStore.accessTokenKey: 'a',
+      SecureStore.nextStepKey: NextStep.profile.name,
+    });
+    expect(find.byType(ProfileInfoView), findsOneWidget);
+
+    await tester.tap(find.byKey(ProfileInfoView.leaveButtonKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginView), findsOneWidget);
+
+    final stored = await const FlutterSecureStorage().readAll();
+    expect(stored, isNot(contains(SecureStore.accessTokenKey)));
+    await tester.pumpWidget(const SizedBox());
+    await _start(tester, stored);
+    expect(find.byType(LoginView), findsOneWidget);
   });
 
   testWidgets('밴드가 없으면 밴드 시작으로 가고, 새 밴드를 만들어 방 코드 팝업을 닫으면 홈이다', (tester) async {
