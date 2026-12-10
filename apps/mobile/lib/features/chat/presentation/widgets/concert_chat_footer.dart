@@ -16,12 +16,16 @@ class ConcertChatFooter extends StatelessWidget {
     required this.controller,
     required this.onSend,
     this.controls = const [],
+    this.invalid = false,
   });
 
   final bool canSend;
   final TextEditingController controller;
   final VoidCallback? onSend;
   final List<Widget> controls;
+
+  /// 보낸 글이 거절돼 입력창을 오류로 표시한다 ([MessageInputBar.invalid]).
+  final bool invalid;
 
   @override
   Widget build(BuildContext context) {
@@ -99,6 +103,7 @@ class ConcertChatFooter extends StatelessWidget {
                     sendLabel: '메시지 보내기',
                     enabled: onSend != null,
                     onSend: onSend,
+                    invalid: invalid,
                   ),
                 ),
               ),

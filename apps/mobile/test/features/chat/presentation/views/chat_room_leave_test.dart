@@ -7,7 +7,6 @@ import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart'
 import 'package:highfive/features/chat/data/repositories/chat_repository.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
-import 'package:highfive/features/chat/presentation/providers/chat_room_alerts.dart';
 import 'package:highfive/features/chat/presentation/views/chat_room_view.dart';
 import 'package:highfive/features/chat/presentation/widgets/chat_status.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
@@ -15,42 +14,45 @@ import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
 import 'package:highfive/shared/widgets/message/chat_top_bar.dart';
 
-class _RoomAlerts extends ChatRoomAlerts {
-  @override
-  Future<Set<String>> build() async => {};
-
-  @override
-  Future<void> setMuted(Set<String> roomIds, bool muted) async {
-    final previous = state.requireValue;
-    state = AsyncData(
-      muted ? previous.union(roomIds) : previous.difference(roomIds),
-    );
-  }
-}
-
 class _RoomRepository extends Fake implements ChatRepository {
   final leaves = <String>[];
+  final muteRequests = <bool>[];
   var canLeave = true;
+  var muted = false;
+  final _mutedChanges = StreamController<void>.broadcast();
   Completer<void> response = Completer<void>();
 
   @override
   int get roleRevision => 0;
 
   @override
-  Stream<ChatRoom> watchRoom(String roomId) => Stream.value(
-    ChatRoom(
-      id: roomId,
-      target: ChatDemoFixture.target,
-      kind: ChatRoomKind.inquiry,
-      messages: const [],
-      access: ChatRoomAccess(
-        canSend: false,
-        canDecide: false,
-        canLeave: canLeave,
-      ),
-      viewer: const ChatViewer(teamIds: {'2'}),
+  Stream<ChatRoom> watchRoom(String roomId) async* {
+    yield _room(roomId);
+    await for (final _ in _mutedChanges.stream) {
+      yield _room(roomId);
+    }
+  }
+
+  ChatRoom _room(String roomId) => ChatRoom(
+    id: roomId,
+    target: ChatDemoFixture.target,
+    kind: ChatRoomKind.inquiry,
+    messages: const [],
+    access: ChatRoomAccess(
+      canSend: false,
+      canDecide: false,
+      canLeave: canLeave,
     ),
+    viewer: const ChatViewer(teamIds: {'2'}),
+    muted: muted,
   );
+
+  @override
+  Future<void> setMuted(String roomId, bool muted) async {
+    muteRequests.add(muted);
+    this.muted = muted;
+    _mutedChanges.add(null);
+  }
 
   @override
   Future<void> leaveRoom(String roomId) {
@@ -98,13 +100,10 @@ Future<void> _respond(WidgetTester tester, {required bool confirm}) async {
 }
 
 void main() {
-  testWidgets('방별 알림을 바꿀 수 있고 차단은 비활성 상태로 표시한다', (tester) async {
+  testWidgets('방별 알림을 바꿀 수 있고 차단 대상이 없으면 차단하기를 숨긴다', (tester) async {
     final repository = _RoomRepository();
     final container = ProviderContainer(
-      overrides: [
-        chatRepositoryProvider.overrideWithValue(repository),
-        chatRoomAlertsProvider.overrideWith(_RoomAlerts.new),
-      ],
+      overrides: [chatRepositoryProvider.overrideWithValue(repository)],
     );
     addTearDown(container.dispose);
     await _pump(tester, container, () {});
@@ -117,20 +116,13 @@ void main() {
     await menu();
     await tester.tap(toggle);
     await tester.pumpAndSettle();
-    expect(container.read(chatRoomAlertsProvider).requireValue, {'1'});
+    expect(repository.muteRequests, [true]);
     await menu();
     await tester.tap(toggle);
     await tester.pumpAndSettle();
-    expect(container.read(chatRoomAlertsProvider).requireValue, isEmpty);
+    expect(repository.muteRequests, [true, false]);
     await menu();
-    final block = find.byKey(const ValueKey('chat_room_menu_block'));
-    expect(
-      tester.getSemantics(block),
-      isSemantics(isButton: true, hasEnabledState: true, isEnabled: false),
-    );
-    await tester.tap(block);
-    await tester.pumpAndSettle();
-    expect(find.byType(AppDialog), findsNothing);
+    expect(find.byKey(const ValueKey('chat_room_menu_block')), findsNothing);
     expect(find.byKey(const ValueKey('chat_room_menu_report')), findsOneWidget);
     expect(repository.leaves, isEmpty);
   });

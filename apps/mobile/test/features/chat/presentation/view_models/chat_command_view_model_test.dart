@@ -6,6 +6,7 @@ import 'package:highfive/features/chat/data/repositories/chat_demo_fixture.dart'
 import 'package:highfive/features/chat/data/repositories/chat_repository.dart';
 import 'package:highfive/features/chat/data/repositories/fake_chat_store.dart';
 import 'package:highfive/features/chat/models/chat_inbox_item.dart';
+import 'package:highfive/features/chat/models/chat_report_reason.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/models/chat_room_summary.dart';
 import 'package:highfive/features/chat/models/inquiry_decision.dart';
@@ -22,6 +23,18 @@ class _HeldRepository implements ChatRepository {
   @override
   Future<ConcertMembershipGrant?> membershipGrant(String roomId) =>
       delegate.membershipGrant(roomId);
+  @override
+  Future<void> report(
+    String roomId,
+    ChatReportReason reason, {
+    String? detail,
+  }) => delegate.report(roomId, reason, detail: detail);
+  @override
+  Future<void> block(String roomId) => delegate.block(roomId);
+
+  @override
+  Future<void> setMuted(String roomId, bool muted) =>
+      delegate.setMuted(roomId, muted);
   @override
   int get roleRevision => delegate.roleRevision;
   @override

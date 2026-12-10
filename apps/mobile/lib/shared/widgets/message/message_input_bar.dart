@@ -24,6 +24,7 @@ class MessageInputBar extends StatelessWidget {
     this.enabled = true,
     this.disabledIndicator,
     this.concert = false,
+    this.invalid = false,
   });
 
   final TextEditingController controller;
@@ -36,6 +37,9 @@ class MessageInputBar extends StatelessWidget {
   /// false면 글자를 넣을 수 없다 (예: 팀 대표가 아닌 팀원).
   final bool enabled;
   final bool concert;
+
+  /// 보낸 글이 거절됐다 (예: 사용할 수 없는 단어). 테두리를 빨갛게 한다. 글을 고치면 쓰는 쪽이 끈다.
+  final bool invalid;
 
   /// 비활성 상태에서 전송 버튼 대신 보여 줄 표시. 동작은 포함하지 않는다.
   final Widget? disabledIndicator;
@@ -51,7 +55,9 @@ class MessageInputBar extends StatelessWidget {
           : const EdgeInsets.symmetric(horizontal: AppInputTokens.paddingX),
       decoration: BoxDecoration(
         color: colors.inputSurface,
-        border: Border.all(color: colors.inputBorder),
+        border: Border.all(
+          color: invalid ? colors.statusDestructive : colors.inputBorder,
+        ),
         borderRadius: BorderRadius.circular(AppRadius.full),
       ),
       child: Row(

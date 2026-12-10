@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../models/chat_inbox_item.dart';
+import '../../models/chat_report_reason.dart';
 import '../../models/chat_room.dart';
 import '../../models/chat_room_summary.dart';
 import '../../models/chat_read_cursor.dart';
@@ -27,6 +28,7 @@ class FakeChatStore {
   final _roomIds = <(String, String, String), String>{};
   final _messages = <String, List<ChatMessage>>{};
   final _hiddenByRoom = <String, Set<String>>{};
+  final _mutedByRoom = <String, Set<String>>{};
   final _readCursors = <String, ChatReadCursor>{};
   final _decisions = <String, InquiryDecision>{};
   final _decisionAnchors = <String, String?>{};
@@ -131,6 +133,7 @@ class FakeChatStore {
     _roomIds.clear();
     _messages.clear();
     _hiddenByRoom.clear();
+    _mutedByRoom.clear();
     _readCursors.clear();
     _decisions.clear();
     _decisionAnchors.clear();
@@ -202,6 +205,7 @@ class FakeChatRepository implements ChatRepository {
               (id: message.id, authorId: message.authorId),
           ], current.id),
       decision: _store._decisions[id] ?? InquiryDecision.pending,
+      muted: _store._mutedByRoom[id]?.contains(current.id) ?? false,
       decisionAfterMessageId: _store._decisionAnchors[id],
       membershipGrant:
           performance == null &&
@@ -343,6 +347,7 @@ class FakeChatRepository implements ChatRepository {
                 lastActivityAt: room.messages.lastOrNull?.sentAt,
                 decision: room.decision,
                 unreadCount: room.unreadCount,
+                muted: room.muted,
               ),
         ]);
       });
@@ -540,6 +545,34 @@ class FakeChatRepository implements ChatRepository {
   @override
   Future<ConcertMembershipGrant?> membershipGrant(String roomId) async =>
       _room(roomId).membershipGrant;
+
+  /// fake 방은 운영자에게 보낼 곳이 없어 입력만 확인한다.
+  @override
+  Future<void> report(
+    String roomId,
+    ChatReportReason reason, {
+    String? detail,
+  }) async {
+    _room(roomId);
+    if (reason == ChatReportReason.etc && (detail?.trim() ?? '').isEmpty) {
+      throw const ChatException(ChatFailure.reportDetailRequired);
+    }
+  }
+
+  /// fake 방에는 차단할 대상([ChatRoom.blockTarget])이 없다.
+  @override
+  Future<void> block(String roomId) async {
+    _room(roomId);
+    throw const ChatException(ChatFailure.notBlockable);
+  }
+
+  @override
+  Future<void> setMuted(String roomId, bool muted) async {
+    _room(roomId);
+    final actors = _store._mutedByRoom[roomId] ??= {};
+    final changed = muted ? actors.add(_actorId) : actors.remove(_actorId);
+    if (changed) _store._updates.add(null);
+  }
 
   @override
   void dispose() {

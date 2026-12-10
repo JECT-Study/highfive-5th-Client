@@ -13,6 +13,7 @@ class ChatInboxItem {
     required this.unreadCount,
     this.statusLabel,
     bool? canLeave,
+    this.muted = false,
   }) : canLeave = canLeave ?? tab != ChatInboxTab.concert;
 
   final String roomId;
@@ -26,4 +27,7 @@ class ChatInboxItem {
   /// null(모름)과 0은 배지를 그리지 않고, 양수만 그 수를 보인다.
   final int? unreadCount;
   final String? statusLabel;
+
+  /// 내가 이 방의 알림을 껐다.
+  final bool muted;
 }

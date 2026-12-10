@@ -18,6 +18,10 @@ void main() {
 
     await _pump(tester, const ProfileBadge(count: 3));
     expect(find.byType(AppBadge), findsOneWidget);
+    expect(tester.widget<AppBadge>(find.byType(AppBadge)).muted, isFalse);
+
+    await _pump(tester, const ProfileBadge(count: 3, muted: true));
+    expect(tester.widget<AppBadge>(find.byType(AppBadge)).muted, isTrue);
   });
 
   testWidgets('숫자 동그라미가 생겨도 위젯 크기가 같아 옆 글자가 밀리지 않는다', (tester) async {

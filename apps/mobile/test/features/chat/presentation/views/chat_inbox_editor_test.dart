@@ -2,15 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/chat/data/repositories/chat_repository.dart';
-import 'package:highfive/features/chat/data/repositories/chat_room_alert_store.dart';
 import 'package:highfive/features/chat/models/chat_inbox_item.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/models/chat_room_summary.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
-import 'package:highfive/features/chat/presentation/providers/chat_room_alerts.dart';
 import 'package:highfive/features/chat/presentation/views/chat_list_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
@@ -26,10 +23,11 @@ class _Inbox extends Fake implements ChatRepository {
     addTearDown(changes.close);
   }
 
-  final alerts = ChatRoomAlertStore(const FlutterSecureStorage(), 'test');
   final changes = StreamController<void>.broadcast();
   final visible = {_first, _second, _ongoing};
+  final muted = <String>{};
   final requests = <String>[];
+  final muteRequests = <(String, bool)>[];
   final fail = <String>{};
 
   List<ChatRoomSummary> get _rooms => [
@@ -41,6 +39,7 @@ class _Inbox extends Fake implements ChatRepository {
         kind: id == _ongoing ? ChatRoomKind.performance : ChatRoomKind.inquiry,
         direction: id == _ongoing ? null : ChatInquiryDirection.sent,
         canLeave: id != _ongoing,
+        muted: muted.contains(id),
       ),
   ];
 
@@ -59,16 +58,20 @@ class _Inbox extends Fake implements ChatRepository {
     visible.remove(roomId);
     changes.add(null);
   }
+
+  @override
+  Future<void> setMuted(String roomId, bool value) async {
+    muteRequests.add((roomId, value));
+    if (fail.contains(roomId)) throw const ChatException(ChatFailure.offline);
+    value ? muted.add(roomId) : muted.remove(roomId);
+    changes.add(null);
+  }
 }
 
 Future<void> _show(WidgetTester tester, _Inbox inbox) async {
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [
-        chatRepositoryProvider.overrideWithValue(inbox),
-        chatAlertAccountIdProvider.overrideWithValue('operator'),
-        chatRoomAlertStoreProvider.overrideWithValue(inbox.alerts),
-      ],
+      overrides: [chatRepositoryProvider.overrideWithValue(inbox)],
       child: MaterialApp(
         theme: AppTheme.concertDark,
         home: ChatListView(onOpenRoom: (_) => fail('편집에서 채팅방으로 이동했습니다.')),
@@ -102,7 +105,6 @@ Future<void> _answer(WidgetTester tester, {required bool confirm}) async {
 }
 
 void main() {
-  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   testWidgets('편집에서는 나갈 수 있는 방만 선택하고, 확인한 방만 한 번씩 숨긴다', (tester) async {
     final inbox = _Inbox();
     await _show(tester, inbox);
@@ -171,14 +173,9 @@ void main() {
   });
 
   testWidgets('알림이 다른 두 방을 함께 끄고 이미 꺼진 두 방은 함께 켠다', (tester) async {
-    final inbox = _Inbox();
-    await inbox.alerts.setMuted(
-      'operator',
-      {_ongoing},
-      true,
-      isCurrent: () => true,
-    );
+    final inbox = _Inbox()..muted.add(_ongoing);
     await _show(tester, inbox);
+    expect(tester.widget<InquiryListItem>(_row(_ongoing)).muted, isTrue);
 
     Future<void> selectAndApply() async {
       await _edit(tester, 'chat_inbox_settings');
@@ -189,9 +186,38 @@ void main() {
     }
 
     await selectAndApply();
-    expect(await inbox.alerts.read('operator'), {_first, _ongoing});
+    expect(inbox.muted, {_first, _ongoing});
+    expect(tester.widget<InquiryListItem>(_row(_first)).muted, isTrue);
     await selectAndApply();
-    expect(await inbox.alerts.read('operator'), isEmpty);
+    expect(inbox.muted, isEmpty);
+    expect(
+      inbox.muteRequests,
+      unorderedEquals([
+        (_first, true),
+        (_ongoing, true),
+        (_first, false),
+        (_ongoing, false),
+      ]),
+    );
     expect(inbox.requests, isEmpty);
+  });
+
+  testWidgets('일부 방의 알림을 바꾸지 못하면 남은 방만 선택된 채로 다시 시도하게 한다', (tester) async {
+    final inbox = _Inbox()..fail.add(_second);
+    await _show(tester, inbox);
+    await _edit(tester, 'chat_inbox_settings');
+    await _tap(tester, 'chat_inbox_room_$_first');
+    await _tap(tester, 'chat_inbox_room_$_second');
+    await _tap(tester, 'chat_inbox_toggle_alerts');
+
+    expect(inbox.muted, {_first});
+    expect(tester.widget<InquiryListItem>(_row(_first)).checked, isFalse);
+    expect(tester.widget<InquiryListItem>(_row(_second)).checked, isTrue);
+
+    inbox.fail.clear();
+    await _tap(tester, 'chat_inbox_toggle_alerts');
+
+    expect(inbox.muted, {_first, _second});
+    expect(inbox.muteRequests.where((r) => r.$1 == _first), hasLength(1));
   });
 }
