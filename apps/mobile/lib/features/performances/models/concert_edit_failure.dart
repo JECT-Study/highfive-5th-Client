@@ -21,6 +21,9 @@ enum ConcertEditFailureReason {
   /// 응답을 받지 못해 저장됐는지 모른다 (연결 끊김·시간 초과 등). 실패로 단정하지 않는다.
   unconfirmed,
 
+  /// 포스터를 업로드하지 못해 공연 저장 요청을 보내기 전에 중단했다.
+  posterUpload,
+
   /// 저장되지 않았다. 같은 version으로 다시 보내도 서버가 두 번 반영하지 않는다.
   failed,
 }

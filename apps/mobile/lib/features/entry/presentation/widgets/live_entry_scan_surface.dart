@@ -1,0 +1,183 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+import '../../../../shared/theme/app_colors.dart';
+import '../../../../shared/theme/app_radius.dart';
+import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/theme/app_typography.dart';
+import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/show/show_top_bar.dart';
+import '../../models/live_entry.dart';
+
+/// 밝은 바탕 위에서 카메라, 입장 현황과 명단 검색을 함께 제공한다.
+class LiveEntryScanSurface extends StatelessWidget {
+  const LiveEntryScanSurface({
+    super.key,
+    required this.camera,
+    required this.concertInfo,
+    required this.status,
+    required this.invalid,
+    required this.onClose,
+    required this.onSearch,
+  });
+
+  final Widget camera;
+  final Widget? concertInfo;
+  final LiveEntryStatus status;
+  final bool invalid;
+  final VoidCallback onClose;
+  final VoidCallback? onSearch;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.light;
+    final text = context.textStyles;
+    return Theme(
+      data: AppTheme.light,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark,
+        child: Scaffold(
+          backgroundColor: colors.fillEmphasis,
+          appBar: EntryTopBar(
+            title: '현장 입장',
+            closeTooltip: '닫기',
+            onClose: onClose,
+            lightSurface: true,
+            subtitle: concertInfo,
+          ),
+          body: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.x5,
+                      ),
+                      child: Column(
+                        children: [
+                          _EntryCount(status: status),
+                          const SizedBox(height: AppSpacing.x8 + AppSpacing.x5),
+                          // Figma 스캔 프레임 SVG 고유 크기. 좁은 화면에서는 비율을 유지한다.
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 253),
+                            child: AspectRatio(
+                              aspectRatio: 253 / 252,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.all(
+                                      AppSpacing.x0_5,
+                                    ),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.xl,
+                                      ),
+                                      child: ColoredBox(
+                                        color: colors.backgroundAlternative,
+                                        child: camera,
+                                      ),
+                                    ),
+                                  ),
+                                  IgnorePointer(
+                                    child: SvgPicture.asset(
+                                      'assets/icons/entry_scan_frame.svg',
+                                      excludeFromSemantics: true,
+                                      colorFilter: ColorFilter.mode(
+                                        colors.brandCanvas,
+                                        BlendMode.srcIn,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.x6),
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              invalid
+                                  ? '입장권 QR 하나만 화면에 비춰 주세요.'
+                                  : '관객의 티켓 QR을 네모 안에 맞춰 주세요.',
+                              textAlign: TextAlign.center,
+                              style: text.body1SemiBold.copyWith(
+                                color: colors.brandCanvas,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.x2_5),
+                          Text(
+                            '인식하면 1명이 입장하고 관객 정보가 떠요.\n현장 결제는 스캔 전에 신청 전체 입금액을 확인해 주세요.',
+                            textAlign: TextAlign.center,
+                            style: text.caption1Regular.copyWith(
+                              color: colors.labelNeutral,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (onSearch != null)
+                    AppButton(
+                      key: const ValueKey('live_entry_scanner_search'),
+                      label: '이름, 전화번호로 찾기',
+                      onPressed: onSearch,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EntryCount extends StatelessWidget {
+  const _EntryCount({required this.status});
+  final LiveEntryStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final text = context.textStyles;
+    final label = text.caption1Medium.copyWith(color: colors.staticWhite);
+    final count = text.title1Bold.copyWith(color: colors.staticWhite);
+    return Semantics(
+      label: '입금 확인 ${status.confirmedCount}명 중 ${status.enteredCount}명 입장',
+      liveRegion: true,
+      excludeSemantics: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.labelNeutral,
+          borderRadius: BorderRadius.circular(AppRadius.full),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.x6,
+            vertical: AppSpacing.x2_5,
+          ),
+          child: Text.rich(
+            TextSpan(
+              style: label,
+              children: [
+                const TextSpan(text: '입장 '),
+                TextSpan(text: '${status.enteredCount}', style: count),
+                const TextSpan(text: '  /  입금 확인 '),
+                TextSpan(text: '${status.confirmedCount}', style: count),
+              ],
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ),
+    );
+  }
+}

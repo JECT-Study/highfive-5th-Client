@@ -18,6 +18,8 @@ class _Repository implements BookingManagementRepository {
   bool canManage = true;
   bool canView = true;
   bool fail = false;
+  String firstApplicant = '관객1';
+  String firstDepositor = '입금자1';
   int phoneReads = 0;
   Completer<String>? delayedPhone;
 
@@ -33,7 +35,7 @@ class _Repository implements BookingManagementRepository {
       for (final id in [1, 2, 3, 4])
         LiveBooking(
           bookingId: id,
-          name: '관객$id',
+          name: id == 1 ? firstApplicant : '관객$id',
           phoneLast4: '1234',
           status: switch (id) {
             3 => LiveBookingStatus.paid,
@@ -41,7 +43,13 @@ class _Repository implements BookingManagementRepository {
             _ => LiveBookingStatus.paymentPending,
           },
           quantity: 1,
-          depositorName: '입금자$id',
+          depositorName: id == 1 ? firstDepositor : '입금자$id',
+          invitedBandId: switch (id) {
+            1 || 3 => 11,
+            2 => 12,
+            _ => null,
+          },
+          invitedBandName: id == 4 ? null : '동명 밴드',
           amount: 15000,
           payType: LiveBookingPayType.online,
           cancelState: id == 4 ? LiveBookingCancelState.refundNeeded : null,
@@ -111,6 +119,12 @@ Future<void> _tap(WidgetTester tester, String id) async {
   await tester.pumpAndSettle();
 }
 
+// 읽기 전용 계정이나 선택이 없는 경우에는 실행할 수 있는 버튼이 없어야 한다.
+void _expectNoAction(WidgetTester tester, String id) {
+  final buttons = tester.widgetList<AppButton>(_control(id));
+  expect(buttons.where((button) => button.onPressed != null), isEmpty);
+}
+
 Future<_Repository> _mount(
   WidgetTester tester, {
   _Repository? source,
@@ -145,6 +159,7 @@ void main() {
   testWidgets('검색이나 필터를 바꾸면 이전 입금 선택과 전체 연락처가 사라진다', (tester) async {
     final repository = await _mount(tester);
     await _tap(tester, 'select_1');
+    await _tap(tester, 'more_1');
     await _tap(tester, 'phone_1');
     expect(_control('number_1'), findsOneWidget);
     await tester.ensureVisible(_control('search'));
@@ -158,18 +173,72 @@ void main() {
     await tester.pumpAndSettle();
     expect(_control('number_1'), findsNothing);
     await _tap(tester, 'search_submit');
-    expect(repository.reads.last.keyword, '입금자2');
+    expect(repository.reads, [(status: null, keyword: '')]);
     expect(_control('row_1'), findsNothing);
     expect(_control('row_2'), findsOneWidget);
-    expect(tester.widget<AppButton>(_control('confirm')).onPressed, isNull);
+    _expectNoAction(tester, 'confirm');
     await _tap(tester, 'select_2');
     await _tap(tester, 'filter_paid');
-    expect(repository.reads.last, (
-      status: LiveBookingStatus.paid,
-      keyword: '입금자2',
-    ));
+    expect(repository.reads, [(status: null, keyword: '')]);
     expect(_control('row_2'), findsNothing);
     expect(repository.confirmed, isEmpty);
+  });
+
+  testWidgets('신청자명과 초대 팀·상태 조건을 조합하고 보이는 신청만 입금 확인한다', (tester) async {
+    final repository = await _mount(tester);
+    final search = find.descendant(
+      of: _control('search'),
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(search, ' 관객2 ');
+    await tester.pumpAndSettle();
+    expect(_control('row_2'), findsOneWidget);
+    expect(_control('row_1'), findsNothing);
+    await _tap(tester, 'select_2');
+    await _tap(tester, 'band_picker');
+    await _tap(tester, 'band_11');
+    expect(_control('row_2'), findsNothing);
+    expect(_control('confirm'), findsNothing);
+    await _tap(tester, 'band_picker');
+    expect(_control('band_12'), findsOneWidget);
+    expect(_control('band_none'), findsOneWidget);
+    for (final id in [11, 12]) {
+      expect(
+        find.descendant(
+          of: _control('band_$id'),
+          matching: find.text('동명 밴드 (#$id)'),
+        ),
+        findsOneWidget,
+      );
+    }
+    await _tap(tester, 'band_12');
+    expect(_control('row_2'), findsOneWidget);
+    _expectNoAction(tester, 'confirm');
+    await tester.ensureVisible(search);
+    await tester.enterText(search, '');
+    await tester.pumpAndSettle();
+    await _tap(tester, 'filter_paymentPending');
+    await _tap(tester, 'band_picker');
+    await _tap(tester, 'band_11');
+    expect(_control('row_1'), findsOneWidget);
+    expect(_control('row_2'), findsNothing);
+    expect(_control('row_3'), findsNothing);
+    await _tap(tester, 'select_all');
+    await _tap(tester, 'confirm');
+    await _tap(tester, 'apply');
+    expect(repository.confirmed, [
+      [1],
+    ]);
+    await _tap(tester, 'filter_all');
+    await _tap(tester, 'band_picker');
+    await _tap(tester, 'band_none');
+    expect(_control('row_4'), findsOneWidget);
+    expect(_control('row_1'), findsNothing);
+    await _tap(tester, 'band_picker');
+    await _tap(tester, 'band_all');
+    expect(_control('row_1'), findsOneWidget);
+    expect(_control('row_2'), findsOneWidget);
+    expect(repository.reads.length, 2);
   });
 
   testWidgets('선택된 입금과 상태 변경은 각각 최종 확인 후 실행된다', (tester) async {
@@ -194,9 +263,25 @@ void main() {
     expect(repository.canceled, [4]);
   });
 
+  testWidgets('한 건 입금 확인은 다른 행의 체크와 독립적이고 최종 확인 후 전송한다', (tester) async {
+    final repository = await _mount(tester);
+    await _tap(tester, 'select_2');
+    await _tap(tester, 'confirmOne_1');
+    expect(repository.confirmed, isEmpty);
+    expect(
+      find.descendant(of: _control('row_1'), matching: _control('apply')),
+      findsOneWidget,
+    );
+    await _tap(tester, 'apply');
+    expect(repository.confirmed, [
+      [1],
+    ]);
+  });
+
   testWidgets('앱 복귀 시 늦은 연락처 응답과 회수된 역할을 재사용하지 않는다', (tester) async {
     final repository = await _mount(tester);
     repository.delayedPhone = Completer();
+    await _tap(tester, 'more_1');
     await _tap(tester, 'phone_1');
     expect(repository.phoneReads, 1);
     repository.canManage = false;
@@ -206,16 +291,23 @@ void main() {
     repository.delayedPhone!.complete('01000001234');
     await tester.pumpAndSettle();
     expect(find.text('01000001234'), findsNothing);
+    await _tap(tester, 'more_1');
     expect(_control('phone_1'), findsNothing);
-    expect(tester.widget<AppButton>(_control('confirm')).onPressed, isNull);
-    expect(tester.widget<AppButton>(_control('revert_3')).onPressed, isNull);
-    expect(tester.widget<AppButton>(_control('cancel_4')).onPressed, isNull);
+    expect(repository.phoneReads, 1);
+    expect(_control('select_all'), findsNothing);
+    _expectNoAction(tester, 'confirm');
+    _expectNoAction(tester, 'revert_3');
+    _expectNoAction(tester, 'cancel_4');
+    expect(repository.confirmed, isEmpty);
+    expect(repository.reverted, isEmpty);
+    expect(repository.canceled, isEmpty);
   });
 
   testWidgets('다른 화면을 다녀오면 연락처와 선택을 폐기한다', (tester) async {
     final navigator = GlobalKey<NavigatorState>();
     await _mount(tester, navigator: navigator);
     await _tap(tester, 'select_1');
+    await _tap(tester, 'more_1');
     await _tap(tester, 'phone_1');
     expect(_control('number_1'), findsOneWidget);
     unawaited(
@@ -227,7 +319,58 @@ void main() {
     navigator.currentState!.pop();
     await tester.pumpAndSettle();
     expect(_control('number_1'), findsNothing);
-    expect(tester.widget<AppButton>(_control('confirm')).onPressed, isNull);
+    _expectNoAction(tester, 'confirm');
+  });
+
+  testWidgets('320 폭에서 글자를 확대해도 긴 신청자와 입금자·금액·매수를 명단에서 구분한다', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final source = _Repository()
+      ..firstApplicant = '긴 이름을 사용한 관객 대표 신청자'
+      ..firstDepositor = '동명이인 구분을 위한 예금주 이름';
+    await _mount(tester, source: source);
+    final row = _control('row_1');
+    for (final value in [
+      source.firstApplicant,
+      source.firstDepositor,
+      '15,000원',
+      '1매',
+    ]) {
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.textContaining(value, findRichText: true),
+        ),
+        findsWidgets,
+        reason: value,
+      );
+    }
+    expect(_control('phone_1'), findsNothing);
+    await _tap(tester, 'more_1');
+    expect(_control('phone_1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('상세를 닫으면 이미 본 번호와 늦은 전화번호 응답을 폐기한다', (tester) async {
+    final repository = await _mount(tester);
+    await _tap(tester, 'more_1');
+    expect(repository.phoneReads, 0);
+    await _tap(tester, 'phone_1');
+    expect(_control('number_1'), findsOneWidget);
+    await _tap(tester, 'more_1');
+    expect(find.text('01000001234'), findsNothing);
+    await _tap(tester, 'more_1');
+    expect(_control('number_1'), findsNothing);
+    final delayed = repository.delayedPhone = Completer<String>();
+    await _tap(tester, 'phone_1');
+    expect(repository.phoneReads, 2);
+    await _tap(tester, 'more_1');
+    delayed.complete('01000001234');
+    await tester.pumpAndSettle();
+    await _tap(tester, 'more_1');
+    expect(_control('number_1'), findsNothing);
+    expect(find.text('01000001234'), findsNothing);
+    expect(repository.phoneReads, 2);
   });
 
   testWidgets('조회 실패 시 화면에서 재시도해 명단을 복구한다', (tester) async {

@@ -32,6 +32,7 @@ class ChatRoomView extends ConsumerStatefulWidget {
     required this.roomId,
     required this.onBack,
     this.onViewPost,
+    this.postDetails,
     this.onMore,
     this.onLeft,
     this.demoControls,
@@ -42,6 +43,7 @@ class ChatRoomView extends ConsumerStatefulWidget {
   final String roomId;
   final VoidCallback onBack;
   final ValueChanged<InquiryTarget>? onViewPost;
+  final List<String>? postDetails;
   final VoidCallback? onMore;
   final VoidCallback? onLeft;
   final Widget? demoControls;
@@ -202,7 +204,7 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                 if (!keyboardOpen && room.decision != null)
                   PostLinkBar(
                     title: room.target.title,
-                    details: room.target.details,
+                    details: widget.postDetails ?? room.target.details,
                     actionLabel: '공고 보기',
                     showAction: widget.onViewPost != null,
                     onTap: widget.onViewPost == null

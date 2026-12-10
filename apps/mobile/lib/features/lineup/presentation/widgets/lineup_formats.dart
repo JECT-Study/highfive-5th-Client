@@ -15,6 +15,17 @@ String genreNames(LineupBand band) => band.genres
 String formatDuration(int seconds) =>
     '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
 
+/// 모든 곡의 길이를 알 때만 셋리스트 전체 재생 시간을 반환한다.
+int? setlistDurationSeconds(Iterable<LineupSong> songs) {
+  var seconds = 0;
+  for (final song in songs) {
+    final duration = song.durationSeconds;
+    if (duration == null || duration <= 0) return null;
+    seconds += duration;
+  }
+  return seconds > 0 ? seconds : null;
+}
+
 /// 아티스트를 등록한 곡은 등록된 이름을, 아티스트 없이 직접 입력한 곡은 밴드 이름을 표시한다.
 String songSubtitle(LineupSong song, String bandName) => switch (song.type) {
   SongType.searched || SongType.manual => song.artist ?? '',

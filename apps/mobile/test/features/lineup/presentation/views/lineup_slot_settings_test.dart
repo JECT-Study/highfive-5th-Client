@@ -6,6 +6,8 @@ import 'package:highfive/features/lineup/models/lineup.dart';
 import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
 import 'package:highfive/features/lineup/presentation/view_models/lineup_view_models.dart';
 import 'package:highfive/features/lineup/presentation/views/lineup_view.dart';
+import 'package:highfive/features/lineup/presentation/views/setlist_view.dart';
+import 'package:highfive/features/lineup/presentation/widgets/song_add_sheet.dart';
 import 'package:highfive/features/lineup/presentation/widgets/lineup_slot_settings.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
@@ -13,6 +15,14 @@ import 'package:highfive/shared/widgets/app_button.dart';
 class _Repository extends FakeLineupRepository {
   final writes = <List<int>>[];
   bool removed = false;
+  bool editRevoked = false;
+
+  @override
+  Future<BandSetlist> getSetlist(int concertId, int bandId) async {
+    final setlist = await super.getSetlist(concertId, bandId);
+    return editRevoked ? setlist.copyWith(canEdit: false) : setlist;
+  }
+
   int reads = 0;
 
   @override
@@ -92,6 +102,67 @@ void main() {
       (await repository.getLineup(1)).teams.map((team) => team.band.bandId),
       [3, 7, 12],
     );
+  });
+
+  testWidgets('슬롯에서 내 팀의 곡을 추가해도 순서 저장은 별개다', (tester) async {
+    final repository = _Repository();
+    await _open(tester, repository);
+    await _select(tester, 1, 3);
+    await _tap(tester, LineupSlotSettings.editSetlistKey);
+    expect(find.byKey(SongAddSheet.sheetKey), findsOneWidget);
+    await tester.enterText(find.byKey(SongAddSheet.queryKey), 'Wonderwall');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await _tap(tester, SongAddSheet.resultAddKey(0));
+    Navigator.of(tester.element(find.byKey(SongAddSheet.sheetKey))).pop();
+    await tester.pumpAndSettle();
+    await _tap(tester, SetlistView.doneKey);
+    expect(find.byType(LineupSlotSettings), findsOneWidget);
+    expect(find.text('Wonderwall'), findsOneWidget);
+    await _tap(tester, LineupSlotSettings.editSetlistKey);
+    expect(find.byKey(SetlistView.removeKey(0)), findsOneWidget);
+    await _tap(tester, SetlistView.removeKey(0));
+    await _tap(tester, SetlistView.backKey);
+    expect(find.text('Wonderwall'), findsOneWidget);
+    await _tap(tester, LineupSlotSettings.backKey);
+    expect(repository.writes, isEmpty);
+    expect(
+      (await repository.getSetlist(1, 3)).songs.single.songTitle,
+      'Wonderwall',
+    );
+  });
+
+  testWidgets('다른 팀을 선택하면 셋리스트는 표시하고 곡 편집은 숨긴다', (tester) async {
+    final repository = _Repository();
+    await _open(tester, repository);
+    await _select(tester, 1, 3);
+    expect(find.byKey(LineupSlotSettings.editSetlistKey), findsOneWidget);
+    await _tap(tester, LineupSlotSettings.pickerKey);
+    await _tap(tester, LineupSlotSettings.optionKey(7));
+    await _tap(tester, LineupSlotSettings.loadKey);
+    expect(find.textContaining('Wonderwall'), findsOneWidget);
+    expect(find.byKey(LineupSlotSettings.editSetlistKey), findsNothing);
+    expect(repository.writes, isEmpty);
+  });
+
+  testWidgets('선택된 주최 밴드의 편집 권한이 회수되면 열린 편집 초안을 닫는다', (tester) async {
+    final repository = _Repository();
+    final container = await _open(tester, repository);
+    await _select(tester, 1, 3);
+    await _tap(tester, LineupSlotSettings.editSetlistKey);
+    Navigator.of(tester.element(find.byKey(SongAddSheet.sheetKey))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(SetlistView.doneKey), findsOneWidget);
+    repository.editRevoked = true;
+    await container
+        .read(setlistProvider((concertId: 1, bandId: 3)).notifier)
+        .refresh();
+    await tester.pumpAndSettle();
+    expect(find.byKey(SetlistView.doneKey), findsNothing);
+    expect(find.byKey(SetlistView.emptyAddKey), findsNothing);
+    await _tap(tester, SetlistView.backKey);
+    expect(find.byKey(LineupSlotSettings.editSetlistKey), findsNothing);
+    expect(repository.writes, isEmpty);
   });
 
   for (final move in [

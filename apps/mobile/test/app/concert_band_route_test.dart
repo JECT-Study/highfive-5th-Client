@@ -12,6 +12,9 @@ import 'package:highfive/app/routes.dart';
 import 'package:highfive/core/error/app_exception.dart';
 import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
+import 'package:highfive/features/bands/data/repositories/fake_band_profile_repository.dart';
+import 'package:highfive/features/bands/models/band_profile.dart';
+import 'package:highfive/features/bands/presentation/providers/band_profile_providers.dart';
 import 'package:highfive/features/performances/data/repositories/concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
@@ -39,6 +42,19 @@ const _manualFailure = ApiException(statusCode: 403, code: 'OTHER');
 class _SignedInSession extends SessionViewModel {
   @override
   Future<Session?> build() async => const Session(accessToken: 'test');
+
+  void switchAccount() => state = const AsyncData(Session(accessToken: 'next'));
+}
+
+class _HeldProfiles extends FakeBandProfileRepository {
+  final requests = <Completer<BandProfile?>>[];
+
+  @override
+  Future<BandProfile?> fetchProfile(int bandId) {
+    final request = Completer<BandProfile?>();
+    requests.add(request);
+    return request.future;
+  }
 }
 
 class _HeldParticipants implements ConcertParticipantsRepository {
@@ -100,6 +116,7 @@ Future<GoRouter> _mount(
   String? location,
   ConcertParticipantsRepository? participants,
   ConcertRepository? concerts,
+  FakeBandProfileRepository? profiles,
 }) async {
   tester.view.physicalSize = const Size(320, 812);
   tester.view.devicePixelRatio = 1;
@@ -114,6 +131,16 @@ Future<GoRouter> _mount(
     ProviderScope(
       key: UniqueKey(),
       overrides: [
+        bandProfileRepositoryProvider.overrideWithValue(
+          profiles ??
+              FakeBandProfileRepository(
+                profiles: {
+                  for (final band
+                      in FakeBandProfileRepository.devProfiles.values)
+                    band.bandId: band.copyWith(concerts: [], media: []),
+                },
+              ),
+        ),
         appEnvProvider.overrideWithValue(
           const AppEnv(
             flavor: Flavor.prod,
@@ -256,6 +283,32 @@ void main() {
       expect(metadata.first.items, expected);
     });
   }
+
+  testWidgets('같은 팀을 보면서 계정을 바꾸면 이전 계정의 늦은 밴드 소개를 버린다', (tester) async {
+    final profiles = _HeldProfiles();
+    await _mount(
+      tester,
+      location: AppRoutes.showBandOf('12', '3'),
+      profiles: profiles,
+    );
+    expect(profiles.requests, hasLength(1));
+    final root = ProviderScope.containerOf(
+      tester.element(find.byType(MaterialApp)),
+    );
+    (root.read(sessionProvider.notifier) as _SignedInSession).switchAccount();
+    await tester.pump();
+    await tester.pump();
+    expect(profiles.requests, hasLength(2));
+
+    const profile = BandProfile(bandId: 3, name: '새벽세시', isMyBand: true);
+    profiles.requests.first.complete(profile.copyWith(intro: '이전 계정 소개'));
+    await tester.pump();
+    expect(find.text('이전 계정 소개'), findsNothing);
+    profiles.requests.last.complete(profile.copyWith(intro: '새 계정 소개'));
+    await tester.pumpAndSettle();
+    expect(find.text('새 계정 소개'), findsOneWidget);
+    expect(find.text('이전 계정 소개'), findsNothing);
+  });
 
   testWidgets('직접 연 프로필은 닫으면 공연 정보로 이동한다', (tester) async {
     final router = await _mount(

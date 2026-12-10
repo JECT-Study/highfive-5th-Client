@@ -28,15 +28,30 @@ Future<void> _pump(
   WidgetTester tester,
   _Picker picker, {
   bool enabled = true,
-}) => tester.pumpWidget(
-  ProviderScope(
-    overrides: [concertPosterPickerProvider.overrideWithValue(picker)],
-    child: MaterialApp(
-      theme: AppTheme.light,
-      home: Scaffold(body: ConcertPosterInput(enabled: enabled)),
+  ValueChanged<PickedPhoto>? onSelected,
+}) {
+  PickedPhoto? photo;
+  return tester.pumpWidget(
+    ProviderScope(
+      overrides: [concertPosterPickerProvider.overrideWithValue(picker)],
+      child: MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => ConcertPosterInput(
+              photo: photo,
+              enabled: enabled,
+              onSelected: (selection) {
+                setState(() => photo = selection);
+                onSelected?.call(selection);
+              },
+            ),
+          ),
+        ),
+      ),
     ),
-  ),
-);
+  );
+}
 
 ImageInput _field(WidgetTester tester) =>
     tester.widget<ImageInput>(find.byType(ImageInput));
@@ -82,7 +97,8 @@ void main() {
       () async => corrupt,
       () async => second,
     ]);
-    await _pump(tester, picker);
+    final selections = <PickedPhoto>[];
+    await _pump(tester, picker, onSelected: selections.add);
     expect(_field(tester).image, isNull);
 
     await _pickFile(tester);
@@ -94,7 +110,43 @@ void main() {
     expect(find.byType(SnackBar), findsOneWidget);
     await _pickFile(tester);
     expect((_field(tester).image! as FileImage).file.path, second.path);
+    expect(selections, [first, second]);
     expect(picker.calls, List.filled(4, PhotoSource.album));
+  });
+
+  testWidgets('10MB까지 선택하고 빈 파일·초과 용량·지원하지 않는 형식은 이전 선택을 유지한다', (tester) async {
+    const maxBytes = 10 * 1024 * 1024;
+    final limit = PickedPhoto(
+      path: first.path,
+      sizeBytes: maxBytes,
+      contentType: 'image/png',
+    );
+    final invalid = [
+      for (final bytes in [0, maxBytes + 1])
+        PickedPhoto(
+          path: second.path,
+          sizeBytes: bytes,
+          contentType: 'image/png',
+        ),
+      for (final type in [null, 'application/pdf'])
+        PickedPhoto(
+          path: second.path,
+          sizeBytes: second.sizeBytes,
+          contentType: type,
+        ),
+    ];
+    final picker = _Picker([
+      () async => limit,
+      for (final photo in invalid) () async => photo,
+    ]);
+    final selections = <PickedPhoto>[];
+    await _pump(tester, picker, onSelected: selections.add);
+    await _pickFile(tester);
+    for (final _ in invalid) {
+      await _pickFile(tester);
+      expect((_field(tester).image! as FileImage).file.path, first.path);
+    }
+    expect(selections, [limit]);
   });
 
   testWidgets('앨범이 열려 있을 때 다시 누르거나 화면을 닫으면 결과를 무시한다', (tester) async {

@@ -18,7 +18,8 @@ import '../features/ticketing/presentation/providers/live_ticket_page_providers.
 import '../shared/utils/date_format.dart';
 import '../shared/widgets/home/home_show_card.dart';
 
-export 'live_home_day_entry.dart' show liveHomeDayEntryProvider;
+export 'live_home_day_entry.dart'
+    show liveHomeDayEntryProvider, liveHomePendingQuantityProvider;
 
 /// 홈에 표시할 정보만 남긴다. 명단·계좌·전화번호와 티켓 공유용 slug는 보관하지 않는다.
 class LiveHomeOperations {
@@ -48,11 +49,32 @@ class LiveHomeOperations {
   final int? exceededSalesLimit;
   final String? notice;
 
-  LiveHomeOperations withDayEntry(AsyncValue<LiveEntryStatus> result) {
+  LiveHomeOperations withDayEntry(
+    AsyncValue<LiveEntryStatus> entry,
+    AsyncValue<int> pending,
+  ) {
     if (!needsDayEntry) return this;
-    if (_lostAccess(result.error)) return _unavailable;
-    if (_ticketMissing(result.error)) return _dayWithoutTickets;
-    final verified = result.asData?.value;
+    if (_lostAccess(entry.error) || _concertUnavailable(pending.error)) {
+      return _unavailable;
+    }
+    if (_ticketMissing(entry.error) || _ticketMissing(pending.error)) {
+      return _dayWithoutTickets;
+    }
+    final verified = entry.asData?.value;
+    final expected = verified == null
+        ? null
+        : verified.confirmedCount - verified.enteredCount;
+    final notices = [
+      if (entry.hasError)
+        '입장 현황을 불러오지 못했어요.'
+      else if (expected != null && expected < 0)
+        '입장 예정 인원을 확인할 수 없어요.',
+      if (pending.hasError)
+        switch (pending.error) {
+          ApiException(statusCode: 403) => '입금 대기를 조회할 권한이 없어요.',
+          _ => '입금 대기 인원을 불러오지 못했어요.',
+        },
+    ];
     return LiveHomeOperations(
       type: type,
       statusLabel: statusLabel,
@@ -60,17 +82,27 @@ class LiveHomeOperations {
       canOpenTickets: canOpenTickets,
       canOpenEntry: verified != null,
       stats: [
-        if (verified != null) ...[
-          (label: '입장 인원', value: '${verified.enteredCount}명'),
-          (label: '입금 확인 인원', value: '${verified.confirmedCount}명'),
-        ],
+        (label: '입장 예정', value: _headcount(expected, loading: entry.isLoading)),
+        (
+          label: '입금 대기',
+          value: _headcount(pending.asData?.value, loading: pending.isLoading),
+        ),
+        (
+          label: '입장 완료',
+          value: _headcount(verified?.enteredCount, loading: entry.isLoading),
+        ),
       ],
       exceededSalesLimit: verified?.overLimit == true
           ? verified!.salesLimit
           : null,
-      notice: result.hasError ? '입장 현황을 불러오지 못했어요.' : null,
+      notice: notices.isEmpty ? null : notices.join(' '),
     );
   }
+}
+
+String _headcount(int? value, {required bool loading}) {
+  if (value != null && value >= 0) return '$value명';
+  return loading ? '확인 중' : '미확인';
 }
 
 typedef LiveHomeQuery = ({MyConcert concert, DateTime today});
@@ -102,9 +134,15 @@ const _dayWithoutTickets = LiveHomeOperations(
   canOpenTickets: true,
 );
 
-bool _lostAccess(Object? error) => switch (error) {
+bool _lostAccess(Object? error) =>
+    _concertUnavailable(error) ||
+    (error is ApiException &&
+        error.statusCode == 403 &&
+        error.code == 'AUTH_005');
+
+// 명단의 403은 명단 접근 거절만 확정한다. 입장 권한은 입장 현황 응답을 따른다.
+bool _concertUnavailable(Object? error) => switch (error) {
   ApiException(statusCode: 401) ||
-  ApiException(statusCode: 403, code: 'AUTH_005') ||
   ApiException(statusCode: 404, code: 'CONCERT_001') => true,
   _ => false,
 };

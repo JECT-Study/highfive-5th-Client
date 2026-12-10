@@ -6,11 +6,14 @@ import '../features/auth/presentation/views/splash_view.dart';
 import '../features/entry/presentation/providers/live_entry_providers.dart';
 import '../features/feeds/presentation/providers/feed_providers.dart';
 import '../features/lineup/presentation/providers/lineup_providers.dart';
+import '../features/lineup/presentation/view_models/lineup_view_models.dart';
 import '../features/notifications/presentation/providers/notification_providers.dart';
+import '../features/performances/data/repositories/dev_mock_concert_repository.dart';
 import '../features/performances/presentation/providers/concert_detail_providers.dart';
 import '../features/performances/presentation/providers/concert_edit_providers.dart';
 import '../features/performances/presentation/providers/concert_management_providers.dart';
 import '../features/performances/presentation/providers/concert_participants_providers.dart';
+import '../features/performances/presentation/providers/concert_poster_picker_provider.dart';
 import '../features/performances/presentation/providers/concert_recruit_post_providers.dart';
 import '../features/performances/presentation/providers/my_concerts_providers.dart';
 import '../features/recruitments/presentation/providers/recruit_post_providers.dart';
@@ -20,7 +23,7 @@ import 'concert_lineup_session.dart';
 import 'dev_mock_concert_session.dart';
 import 'providers.dart';
 
-/// fake 삭제 기록과 알림 목록을 현재 로그인 세션에 한정한다.
+/// 공연 관리 요청과 알림 목록을 현재 로그인 세션에 한정한다.
 /// 세션이 바뀌면 기존 요청·Provider 트리도 함께 버린다.
 class ConcertSessionScope extends ConsumerWidget {
   const ConcertSessionScope({super.key, required this.child});
@@ -62,6 +65,16 @@ class ConcertSessionScope extends ConsumerWidget {
         ),
         if (repository is ConcertLineupSession) ...[
           lineupRepositoryProvider.overrideWithValue(repository.lineup),
+          concertLineupRefreshProvider.overrideWith(
+            (scope) => (concertId, bandId) {
+              scope.invalidate(lineupProvider(concertId));
+              if (bandId != null) {
+                scope.invalidate(
+                  setlistProvider((concertId: concertId, bandId: bandId)),
+                );
+              }
+            },
+          ),
           myConcertsRepositoryProvider.overrideWith(
             (_) => repository is DevMockConcertSession
                 ? repository.myConcerts
@@ -71,6 +84,9 @@ class ConcertSessionScope extends ConsumerWidget {
           ),
         ],
         if (repository is DevMockConcertSession) ...[
+          concertPosterPreviewOnlyProvider(
+            DevMockConcertRepository.mockConcertId,
+          ).overrideWithValue(true),
           concertEditRepositoryProvider.overrideWithValue(repository),
           recruitPostConcertRepositoryProvider.overrideWithValue(repository),
           recruitPostRepositoryProvider.overrideWithValue(repository.posts),

@@ -19,6 +19,7 @@ class InquiryChatView extends ConsumerWidget {
     required this.onBack,
     required this.onBrowseRecruitments,
     this.onViewPost,
+    this.postDetails,
     this.onMore,
     this.onLeft,
     this.demoControls,
@@ -29,6 +30,7 @@ class InquiryChatView extends ConsumerWidget {
   final VoidCallback onBack;
   final VoidCallback onBrowseRecruitments;
   final ValueChanged<InquiryTarget>? onViewPost;
+  final List<String>? postDetails;
   final VoidCallback? onMore;
   final VoidCallback? onLeft;
   final Widget? demoControls;
@@ -108,6 +110,7 @@ class InquiryChatView extends ConsumerWidget {
       roomId: roomId,
       onBack: onBack,
       onViewPost: onViewPost,
+      postDetails: postDetails,
       onMore: onMore,
       onLeft: onLeft,
       demoControls: demoControls,

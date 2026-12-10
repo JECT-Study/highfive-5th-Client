@@ -16,6 +16,7 @@ import '../../../../shared/widgets/app_text_field.dart';
 import '../../models/live_ticket_page.dart';
 import '../../models/ticket_preview_concert.dart';
 import 'ticket_audience_preview.dart';
+import 'ticket_concert_poster.dart';
 import 'ticket_preview_scaffold.dart';
 
 enum _TicketStep {
@@ -67,6 +68,16 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
   bool _free = false;
   bool _policy = false;
   DateTime? _deadline;
+  Future<List<TicketPreviewBand>>? _bands;
+
+  @override
+  void didUpdateWidget(ConcertTicketCreateForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.loadPreviewBands != widget.loadPreviewBands) _bands = null;
+  }
+
+  Future<List<TicketPreviewBand>> _requestBands() =>
+      _bands = Future.sync(widget.loadPreviewBands!);
 
   @override
   void dispose() {
@@ -100,7 +111,9 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
     final value = _value(field);
     switch (field) {
       case 'price':
-        if (!_free && !_positiveInt(value)) return '1원 이상의 가격을 입력해 주세요.';
+        if (!_free && value.isNotEmpty && !_positiveInt(value)) {
+          return '1원 이상의 가격을 입력해 주세요.';
+        }
       case 'salesLimit':
         if (!_positiveInt(value)) return '판매할 티켓 수를 1장 이상 입력해 주세요.';
       case 'bankName':
@@ -178,7 +191,7 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
   }
 
   LiveTicketPageDraft _draft() => LiveTicketPageDraft(
-    price: _free ? null : int.parse(_value('price')),
+    price: _free || _value('price').isEmpty ? null : int.parse(_value('price')),
     salesLimit: int.parse(_value('salesLimit')),
     cancelDeadline: _deadline,
     bankName: _value('bankName'),
@@ -202,7 +215,10 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
         concertTitle: widget.concertTitle,
         concertPlace: widget.concertPlace,
         concertStart: widget.concertStart,
-        loadPreviewBands: widget.loadPreviewBands,
+        initialBands: _bands,
+        loadPreviewBands: widget.loadPreviewBands == null
+            ? null
+            : _requestBands,
       ),
       submitLabel: widget.submitLabel,
       onConfirm: () => _submit(draft),
@@ -354,10 +370,55 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
     );
   }, required: required);
 
+  List<Widget> _concertInfo() {
+    final concert = widget.concert;
+    final bands = widget.loadPreviewBands == null
+        ? null
+        : _bands ?? _requestBands();
+    final details = [
+      if (concert.posterImageUrl case final url? when url.trim().isNotEmpty)
+        TicketConcertPoster(url: url),
+      if (widget.concertTitle case final title?) Text(title),
+      if (widget.concertStart case final start?) Text(_deadlineLabel(start)),
+      if (widget.concertPlace case final place?) Text(place),
+      if (concert.genres.isNotEmpty) Text('장르 · ${concert.genres.join(', ')}'),
+      if (bands != null)
+        FutureBuilder<List<TicketPreviewBand>>(
+          future: bands,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Text('출연 팀을 불러오는 중이에요.');
+            }
+            if (snapshot.hasError) {
+              return AppButton(
+                key: const ValueKey('ticketCreate_retryBands'),
+                label: '출연 팀 다시 불러오기',
+                variant: AppButtonVariant.weak,
+                onPressed: _busy
+                    ? null
+                    : () {
+                        if (identical(bands, _bands)) {
+                          setState(() => _bands = null);
+                        }
+                      },
+              );
+            }
+            final names = snapshot.requireData.map((band) => band.name);
+            return Text(
+              names.isEmpty ? '등록된 출연 팀이 없어요.' : '출연 · ${names.join(', ')}',
+            );
+          },
+        ),
+    ];
+    return [
+      if (details.isNotEmpty)
+        AppFormSection(title: '공연 기본 정보', children: details),
+    ];
+  }
+
   List<Widget> _pricingFields(bool enabled) => [
     AppFormSection(
-      title: '티켓 종류',
-      required: true,
+      title: '티켓 가격 설정',
       children: [
         Wrap(
           spacing: AppSpacing.x2,
@@ -365,7 +426,7 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
             for (final free in [false, true])
               AppChip(
                 key: ValueKey(free ? 'ticketCreate_free' : 'ticketCreate_paid'),
-                label: free ? '무료' : '유료',
+                label: free ? '무료' : '가격 입력',
                 selected: _free == free,
                 onTap: enabled
                     ? () => setState(() {
@@ -382,7 +443,7 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
       _input(
         'price',
         '티켓 한 장 가격',
-        required: true,
+        hint: '비워 두면 무료',
         unit: '원',
         keyboard: TextInputType.number,
       ),
@@ -483,7 +544,6 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
   Widget build(BuildContext context) {
     final step = _step;
     final enabled = !_busy;
-    final start = widget.concertStart;
     return Form(
       key: _form,
       canPop: step == _TicketStep.pricing && enabled,
@@ -506,18 +566,7 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
               compact: true,
             ),
           ),
-          if (step == _TicketStep.pricing)
-            if (widget.concertTitle != null ||
-                start != null ||
-                widget.concertPlace != null)
-              AppFormSection(
-                title: '공연 기본 정보',
-                children: [
-                  if (widget.concertTitle case final title?) Text(title),
-                  if (start != null) Text(_deadlineLabel(start)),
-                  if (widget.concertPlace case final place?) Text(place),
-                ],
-              ),
+          if (step == _TicketStep.pricing) ..._concertInfo(),
           ...switch (step) {
             _TicketStep.pricing => _pricingFields(enabled),
             _TicketStep.description => [

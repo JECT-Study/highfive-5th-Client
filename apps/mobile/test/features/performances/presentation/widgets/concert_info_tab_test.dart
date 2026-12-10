@@ -120,6 +120,23 @@ void main() {
     expect(find.text(FakeConcertRepository.sample.address!), findsOneWidget);
   });
 
+  testWidgets('전체 대관비를 목표 모집 팀과 주최 팀으로 나누고 원 미만은 버린다', (tester) async {
+    await _pump(
+      tester,
+      FakeConcertRepository.sample.copyWith(
+        rentalFee: 500002,
+        recruitTeamCount: 2,
+      ),
+    );
+    expect(find.textContaining('팀당 약 166,667원'), findsOneWidget);
+
+    await _pump(tester, FakeConcertRepository.sample.copyWith(rentalFee: 0));
+    expect(find.textContaining('팀당 약 0원'), findsOneWidget);
+
+    await _pump(tester, FakeConcertRepository.sample.copyWith(rentalFee: null));
+    expect(find.textContaining('팀당 약'), findsNothing);
+  });
+
   testWidgets('정해지지 않은 값은 각 행을 미정 상태로 보인다', (tester) async {
     await _pump(
       tester,

@@ -13,11 +13,9 @@ import '../../models/band_failure.dart';
 import '../../models/band_profile.dart';
 import '../providers/band_profile_providers.dart';
 import '../view_models/band_member_manage_view_model.dart';
-import '../widgets/band_concerts_section.dart';
+import '../widgets/band_profile_content.dart';
 import '../widgets/band_member_menu_sheet.dart';
-import '../widgets/band_members_section.dart';
 import '../widgets/band_profile_header.dart';
-import '../widgets/band_profile_sections.dart';
 
 /// 밴드 프로필 (기능명세서 6).
 ///
@@ -117,6 +115,7 @@ class BandProfileView extends ConsumerWidget {
         // 위임·내보내기 뒤 다시 읽는 동안에는 보던 프로필을 그대로 둔다.
         child: profile.when(
           skipLoadingOnReload: true,
+          skipLoadingOnRefresh: false,
           loading: () => const LoadingView(),
           error: (error, _) => ErrorView(
             message: switch (error) {
@@ -188,21 +187,12 @@ class _Profile extends StatelessWidget {
           children: [
             BandProfileHeader(profile: profile, onEdit: onEdit),
             ?inquiryAction,
-            if (profile.intro.isNotEmpty)
-              BandIntroSection(intro: profile.intro),
-            // Figma대로 사진·영상은 다른 팀 프로필에만 있다 (디자이너 확인 중).
-            if (!profile.isMyBand && profile.media.isNotEmpty)
-              BandMediaSection(media: profile.media),
-            if (profile.concerts.isNotEmpty)
-              BandConcertsSection(
-                concerts: profile.concerts,
-                today: today,
-                onConcertTap: onConcertTap,
-              ),
-            if (profile.members.isNotEmpty)
-              BandMembersSection(profile: profile, onMemberMenu: onMemberMenu),
-            if (profile.snsLinks.isNotEmpty)
-              BandSnsSection(links: profile.snsLinks),
+            BandProfileContent(
+              profile: profile,
+              today: today,
+              onConcertTap: onConcertTap,
+              onMemberMenu: onMemberMenu,
+            ),
           ],
         ),
       ],

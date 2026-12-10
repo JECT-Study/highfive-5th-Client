@@ -9,6 +9,8 @@ import 'package:highfive/core/sdk/photo_picker.dart';
 import 'package:highfive/features/performances/data/repositories/concert_edit_repository.dart';
 import 'package:highfive/features/performances/data/repositories/concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_edit_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/features/performances/data/services/concert_edit_service.dart';
 import 'package:highfive/features/performances/models/concert_detail.dart';
@@ -16,11 +18,15 @@ import 'package:highfive/features/performances/models/concert_edit_failure.dart'
 import 'package:highfive/features/performances/models/concert_edit_form.dart';
 import 'package:highfive/features/performances/models/concert_status.dart';
 import 'package:highfive/features/performances/models/concert_update.dart';
+import 'package:highfive/features/performances/models/concert_venue.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_detail_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_edit_providers.dart';
+import 'package:highfive/features/performances/presentation/providers/concert_management_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_poster_picker_provider.dart';
 import 'package:highfive/features/performances/presentation/views/concert_edit_view.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_date_sheet.dart';
+import 'package:highfive/features/uploads/data/repositories/upload_repository.dart';
+import 'package:highfive/features/uploads/models/upload_purpose.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_chip.dart';
@@ -40,6 +46,22 @@ const _sample = FakeConcertRepository.sample;
 class _Callbacks {
   int closed = 0;
   int saved = 0;
+  int deleted = 0;
+}
+
+class _PendingDelete extends FakeConcertManagementRepository {
+  _PendingDelete(ConcertRepository details)
+    : super(details, FakeConcertParticipantsRepository());
+
+  int requests = 0;
+  final response = Completer<void>();
+
+  @override
+  Future<void> deleteConcert(int concertId) async {
+    requests++;
+    await response.future;
+    await super.deleteConcert(concertId);
+  }
 }
 
 /// 상세 조회를 실패시키거나 다시 성공시킨다.
@@ -82,8 +104,11 @@ Future<_Callbacks> _open(
   WidgetTester tester, {
   FakeConcertEditRepository? repository,
   PhotoPicker? picker,
+  Future<ConcertVenue?> Function()? searchVenue,
+  UploadRepository? uploads,
   ConcertRepository? details,
   ConcertEditRepository? edits,
+  FakeConcertManagementRepository? management,
   double width = 375,
   int concertId = 12,
 }) async {
@@ -93,13 +118,23 @@ Future<_Callbacks> _open(
     ..physicalSize = Size(width, 1800);
   addTearDown(tester.view.reset);
   final fake = repository ?? FakeConcertEditRepository();
+  final commands =
+      management ??
+      FakeConcertManagementRepository(
+        details ?? fake,
+        FakeConcertParticipantsRepository(),
+      );
+  addTearDown(commands.endSession);
   final callbacks = _Callbacks();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         if (picker != null)
           concertPosterPickerProvider.overrideWithValue(picker),
+        if (uploads != null)
+          concertPosterUploadRepositoryProvider.overrideWithValue(uploads),
         concertRepositoryProvider.overrideWithValue(details ?? fake),
+        concertManagementRepositoryProvider.overrideWithValue(commands),
         concertEditRepositoryProvider.overrideWithValue(edits ?? fake),
         concertEditTodayProvider.overrideWithValue(
           () => DateTime(2026, 11, 28),
@@ -112,6 +147,8 @@ Future<_Callbacks> _open(
           concertId: concertId,
           onClose: () => callbacks.closed++,
           onSaved: () => callbacks.saved++,
+          onSearchVenue: searchVenue,
+          onDeleted: () => callbacks.deleted++,
         ),
       ),
     ),
@@ -168,25 +205,44 @@ Future<void> _saveTitle(
 }
 
 void main() {
-  testWidgets('앨범 미리보기만으로 저장하지 않고 다른 정보 수정 시 기존 포스터 URL을 유지한다', (tester) async {
+  testWidgets('장소 검색을 취소하면 기존 값이 유지되고 선택하면 이름과 전체 주소가 함께 바뀐다', (tester) async {
+    ConcertVenue? result;
+    await _open(tester, searchVenue: () async => result);
+    final search = find.byKey(const ValueKey('concertEdit_venueSearch'));
+    final originalName = _text(tester, 'place').controller!.text;
+    final originalAddress = _text(tester, 'address').controller!.text;
+    await tester.ensureVisible(search);
+    await tester.tap(search);
+    await tester.pumpAndSettle();
+    expect(_text(tester, 'place').controller!.text, originalName);
+    expect(_text(tester, 'address').controller!.text, originalAddress);
+    result = const ConcertVenue(name: '선택한 공연장', address: '테스트로 7 2층');
+    await tester.tap(search);
+    await tester.pumpAndSettle();
+    expect(_text(tester, 'place').controller!.text, result.name);
+    expect(_text(tester, 'address').controller!.text, result.address);
+    expect(_save(tester).onPressed, isNotNull);
+  });
+
+  testWidgets('포스터만 교체해도 나가기 확인을 거치며 저장을 확정한 뒤 새 URL을 보낸다', (tester) async {
     const original = 'https://images.example/existing.png';
     final picker = TestPosterAlbum();
-    final localImage = picker.preview;
+    final uploads = TestPosterUploads();
     cachePosterImage(const NetworkImage(original));
-    cachePosterImage(localImage);
+    cachePosterImage(picker.preview);
     final adapter = ConcertHttpAdapter((request) => concertResponse({}));
     final dio = Dio(BaseOptions(baseUrl: 'https://concert.test'))
       ..httpClientAdapter = adapter;
     addTearDown(() => dio.close(force: true));
-    await _open(
+    final callbacks = await _open(
       tester,
       picker: picker,
+      uploads: uploads,
       repository: FakeConcertEditRepository(
         concerts: [_sample.copyWith(posterImageUrl: original)],
       ),
       edits: RemoteConcertEditRepository(ConcertEditService(dio)),
     );
-
     final poster = find.byType(ImageInput);
     expect(
       tester.widget<ImageInput>(poster).image,
@@ -196,13 +252,106 @@ void main() {
       find.descendant(of: poster, matching: find.byType(InkWell)).first,
     );
     await tester.pumpAndSettle();
-    expect(tester.widget<ImageInput>(poster).image, localImage);
-    expect(_save(tester).onPressed, isNull);
-    expect(adapter.requests, isEmpty);
+    expect(tester.widget<ImageInput>(poster).image, picker.preview);
+    expect(_save(tester).onPressed, isNotNull);
 
-    await _saveTitle(tester, '공연 정보 수정');
+    await tester.tap(find.byKey(const ValueKey('concertEdit_close')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ShowConfirmPopup), findsOneWidget);
+    await tester.tap(_popupButtons().first);
+    await tester.pumpAndSettle();
+    expect(callbacks.closed, 0);
+
+    await tester.tap(find.byKey(const ValueKey('concertEdit_save')));
+    await tester.pumpAndSettle();
+    final popup = tester.widget<ShowConfirmPopup>(
+      find.byType(ShowConfirmPopup),
+    );
+    expect(popup.details, hasLength(1));
+    expect(uploads.uploaded, isEmpty);
+    expect(adapter.requests, isEmpty);
+    await tester.tap(_popupButtons().last);
+    await tester.pumpAndSettle();
+    final photo = picker.selected;
+    expect(uploads.uploaded, [
+      (
+        UploadPurpose.concertPoster,
+        photo.path,
+        photo.sizeBytes,
+        photo.contentType,
+      ),
+    ]);
     expect(adapter.requests.single.method, 'PUT');
+    expect(
+      (adapter.bodies.single as Map)['posterImageUrl'],
+      TestPosterUploads.fileUrl,
+    );
+    expect(callbacks.saved, 1);
+  });
+
+  testWidgets('다른 항목만 고치면 포스터를 업로드하지 않고 기존 URL을 보낸다', (tester) async {
+    const original = 'https://images.example/existing.png';
+    final uploads = TestPosterUploads();
+    cachePosterImage(const NetworkImage(original));
+    final adapter = ConcertHttpAdapter((request) => concertResponse({}));
+    final dio = Dio(BaseOptions(baseUrl: 'https://concert.test'))
+      ..httpClientAdapter = adapter;
+    addTearDown(() => dio.close(force: true));
+    await _open(
+      tester,
+      uploads: uploads,
+      repository: FakeConcertEditRepository(
+        concerts: [_sample.copyWith(posterImageUrl: original)],
+      ),
+      edits: RemoteConcertEditRepository(ConcertEditService(dio)),
+    );
+    await _saveTitle(tester, '공연 정보 수정');
+    expect(uploads.uploaded, isEmpty);
     expect((adapter.bodies.single as Map)['posterImageUrl'], original);
+  });
+
+  testWidgets('주최 대표자는 수정 화면에서 삭제를 취소하거나 확정하고 응답을 기다리는 동안 저장할 수 없다', (
+    tester,
+  ) async {
+    final repository = FakeConcertEditRepository(
+      concerts: [
+        _sample.copyWith(
+          status: ConcertStatus.preparing,
+          myPermissions: const ConcertPermissions(
+            isHostLeader: true,
+            isTeamLeader: true,
+          ),
+        ),
+      ],
+    );
+    final commands = _PendingDelete(repository);
+    final callbacks = await _open(
+      tester,
+      repository: repository,
+      management: commands,
+    );
+    await tester.enterText(_field('title'), '저장하지 않은 제목');
+    await tester.pump();
+    final remove = find.byKey(const ValueKey('concert_delete'));
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(_popupButtons().first);
+    await tester.pumpAndSettle();
+    expect(commands.requests, 0);
+    expect(_save(tester).onPressed, isNotNull);
+
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(_popupButtons().last);
+    await tester.pump();
+    expect(commands.requests, 1);
+    expect(_save(tester).onPressed, isNull);
+    expect(tester.widget<AppButton>(remove).onPressed, isNull);
+    commands.response.complete();
+    await tester.pumpAndSettle();
+    expect(callbacks.deleted, 1);
+    expect(callbacks.saved, 0);
   });
 
   testWidgets('종료 공연 수정 화면으로 바로 들어와도 입력·저장 없이 이전 화면으로 돌아간다', (tester) async {
@@ -684,8 +833,9 @@ void main() {
     expect(_save(tester).onPressed, isNotNull);
   });
 
-  testWidgets('주최 대표자가 아니면 모집 팀 수를 바꿀 수 없다', (tester) async {
+  testWidgets('주최 대표자가 아니면 삭제를 표시하지 않고 모집 팀 수를 바꿀 수 없다', (tester) async {
     await _open(tester);
+    expect(find.byKey(const ValueKey('concert_delete')), findsNothing);
 
     expect(_stepperButtons(), findsNWidgets(2));
     expect(

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_chip.dart';
+import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/empty_view.dart';
@@ -95,10 +96,8 @@ class _Management extends ConsumerWidget {
                   AppLifecycleState.resumed) &&
           identical(vm, ref.read(provider.notifier));
       if (!currentVisit() ||
-          !identical(
-            state.asData?.value.list,
-            ref.read(provider).asData?.value.list,
-          )) {
+          state.asData?.value.resultKey !=
+              ref.read(provider).asData?.value.resultKey) {
         return;
       }
       try {
@@ -171,7 +170,6 @@ class _Roster extends StatefulWidget {
 
 class _RosterState extends State<_Roster> {
   late final _query = TextEditingController(text: widget.roster.keyword);
-  bool _editing = false;
 
   void _search(String text) {
     FocusScope.of(context).unfocus();
@@ -192,30 +190,12 @@ class _RosterState extends State<_Roster> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.x3,
       children: [
-        AppTextField(
-          key: const ValueKey('live_booking_search'),
-          controller: _query,
-          hintText: '입금자명 검색',
-          textInputAction: TextInputAction.search,
-          variant: AppTextFieldVariant.search,
-          onSubmitted: _search,
-          onChanged: (value) {
-            widget.vm.hidePhone();
-            final editing = value.trim() != roster.keyword;
-            if (_editing != editing) setState(() => _editing = editing);
-          },
-          suffix: IconButton(
-            key: const ValueKey('live_booking_search_submit'),
-            tooltip: '검색',
-            icon: const Icon(Icons.search),
-            onPressed: () => _search(_query.text),
-          ),
-        ),
-        if (!_editing) ...[
-          Wrap(
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
             spacing: AppSpacing.x2,
-            runSpacing: AppSpacing.x2,
             children: [
+              _BandFilter(roster: roster, onChanged: widget.vm.filterBand),
               for (final status in [null, ...LiveBookingStatus.values])
                 AppChip(
                   key: ValueKey('live_booking_filter_${status?.name ?? 'all'}'),
@@ -226,16 +206,93 @@ class _RosterState extends State<_Roster> {
                 ),
             ],
           ),
-          if (roster.list.bookings.isEmpty)
-            EmptyView.inline(
-              message: roster.keyword.isEmpty && roster.status == null
-                  ? '아직 신청한 관객이 없어요.'
-                  : '조건에 맞는 신청이 없어요.',
-            )
-          else
-            LiveBookingRows(roster: roster, vm: widget.vm, run: widget.run),
-        ],
+        ),
+        AppTextField(
+          key: const ValueKey('live_booking_search'),
+          controller: _query,
+          hintText: '입금자명·신청자명',
+          textInputAction: TextInputAction.search,
+          variant: AppTextFieldVariant.search,
+          onSubmitted: _search,
+          onChanged: widget.vm.search,
+          prefix: IconButton(
+            key: const ValueKey('live_booking_search_submit'),
+            tooltip: '검색',
+            icon: const AppIcon(AppIcons.search),
+            onPressed: () => _search(_query.text),
+          ),
+        ),
+        if (roster.visibleBookings.isEmpty)
+          EmptyView.inline(
+            message:
+                roster.keyword.isEmpty &&
+                    roster.status == null &&
+                    roster.band == null
+                ? '아직 신청한 관객이 없어요.'
+                : '조건에 맞는 신청이 없어요.',
+          )
+        else
+          LiveBookingRows(
+            key: ValueKey(roster.resultKey),
+            roster: roster,
+            vm: widget.vm,
+            run: widget.run,
+          ),
       ],
+    );
+  }
+}
+
+class _BandFilter extends StatelessWidget {
+  const _BandFilter({required this.roster, required this.onChanged});
+
+  final LiveBookingRoster roster;
+  final ValueChanged<LiveBookingBand?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = roster.band;
+    final width = MediaQuery.sizeOf(context).width;
+    Widget option(LiveBookingBand? band) {
+      final selected = band == null
+          ? active == null
+          : active != null && band.id == active.id;
+      return Semantics(
+        selected: selected,
+        child: MenuItemButton(
+          key: ValueKey(
+            'live_booking_band_${band == null ? 'all' : band.id ?? 'none'}',
+          ),
+          onPressed: () => onChanged(band),
+          trailingIcon: selected ? const AppIcon(AppIcons.check) : null,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width * 0.6),
+            child: Text(band?.label ?? '전체 팀'),
+          ),
+        ),
+      );
+    }
+
+    return MenuAnchor(
+      menuChildren: [
+        option(null),
+        for (final band in roster.bandOptions) option(band),
+      ],
+      builder: (context, controller, _) => ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: width * 0.5),
+        child: AppFilterChip(
+          key: const ValueKey('live_booking_band_picker'),
+          label: active?.label ?? '전체 팀',
+          selected: active != null,
+          onTap: () {
+            if (controller.isOpen) {
+              controller.close();
+            } else {
+              controller.open();
+            }
+          },
+        ),
+      ),
     );
   }
 }

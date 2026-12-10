@@ -60,6 +60,7 @@ class ConcertCreationRepository {
     HostBand band,
     ConcertDraft draft, {
     Future<void>? abandoned,
+    String? posterImageUrl,
   }) async {
     if (blockReasonFor(band) case final reason?) {
       throw ConcertCreationFailure(reason);
@@ -79,6 +80,7 @@ class ConcertCreationRepository {
       place: draft.venue?.name.trim(),
       address: address == null || address.isEmpty ? null : address,
       rentalFee: draft.rentalFee,
+      posterImageUrl: posterImageUrl,
     );
     final cancellation = Completer<void>();
     _inFlight[band.id] = cancellation;

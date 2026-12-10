@@ -17,11 +17,13 @@ class LiveEntryGuestSearch extends StatefulWidget {
     required this.state,
     required this.vm,
     required this.busy,
+    this.focusNode,
   });
 
   final LiveEntryState state;
   final LiveEntryViewModel vm;
   final bool busy;
+  final FocusNode? focusNode;
 
   @override
   State<LiveEntryGuestSearch> createState() => _LiveEntryGuestSearchState();
@@ -61,6 +63,7 @@ class _LiveEntryGuestSearchState extends State<LiveEntryGuestSearch> {
         Text('관객 찾기', style: style.title2Bold),
         AppTextField(
           controller: _queryController,
+          focusNode: widget.focusNode,
           hintText: '예매자 이름, 입금자명 또는 휴대폰 끝 4자리',
           enabled: !widget.busy,
           textInputAction: TextInputAction.search,

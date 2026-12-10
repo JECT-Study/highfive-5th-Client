@@ -69,7 +69,7 @@ Future<void> _pump(
   VoidCallback? onEdit,
   Widget Function(ConcertDetail concert)? feedTabBuilder,
   VoidCallback? onWriteFeedPost,
-  VoidCallback? onViewLineup,
+  Future<void> Function()? onViewLineup,
   Widget Function(ConcertDetail concert)? scheduleTabBuilder,
   VoidCallback? onAddSchedule,
 }) async {
@@ -180,7 +180,15 @@ void main() {
 
   testWidgets('공연 정보 탭에서 참여자가 라인업을 연다', (tester) async {
     var opened = 0;
-    await _pump(tester, onViewLineup: () => opened++);
+    final participants = _ControlledParticipantsRepository();
+    await _pump(
+      tester,
+      participants: participants,
+      onViewLineup: () async {
+        opened++;
+      },
+    );
+    expect(participants.calls, 1);
 
     final lineupButton = find.byKey(ConcertInfoTab.viewLineupKey);
     await tester.dragUntilVisible(
@@ -190,11 +198,15 @@ void main() {
     );
     await tester.tap(lineupButton);
     expect(opened, 1);
+    await tester.pump();
+    expect(participants.calls, 2);
 
     await _pump(
       tester,
       concerts: FakeConcertRepository(forbiddenConcertIds: {12}),
-      onViewLineup: () => opened++,
+      onViewLineup: () async {
+        opened++;
+      },
     );
     expect(lineupButton, findsNothing);
   });

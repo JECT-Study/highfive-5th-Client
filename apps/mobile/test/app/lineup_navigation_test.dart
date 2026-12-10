@@ -16,12 +16,15 @@ import 'package:highfive/features/auth/models/next_step.dart';
 import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 import 'package:highfive/features/auth/presentation/views/login_view.dart';
+import 'package:highfive/features/bands/data/repositories/band_profile_repository.dart';
+import 'package:highfive/features/bands/data/repositories/fake_band_profile_repository.dart';
 import 'package:highfive/features/home/presentation/views/home_view.dart';
 import 'package:highfive/features/lineup/data/repositories/fake_lineup_repository.dart';
 import 'package:highfive/features/lineup/data/repositories/lineup_repository.dart';
 import 'package:highfive/features/lineup/presentation/views/lineup_view.dart';
 import 'package:highfive/features/lineup/presentation/views/setlist_view.dart';
 import 'package:highfive/features/lineup/presentation/widgets/lineup_slot_settings.dart';
+import 'package:highfive/features/lineup/presentation/widgets/setlist_band_card.dart';
 import 'package:highfive/features/lineup/presentation/widgets/song_add_sheet.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 
@@ -45,12 +48,15 @@ Future<ProviderContainer> _start(
   WidgetTester tester, {
   Future<Session?>? restored,
   TargetPlatform? platform,
+  List<int> concertIds = const [1, 2],
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  getIt.registerFactory<LineupRepository>(FakeLineupRepository.new);
+  getIt.registerFactory<LineupRepository>(
+    () => FakeLineupRepository(concertIds: concertIds),
+  );
   registerLineupConcertFixture();
   addTearDown(() => getIt.reset());
   await tester.pumpWidget(
@@ -86,6 +92,23 @@ Future<ProviderContainer> _start(
 }
 
 void main() {
+  testWidgets('셋리스트에서 같은 공연의 선택한 밴드 프로필을 열고 돌아온다', (tester) async {
+    final container = await _start(tester, concertIds: const [12]);
+    getIt.registerSingleton<BandProfileRepository>(FakeBandProfileRepository());
+    final router = container.read(routerProvider);
+    final setlist = AppRoutes.showSetlistOf('12', '3');
+    router.go(setlist);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(SetlistBandCard.profileKey));
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, AppRoutes.showBandOf('12', '3'));
+    await tester.tap(find.byTooltip('닫기'));
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, setlist);
+    expect(find.byKey(SetlistBandCard.profileKey), findsOneWidget);
+  });
+
   for (final path in [
     AppRoutes.showLineupOf(1),
     AppRoutes.showSetlistOf('1', '3'),

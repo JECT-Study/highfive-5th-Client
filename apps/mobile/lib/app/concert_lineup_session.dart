@@ -3,11 +3,17 @@ import '../features/lineup/data/repositories/lineup_repository.dart';
 import '../features/lineup/data/repositories/network_lineup_repository.dart';
 import '../features/lineup/data/services/lineup_service.dart';
 import '../features/lineup/models/lineup.dart';
-import '../features/performances/data/repositories/fake_concert_management_repository.dart';
+import '../features/performances/data/repositories/session_concert_management_repository.dart';
 
 /// 공연의 상세·참여 밴드와 라인업이 같은 세션의 숨김 상태를 읽는다.
-class ConcertLineupSession extends FakeConcertManagementRepository {
-  ConcertLineupSession(super.details, super.participantReads, this._service);
+class ConcertLineupSession extends SessionConcertManagementRepository {
+  ConcertLineupSession(
+    super.details,
+    super.participantReads,
+    this._service,
+    super.managementService, {
+    super.localConcertId,
+  });
 
   final LineupService _service;
   late final _remote = _SessionLineupRepository(_service, this);
@@ -40,7 +46,13 @@ class ConcertLineupSession extends FakeConcertManagementRepository {
     // 새 조회가 시작되면 이전 권한을 버린다. 늦은 응답은 자기 집합만 채운다.
     final ids = <int>{};
     _serverBands[concertId] = ids;
-    final result = await fetch(concertId);
+    // 이 요청의 집합을 유지해야 더 늦게 시작한 조회의 편집 권한을 덮어쓰지 않는다.
+    late Lineup result;
+    late int version;
+    do {
+      version = readVersion(concertId);
+      result = await fetch(concertId);
+    } while (needsFreshRead(concertId, version));
     final teams = result.teams;
     final visible = visibleTeams(concertId, teams, (team) => team.band.bandId);
     ids.addAll(teams.map((team) => team.band.bandId));

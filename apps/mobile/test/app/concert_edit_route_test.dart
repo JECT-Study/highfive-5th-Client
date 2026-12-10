@@ -16,6 +16,8 @@ import 'package:highfive/features/performances/data/repositories/fake_concert_ed
 import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
+import 'package:highfive/features/performances/models/concert_detail.dart';
+import 'package:highfive/features/performances/models/concert_status.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_detail_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_edit_providers.dart';
 import 'package:highfive/features/performances/presentation/views/concert_edit_view.dart';
@@ -119,6 +121,50 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('concertEdit_loadAction')));
     await tester.pumpAndSettle();
     expect(find.byType(HomeView), findsOneWidget);
+  });
+
+  testWidgets('공연 상세에서 연 수정 화면에서 삭제하면 상세를 닫고 홈으로 돌아간다', (tester) async {
+    final repository = FakeConcertEditRepository(
+      concerts: [
+        FakeConcertRepository.sample.copyWith(
+          status: ConcertStatus.preparing,
+          myPermissions: const ConcertPermissions(
+            isHostLeader: true,
+            isTeamLeader: true,
+          ),
+        ),
+      ],
+    );
+    final container = await _start(tester, repository);
+    final router = container.read(routerProvider);
+    router.push<void>(AppRoutes.showOf('12'));
+    await tester.pumpAndSettle();
+    router.push<void>(AppRoutes.showEditOf('12'));
+    await tester.pumpAndSettle();
+    final remove = find.byKey(const ValueKey('concert_delete'));
+    await tester.scrollUntilVisible(
+      remove,
+      400,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('concertEdit_scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(ShowConfirmPopup),
+            matching: find.byType(AppButton),
+          )
+          .last,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeView), findsOneWidget);
+    expect(router.state.uri.path, AppRoutes.home);
   });
 
   testWidgets('저장 뒤 true를 돌려받고 공용 상세가 갱신된다', (tester) async {

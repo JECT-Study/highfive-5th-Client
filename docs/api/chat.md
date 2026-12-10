@@ -240,3 +240,5 @@ client.activate();
 4. Figma 나가기 확인창은 합류 전 문의 종료를 안내한다. 현재 `POST /leave`는 해당 사용자의 목록에서만 방을 숨긴다. 문의 종료를 적용하려면 서버가 종료 상태와 쓰기·수락 가능 여부를 반환하고 양쪽에 반영해야 한다.
 
 [문의방 더보기](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2216-138226) · [공연방 메뉴](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2543-31165) · [나가기 확인창](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2216-138263)
+
+실제 공고에 연결된 문의방은 공고 상세에서 공연 날짜·지역·장소를 읽어 공고 바로가기에 표시한다. 공고를 조회할 수 없어도 기존 대화와 발신 권한은 유지한다.

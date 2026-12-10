@@ -65,6 +65,18 @@ ConcertSchedule _schedule(String title, ScheduleTime time) => ConcertSchedule(
   startTime: time,
 );
 
+LiveBooking _booking(int id, int quantity) => LiveBooking(
+  bookingId: id,
+  name: '신청자',
+  phoneLast4: '1234',
+  status: LiveBookingStatus.paymentPending,
+  quantity: quantity,
+  depositorName: '입금자',
+  amount: 0,
+  payType: LiveBookingPayType.online,
+  appliedAt: _now,
+);
+
 /// 예상한 GET만 구현한다. 다른 조회나 쓰기는 테스트에서 실패한다.
 class _Reads
     implements
@@ -80,6 +92,7 @@ class _Reads
   Object? ticketFailure;
   Object? bookingFailure;
   Object? scheduleFailure;
+  final pendingBookings = [_booking(1, 2), _booking(2, 3)];
   final counts = {
     LiveBookingStatus.paymentPending: 2,
     LiveBookingStatus.paid: 3,
@@ -109,7 +122,7 @@ class _Reads
       counts: counts,
       canManagePayment: false,
       canViewPhone: false,
-      bookings: const [],
+      bookings: pendingBookings,
     );
   }
 
@@ -275,11 +288,21 @@ void main() {
     container.listen(provider, (_, next) {
       if (!next.isLoading && !ready.isCompleted) ready.complete(next);
     });
-    final result = base.withDayEntry(await ready.future);
-    expect(reads.calls, ['ticket/78', 'entry/78']);
+    final pendingProvider = liveHomePendingQuantityProvider(_concert.concertId);
+    final loaded = Completer<AsyncValue<int>>();
+    container.listen(pendingProvider, (_, next) {
+      if (!next.isLoading && !loaded.isCompleted) loaded.complete(next);
+    });
+    final result = base.withDayEntry(await ready.future, await loaded.future);
+    expect(
+      reads.calls,
+      containsAll(['ticket/78', 'entry/78', 'bookings/78/PAYMENT_PENDING']),
+    );
     expect(result.type, HomeShowCardType.dDay);
     expect(result.statusLabel, contains('마감'));
-    expect(result.stats.map((value) => value.value), ['4명', '17명']);
+    expect(result.stats.first, (label: '입장 예정', value: '13명'));
+    expect(result.stats[1], (label: '입금 대기', value: '5명'));
+    expect(result.stats.last, (label: '입장 완료', value: '4명'));
     expect(result.canOpenEntry, isTrue);
   });
   testWidgets('30초마다 입장만 읽고 늦은 응답을 기다리는 동안 중복 요청과 로딩 전환을 막는다', (tester) async {
@@ -303,14 +326,20 @@ void main() {
       ),
     );
     await tester.pump();
-    final exceeded = base.withDayEntry(container.read(provider));
+    final exceeded = base.withDayEntry(
+      container.read(provider),
+      const AsyncData(5),
+    );
     expect(exceeded.exceededSalesLimit, 12);
     expect(exceeded.notice, isNull);
     reads.pendingStatus = null;
     await tester.pump(const Duration(seconds: 30));
-    final recovered = base.withDayEntry(container.read(provider));
+    final recovered = base.withDayEntry(
+      container.read(provider),
+      const AsyncData(5),
+    );
     expect(recovered.exceededSalesLimit, isNull);
-    expect(recovered.stats.first.value, '4명');
+    expect(recovered.stats.first.value, '13명');
     subscription.close();
     container.dispose();
     await tester.pump();
@@ -323,14 +352,20 @@ void main() {
     await tester.pump();
     reads.entryFailure = const NetworkException();
     await tester.pump(const Duration(seconds: 30));
-    final temporary = base.withDayEntry(container.read(provider));
-    expect(temporary.stats, isEmpty);
+    final temporary = base.withDayEntry(
+      container.read(provider),
+      const AsyncData(5),
+    );
+    expect(temporary.stats.map((stat) => stat.value), ['미확인', '5명', '미확인']);
     expect(temporary.canOpenEntry, isFalse);
     expect(temporary.canOpenTickets, isTrue);
     expect(temporary.notice, isNotNull);
     reads.entryFailure = const ApiException(statusCode: 403, code: 'AUTH_005');
     await tester.pump(const Duration(seconds: 30));
-    final denied = base.withDayEntry(container.read(provider));
+    final denied = base.withDayEntry(
+      container.read(provider),
+      const AsyncData(5),
+    );
     expect(denied.accessLost, isTrue);
     expect(denied.canOpenTickets, isFalse);
     expect(denied.stats, isEmpty);
@@ -339,6 +374,59 @@ void main() {
     subscription.close();
     container.dispose();
     await tester.pump();
+  });
+  for (final (quantities, count, expected) in [
+    (<int>[], 0, '0명'),
+    (<int>[], 1, '미확인'),
+    ([0], 1, '미확인'),
+    ([2, 4], 2, '6명'),
+  ]) {
+    testWidgets(
+      '대기 신청 ${quantities.length}건, 수량 $quantities, 서버 $count건을 검증한다',
+      (tester) async {
+        reads.page = _page(TicketSalesStatus.open);
+        reads.counts[LiveBookingStatus.paymentPending] = count;
+        reads.pendingBookings
+          ..clear()
+          ..addAll([
+            for (var i = 0; i < quantities.length; i++)
+              _booking(i + 1, quantities[i]),
+          ]);
+        final base = await read(_concert.copyWith(performDate: '2026-12-08'));
+        final provider = liveHomePendingQuantityProvider(_concert.concertId);
+        final subscription = container.listen(provider, (_, _) {});
+        await tester.pump();
+        final operations = base.withDayEntry(
+          container.read(liveHomeDayEntryProvider(_concert.concertId)),
+          container.read(provider),
+        );
+        expect(operations.stats[1].value, expected);
+        expect(operations.canOpenEntry, isTrue);
+        expect(operations.notice != null, expected == '미확인');
+        subscription.close();
+        container.dispose();
+        await tester.pump();
+      },
+    );
+  }
+
+  test('입장 완료가 확인 인원보다 큰 응답은 예정 인원만 미확인으로 표시한다', () async {
+    reads.page = _page(TicketSalesStatus.open);
+    final base = await read(_concert.copyWith(performDate: '2026-12-08'));
+    final operations = base.withDayEntry(
+      const AsyncData(
+        LiveEntryStatus(
+          confirmedCount: 2,
+          enteredCount: 3,
+          salesLimit: 10,
+          overLimit: false,
+        ),
+      ),
+      const AsyncData(0),
+    );
+    expect(operations.stats.map((stat) => stat.value), ['미확인', '0명', '3명']);
+    expect(operations.canOpenEntry, isTrue);
+    expect(operations.notice, isNotNull);
   });
   test('참여 권한을 잃으면 먼저 성공한 조회의 동작·수치도 노출하지 않는다', () async {
     reads.page = _page(TicketSalesStatus.open);

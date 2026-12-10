@@ -32,6 +32,8 @@ class SetlistView extends ConsumerStatefulWidget {
     required this.bandId,
     this.onExit,
     this.canPopRoute = false,
+    this.editOnOpen = false,
+    this.onOpenBandProfile,
   });
 
   final int concertId;
@@ -40,6 +42,10 @@ class SetlistView extends ConsumerStatefulWidget {
 
   /// 시트용 내부 Navigator 바깥에 이전 페이지가 있는지 라우터가 알려 준다.
   final bool canPopRoute;
+
+  /// 순서 설정이 현재 팀의 편집 권한을 조회한 뒤 여는 편집 전용 화면.
+  final bool editOnOpen;
+  final VoidCallback? onOpenBandProfile;
 
   static const backKey = ValueKey('setlist_back');
   static const editKey = ValueKey('setlist_edit');
@@ -78,6 +84,21 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
 
   bool get _saving => ref.read(setlistWriteProvider(_key)).isSaving;
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.editOnOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final state = ref.read(setlistProvider(_key));
+        final setlist = state.asData?.value;
+        if (setlist != null && !state.isLoading && !state.hasError) {
+          _startEditing(setlist, openSongSheet: setlist.songs.isEmpty);
+        }
+      });
+    }
+  }
+
   _DraftSong _draftOf(LineupSong song) => _DraftSong(_nextDraftId++, song);
 
   void _startEditing(BandSetlist setlist, {bool openSongSheet = false}) {
@@ -86,10 +107,14 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
     if (openSongSheet) _openSongSheet();
   }
 
-  /// 편집 취소: 초안을 버리고 서버 목록으로 돌아간다. 저장 중에는 결과를 기다린다.
-  void _cancelEditing() {
+  /// 초안을 닫고 편집을 시작한 화면으로 돌아간다. 저장 중에는 결과를 기다린다.
+  void _finishEditing() {
     if (_saving) return;
-    setState(() => _draft = null);
+    if (widget.editOnOpen) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _draft = null);
+    }
   }
 
   void _removeSong(int index) {
@@ -140,10 +165,7 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
     final saved = await ref.read(setlistProvider(_key).notifier).save([
       for (final entry in draft) entry.song,
     ]);
-    if (!mounted) return;
-    if (saved && _draft != null) {
-      setState(() => _draft = null);
-    }
+    if (mounted && saved && _draft != null) _finishEditing();
   }
 
   @override
@@ -178,7 +200,7 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
             key: SetlistView.backKey,
             icon: const AppIcon(AppIcons.arrowBack),
             tooltip: '편집 취소',
-            onPressed: saving ? null : _cancelEditing,
+            onPressed: saving ? null : _finishEditing,
           )
         : widget.onExit != null || Navigator.of(context).canPop()
         ? AppIconButton(
@@ -218,7 +240,7 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (editing) {
-          _cancelEditing();
+          _finishEditing();
         } else {
           widget.onExit?.call();
         }
@@ -261,7 +283,10 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
             AppSpacing.x5,
           ),
           sliver: SliverToBoxAdapter(
-            child: SetlistBandCard(band: setlist.band),
+            child: SetlistBandCard(
+              band: setlist.band,
+              onOpenProfile: saving ? null : widget.onOpenBandProfile,
+            ),
           ),
         ),
         const SliverToBoxAdapter(child: AppSectionDivider()),
@@ -277,7 +302,7 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
         else ...[
           SliverToBoxAdapter(
             child: _SongListHeader(
-              count: draft?.length ?? setlist.songs.length,
+              songs: draft?.map((entry) => entry.song) ?? setlist.songs,
             ),
           ),
           if (draft == null)
@@ -353,9 +378,9 @@ const _songRowPadding = EdgeInsets.symmetric(
 
 /// "곡 목록 · N곡" 줄 (Figma `List`의 첫 `Row`: 위 14, 아래 8, 양옆 20).
 class _SongListHeader extends StatelessWidget {
-  const _SongListHeader({required this.count});
+  const _SongListHeader({required this.songs});
 
-  final int count;
+  final Iterable<LineupSong> songs;
 
   @override
   Widget build(BuildContext context) {
@@ -379,7 +404,11 @@ class _SongListHeader extends StatelessWidget {
             ),
           ),
           Text(
-            '$count곡',
+            [
+              '${songs.length}곡',
+              if (setlistDurationSeconds(songs) case final int seconds)
+                '총 ${formatDuration(seconds)}',
+            ].join(' · '),
             key: SetlistView.songCountKey,
             style: textStyles.caption1Regular.copyWith(
               color: colors.labelNeutral,

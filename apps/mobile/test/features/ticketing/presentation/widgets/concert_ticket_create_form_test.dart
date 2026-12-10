@@ -27,6 +27,7 @@ Widget _app(
         concertTitle: '예시 공연명',
         concertPlace: '테스트 공연장',
         concert: const TicketPreviewConcert(
+          posterImageUrl: 'https://example.invalid/poster.jpg',
           address: '가상 공연장 주소',
           genres: ['인디'],
         ),
@@ -74,8 +75,8 @@ void main() {
     await tester.pumpWidget(_app(calls.add));
     await _tap(tester, 'next');
 
+    expect(_key('error_price'), findsNothing);
     for (final id in [
-      'price',
       'salesLimit',
       'bankName',
       'accountNumber',
@@ -180,14 +181,20 @@ void main() {
         },
       ),
     );
-    await _tap(tester, 'free');
+    await tester.pumpAndSettle();
+    expect(
+      find.image(const NetworkImage('https://example.invalid/poster.jpg')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('인디'), findsOneWidget);
+    expect(find.textContaining('달빛 합주단'), findsOneWidget);
     await _paymentFields(tester);
     await _tap(tester, 'next');
     await _enter(tester, 'intro', '여름밤 공연 소개');
     await _tap(tester, 'next');
     await _enter(tester, 'contactLink', 'https://example.invalid/contact');
     await _tap(tester, 'policy');
-    expect(lineupLoads, 0);
+    expect(lineupLoads, 1);
     await _tap(tester, 'next');
     expect(lineupLoads, 1);
     expect(_key('intro'), findsNothing);
@@ -207,6 +214,44 @@ void main() {
     expect(calls, isEmpty);
     await _tap(tester, 'previous');
     expect(_key('contactLink'), findsOneWidget);
+    await _tap(tester, 'next');
+    await _tap(tester, 'submit');
+    expect(calls.single.price, isNull);
+    expect(calls.single.accountNumber, '321-765');
+  });
+
+  testWidgets('출연 조회 실패 후 미리보기의 재조회 결과를 첫 단계에서도 유지한다', (tester) async {
+    var loads = 0;
+    const band = TicketPreviewBand(name: '소리 팀', setlistTotalCount: 0);
+    await tester.pumpWidget(
+      _app(
+        (_) {},
+        loadPreviewBands: () async {
+          if (++loads == 1) throw StateError('조회 실패');
+          return [band];
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_key('retryBands'), findsOneWidget);
+    await _paymentFields(tester);
+    await _tap(tester, 'next');
+    await _tap(tester, 'next');
+    await _enter(tester, 'contactLink', 'https://example.invalid');
+    await _tap(tester, 'policy');
+    await _tap(tester, 'next');
+    expect(loads, 1);
+    final retry = find.byKey(const ValueKey('ticketPreview_retryBands'));
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(find.textContaining(band.name), findsWidgets);
+    await _tap(tester, 'previous');
+    await _tap(tester, 'previous');
+    await _tap(tester, 'previous');
+    expect(find.textContaining(band.name), findsOneWidget);
+    expect(_key('retryBands'), findsNothing);
+    expect(loads, 2);
   });
 
   testWidgets('무료 미리보기는 입금 계좌를 숨기고, 최종 요청은 가격 없이 전송한다', (tester) async {

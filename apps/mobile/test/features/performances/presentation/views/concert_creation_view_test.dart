@@ -14,6 +14,7 @@ import 'package:highfive/features/performances/presentation/providers/concert_cr
 import 'package:highfive/features/performances/presentation/providers/concert_poster_picker_provider.dart';
 import 'package:highfive/features/performances/presentation/views/concert_creation_view.dart';
 import 'package:highfive/features/performances/presentation/widgets/perform_date_sheet.dart';
+import 'package:highfive/features/uploads/models/upload_purpose.dart';
 import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
@@ -37,6 +38,7 @@ class _FakeRepository extends ConcertCreationRepository {
   final Completer<int>? pending;
   final bands = <HostBand>[];
   final drafts = <ConcertDraft>[];
+  final posterUrls = <String?>[];
 
   @override
   ConcertCreationFailureReason? blockReasonFor(HostBand band) => blockReason;
@@ -46,9 +48,11 @@ class _FakeRepository extends ConcertCreationRepository {
     HostBand band,
     ConcertDraft draft, {
     Future<void>? abandoned,
+    String? posterImageUrl,
   }) async {
     bands.add(band);
     drafts.add(draft);
+    posterUrls.add(posterImageUrl);
     if (error case final error?) throw error;
     return pending?.future ?? 12;
   }
@@ -67,6 +71,8 @@ Future<void> _open(
   WidgetTester tester,
   _FakeRepository repository, {
   PhotoPicker? picker,
+  TestPosterUploads? uploads,
+  HostBand hostBand = _band,
   ValueChanged<int>? onCreated,
   Future<ConcertVenue?> Function()? onSearchVenue,
   VoidCallback? onClose,
@@ -78,6 +84,8 @@ Future<void> _open(
       overrides: [
         if (picker != null)
           concertPosterPickerProvider.overrideWithValue(picker),
+        if (uploads != null)
+          concertPosterUploadRepositoryProvider.overrideWithValue(uploads),
         concertCreationRepositoryProvider.overrideWithValue(repository),
         concertTodayProvider.overrideWithValue(() => DateTime(2026, 11, 28)),
       ],
@@ -86,7 +94,7 @@ Future<void> _open(
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
           home: ConcertCreationView(
-            hostBand: _band,
+            hostBand: hostBand,
             onClose: onClose ?? () {},
             onCreated: onCreated ?? (_) {},
             onSearchVenue: onSearchVenue ?? () async => null,
@@ -523,11 +531,18 @@ void main() {
     expect(title.bottom, lessThanOrEqualTo(844));
   });
 
-  testWidgets('앨범에서 포스터를 골라도 공연 만들기를 누르기 전에는 생성하지 않는다', (tester) async {
+  testWidgets('앨범 선택 후 만들기를 눌러야 포스터를 올리고 반환된 주소로 생성한다', (tester) async {
     final picker = TestPosterAlbum();
+    final uploads = TestPosterUploads();
     final repository = _FakeRepository();
     cachePosterImage(picker.preview);
-    await _open(tester, repository, picker: picker);
+    await _open(
+      tester,
+      repository,
+      picker: picker,
+      uploads: uploads,
+      hostBand: const HostBand.authenticated(id: 3, name: '소음공장'),
+    );
     await _fillRequired(tester);
     final poster = find.byType(ImageInput);
     await _reveal(tester, poster);
@@ -536,10 +551,39 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.widget<ImageInput>(poster).image, picker.preview);
+    expect(uploads.uploaded, isEmpty);
     expect(repository.drafts, isEmpty);
 
     await _submit(tester);
+    final photo = picker.selected;
+    expect(uploads.uploaded, [
+      (
+        UploadPurpose.concertPoster,
+        photo.path,
+        photo.sizeBytes,
+        photo.contentType,
+      ),
+    ]);
     expect(repository.drafts.single.title, '겨울 합동공연');
+    expect(repository.posterUrls, [TestPosterUploads.fileUrl]);
+  });
+
+  testWidgets('개발용 주최 밴드는 포스터를 선택해도 서버 업로드 없이 생성한다', (tester) async {
+    final picker = TestPosterAlbum();
+    final uploads = TestPosterUploads();
+    final repository = _FakeRepository();
+    cachePosterImage(picker.preview);
+    await _open(tester, repository, picker: picker, uploads: uploads);
+    await _fillRequired(tester);
+    final poster = find.byType(ImageInput);
+    await _reveal(tester, poster);
+    await tester.tap(
+      find.descendant(of: poster, matching: find.byType(InkWell)).first,
+    );
+    await tester.pumpAndSettle();
+    await _submit(tester);
+    expect(uploads.uploaded, isEmpty);
+    expect(repository.posterUrls, [null]);
   });
 
   testWidgets('좁은 폭(320)에서도 넘치지 않고 끝까지 내려간다', (tester) async {

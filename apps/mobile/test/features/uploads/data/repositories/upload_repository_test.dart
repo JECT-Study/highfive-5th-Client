@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/error/app_exception.dart';
+import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/features/uploads/data/dto/upload_url_dto.dart';
 import 'package:highfive/features/uploads/data/repositories/upload_repository.dart';
 import 'package:highfive/features/uploads/data/services/upload_service.dart';
@@ -9,7 +10,15 @@ import 'package:highfive/features/uploads/models/upload_purpose.dart';
 
 /// 서버·저장소 대신 정해진 결과를 돌려주고 받은 값을 기록한다.
 class _FakeUploadService extends UploadService {
-  _FakeUploadService({this.requestError, this.putError}) : super(Dio(), Dio());
+  _FakeUploadService({
+    this.requestError,
+    this.putError,
+    this.onIssue,
+    this.onPut,
+  }) : super(Dio(), Dio());
+
+  final void Function()? onIssue;
+  final void Function()? onPut;
 
   final AppException? requestError;
   final AppException? putError;
@@ -22,6 +31,7 @@ class _FakeUploadService extends UploadService {
     UploadUrlRequestDto request,
   ) async {
     this.request = request;
+    onIssue?.call();
     if (requestError case final error?) throw error;
     return const UploadUrlResponseDto(
       uploadUrl: 'https://bucket.test/a.jpg?sig',
@@ -38,6 +48,7 @@ class _FakeUploadService extends UploadService {
     required String contentType,
   }) async {
     putUrl = uploadUrl;
+    onPut?.call();
     putContentType = contentType;
     if (putError case final error?) throw error;
   }
@@ -66,7 +77,7 @@ void main() {
     expect(fileUrl, 'https://cdn.test/a.jpg');
   });
 
-  test('밴드 대표 사진·밴드 사진은 각자의 용도로 주소를 받는다', () {
+  test('밴드 대표 사진·밴드 사진·공연 포스터는 각자의 용도로 주소를 받는다', () {
     expect(
       UploadUrlRequestDto.purposeOf(UploadPurpose.bandProfile),
       'BAND_PROFILE',
@@ -74,6 +85,10 @@ void main() {
     expect(
       UploadUrlRequestDto.purposeOf(UploadPurpose.bandPhoto),
       'BAND_PHOTO',
+    );
+    expect(
+      UploadUrlRequestDto.purposeOf(UploadPurpose.concertPoster),
+      'CONCERT_POSTER',
     );
   });
 
@@ -106,6 +121,23 @@ void main() {
       );
     }
   });
+
+  for (final afterPut in [false, true]) {
+    test('계정이 바뀌면 이전 사진의 ${afterPut ? '완료 URL' : '저장소 전송'}을 버린다', () async {
+      var generation = 1;
+      void switchAccount() => generation++;
+      final service = _FakeUploadService(
+        onIssue: afterPut ? null : switchAccount,
+        onPut: afterPut ? switchAccount : null,
+      );
+      final repository = UploadRepository(
+        service,
+        session: SessionExpiry(currentGeneration: () => generation),
+      );
+      await expectLater(_upload(repository), throwsA(isA<UploadFailure>()));
+      expect(service.putUrl != null, afterPut);
+    });
+  }
 
   test('주소 발급이 실패하면 업로드하지 않는다', () async {
     final service = _FakeUploadService(requestError: const NetworkException());

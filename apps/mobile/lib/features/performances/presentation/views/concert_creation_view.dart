@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/sdk/photo_picker.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
@@ -82,6 +83,7 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
   int _recruitTeamCount = ConcertDraft.minRecruitTeamCount;
   DateTime? _performDate;
   ConcertVenue? _venue;
+  PickedPhoto? _poster;
   bool _pickingVenue = false;
 
   // Figma: 처음에는 전체 대관비 "아직 미정이에요"가 체크돼 있다.
@@ -122,6 +124,7 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
           rentalFeeUndecided: _rentalFeeUndecided,
           rentalFeeText: _rentalFee.text,
         ),
+        poster: _poster,
       );
 
   Future<void> _pickVenue() async {
@@ -208,6 +211,10 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
       ConcertCreationFailureReason.forbidden => (
         '공연을 만들 수 없어요',
         '밴드 대표자만 공연을 만들 수 있어요.',
+      ),
+      ConcertCreationFailureReason.posterUpload => (
+        '포스터를 올리지 못했어요',
+        '연결 상태를 확인하고 다시 시도하거나 다른 사진을 선택해 주세요.',
       ),
       ConcertCreationFailureReason.network => (
         '공연을 만들지 못했어요',
@@ -466,7 +473,14 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
               ),
               const AppSectionDivider(),
               group('선택 정보', top: AppSpacing.x6),
-              item(ConcertPosterInput(enabled: editable)),
+              item(
+                ConcertPosterInput(
+                  enabled: editable,
+                  previewOnly: widget.hostBand.isFixture,
+                  photo: _poster,
+                  onSelected: (photo) => setState(() => _poster = photo),
+                ),
+              ),
               item(
                 field: ConcertDraftField.venue,
                 _UndecidedSection(

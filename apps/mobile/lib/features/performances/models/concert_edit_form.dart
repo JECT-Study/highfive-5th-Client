@@ -62,7 +62,7 @@ DateTime concertBusinessDate(DateTime instant) {
 
 /// 수정 화면에 입력 중인 값. 상세 하나로 만들고 화면이 값을 바꾼다.
 ///
-/// 손대지 않은 항목과 화면에 없는 값(지역·포스터)은 상세의 문자열을 그대로 보낸다.
+/// 손대지 않은 항목은 상세 값을 보존한다. 포스터를 선택하면 저장 직전 업로드한 URL로 교체한다.
 /// 검증은 서버 규칙(명세 1.3)을 미리 알리는 용도이고 최종 판단은 서버가 한다.
 class ConcertEditForm {
   ConcertEditForm(this.source)

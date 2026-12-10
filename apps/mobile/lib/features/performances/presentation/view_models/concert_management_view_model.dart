@@ -20,6 +20,7 @@ final concertManagementViewModelProvider =
       dependencies: [
         concertDetailProvider,
         concertManagementRepositoryProvider,
+        concertLineupRefreshProvider,
         concertParticipantsProvider,
         myConcertsViewModelProvider,
       ],
@@ -44,7 +45,7 @@ class ConcertManagementState {
 }
 
 /// 버튼 노출과 별개로 명령에서도 권한·주최 팀·판매 상태·중복 호출을 막는다.
-/// 최종 판단은 Repository(배포 후 서버)가 한다.
+/// 실공연의 쓰기 허용 여부는 서버 응답으로 확정한다.
 class ConcertManagementViewModel extends Notifier<ConcertManagementState> {
   ConcertManagementViewModel(this.concertId);
 
@@ -97,7 +98,10 @@ class ConcertManagementViewModel extends Notifier<ConcertManagementState> {
         ? ConcertManagementFailure.forbidden
         : bandId != null && bandId == detail.hostBandId
         ? ConcertManagementFailure.hostBand
-        : bandId == null && !access.canDelete
+        : bandId == null &&
+              !access.canDelete(
+                allowPreviewStatus: repository.usesLocalManagement(concertId),
+              )
         ? detail.status == ConcertStatus.unknown
               ? ConcertManagementFailure.unknownStatus
               : ConcertManagementFailure.sellingStarted
@@ -133,8 +137,8 @@ class ConcertManagementViewModel extends Notifier<ConcertManagementState> {
       );
       ref.invalidate(concertDetailProvider(concertId));
       ref.invalidate(concertParticipantsProvider(concertId));
-      // 상세를 먼저 닫아 복귀 시 재조회가 끝났더라도, 늦은 삭제 성공을 목록에 반영한다.
-      if (bandId == null) ref.invalidate(myConcertsViewModelProvider);
+      ref.invalidate(myConcertsViewModelProvider);
+      ref.read(concertLineupRefreshProvider)(concertId, bandId);
     } on Exception catch (error) {
       if (!ref.mounted || !repository.active) return;
       final failure = switch (error) {
@@ -158,16 +162,25 @@ class ConcertManagementViewModel extends Notifier<ConcertManagementState> {
             ? Set.unmodifiable({...removed, ?bandId})
             : removed,
       );
-      if (failure == ConcertManagementFailure.concertNotFound ||
-          failure == ConcertManagementFailure.forbidden) {
-        ref.invalidate(concertDetailProvider(concertId), asReload: true);
-      } else if (failure == ConcertManagementFailure.sellingStarted ||
-          failure == ConcertManagementFailure.unknownStatus) {
-        ref.invalidate(concertDetailProvider(concertId));
-      }
-      if (failure == ConcertManagementFailure.bandNotParticipating) {
-        ref.invalidate(concertParticipantsProvider(concertId));
-        ref.invalidate(concertDetailProvider(concertId));
+      switch (failure) {
+        case ConcertManagementFailure.concertNotFound ||
+            ConcertManagementFailure.forbidden ||
+            ConcertManagementFailure.network ||
+            ConcertManagementFailure.unknown ||
+            ConcertManagementFailure.bandNotParticipating:
+          // 응답이 끊겨 이미 반영됐을 수도 있다. 재시도 전 서버 상태를 읽는다.
+          ref.invalidate(
+            concertDetailProvider(concertId),
+            asReload: failure != ConcertManagementFailure.bandNotParticipating,
+          );
+          ref.invalidate(concertParticipantsProvider(concertId));
+          ref.invalidate(myConcertsViewModelProvider);
+          ref.read(concertLineupRefreshProvider)(concertId, bandId);
+        case ConcertManagementFailure.sellingStarted ||
+            ConcertManagementFailure.unknownStatus:
+          ref.invalidate(concertDetailProvider(concertId));
+        case ConcertManagementFailure.hostBand:
+          ref.invalidate(concertParticipantsProvider(concertId));
       }
     }
   }

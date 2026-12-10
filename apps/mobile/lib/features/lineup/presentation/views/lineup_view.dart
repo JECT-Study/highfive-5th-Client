@@ -14,6 +14,7 @@ import '../view_models/lineup_view_models.dart';
 import '../widgets/lineup_feedback.dart';
 import '../widgets/lineup_formats.dart';
 import '../widgets/lineup_slot_settings.dart';
+import 'setlist_view.dart';
 
 /// 공연 라인업 (Figma 정보 탭 라인업 블록 `2220:137235`, 화면 `3팀 모집, 1팀 들어온 상태` 2217:123232).
 ///
@@ -68,8 +69,20 @@ class _LineupViewState extends ConsumerState<LineupView> {
     final snapshot = List<LineupTeam>.of(teams);
     final selected = await Navigator.of(context).push<int>(
       MaterialPageRoute(
-        builder: (_) =>
-            LineupSlotSettings(teams: snapshot, targetIndex: target),
+        builder: (slotContext) => LineupSlotSettings(
+          concertId: widget.concertId,
+          teams: snapshot,
+          targetIndex: target,
+          onEditSetlist: (bandId) => Navigator.of(slotContext).push<void>(
+            MaterialPageRoute(
+              builder: (_) => SetlistView(
+                concertId: widget.concertId,
+                bandId: bandId,
+                editOnOpen: true,
+              ),
+            ),
+          ),
+        ),
       ),
     );
     _settingPosition = false;

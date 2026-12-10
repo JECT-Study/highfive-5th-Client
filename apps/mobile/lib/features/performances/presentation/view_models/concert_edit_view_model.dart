@@ -1,12 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/error/app_exception.dart';
+import '../../../../core/sdk/photo_picker.dart';
+import '../../data/repositories/concert_poster_upload.dart';
 import '../../models/concert_detail.dart';
 import '../../models/concert_edit_failure.dart';
 import '../../models/concert_status.dart';
 import '../../models/concert_update.dart';
 import '../providers/concert_detail_providers.dart';
 import '../providers/concert_edit_providers.dart';
+import '../providers/concert_poster_picker_provider.dart';
 
 enum ConcertEditStatus {
   /// 입력 중. 저장할 수 있다.
@@ -41,6 +44,8 @@ final concertEditProvider = NotifierProvider.autoDispose
       ConcertEditViewModel.new,
       dependencies: [
         concertEditRepositoryProvider,
+        concertPosterUploadRepositoryProvider,
+        concertPosterPreviewOnlyProvider,
         concertRepositoryProvider,
         concertDetailProvider,
       ],
@@ -51,20 +56,23 @@ class ConcertEditViewModel extends Notifier<ConcertEditState> {
 
   final int concertId;
   late ConcertUpdate _submitted;
+  late ConcertPosterUpload _posterUpload;
 
   @override
-  ConcertEditState build() => const ConcertEditState();
+  ConcertEditState build() {
+    _posterUpload = ConcertPosterUpload();
+    return const ConcertEditState();
+  }
 
   /// 공연 정보를 저장한다. 저장 중이거나 이미 저장했으면 다시 보내지 않는다.
   /// 성공하면 공용 상세를 다시 불러오게 한다 (쓰기를 한 쪽이 갱신 책임을 진다).
-  Future<void> save(ConcertUpdate update) async {
+  Future<void> save(ConcertUpdate update, {PickedPhoto? poster}) async {
     if (state.status == ConcertEditStatus.unconfirmed) {
       await recheck();
       return;
     }
     if (state.status != ConcertEditStatus.editing) return;
     final operation = ref;
-    _submitted = update;
     state = const ConcertEditState(status: ConcertEditStatus.saving);
     // 확인 팝업을 열어 둔 사이 공연이 종료될 수 있다. 조회에 실패해도 PUT은 보내지 않는다.
     final ConcertDetail latest;
@@ -85,14 +93,37 @@ class ConcertEditViewModel extends Notifier<ConcertEditState> {
       _fail(const ConcertEditFailure(ConcertEditFailureReason.ended));
       return;
     }
+    var submission = update;
+    if (poster != null &&
+        !operation.read(concertPosterPreviewOnlyProvider(concertId))) {
+      try {
+        final fileUrl = await _posterUpload.upload(
+          poster,
+          operation.read(concertPosterUploadRepositoryProvider),
+        );
+        if (!operation.mounted) return;
+        submission = update.copyWith(posterImageUrl: fileUrl);
+      } catch (error) {
+        if (operation.mounted) {
+          _fail(
+            ConcertEditFailure(
+              ConcertEditFailureReason.posterUpload,
+              cause: error,
+            ),
+          );
+        }
+        return;
+      }
+    }
+    _submitted = submission;
     try {
       await operation
           .read(concertEditRepositoryProvider)
-          .update(concertId, update);
+          .update(concertId, submission);
     } on ConcertEditFailure catch (failure) {
       if (!operation.mounted) return;
       if (failure.reason == ConcertEditFailureReason.unconfirmed) {
-        await _confirm(update, failure);
+        await _confirm(submission, failure);
       } else {
         _fail(failure);
       }

@@ -71,15 +71,18 @@ abstract final class AppRoutes {
 
   // 합동공연
   static const showNew = '/shows/new';
-  static const showNewPlaceSegment = 'place';
-  static const showNewPlace = '$showNew/$showNewPlaceSegment';
-  static const showNewPlaceConfirmSegment = 'confirm';
-  static const showNewPlaceConfirm =
-      '$showNewPlace/$showNewPlaceConfirmSegment';
+  static const venueSearchSegment = 'place';
+  static const showNewPlace = '$showNew/$venueSearchSegment';
+  static const venueConfirmSegment = 'confirm';
+  static const showNewPlaceConfirm = '$showNewPlace/$venueConfirmSegment';
   static const show = '/shows/:showId';
   static String showOf(String showId) => '/shows/$showId';
   static const showEdit = '/shows/:showId/edit';
   static String showEditOf(String showId) => '/shows/$showId/edit';
+  static String showEditPlaceOf(String showId) =>
+      '${showEditOf(showId)}/$venueSearchSegment';
+  static String venueConfirmOf(String searchPath) =>
+      '$searchPath/$venueConfirmSegment';
   // 공연 페이지에서 쓰는 모집 공고 (공연당 하나).
   static const showRecruitNew = '/shows/:showId/recruit/new';
   static String showRecruitNewOf(String showId) => '/shows/$showId/recruit/new';

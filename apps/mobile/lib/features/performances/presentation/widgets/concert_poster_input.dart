@@ -6,17 +6,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/sdk/photo_picker.dart';
 import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/show/image_input.dart';
+import '../../models/concert_poster_rules.dart';
 import '../providers/concert_poster_picker_provider.dart';
 
-/// 고른 포스터는 이 폼의 미리보기로만 사용한다.
+/// 유효하고 기기에서 열 수 있는 사진만 폼에 전달한다.
 class ConcertPosterInput extends ConsumerStatefulWidget {
   const ConcertPosterInput({
     super.key,
     this.existingUrl,
+    this.photo,
+    this.previewOnly = false,
+    required this.onSelected,
     required this.enabled,
   });
 
   final String? existingUrl;
+  final PickedPhoto? photo;
+  final bool previewOnly;
+  final ValueChanged<PickedPhoto> onSelected;
   final bool enabled;
 
   @override
@@ -24,7 +31,6 @@ class ConcertPosterInput extends ConsumerStatefulWidget {
 }
 
 class _ConcertPosterInputState extends ConsumerState<ConcertPosterInput> {
-  FileImage? _preview;
   bool _picking = false;
 
   Future<void> _pick() async {
@@ -36,6 +42,15 @@ class _ConcertPosterInputState extends ConsumerState<ConcertPosterInput> {
           .pick(PhotoSource.album);
       if (picked == null || !mounted || !widget.enabled) return;
 
+      final issue = validateConcertPoster(picked.sizeBytes, picked.contentType);
+      if (issue != null) {
+        showAppToast(context, switch (issue) {
+          ConcertPosterIssue.empty => '빈 파일이에요. 다른 사진을 선택해 주세요.',
+          ConcertPosterIssue.tooLarge => '10MB 이하의 사진을 선택해 주세요.',
+          ConcertPosterIssue.unsupported => 'JPG, PNG, HEIC 사진을 선택해 주세요.',
+        });
+        return;
+      }
       final image = FileImage(File(picked.path));
       var failed = false;
       await precacheImage(image, context, onError: (_, _) => failed = true);
@@ -43,7 +58,7 @@ class _ConcertPosterInputState extends ConsumerState<ConcertPosterInput> {
       if (failed) {
         showAppToast(context, '사진을 열 수 없어요. 다른 사진을 선택해 주세요.');
       } else {
-        _preview = image;
+        widget.onSelected(picked);
       }
     } on PhotoAccessDenied {
       if (mounted && widget.enabled) {
@@ -65,12 +80,16 @@ class _ConcertPosterInputState extends ConsumerState<ConcertPosterInput> {
       title: '공연 포스터',
       placeholder: '앨범에서 포스터 선택',
       changeLabel: '사진 변경',
-      helperText: '선택한 사진은 이 화면에서만 미리 볼 수 있어요. 공연에는 저장되지 않아요.',
-      image:
-          _preview ??
-          (existingUrl == null || existingUrl.isEmpty
-              ? null
-              : NetworkImage(existingUrl)),
+      helperText: widget.previewOnly
+          ? '예시 공연에서는 선택한 사진을 미리 볼 수 있어요.'
+          : 'JPG, PNG, HEIC 사진을 10MB까지 올릴 수 있어요.',
+      image: switch (widget.photo) {
+        final picked? => FileImage(File(picked.path)),
+        null when existingUrl != null && existingUrl.isNotEmpty => NetworkImage(
+          existingUrl,
+        ),
+        _ => null,
+      },
       onTap: widget.enabled && !_picking ? _pick : null,
     );
   }

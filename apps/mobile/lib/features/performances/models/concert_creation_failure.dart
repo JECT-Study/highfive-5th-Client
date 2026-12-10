@@ -12,6 +12,9 @@ enum ConcertCreationFailureReason {
   /// 주최 밴드의 대표자가 아니다 (AUTH_005). 안내한 뒤 이전 화면으로 돌아간다.
   forbidden,
 
+  /// 포스터를 업로드하지 못해 공연 저장 요청을 보내기 전에 중단했다.
+  posterUpload,
+
   /// 서버에 닿지 못했다. 다시 보낼 수 있다.
   network,
 

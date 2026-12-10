@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_radius.dart';
@@ -10,22 +11,29 @@ import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/show/show_lineup_item.dart';
 import '../../models/lineup.dart';
+import '../view_models/lineup_view_models.dart';
+import '../providers/lineup_providers.dart';
 import 'lineup_formats.dart';
 
-/// 기존 합류 팀을 목표 순서로 옮기는 로컬 선택 초안. 저장 전에는 쓰기 명령을 내지 않는다.
+/// 팀 순서는 저장 전까지 초안이며, 팀의 셋리스트는 별도 편집 화면에서 저장한다.
 class LineupSlotSettings extends StatefulWidget {
   const LineupSlotSettings({
     super.key,
     required this.teams,
     required this.targetIndex,
+    required this.concertId,
+    required this.onEditSetlist,
   });
 
   final List<LineupTeam> teams;
   final int targetIndex;
+  final int concertId;
+  final Future<void> Function(int bandId) onEditSetlist;
 
   static const backKey = ValueKey('lineupSlot_back');
   static const pickerKey = ValueKey('lineupSlot_picker');
   static const saveKey = ValueKey('lineupSlot_save');
+  static const editSetlistKey = ValueKey('lineupSlot_editSetlist');
   static const loadKey = ValueKey('lineupSlot_load');
   static ValueKey<String> optionKey(int bandId) =>
       ValueKey('lineupSlot_option_$bandId');
@@ -156,20 +164,80 @@ class _LineupSlotSettingsState extends State<LineupSlotSettings> {
           const SizedBox(height: AppSpacing.x5),
           Text('셋리스트', style: context.textStyles.body1Bold),
           const SizedBox(height: AppSpacing.x2),
-          _Panel(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.x5),
-              child: Text(
-                selected == null
-                    ? '밴드를 먼저 불러와주세요.'
-                    : selected.setlistPreview.isEmpty
-                    ? '아직 셋리스트가 없어요.'
-                    : selected.setlistPreview.join('\n'),
-                textAlign: TextAlign.center,
-                style: context.textStyles.body1Regular,
+          if (selected == null)
+            const _Panel(
+              child: Padding(
+                padding: EdgeInsets.all(AppSpacing.x5),
+                child: Text('밴드를 먼저 불러와주세요.', textAlign: TextAlign.center),
               ),
+            )
+          else
+            _SelectedSetlist(
+              concertId: widget.concertId,
+              team: selected,
+              onEdit: () {
+                if (ModalRoute.of(context)?.isCurrent == true) {
+                  widget.onEditSetlist(selected.band.bandId);
+                }
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SelectedSetlist extends ConsumerWidget {
+  const _SelectedSetlist({
+    required this.concertId,
+    required this.team,
+    required this.onEdit,
+  });
+
+  final int concertId;
+  final LineupTeam team;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final key = (concertId: concertId, bandId: team.band.bandId);
+    final supported = ref
+        .watch(lineupRepositoryProvider)
+        .supportsEditing(concertId, bandId: team.band.bandId);
+    final state = supported ? ref.watch(setlistProvider(key)) : null;
+    final setlist = state?.asData?.value;
+    final canEdit =
+        setlist?.canEdit == true &&
+        state != null &&
+        !state.isLoading &&
+        !state.hasError;
+    final titles =
+        setlist?.songs.map((song) => song.songTitle) ?? team.setlistPreview;
+    return _Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.x2,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.x3),
+            child: Text(
+              titles.isEmpty ? '아직 셋리스트가 없어요.' : titles.join('\n'),
+              textAlign: TextAlign.center,
+              style: context.textStyles.body1Regular,
             ),
           ),
+          if (canEdit)
+            AppButton(
+              key: LineupSlotSettings.editSetlistKey,
+              label: titles.isEmpty ? '곡 추가' : '셋리스트 편집',
+              variant: AppButtonVariant.weak,
+              onPressed: onEdit,
+            ),
+          if (state?.hasError == true && state?.isLoading == false)
+            TextButton(
+              onPressed: () => ref.read(setlistProvider(key).notifier).retry(),
+              child: const Text('셋리스트 다시 불러오기'),
+            ),
         ],
       ),
     );

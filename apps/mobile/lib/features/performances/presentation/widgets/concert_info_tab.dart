@@ -27,13 +27,18 @@ class ConcertInfoTab extends StatelessWidget {
     required this.detail,
     this.onBandTap,
     this.onViewLineup,
+    this.teamDurationBuilder,
     this.onStartRecruitPost,
     this.onManageRecruitPost,
     this.onViewRecruitPost,
+    this.onOpenReceivedInquiries,
   });
 
   final ConcertDetail detail;
   final ValueChanged<int>? onBandTap;
+
+  /// 정보 탭에서 선택한 팀의 전체 셋리스트 길이를 읽는다.
+  final Widget Function(int bandId)? teamDurationBuilder;
   final VoidCallback? onViewLineup;
 
   /// 공고가 없을 때 "모집 공고 올리기"를 누르면 부른다. null이면 카드를 보이지 않는다.
@@ -44,6 +49,7 @@ class ConcertInfoTab extends StatelessWidget {
 
   /// 공고가 있을 때 "공고 보기"를 누르면 부른다. null이면 버튼을 보이지 않는다.
   final VoidCallback? onViewRecruitPost;
+  final VoidCallback? onOpenReceivedInquiries;
 
   static const viewLineupKey = ValueKey('concertInfo_viewLineup');
   static const startRecruitPostKey = ValueKey('concertInfo_startRecruitPost');
@@ -57,6 +63,7 @@ class ConcertInfoTab extends StatelessWidget {
     final time = _timeRange(detail.startTime, detail.endTime);
     final place = detail.place;
     final ended = detail.status == ConcertStatus.ended;
+    final canManage = ConcertAccess(detail).canManage;
     final onStartRecruitPost = this.onStartRecruitPost;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -77,14 +84,15 @@ class ConcertInfoTab extends StatelessWidget {
               recruitment: recruitment,
               concertStatus: detail.status,
               // 주최 대표자만 공고를 수정·마감·삭제한다 (기능명세서 13). 최종 판단은 서버가 한다.
-              onManage: ConcertAccess(detail).canManage
-                  ? onManageRecruitPost
-                  : null,
+              onManage: canManage ? onManageRecruitPost : null,
               onView: onViewRecruitPost,
+              onOpenReceivedInquiries: canManage
+                  ? onOpenReceivedInquiries
+                  : null,
             ),
           )
         // 공연당 공고는 하나. 공고를 쓸 수 있는지는 서버가 최종 판단한다 (RECRUIT_002·006, AUTH_005).
-        else if (onStartRecruitPost != null && ConcertAccess(detail).canManage)
+        else if (onStartRecruitPost != null && canManage)
           Padding(
             padding: const EdgeInsets.all(AppSpacing.x5),
             // Figma `정보탭_팀 모집 전` 1372:3929.
@@ -128,12 +136,19 @@ class ConcertInfoTab extends StatelessWidget {
                     ),
                   ),
                 ),
-              if (detail.rentalFee case final fee?)
-                ShowHeaderInfoRow(
-                  label: '대관비',
-                  value:
-                      '${fee.toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (match) => '${match[1]},')}원',
-                ),
+              if (detail.rentalFee case final fee?) ...[
+                ShowHeaderInfoRow(label: '대관비', value: _won(fee)),
+                if (detail.recruitTeamCount >= 0)
+                  Padding(
+                    padding: const EdgeInsets.only(left: _valueInset),
+                    child: Text(
+                      '팀당 약 ${_won(fee ~/ (detail.recruitTeamCount + 1))}',
+                      style: context.textStyles.caption1Regular.copyWith(
+                        color: context.colors.labelAlternative,
+                      ),
+                    ),
+                  ),
+              ],
             ],
           ),
         ),
@@ -146,6 +161,7 @@ class ConcertInfoTab extends StatelessWidget {
                   detail.status == ConcertStatus.preparing) &&
               detail.recruitment?.status == RecruitmentStatus.recruiting,
           onBandTap: onBandTap,
+          teamDurationBuilder: teamDurationBuilder,
         ),
         if (onViewLineup case final openLineup?)
           Padding(
@@ -235,3 +251,7 @@ String? _timeRange(String? start, String? end) {
   final to = formatLocalTime(end);
   return to == null ? from : '$from – $to';
 }
+
+/// 원 단위 금액을 천 단위 쉼표와 함께 표시한다.
+String _won(int value) =>
+    '${value.toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (match) => '${match[1]},')}원';

@@ -100,6 +100,24 @@ void main() {
     expect(logs.join(), isNot(contains('예시 관객')));
   });
 
+  test('신청자명도 대소문자 구분 없이 검색하고 초대 팀 ID를 보존한다', () async {
+    respond = (_) => concertResponse(
+      _list([
+        {
+          ..._booking(),
+          'name': 'Viewer',
+          'invitedBandId': 18,
+          'invitedBandName': '같은 이름',
+        },
+        {..._booking(id: 27), 'invitedBandId': 27, 'invitedBandName': '같은 이름'},
+      ]),
+    );
+    final list = await repository.list(84, keyword: '  VIEW  ');
+    expect(list.bookings.single.bookingId, 26);
+    expect(list.bookings.single.invitedBandId, 18);
+    expect(adapter.requests.single.queryParameters, isEmpty);
+  });
+
   test('검색·필터를 지정하지 않으면 전체 목록을 요청한다', () async {
     respond = (_) => concertResponse(_list([]));
     final result = await repository.list(84);

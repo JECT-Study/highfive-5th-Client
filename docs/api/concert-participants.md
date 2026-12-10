@@ -10,12 +10,12 @@
 → `RemoteConcertParticipantsRepository` → `ConcertDetailService.fetchParticipants` 순서로 읽는다.
 화면은 `features/performances/presentation/providers/concert_participants_providers.dart`의
 `concertParticipantsProvider(int concertId)`(`FutureProvider.autoDispose.family`)를 쓴다.
-참여 밴드를 바꾸는 쓰기(빼기 등)는 성공 후 이 family와 `concertDetailProvider`를 invalidate한다.
+주최 대표자가 정보 탭의 밴드 편집에서 빼기를 확인하면 `DELETE /api/v1/concerts/{concertId}/teams/{bandId}`를 호출한다. 성공 후 공연 상세와 참여 밴드·라인업을 다시 읽는다. 서버는 합류 팀 수를 1 줄이고 다음 채팅방 조회부터 해당 팀을 제외한다. 밴드 대표자 알림과 실시간 구독 차단은 미지원이다. [관리 권한과 거부 응답](./concert-permissions.md)
 
 ## 읽는 값
 
 라인업 응답 `data.teams[]`(공연 순서대로)에서 참여 밴드 미리보기와 프로필에 필요한 값만 읽는다.
-공연 순서와 셋리스트 미리보기는 라인업 화면이 다룬다. 정보 탭은 같은 응답의 `emptySlotCount`를 팀 목록과 함께 `ConcertRoster`에 담는다.
+정보 탭은 서버 순서대로 팀별 곡 제목과 전체 곡 수를 표시한다. 같은 응답의 `emptySlotCount`는 팀 목록과 함께 `ConcertRoster`에 담는다. 곡이 있는 팀을 눌러 연주 시간을 펼치면 선택한 팀의 전체 셋리스트를 조회한다. 모든 곡 길이가 있을 때 합계를 표시한다.
 
 | 응답 필드 | `ConcertParticipant` | null |
 | --- | --- | --- |
@@ -26,13 +26,15 @@
 | `teams[].band.genres` | `genres` (불변 목록) | 불가 |
 | `teams[].band.genreCustomName` | `genreCustomName` | 누락·null 허용 |
 | `teams[].band.memberCount` | `memberCount` (JSON 정수만) | 불가 |
+| `teams[].setlistPreview` | `setlistPreview` (앞 3곡의 제목) | 이전 응답에서 누락 가능 |
+| `teams[].setlistTotalCount` | `setlistTotalCount` (전체 곡 수) | 이전 응답에서 누락되면 해당 팀의 요약을 숨김 |
 
 필수 값이 없거나 null이면 파싱 실패다(사진 값의 null은 허용).
 주최 여부를 false로 채우거나 소수 ID·인원을 정수로 자르지 않는다.
 이전 최소 `ConcertParticipant` 생성자도 계속 쓸 수 있으며 모르는 인원은 null이다. DTO는 그 기본값으로 잘못된 wire 응답을 감추지 않는다.
 `isHost`는 주최 팀 표시용이다. 관리 버튼은 공연 상세의 `myPermissions`(서버 판단)로 정한다.
 
-정보 탭은 서버가 준 빈자리 수를 표시한다. 삭제된 밴드는 목록에 보이지 않아도 서버에서 합류한 팀으로 계산한다. 빈자리 수를 제공하지 않는 기존 로컬 샘플에서는 모집 목표와 보이는 팀으로 계산한다.
+정보 탭은 서버가 준 빈자리 수를 표시한다. 참여 상태가 유지된 채 밴드 자체가 삭제된 경우 서버는 해당 팀을 명단에서 숨겨도 합류 팀 수에 포함한다. 공연에서 빼기로 참여가 끝난 팀은 합류 팀 수에서도 빠진다. 빈자리 수를 제공하지 않는 기존 로컬 샘플에서는 모집 목표와 보이는 팀으로 계산한다.
 요약에는 정확한 수를 보이고 빈자리 아바타는 최대 5개만 만든다.
 실제로 모집 중인 공고와 공연에서만 모집 안내를 보인다.
 공고가 없거나 마감·판매 단계면 남은 수는 빈자리로 표시한다.
@@ -53,11 +55,11 @@
 
 ## 개발용 공연
 
-`--flavor dev --dart-define=MOCK_CONCERT=true`의 예약된 합성 공연만 같은 로그인 세션의 라인업을 사용한다. 다른 공연 ID와 기본 dev·prod 화면은 서버를 조회한다. 계정 전환이나 공연 숨김 도중 도착한 응답은 세션 저장소에서 폐기한다.
+`--flavor dev --dart-define=MOCK_CONCERT=true`의 예약된 합성 공연 `990100`만 로그인 세션의 메모리에서 라인업을 조회하고 밴드를 뺀다. 다른 공연 ID와 기본 dev·prod 화면은 서버에서 조회·제외한다. 계정을 바꾸면 이전 세션의 늦은 응답은 폐기한다.
 
 ## 검증
 
-`apps/mobile`에서:
+`apps/mobile`에서 다음 테스트를 실행한다.
 
 ```sh
 fvm flutter test --flavor dev test/features/performances/data test/app/concert_participants_di_test.dart

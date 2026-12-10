@@ -8,6 +8,7 @@ import '../../../../shared/widgets/show/show_confirm_popup.dart';
 import '../../models/concert_access.dart';
 import '../../models/concert_participant.dart';
 import '../providers/concert_detail_providers.dart';
+import '../providers/concert_management_providers.dart';
 import '../view_models/concert_management_view_model.dart';
 import 'concert_management_feedback.dart';
 import 'concert_management_popup.dart';
@@ -34,6 +35,9 @@ class ConcertParticipantRemoveButton extends ConsumerWidget {
     if (command.removedBandIds.contains(participant.bandId)) {
       return const SizedBox.shrink();
     }
+    final local = ref
+        .watch(concertManagementRepositoryProvider)
+        .usesLocalManagement(concertId);
     return AppIconButton(
       key: ValueKey('concert_remove_${participant.bandId}'),
       // Figma: 빨간 원 안의 흰 빼기. 폰트 아이콘에 의존하지 않는 두 도형이다.
@@ -60,11 +64,14 @@ class ConcertParticipantRemoveButton extends ConsumerWidget {
                 context,
                 ref,
                 ShowConfirmPopup(
-                  title: '이 세션에서 ${participant.name}를 숨길까요?',
-                  message: '현재 로그인한 앱의 목록에서만 숨겨요.',
-                  notice: '서버의 라인업과 채팅방은 바뀌지 않고 알림도 보내지 않아요.',
+                  title: local
+                      ? '이 세션에서 ${participant.name}를 숨길까요?'
+                      : '${participant.name} 밴드를 공연에서 뺄까요?',
+                  message: local
+                      ? '현재 로그인한 앱의 목록에서만 숨겨요.'
+                      : '공연 라인업과 공연 채팅방의 참여 밴드 목록에서 빠져요.',
                   cancelLabel: '취소',
-                  confirmLabel: '숨기기',
+                  confirmLabel: local ? '숨기기' : '빼기',
                   destructive: true,
                 ),
               );

@@ -186,6 +186,10 @@ void main() {
     router.go(room);
     await tester.pumpAndSettle();
 
+    final details = tester
+        .widget<PostLinkBar>(find.byType(PostLinkBar))
+        .details;
+    expect(details, ['10.12(월)', '서울 마포구', '홍대 놀이터']);
     await tester.tap(find.byType(PostLinkBar));
     await tester.pumpAndSettle();
     expect(router.state.matchedLocation, AppRoutes.recruitDetailOf('$postId'));

@@ -10,6 +10,8 @@ import 'package:highfive/app/router.dart';
 import 'package:highfive/app/routes.dart';
 import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
+import 'package:highfive/features/bands/data/repositories/fake_band_profile_repository.dart';
+import 'package:highfive/features/bands/presentation/providers/band_profile_providers.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
@@ -55,6 +57,14 @@ Future<GoRouter> _mount(WidgetTester tester, ConcertDetail detail) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        bandProfileRepositoryProvider.overrideWithValue(
+          FakeBandProfileRepository(
+            profiles: {
+              for (final band in FakeBandProfileRepository.devProfiles.values)
+                band.bandId: band.copyWith(concerts: [], media: []),
+            },
+          ),
+        ),
         appEnvProvider.overrideWithValue(
           const AppEnv(
             flavor: Flavor.prod,

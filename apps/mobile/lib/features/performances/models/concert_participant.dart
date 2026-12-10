@@ -3,7 +3,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'concert_participant.freezed.dart';
 
 /// 공연에 참여 중인 밴드 한 팀. 라인업 조회(`GET /api/v1/concerts/{concertId}/lineup`)의
-/// `teams[]`에서 참여 밴드 미리보기에 쓰는 값만 옮긴다. 공연 순서·셋리스트는 라인업 기능(JECT-165)이 다룬다.
+/// `teams[]`에서 참여 밴드 미리보기에 쓰는 값만 옮긴다. 셋리스트 전체 곡은 라인업 기능(JECT-165)이 다룬다.
 @freezed
 abstract class ConcertParticipant with _$ConcertParticipant {
   const factory ConcertParticipant({
@@ -18,6 +18,10 @@ abstract class ConcertParticipant with _$ConcertParticipant {
 
     /// 이전의 최소 참여자 projection에는 없는 값. 모르면 0명으로 바꾸지 않고 숨긴다.
     int? memberCount,
+
+    /// 라인업 응답의 앞 세 곡. 이전 미리보기에 전체 곡 수가 없으면 요약을 숨긴다.
+    @Default(<String>[]) List<String> setlistPreview,
+    int? setlistTotalCount,
   }) = _ConcertParticipant;
 }
 

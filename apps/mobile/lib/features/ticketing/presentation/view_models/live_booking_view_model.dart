@@ -25,27 +25,73 @@ final liveBookingProvider = NotifierProvider.autoDispose
       ],
     );
 
+/// null 필터는 전체 팀, id가 null인 선택지는 초대 팀을 고르지 않은 신청이다.
+typedef LiveBookingBand = ({int? id, String label});
+
 class LiveBookingRoster {
-  const LiveBookingRoster({
+  LiveBookingRoster({
     required this.list,
     required this.status,
     required this.keyword,
+    this.band,
     this.phoneBookingId,
     this.phoneNumber,
-  });
+    Object? resultKey,
+  }) : resultKey = resultKey ?? Object();
 
   final LiveBookingList list;
   final LiveBookingStatus? status;
   final String keyword;
+  final LiveBookingBand? band;
   final int? phoneBookingId;
   final String? phoneNumber;
+
+  // 위젯 키나 진단 출력에 검색어를 넣지 않고 같은 조회 결과를 식별한다.
+  final Object resultKey;
+
+  Iterable<LiveBooking> get visibleBookings {
+    final search = keyword.toLowerCase();
+    return list.bookings.where(
+      (booking) =>
+          (status == null || booking.status == status) &&
+          (band == null || booking.invitedBandId == band!.id) &&
+          booking.matchesName(search),
+    );
+  }
+
+  Iterable<LiveBookingBand> get bandOptions sync* {
+    final names = <int, String>{
+      for (final booking in list.bookings)
+        ?booking.invitedBandId:
+            booking.invitedBandName ?? '밴드 #${booking.invitedBandId}',
+    };
+    final occurrences = <String, int>{};
+    for (final name in names.values) {
+      occurrences.update(name, (count) => count + 1, ifAbsent: () => 1);
+    }
+    yield (id: null, label: '초대 밴드 없음');
+    for (final entry in names.entries) {
+      final name = entry.value;
+      yield (
+        id: entry.key,
+        label: occurrences[name] == 1 ? name : '$name (#${entry.key})',
+      );
+    }
+    // 새로고침으로 마지막 신청이 사라져도 선택한 조건을 유지한다.
+    if (band case final selected?
+        when selected.id != null && !names.containsKey(selected.id)) {
+      yield selected;
+    }
+  }
 
   LiveBookingRoster withPhone(int? id, String? number) => LiveBookingRoster(
     list: list,
     status: status,
     keyword: keyword,
+    band: band,
     phoneBookingId: id,
     phoneNumber: number,
+    resultKey: resultKey,
   );
 }
 
@@ -55,6 +101,7 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
 
   LiveBookingStatus? _status;
   String _keyword = '';
+  LiveBookingBand? _band;
   int _listGeneration = 0;
   int _phoneGeneration = 0;
   bool _writing = false;
@@ -64,6 +111,7 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
     final repository = ref.watch(bookingManagementRepositoryProvider);
     _status = null;
     _keyword = '';
+    _band = null;
     _writing = false;
     unawaited(_read(repository));
     return const AsyncLoading();
@@ -73,18 +121,10 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
     final owner = ref;
     final generation = ++_listGeneration;
     ++_phoneGeneration;
-    final status = _status;
-    final keyword = _keyword;
     try {
-      final list = await repository.list(
-        concertId,
-        status: status,
-        keyword: keyword,
-      );
+      final list = await repository.list(concertId);
       if (owner.mounted && generation == _listGeneration) {
-        state = AsyncData(
-          LiveBookingRoster(list: list, status: status, keyword: keyword),
-        );
+        _showList(list);
       }
     } catch (error, stack) {
       if (owner.mounted && generation == _listGeneration) {
@@ -93,14 +133,37 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
     }
   }
 
-  Future<void> search(String text) {
-    _keyword = text.trim();
-    return reload();
+  void _showList(LiveBookingList list) {
+    state = AsyncData(
+      LiveBookingRoster(
+        list: list,
+        status: _status,
+        keyword: _keyword,
+        band: _band,
+      ),
+    );
   }
 
-  Future<void> filter(LiveBookingStatus? status) {
+  void search(String text) {
+    _keyword = text.trim();
+    _refilter();
+  }
+
+  void filter(LiveBookingStatus? status) {
     _status = status;
-    return reload();
+    _refilter();
+  }
+
+  void filterBand(LiveBookingBand? band) {
+    _band = band;
+    _refilter();
+  }
+
+  void _refilter() {
+    final current = state.asData?.value;
+    if (current == null) return;
+    ++_phoneGeneration;
+    _showList(current.list);
   }
 
   Future<void> reload() {
@@ -111,10 +174,10 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
   }
 
   Future<bool> confirm(Set<int> ids) {
-    final current = state.asData?.value.list;
+    final current = state.asData?.value;
     if (current == null || ids.isEmpty) return Future.value(false);
     final eligible = {
-      for (final booking in current.bookings)
+      for (final booking in current.visibleBookings)
         if (booking.canConfirm) booking.bookingId,
     };
     if (!eligible.containsAll(ids)) return Future.value(false);
@@ -140,7 +203,7 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
   }
 
   bool _allows(int bookingId, bool Function(LiveBooking) allows) =>
-      state.asData?.value.list.bookings.any(
+      state.asData?.value.visibleBookings.any(
         (booking) => booking.bookingId == bookingId && allows(booking),
       ) ??
       false;
@@ -184,7 +247,7 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
     final snapshot = state.asData?.value;
     if (snapshot == null ||
         !snapshot.list.canViewPhone ||
-        !snapshot.list.bookings.any((item) => item.bookingId == bookingId)) {
+        !snapshot.visibleBookings.any((item) => item.bookingId == bookingId)) {
       return false;
     }
     final owner = ref;

@@ -18,6 +18,7 @@ Map<String, dynamic> _$ConcertCreateRequestDtoToJson(
   'place': ?instance.place,
   'address': ?instance.address,
   'rentalFee': instance.rentalFee,
+  'posterImageUrl': ?instance.posterImageUrl,
 };
 
 ConcertCreateResponseDto _$ConcertCreateResponseDtoFromJson(

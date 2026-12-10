@@ -21,9 +21,11 @@ class BandMembersSection extends ConsumerWidget {
     super.key,
     required this.profile,
     this.onMemberMenu,
+    this.showInvite = true,
   });
 
   final BandProfile profile;
+  final bool showInvite;
 
   /// 팀원 줄의 ⋯ (대표자 위임·내보내기). 대표자가 아니거나 처리 중이면 null이고, null이면 ⋯를 그리지 않는다.
   /// 내 밴드의 대표자가 아닌 줄에만 붙는다 (Figma).
@@ -56,7 +58,7 @@ class BandMembersSection extends ConsumerWidget {
               ],
             ),
           ),
-          if (profile.isMyBand && members.length <= 1) ...[
+          if (showInvite && profile.isMyBand && members.length <= 1) ...[
             const _NoMembersMessage(),
             Center(
               child: Builder(

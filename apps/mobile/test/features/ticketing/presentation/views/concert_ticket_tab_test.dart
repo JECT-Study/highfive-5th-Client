@@ -2,6 +2,10 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/features/entry/data/repositories/live_entry_repository.dart';
+import 'package:highfive/features/entry/data/services/live_entry_service.dart';
+import 'package:highfive/features/entry/presentation/providers/live_entry_providers.dart';
+import 'package:highfive/features/entry/presentation/widgets/ended_entry_summary.dart';
 import 'package:highfive/features/ticketing/data/repositories/booking_management_repository.dart';
 import 'package:highfive/features/ticketing/data/repositories/live_ticket_page_repository.dart';
 import 'package:highfive/features/ticketing/data/repositories/live_ticket_sales_repository.dart';
@@ -66,6 +70,9 @@ class _Harness {
     addTearDown(() => dio.close(force: true));
     container = ProviderContainer(
       overrides: [
+        liveEntryRepositoryProvider.overrideWithValue(
+          LiveEntryRepository(LiveEntryService(dio)),
+        ),
         liveTicketSalesRepositoryProvider.overrideWithValue(
           LiveTicketSalesRepository(LiveTicketSalesService(dio)),
         ),
@@ -86,6 +93,7 @@ class _Harness {
   Future<void> render(
     WidgetTester tester, {
     bool host = true,
+    bool ended = false,
     String? date = '2030-02-17',
   }) async {
     await tester.pumpWidget(
@@ -100,6 +108,10 @@ class _Harness {
                 child: ConcertTicketTab(
                   concertId: 7,
                   isHostLeader: host,
+                  endedEntrySummary: ended
+                      ? const EndedEntrySummary(concertId: 7)
+                      : null,
+                  onOpenEntry: ended ? () async {} : null,
                   performDate: date,
                   startTime: '18:00:00',
                 ),
@@ -120,6 +132,87 @@ void main() {
   final form = find.byType(ConcertTicketCreateForm);
   ResponseBody missing() =>
       concertResponse(null, status: 404, code: 'TICKET_001');
+
+  testWidgets('종료 공연은 서버가 집계한 수량과 금액, 입장만 조회하고 관리 명령을 닫는다', (tester) async {
+    final amount = {
+      'amount': 45000,
+      'canceledAmount': 0,
+      'canceledQuantity': 0,
+    };
+    final h = _Harness(
+      ConcertHttpAdapter(
+        (request) => switch (request.path.split('/').last) {
+          'ticket-page' => concertResponse(_page()),
+          'summary' => concertResponse({
+            'total': amount,
+            'bands': [
+              {'bandId': 7, 'bandName': '합주 팀', 'amount': amount},
+            ],
+            'none': {...amount, 'amount': 0},
+          }),
+          'status' => concertResponse({
+            'confirmedCount': 3,
+            'enteredCount': 2,
+            'salesLimit': 30,
+            'overLimit': false,
+          }),
+          _ => throw StateError('예상하지 않은 요청'),
+        },
+      ),
+    );
+    await h.render(tester, ended: true);
+    expect(find.byKey(const ValueKey('concertTicket_ended')), findsOneWidget);
+    expect(find.textContaining('신청 5장'), findsOneWidget);
+    expect(find.textContaining('합주 팀  45000원'), findsOneWidget);
+    expect(find.textContaining('입장 2 / 입금 확인 3명'), findsOneWidget);
+    expect(find.byType(LiveTicketSalesControls), findsNothing);
+    for (final key in [
+      'live_booking_toggle',
+      'concertTicket_openEntry',
+      'concertTicket_start',
+    ]) {
+      expect(find.byKey(ValueKey(key)), findsNothing);
+    }
+    expect(h.adapter.requests.map((r) => r.method), everyElement('GET'));
+    expect(
+      h.adapter.requests.map((r) => r.path.split('/').last),
+      unorderedEquals(['ticket-page', 'summary', 'status']),
+    );
+  });
+
+  for (final denied in [false, true]) {
+    testWidgets('종료 공연의 티켓이 ${denied ? '접근 거절' : '미개설'}이면 집계를 요청하지 않는다', (
+      tester,
+    ) async {
+      final h = _Harness(
+        ConcertHttpAdapter(
+          (_) => denied
+              ? concertResponse(null, status: 403, code: 'AUTH_005')
+              : missing(),
+        ),
+      );
+      await h.render(tester, ended: true);
+      expect(start, findsNothing);
+      expect(find.byKey(const ValueKey('concertTicket_ended')), findsNothing);
+      expect(h.adapter.requests.map((r) => r.path), [
+        '/api/v1/concerts/7/ticket-page',
+      ]);
+    });
+  }
+
+  testWidgets('종료 공연에서 입장 현황이 거절되면 입장 인원을 표시하지 않는다', (tester) async {
+    final h = _Harness(
+      ConcertHttpAdapter(
+        (r) => r.path.endsWith('/ticket-page')
+            ? concertResponse(_page())
+            : concertResponse(null, status: 403, code: 'AUTH_005'),
+      ),
+    );
+    await h.render(tester, ended: true);
+    expect(find.byKey(const ValueKey('entry_totals')), findsNothing);
+    expect(find.byKey(const ValueKey('live_booking_summary')), findsNothing);
+    expect(find.byKey(const ValueKey('endedEntry_denied')), findsOneWidget);
+  });
 
   testWidgets('생성 버튼은 주최 대표자가 시작 전 일정을 확정한 공연에서만 열린다', (tester) async {
     final h = _Harness(ConcertHttpAdapter((_) => missing()));
