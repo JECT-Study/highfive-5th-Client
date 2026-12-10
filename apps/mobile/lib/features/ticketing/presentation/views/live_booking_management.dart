@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_chip.dart';
@@ -15,6 +16,7 @@ import '../view_models/live_booking_view_model.dart';
 import '../widgets/live_booking_rows.dart';
 
 /// 공연 탭의 스크롤을 공유한다. 화면이 가려지면 검색어·명단·연락처의 구독을 해제한다.
+/// 명단에서 직접 연 확인 창은 같은 화면의 일부로 보고 조회 결과와 선택을 유지한다.
 class LiveBookingManagement extends ConsumerStatefulWidget {
   const LiveBookingManagement({super.key, required this.concertId});
 
@@ -29,6 +31,7 @@ class _LiveBookingManagementState extends ConsumerState<LiveBookingManagement>
     with WidgetsBindingObserver {
   bool _foreground = true;
   int _visit = 0;
+  bool _confirming = false;
 
   @override
   void initState() {
@@ -61,24 +64,44 @@ class _LiveBookingManagementState extends ConsumerState<LiveBookingManagement>
     super.dispose();
   }
 
+  Future<bool> _confirm(Widget dialog) async {
+    _confirming = true;
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        barrierColor: context.colors.materialDimmer,
+        builder: (_) => dialog,
+      );
+      return confirmed ?? false;
+    } finally {
+      _confirming = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_foreground ||
-        ModalRoute.isCurrentOf(context) == false ||
+        (ModalRoute.isCurrentOf(context) == false && !_confirming) ||
         !TickerMode.valuesOf(context).enabled) {
       return const SizedBox.shrink();
     }
     return _Management(
       key: ValueKey((widget.concertId, _visit)),
       concertId: widget.concertId,
+      confirm: _confirm,
     );
   }
 }
 
 class _Management extends ConsumerWidget {
-  const _Management({super.key, required this.concertId});
+  const _Management({
+    super.key,
+    required this.concertId,
+    required this.confirm,
+  });
 
   final int concertId;
+  final Future<bool> Function(Widget dialog) confirm;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -145,6 +168,7 @@ class _Management extends ConsumerWidget {
             roster: roster,
             vm: vm,
             run: run,
+            confirm: confirm,
           ),
         ),
       ],
@@ -158,11 +182,13 @@ class _Roster extends StatefulWidget {
     required this.roster,
     required this.vm,
     required this.run,
+    required this.confirm,
   });
 
   final LiveBookingRoster roster;
   final LiveBookingViewModel vm;
   final Future<void> Function(Future<bool> Function(), String) run;
+  final Future<bool> Function(Widget dialog) confirm;
 
   @override
   State<_Roster> createState() => _RosterState();
@@ -237,6 +263,7 @@ class _RosterState extends State<_Roster> {
             roster: roster,
             vm: widget.vm,
             run: widget.run,
+            confirm: widget.confirm,
           ),
       ],
     );
