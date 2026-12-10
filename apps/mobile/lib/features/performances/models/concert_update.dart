@@ -7,8 +7,8 @@ part 'concert_update.freezed.dart';
 
 /// `PUT /api/v1/concerts/{concertId}`로 보내는 전체 교체 값.
 ///
-/// 보내지 않은 선택 값은 서버에서 미정(null)이 되므로 화면에 없는 값([region],
-/// [posterImageUrl])도 상세의 값을 그대로 담는다. [version]은 수정 화면을 열 때 받은 상세의 값이다.
+/// 전체 교체 시 누락된 값은 미정(null)이 된다. 지역과 교체하지 않은 포스터는 상세 값을 보존한다.
+/// [version]은 수정 화면을 열 때 받은 상세의 값이다.
 /// 날짜·시간은 상세와 같은 시간대 없는 문자열(`2026-12-20`, `19:00:00`)이다.
 @freezed
 abstract class ConcertUpdate with _$ConcertUpdate {

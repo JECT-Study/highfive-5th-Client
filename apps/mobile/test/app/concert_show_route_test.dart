@@ -37,6 +37,7 @@ import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_tab_list.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_top_bar.dart';
+import 'package:highfive/shared/widgets/show/show_action_row.dart';
 
 import '../helpers/concert_http_adapter.dart';
 
@@ -149,6 +150,53 @@ Finder get _backButton => find.descendant(
 );
 
 void main() {
+  group('공연 모집 카드의 새 문의', () {
+    final sample = FakeConcertRepository.sample;
+    final host = sample.copyWith(
+      myPermissions: const ConcertPermissions(
+        isHostLeader: true,
+        isTeamLeader: true,
+      ),
+    );
+    final action = find.byType(ShowActionRow);
+
+    testWidgets('주최 대표자가 새 문의를 누르면 받은 문의 탭을 연다', (tester) async {
+      final router = await _pumpRouter(
+        tester,
+        initialLocation: AppRoutes.showOf('${host.concertId}'),
+        concerts: FakeConcertRepository(concerts: [host]),
+        extra: [_stub(AppRoutes.chat)],
+      );
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(
+        router.routeInformationProvider.value.uri.toString(),
+        AppRoutes.chatReceived,
+      );
+    });
+
+    for (final (reason, detail) in [
+      ('참여 팀원', sample),
+      (
+        '새 문의 없음',
+        host.copyWith(
+          recruitment: host.recruitment!.copyWith(newInquiryCount: 0),
+        ),
+      ),
+    ]) {
+      testWidgets('$reason 상태에서는 받은 문의로 연결하지 않는다', (tester) async {
+        await _pumpRouter(
+          tester,
+          initialLocation: AppRoutes.showOf('${detail.concertId}'),
+          concerts: FakeConcertRepository(concerts: [detail]),
+          extra: [_stub(AppRoutes.chat)],
+        );
+        expect(action, findsNothing);
+      });
+    }
+  });
+
   group('hasRoutePath', () {
     test('하위 GoRoute는 go_router처럼 부모 경로에 이어 붙여 찾는다', () {
       for (final child in ['edit', '/edit']) {

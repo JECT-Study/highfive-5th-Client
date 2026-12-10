@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/error/app_exception.dart';
 import '../features/entry/models/live_entry.dart';
 import '../features/entry/presentation/providers/live_entry_providers.dart';
+import '../features/ticketing/models/live_booking.dart';
+import '../features/ticketing/presentation/providers/booking_management_providers.dart';
 
 /// 홈에서 현재 보고 있는 당일 공연의 입장 현황만 갱신한다.
 final liveHomeDayEntryProvider = NotifierProvider.autoDispose
@@ -14,15 +16,72 @@ final liveHomeDayEntryProvider = NotifierProvider.autoDispose
       dependencies: [liveEntryRepositoryProvider],
     );
 
-class LiveHomeDayEntry extends Notifier<AsyncValue<LiveEntryStatus>> {
-  LiveHomeDayEntry(this.concertId);
+class LiveHomeDayEntry extends _DayPoll<LiveEntryStatus> {
+  LiveHomeDayEntry(super.concertId);
+
+  @override
+  Future<LiveEntryStatus> Function() request() {
+    final repository = ref.watch(liveEntryRepositoryProvider);
+    return () => repository.status(concertId);
+  }
+}
+
+/// 입장 현황과 별도로 조회한다. 명단 응답이 늦어져도 QR 스캔은 바로 열 수 있다.
+final liveHomePendingQuantityProvider = NotifierProvider.autoDispose
+    .family<LiveHomePendingQuantity, AsyncValue<int>, int>(
+      LiveHomePendingQuantity.new,
+      dependencies: [
+        bookingManagementRepositoryProvider,
+        liveHomeDayEntryProvider,
+      ],
+    );
+
+class LiveHomePendingQuantity extends _DayPoll<int> {
+  LiveHomePendingQuantity(super.concertId);
+
+  @override
+  Future<int> Function()? request() {
+    final blocked = ref.watch(
+      liveHomeDayEntryProvider(concertId).select(
+        (entry) => switch (entry.error) {
+          ApiException(statusCode: 401 || 403 || 404) => true,
+          _ => false,
+        },
+      ),
+    );
+    if (blocked) return null;
+    final repository = ref.watch(bookingManagementRepositoryProvider);
+    return () async {
+      const pending = LiveBookingStatus.paymentPending;
+      final list = await repository.list(concertId, status: pending);
+      // counts는 건수다. 필터 결과가 빠진 경우 0명으로 오인하지 않는다.
+      if (list.counts[pending] != list.bookings.length) {
+        throw const FormatException('입금 대기 명단을 확인해 주세요.');
+      }
+      var total = 0;
+      for (final booking in list.bookings) {
+        if (booking.status != pending || booking.quantity <= 0) {
+          throw const FormatException('입금 대기 매수를 확인해 주세요.');
+        }
+        total += booking.quantity;
+      }
+      return total;
+    };
+  }
+}
+
+abstract class _DayPoll<T> extends Notifier<AsyncValue<T>> {
+  _DayPoll(this.concertId);
 
   final int concertId;
 
+  Future<T> Function()? request();
+
   @override
-  AsyncValue<LiveEntryStatus> build() {
+  AsyncValue<T> build() {
     final scope = ref;
-    final repository = ref.watch(liveEntryRepositoryProvider);
+    final load = request();
+    if (load == null) return const AsyncLoading();
     Timer? timer;
     var active = false;
     var reading = false;
@@ -44,7 +103,7 @@ class LiveHomeDayEntry extends Notifier<AsyncValue<LiveEntryStatus>> {
       if (!canPoll() || reading) return;
       final observed = generation;
       reading = true;
-      final next = await AsyncValue.guard(() => repository.status(concertId));
+      final next = await AsyncValue.guard(load);
       reading = false;
       if (!canPoll()) return;
       if (observed != generation) {

@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/sdk/photo_picker.dart';
+import '../../data/repositories/concert_poster_upload.dart';
 import '../../models/concert_creation_failure.dart';
 import '../../models/concert_draft.dart';
 import '../../models/host_band.dart';
 import '../providers/concert_creation_providers.dart';
+import '../providers/concert_poster_picker_provider.dart';
 
 /// 합동공연 만들기 화면의 상태와 명령. 화면을 닫으면(로그아웃 포함) 정리된다.
 final concertCreationViewModelProvider =
@@ -18,6 +21,7 @@ final concertCreationViewModelProvider =
       dependencies: [
         concertCreationSessionProvider,
         concertCreationRepositoryProvider,
+        concertPosterUploadRepositoryProvider,
       ],
     );
 
@@ -53,8 +57,11 @@ class ConcertCreationState {
 }
 
 class ConcertCreationViewModel extends Notifier<ConcertCreationState> {
+  late ConcertPosterUpload _posterUpload;
+
   @override
   ConcertCreationState build() {
+    _posterUpload = ConcertPosterUpload();
     return ref.watch(concertCreationSessionProvider) != null
         ? const ConcertCreationState()
         : _failed(ConcertCreationFailureReason.forbidden);
@@ -69,7 +76,11 @@ class ConcertCreationViewModel extends Notifier<ConcertCreationState> {
   }
 
   /// [draft]를 검사하고, 통과하면 [band]를 주최 팀으로 공연을 만든다. [ConcertCreationState.locked]면 무시한다.
-  Future<void> submit(HostBand band, ConcertDraft draft) async {
+  Future<void> submit(
+    HostBand band,
+    ConcertDraft draft, {
+    PickedPhoto? poster,
+  }) async {
     if (state.locked) return;
     final errors = draft.validate(today: ref.read(concertTodayProvider)());
     if (errors.isNotEmpty) {
@@ -78,24 +89,48 @@ class ConcertCreationViewModel extends Notifier<ConcertCreationState> {
     }
     state = const ConcertCreationState(submitting: true);
     // 화면이 닫히면 보내는 중인 요청을 취소한다.
+    final operation = ref;
     final abandoned = Completer<void>();
-    ref.onDispose(abandoned.complete);
+    operation.onDispose(abandoned.complete);
+    final repository = operation.read(concertCreationRepositoryProvider);
+    String? posterImageUrl;
+    if (poster != null && !band.isFixture) {
+      if (repository.blockReasonFor(band) case final reason?) {
+        state = _failed(reason);
+        return;
+      }
+      try {
+        posterImageUrl = await _posterUpload.upload(
+          poster,
+          operation.read(concertPosterUploadRepositoryProvider),
+        );
+      } catch (_) {
+        if (operation.mounted) {
+          state = _failed(ConcertCreationFailureReason.posterUpload);
+        }
+        return;
+      }
+      if (!operation.mounted) return;
+    }
     try {
-      final concertId = await ref
-          .read(concertCreationRepositoryProvider)
-          .create(band, draft, abandoned: abandoned.future);
+      final concertId = await repository.create(
+        band,
+        draft,
+        abandoned: abandoned.future,
+        posterImageUrl: posterImageUrl,
+      );
       // 화면을 닫았으면(로그아웃 포함) 늦은 응답은 버린다.
-      if (!ref.mounted) return;
+      if (!operation.mounted) return;
       state = ConcertCreationState(concertId: concertId);
     } on ConcertCreationFailure catch (failure) {
-      if (!ref.mounted) return;
+      if (!operation.mounted) return;
       if (kDebugMode) {
         debugPrint('[ConcertCreation] 생성 실패: ${failure.reason.name}');
       }
       state = _failed(failure.reason);
     } catch (error) {
       // 성공 응답을 해석하지 못한 경우 등: 서버는 이미 만들었을 수 있다.
-      if (!ref.mounted) return;
+      if (!operation.mounted) return;
       if (kDebugMode) {
         debugPrint('[ConcertCreation] 결과 불명: ${error.runtimeType}');
       }

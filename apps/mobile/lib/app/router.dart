@@ -19,6 +19,7 @@ import '../features/bands/presentation/views/band_edit_view.dart';
 import '../features/bands/presentation/views/band_photo_view.dart';
 import '../features/bands/presentation/views/band_profile_view.dart';
 import '../features/bands/presentation/views/band_start_view.dart';
+import '../features/bands/presentation/widgets/band_profile_content.dart';
 import '../features/bands/presentation/widgets/my_bands_section.dart';
 import '../features/chat/models/chat_inbox_item.dart';
 import '../features/chat/models/chat_room.dart';
@@ -29,12 +30,14 @@ import '../features/chat/presentation/views/concert_chat_room_view.dart';
 import '../features/chat/presentation/views/inquiry_chat_view.dart';
 import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import '../features/entry/presentation/views/live_concert_entry_view.dart';
+import '../features/entry/presentation/widgets/ended_entry_summary.dart';
 import '../features/entry/presentation/views/entry_demo_view.dart';
 import '../features/home/presentation/views/home_view.dart';
 import '../features/home/presentation/widgets/home_recruiting_section.dart';
 import '../features/lineup/presentation/providers/lineup_providers.dart';
 import '../features/lineup/presentation/views/lineup_view.dart';
 import '../features/lineup/presentation/views/setlist_view.dart';
+import '../features/lineup/presentation/widgets/setlist_duration_summary.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
 import '../features/my_page/presentation/views/settings_view.dart';
 import '../features/notifications/models/app_notification.dart';
@@ -45,10 +48,13 @@ import '../features/notifications/presentation/views/notification_permission_pro
 import '../features/notifications/presentation/views/notification_settings_section.dart';
 import '../features/performances/data/repositories/dev_mock_concert_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
+import '../features/performances/models/concert_edit_form.dart';
 import '../features/performances/models/concert_genre_label.dart';
+import '../features/performances/models/concert_status.dart';
 import '../features/performances/models/concert_venue.dart';
 import '../features/performances/models/host_band.dart';
 import '../features/performances/presentation/providers/concert_creation_providers.dart';
+import '../features/performances/presentation/providers/concert_detail_providers.dart';
 import '../features/performances/presentation/providers/my_concerts_providers.dart';
 import '../features/performances/presentation/view_models/my_concerts_view_model.dart';
 import '../features/feeds/presentation/views/feed_notice_list_view.dart';
@@ -78,6 +84,8 @@ import '../features/ticketing/presentation/views/concert_ticket_tab.dart';
 import '../features/ticketing/presentation/views/ticket_management_preview.dart';
 import '../shared/theme/app_colors.dart';
 import '../shared/theme/app_spacing.dart';
+import '../shared/utils/date_format.dart';
+import '../shared/widgets/show/show_meta_text.dart';
 import 'band_profile_inquiry_button.dart';
 import 'chat_composition.dart';
 import 'concert_chat_entry.dart';
@@ -191,7 +199,7 @@ bool hasRoutePath(RouteConfiguration configuration, String path) {
 int? _positiveIdFrom(String showId) =>
     RegExp(r'^[1-9][0-9]*$').hasMatch(showId) ? int.tryParse(showId) : null;
 
-// 티켓 정보 입력 중에는 추가 요청을 하지 않는다. 미리보기가 열릴 때 같은 공연 세션의 라인업을 조회한다.
+// 티켓 설정 첫 단계에서 읽은 라인업은 관객용 미리보기에도 사용한다.
 final _ticketPreviewBandsLoaderProvider = Provider.autoDispose
     .family<Future<List<TicketPreviewBand>> Function(), int>(
       (ref, concertId) => () async {
@@ -268,6 +276,10 @@ GoRoute concertShowRoute({
                 onOpen: (id) => context.push<void>(AppRoutes.chatRoomOf(id)),
               )
             : null,
+        teamDurationBuilder: concertId == null
+            ? null
+            : (bandId) =>
+                  SetlistDurationSummary(concertId: concertId, bandId: bandId),
         onViewLineup:
             concertId != null &&
                 hasRoutePath(
@@ -278,6 +290,12 @@ GoRoute concertShowRoute({
             : null,
         onBack: back,
         onDeleted: goHome,
+        onOpenReceivedInquiries:
+            !isMockConcert &&
+                !usesChatFake &&
+                hasRoutePath(GoRouter.of(context).configuration, AppRoutes.chat)
+            ? () => context.go(AppRoutes.chatReceived)
+            : null,
         onEdit: canEdit
             ? () => context.push(AppRoutes.showEditOf(showId))
             : null,
@@ -313,6 +331,9 @@ GoRoute concertShowRoute({
             ? null
             : (concert) => Consumer(
                 builder: (context, ref, _) => ConcertTicketTab(
+                  endedEntrySummary: concert.status == ConcertStatus.ended
+                      ? EndedEntrySummary(concertId: concert.concertId)
+                      : null,
                   onOpenEntry:
                       hasRoutePath(
                         GoRouter.of(context).configuration,
@@ -533,6 +554,7 @@ GoRoute concertEntryRoute({bool usesConcertMock = false}) => GoRoute(
   },
   builder: (context, state) {
     final showId = state.pathParameters['showId']!;
+    final concertId = int.parse(showId);
     void close() {
       if (context.canPop()) {
         context.pop();
@@ -551,8 +573,25 @@ GoRoute concertEntryRoute({bool usesConcertMock = false}) => GoRoute(
       },
       child: LiveConcertEntryView(
         key: ValueKey(showId),
-        concertId: int.parse(showId),
+        concertId: concertId,
         startWithScanner: state.extra == _entryScannerShortcut,
+        concertInfo: Consumer(
+          builder: (context, ref, _) {
+            final detail = ref
+                .watch(concertDetailProvider(concertId))
+                .asData
+                ?.value;
+            if (detail == null) return const SizedBox.shrink();
+            final today = concertBusinessDate(
+              ref.watch(myConcertsClockProvider)(),
+            );
+            final day = daysUntilLocalDate(detail.performDate, today) == 0
+                ? '오늘'
+                : formatLocalMonthDay(detail.performDate);
+            final when = [?day, ?formatLocalTime(detail.startTime)].join(' ');
+            return ShowMetaText([detail.title, if (when.isNotEmpty) when]);
+          },
+        ),
         onClose: close,
       ),
     );
@@ -705,8 +744,13 @@ GoRoute concertBandRoute({
         concertId: concertId,
         bandId: _positiveIdFrom(state.pathParameters['bandId']!),
         onClose: close,
-        onOpenMembers: isRemoteConcert && hasRoutePath(routes, AppRoutes.band)
-            ? (id) => context.push<void>(AppRoutes.bandOf('$id'))
+        bandDetailsBuilder: isRemoteConcert
+            ? (bandId) => ReadOnlyBandProfileContent(
+                bandId: bandId,
+                onConcertTap: hasRoutePath(routes, AppRoutes.show)
+                    ? (id) => context.push<void>(AppRoutes.showOf('$id'))
+                    : null,
+              )
             : null,
         inquiryAction:
             !isRemoteConcert ||
@@ -857,6 +901,29 @@ final routerProvider = Provider<GoRouter>(
   (ref) {
     // flavor는 앱 실행 중 바뀌지 않으므로 read로 한 번만 읽는다.
     final env = ref.read(appEnvProvider);
+    GoRoute venueSearchRoute(String Function(GoRouterState) searchPath) =>
+        GoRoute(
+          path: AppRoutes.venueSearchSegment,
+          builder: (context, state) => ConcertVenueSearchView(
+            javascriptAppKey: env.kakaoMapJavascriptKey,
+            onConfirmVenue: (venue) => context.push<ConcertVenue>(
+              AppRoutes.venueConfirmOf(searchPath(state)),
+              extra: venue,
+            ),
+          ),
+          routes: [
+            GoRoute(
+              path: AppRoutes.venueConfirmSegment,
+              redirect: (_, state) =>
+                  state.extra is ConcertVenue ? null : searchPath(state),
+              builder: (_, state) => ConcertVenueConfirmationView(
+                venue: state.extra! as ConcertVenue,
+                nativeAppKey: env.kakaoNativeAppKey,
+              ),
+            ),
+          ],
+        );
+
     Widget Function(int)? bandInquiryFromList(BuildContext context) =>
         env.isDev && env.chatFakeEnabled
         ? null
@@ -928,8 +995,9 @@ final routerProvider = Provider<GoRouter>(
       if (previousToken != nextToken) {
         ref.invalidate(myConcertsViewModelProvider);
         ref.invalidate(myConcertsRepositoryProvider);
-        // 이전 계정의 내 밴드 목록을 남기지 않는다.
+        // 목록과 프로필의 내 밴드 여부·멤버 정보는 현재 계정의 응답만 쓴다.
         ref.invalidate(myBandsProvider);
+        ref.invalidate(bandProfileProvider);
       }
       session.value = next;
       if (previousToken != null && nextToken == null) {
@@ -1139,34 +1207,21 @@ final routerProvider = Provider<GoRouter>(
               onCreated: (id) => _finishConcertCreation(context, id),
             ),
           ),
-          routes: [
-            GoRoute(
-              path: AppRoutes.showNewPlaceSegment,
-              builder: (context, state) => ConcertVenueSearchView(
-                javascriptAppKey: env.kakaoMapJavascriptKey,
-                onConfirmVenue: (venue) => context.push<ConcertVenue>(
-                  AppRoutes.showNewPlaceConfirm,
-                  extra: venue,
-                ),
-              ),
-              routes: [
-                GoRoute(
-                  path: AppRoutes.showNewPlaceConfirmSegment,
-                  redirect: (_, state) => state.extra is ConcertVenue
-                      ? null
-                      : AppRoutes.showNewPlace,
-                  builder: (_, state) => ConcertVenueConfirmationView(
-                    venue: state.extra! as ConcertVenue,
-                    nativeAppKey: env.kakaoNativeAppKey,
-                  ),
-                ),
-              ],
-            ),
-          ],
+          routes: [venueSearchRoute((_) => AppRoutes.showNewPlace)],
         ),
         GoRoute(
           path: AppRoutes.showEdit,
+          routes: [
+            venueSearchRoute(
+              (state) =>
+                  AppRoutes.showEditPlaceOf(state.pathParameters['showId']!),
+            ),
+          ],
           builder: (context, state) => ConcertEditView(
+            onSearchVenue: () => context.push<ConcertVenue>(
+              AppRoutes.showEditPlaceOf(state.pathParameters['showId']!),
+            ),
+            onDeleted: () => context.go(AppRoutes.home),
             concertId:
                 int.tryParse(state.pathParameters['showId']!, radix: 10) ?? -1,
             onClose: () =>
@@ -1441,6 +1496,11 @@ final routerProvider = Provider<GoRouter>(
                                 room?.target.postId ?? '',
                               );
                               return InquiryChatView(
+                                postDetails: controls == null && postId != null
+                                    ? ref.watch(
+                                        inquiryPostDetailsProvider(postId),
+                                      )
+                                    : null,
                                 roomId: roomId,
                                 onLeft: () => context.go(AppRoutes.chat),
                                 demoControls: controls,
@@ -1594,6 +1654,9 @@ final routerProvider = Provider<GoRouter>(
                   child: SetlistView(
                     concertId: concert,
                     bandId: band,
+                    onOpenBandProfile: () => context.push<void>(
+                      AppRoutes.showBandOf('$concert', '$band'),
+                    ),
                     canPopRoute: !ModalRoute.of(pageContext)!.isFirst,
                     onExit: () => context.canPop()
                         ? context.pop()

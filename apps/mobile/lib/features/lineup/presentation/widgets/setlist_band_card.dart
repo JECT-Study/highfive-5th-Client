@@ -9,12 +9,12 @@ import 'lineup_formats.dart';
 import 'song_row.dart';
 
 /// Figma `LineupCell`(Title 끔) 안의 `TeamProfile`: 밴드 사진 · 이름 · "장르 / 인원".
-///
-/// 시안 오른쪽의 "밴드 프로필 >"은 이동할 밴드 프로필 화면(경로)이 아직 없어 그리지 않는다.
 class SetlistBandCard extends StatelessWidget {
-  const SetlistBandCard({super.key, required this.band});
+  const SetlistBandCard({super.key, required this.band, this.onOpenProfile});
 
   final LineupBand band;
+  final VoidCallback? onOpenProfile;
+  static const profileKey = ValueKey('setlist_bandProfile');
 
   static const _avatarSize = 40.0; // Figma: Profile
 
@@ -66,6 +66,18 @@ class SetlistBandCard extends StatelessWidget {
                 ],
               ),
             ),
+            if (onOpenProfile != null)
+              TextButton.icon(
+                key: profileKey,
+                onPressed: onOpenProfile,
+                iconAlignment: IconAlignment.end,
+                icon: const Icon(Icons.chevron_right, size: AppSpacing.x4),
+                label: const Text('밴드 프로필'),
+                style: TextButton.styleFrom(
+                  foregroundColor: colors.labelNeutral,
+                  textStyle: textStyles.caption1Medium,
+                ),
+              ),
           ],
         ),
       ),

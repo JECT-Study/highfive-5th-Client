@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/sdk/link_opener.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_component_tokens.dart';
 import '../../../../shared/theme/app_radius.dart';
@@ -9,10 +10,14 @@ import '../../../../shared/utils/date_format.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_tag.dart';
+import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/live_ticket_page.dart';
 import '../../models/ticket_preview_concert.dart';
+import 'ticket_concert_poster.dart';
 import 'ticket_preview_setlists.dart';
+
+import 'ticket_price_format.dart';
 
 /// 티켓을 개설하기 전에 관객에게 공개할 값만 보여주는 공연 페이지.
 class TicketAudiencePreview extends StatefulWidget {
@@ -24,6 +29,8 @@ class TicketAudiencePreview extends StatefulWidget {
     this.concertPlace,
     this.concertStart,
     this.loadPreviewBands,
+    this.initialBands,
+    this.linkOpener = const LinkOpener(),
   });
 
   final LiveTicketPageDraft draft;
@@ -32,6 +39,8 @@ class TicketAudiencePreview extends StatefulWidget {
   final String? concertPlace;
   final DateTime? concertStart;
   final Future<List<TicketPreviewBand>> Function()? loadPreviewBands;
+  final Future<List<TicketPreviewBand>>? initialBands;
+  final LinkOpener linkOpener;
 
   @override
   State<TicketAudiencePreview> createState() => _TicketAudiencePreviewState();
@@ -43,18 +52,35 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(initial: widget.initialBands);
   }
 
   @override
   void didUpdateWidget(TicketAudiencePreview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.loadPreviewBands != oldWidget.loadPreviewBands) _load();
+    if (widget.initialBands != oldWidget.initialBands ||
+        widget.loadPreviewBands != oldWidget.loadPreviewBands) {
+      _load(initial: widget.initialBands);
+    }
   }
 
-  void _load() {
+  void _load({Future<List<TicketPreviewBand>>? initial}) {
     final loader = widget.loadPreviewBands;
-    _bands = loader == null ? null : Future.sync(loader);
+    _bands = initial ?? (loader == null ? null : Future.sync(loader));
+  }
+
+  Future<void> _searchAddress(String address) async {
+    final uri = Uri(
+      scheme: 'https',
+      host: 'map.kakao.com',
+      pathSegments: ['link', 'search', address],
+    );
+    try {
+      if (await widget.linkOpener.openWeb(uri.toString())) return;
+    } on Exception {
+      // 지도 앱이나 브라우저를 실행할 수 없어도 등록 주소는 그대로 보여 준다.
+    }
+    if (mounted) showAppToast(context, '카카오맵을 열 수 없어요.');
   }
 
   @override
@@ -88,7 +114,7 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _Poster(url: concert.posterImageUrl),
+              TicketConcertPoster(url: concert.posterImageUrl),
               Padding(
                 padding: const EdgeInsets.all(AppSpacing.x5),
                 child: Column(
@@ -162,6 +188,14 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
                         ],
                       ),
                     ),
+                  if (address.isNotEmpty)
+                    AppButton(
+                      key: const ValueKey('ticketPreview_mapSearch'),
+                      label: '카카오맵에서 주소 검색',
+                      variant: AppButtonVariant.weak,
+                      size: AppButtonSize.small,
+                      onPressed: () => _searchAddress(address),
+                    ),
                 ],
               ),
               if (draft.notice case final notice? when notice.isNotEmpty)
@@ -171,7 +205,7 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
                 children: [
                   _DetailRow(
                     label: '티켓 가격',
-                    value: _price(draft.price),
+                    value: formatTicketPrice(draft.price),
                     emphasized: true,
                   ),
                   _DetailRow(
@@ -193,6 +227,7 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
                         alignment: Alignment.centerLeft,
                         child: AppButton(
                           variant: AppButtonVariant.weak,
+                          key: const ValueKey('ticketPreview_retryBands'),
                           size: AppButtonSize.small,
                           label: '다시 시도',
                           onPressed: () {
@@ -284,53 +319,6 @@ String _dateTime(DateTime instant) {
   final seoul = instant.toUtc().add(const Duration(hours: 9));
   final iso = seoul.toIso8601String();
   return '${formatLocalDate(iso.substring(0, 10))} ${iso.substring(11, 16)}';
-}
-
-String _price(int? price) {
-  if (price == null) return '무료';
-  final grouped = price.toString().replaceAllMapped(
-    RegExp(r'(\d)(?=(\d{3})+$)'),
-    (match) => '${match[1]},',
-  );
-  return '$grouped원';
-}
-
-class _Poster extends StatelessWidget {
-  const _Poster({required this.url});
-
-  final String? url;
-
-  @override
-  Widget build(BuildContext context) {
-    final uri = Uri.tryParse(url?.trim() ?? '');
-    final hasImage =
-        uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
-    final fallback = Center(
-      child: Text(
-        '포스터 이미지',
-        style: context.textStyles.body1Regular.copyWith(
-          color: context.colors.labelNeutral,
-        ),
-      ),
-    );
-    return AspectRatio(
-      // 관객 티켓 미리보기의 전폭 포스터(375 × 210).
-      aspectRatio: 375 / 210,
-      child: ColoredBox(
-        color: context.colors.fillStrong,
-        child: hasImage
-            ? Image.network(
-                uri.toString(),
-                fit: BoxFit.cover,
-                semanticLabel: '공연 포스터',
-                frameBuilder: (context, child, frame, loaded) =>
-                    loaded || frame != null ? child : fallback,
-                errorBuilder: (_, _, _) => fallback,
-              )
-            : fallback,
-      ),
-    );
-  }
 }
 
 class _Section extends StatelessWidget {

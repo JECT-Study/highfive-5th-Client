@@ -84,6 +84,7 @@ const _request = ConcertCreateRequestDto(
   place: '롤링홀',
   address: '서울 마포구 어울마당로 35',
   rentalFee: null,
+  posterImageUrl: 'https://cdn.test/poster.jpg',
 );
 
 void main() {
@@ -191,6 +192,7 @@ void main() {
         'place': '롤링홀',
         'address': '서울 마포구 어울마당로 35',
         'rentalFee': null,
+        'posterImageUrl': 'https://cdn.test/poster.jpg',
       });
       request.response
         ..statusCode = HttpStatus.created
@@ -221,6 +223,7 @@ void main() {
       'place': '롤링홀',
       'address': '서울 마포구 어울마당로 35',
       'rentalFee': null,
+      'posterImageUrl': 'https://cdn.test/poster.jpg',
     });
   });
 

@@ -50,9 +50,11 @@ class ConcertDetailView extends ConsumerStatefulWidget {
     this.onBandTap,
     this.chatAction,
     this.onViewLineup,
+    this.teamDurationBuilder,
     this.onCreateRecruitPost,
     this.onEditRecruitPost,
     this.onViewRecruitPost,
+    this.onOpenReceivedInquiries,
     this.feedTabBuilder,
     this.onWriteFeedPost,
     this.scheduleTabBuilder,
@@ -71,9 +73,12 @@ class ConcertDetailView extends ConsumerStatefulWidget {
   final VoidCallback? onEdit;
   final ValueChanged<int>? onBandTap;
 
+  /// 정보 탭에서 선택한 팀의 전체 셋리스트 길이를 읽는다.
+  final Widget Function(int bandId)? teamDurationBuilder;
+
   /// 참여 권한이 확인된 공연 페이지에만 표시하는 채팅 바로가기.
   final Widget? chatAction;
-  final VoidCallback? onViewLineup;
+  final Future<void> Function()? onViewLineup;
 
   /// 모집 공고 작성 화면을 열고, 닫힐 때 끝나는 Future를 돌려준다. 라우트 표에 작성 화면이 없으면 null이고,
   /// 정보 탭에 "모집 공고 올리기" 카드를 보이지 않는다.
@@ -84,6 +89,7 @@ class ConcertDetailView extends ConsumerStatefulWidget {
 
   /// 공고 상세 화면을 열고, 닫힐 때 끝나는 Future를 돌려준다. null이면 공고 보기 버튼을 보이지 않는다.
   final Future<void> Function(int recruitPostId)? onViewRecruitPost;
+  final VoidCallback? onOpenReceivedInquiries;
 
   /// 피드 탭 내용(sliver). 피드 기능이 채운다 (공연 기능은 피드를 import하지 않는다).
   /// null이면 "피드는 준비 중이에요"를 보인다.
@@ -368,7 +374,19 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
               child: ConcertInfoTab(
                 detail: concert,
                 onBandTap: widget.onBandTap,
-                onViewLineup: widget.onViewLineup,
+                teamDurationBuilder: widget.teamDurationBuilder,
+                onOpenReceivedInquiries: widget.onOpenReceivedInquiries,
+                onViewLineup: switch (widget.onViewLineup) {
+                  final open? => () async {
+                    await open();
+                    if (mounted && widget.concertId == concert.concertId) {
+                      ref.invalidate(
+                        concertParticipantsProvider(concert.concertId),
+                      );
+                    }
+                  },
+                  null => null,
+                },
                 onStartRecruitPost: widget.onCreateRecruitPost == null
                     ? null
                     : () => _startRecruitPost(concert),

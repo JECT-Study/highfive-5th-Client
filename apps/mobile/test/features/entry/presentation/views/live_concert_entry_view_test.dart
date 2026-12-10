@@ -12,6 +12,9 @@ import 'package:highfive/features/entry/models/live_entry.dart';
 import 'package:highfive/features/entry/presentation/providers/live_entry_providers.dart';
 import 'package:highfive/features/entry/presentation/views/live_concert_entry_view.dart';
 import 'package:highfive/features/entry/presentation/widgets/live_entry_scanner.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
+import 'package:highfive/features/performances/presentation/providers/concert_detail_providers.dart';
+import 'package:highfive/features/performances/presentation/providers/my_concerts_providers.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/qr/qr_list_card.dart';
@@ -346,6 +349,29 @@ void main() {
     expect(tester.widget<AppButton>(_key('scan')).onPressed, isNotNull);
   });
 
+  testWidgets('스캐너에서 입장 현황을 보고 카메라를 닫아 끝 네 자리로 검색한다', (tester) async {
+    final original = MobileScannerPlatform.instance;
+    MobileScannerPlatform.instance = _DeniedCamera();
+    addTearDown(() => MobileScannerPlatform.instance = original);
+    final repository = _Repository();
+    await _open(tester, repository, startWithScanner: true);
+    expect(find.bySemanticsLabel('입금 확인 4명 중 0명 입장'), findsOneWidget);
+    final staleScanner = tester.widget<LiveEntryScanner>(
+      find.byType(LiveEntryScanner),
+    );
+    await _tap(tester, _key('scanner_search'));
+    expect(find.byType(LiveEntryScanner), findsNothing);
+    final field = tester.widget<EditableText>(find.byType(EditableText));
+    expect(field.focusNode.hasFocus, isTrue);
+    staleScanner.onScan('0123456789abcdef0123456789abcdef');
+    await tester.enterText(find.byType(TextField), '0310');
+    await tester.pump();
+    await _tap(tester, _key('search'));
+    expect(repository.searches, ['0310']);
+    expect(repository.scans, isEmpty);
+    expect(repository.admissions, isEmpty);
+  });
+
   testWidgets('홈 스캔 바로가기는 입장 권한을 확인하고 한 번만 카메라를 연다', (tester) async {
     final original = MobileScannerPlatform.instance;
     MobileScannerPlatform.instance = _DeniedCamera();
@@ -371,6 +397,11 @@ void main() {
       MobileScannerPlatform.instance = _DeniedCamera();
       addTearDown(() => MobileScannerPlatform.instance = camera);
       final repository = _Repository();
+      final concert = FakeConcertRepository.sample.copyWith(
+        concertId: 17,
+        performDate: '2026-12-10',
+        startTime: '19:30:00',
+      );
       final entryPath = AppRoutes.showEntryOf('17');
       final showPath = AppRoutes.showOf('17');
       final router = GoRouter(
@@ -386,6 +417,12 @@ void main() {
         ProviderScope(
           overrides: [
             liveEntryRepositoryProvider.overrideWithValue(repository),
+            concertRepositoryProvider.overrideWithValue(
+              FakeConcertRepository(concerts: [concert]),
+            ),
+            myConcertsClockProvider.overrideWithValue(
+              () => DateTime.utc(2026, 12, 9, 16),
+            ),
           ],
           child: MaterialApp.router(
             theme: AppTheme.light,
@@ -401,6 +438,14 @@ void main() {
         await _tap(tester, _key('scan'));
       }
       expect(find.byType(LiveEntryScanner), findsOneWidget);
+      expect(
+        find.textContaining(concert.title, findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('오늘 19:30', findRichText: true),
+        findsOneWidget,
+      );
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(LiveEntryScanner), findsNothing);

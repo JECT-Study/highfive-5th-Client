@@ -37,6 +37,7 @@ class ConcertTicketTab extends ConsumerWidget {
     this.performDate,
     this.startTime,
     this.onOpenEntry,
+    this.endedEntrySummary,
   });
 
   final int concertId;
@@ -48,6 +49,9 @@ class ConcertTicketTab extends ConsumerWidget {
   final String? performDate;
   final String? startTime;
   final Future<void> Function()? onOpenEntry;
+
+  /// 조립 계층이 서버에서 종료된 공연에만 입장 인원 위젯을 전달한다.
+  final Widget? endedEntrySummary;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -76,6 +80,27 @@ class ConcertTicketTab extends ConsumerWidget {
           ),
         },
         data: (page) {
+          if (endedEntrySummary case final entry?) {
+            if (page == null) {
+              return const EmptyView.inline(
+                message: '이 공연에는 조회할 티켓 신청 페이지가 없어요.',
+              );
+            }
+            return Column(
+              key: const ValueKey('concertTicket_ended'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppSpacing.x4,
+              children: [
+                Text('공연 종료 집계', style: context.textStyles.title1Bold),
+                Text(
+                  '신청 ${page.appliedCount}장 (취소 제외) · 입금 확인 ${page.paidCount}장',
+                  style: context.textStyles.body1Regular,
+                ),
+                entry,
+                LiveBookingSummaryCard(concertId: concertId),
+              ],
+            );
+          }
           if (page != null) {
             void refreshBookings() {
               if (!context.mounted ||

@@ -25,11 +25,13 @@ class LiveConcertEntryView extends ConsumerStatefulWidget {
     required this.concertId,
     this.startWithScanner = false,
     this.onClose,
+    this.concertInfo,
   });
 
   final int concertId;
   final bool startWithScanner;
   final VoidCallback? onClose;
+  final Widget? concertInfo;
 
   @override
   ConsumerState<LiveConcertEntryView> createState() =>
@@ -57,6 +59,7 @@ class _LiveConcertEntryViewState extends ConsumerState<LiveConcertEntryView> {
       return _EntryWorkspace(
         startWithScanner: startWithScanner,
         key: ValueKey(concertId),
+        concertInfo: widget.concertInfo,
         state: state,
         vm: vm,
         status: status,
@@ -114,12 +117,14 @@ class _EntryWorkspace extends StatefulWidget {
     required this.status,
     required this.close,
     required this.startWithScanner,
+    required this.concertInfo,
   });
 
   final LiveEntryState state;
   final LiveEntryViewModel vm;
   final LiveEntryStatus status;
   final VoidCallback close;
+  final Widget? concertInfo;
   final bool startWithScanner;
 
   @override
@@ -129,7 +134,9 @@ class _EntryWorkspace extends StatefulWidget {
 class _EntryWorkspaceState extends State<_EntryWorkspace>
     with WidgetsBindingObserver {
   final _scrollController = ScrollController();
+  final _searchFocus = FocusNode();
   bool _scanning = false;
+  bool _searchFirst = false;
   late final Timer _statusTimer;
 
   @override
@@ -151,6 +158,7 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
   @override
   void didUpdateWidget(_EntryWorkspace oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.state.admission.isLoading) _searchFirst = false;
     final receipt = widget.state.admission.asData?.value;
     if (receipt != null && receipt != oldWidget.state.admission.asData?.value) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -180,6 +188,7 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
     _statusTimer.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _scrollController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -198,6 +207,22 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
         },
         child: LiveEntryScanner(
           onClose: closeScanner,
+          concertInfo: widget.concertInfo,
+          status: status,
+          onSearch: state.canSearchByName && !busy
+              ? () {
+                  if (!_scanning) return;
+                  setState(() {
+                    _scanning = false;
+                    _searchFirst = true;
+                  });
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted && _searchFocus.context != null) {
+                      _searchFocus.requestFocus();
+                    }
+                  });
+                }
+              : null,
           onScan: (token) {
             if (!_scanning || ModalRoute.of(context)?.isCurrent != true) return;
             closeScanner();
@@ -213,6 +238,15 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
           controller: _scrollController,
           padding: const EdgeInsets.all(AppSpacing.x4),
           children: [
+            if (_searchFirst && state.canSearchByName) ...[
+              LiveEntryGuestSearch(
+                state: state,
+                vm: vm,
+                busy: busy,
+                focusNode: _searchFocus,
+              ),
+              const SizedBox(height: AppSpacing.x4),
+            ],
             EntryStatusDisplay(
               totals: EntryTotals(
                 confirmed: status.confirmedCount,
@@ -257,7 +291,10 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
                   : () {
                       FocusScope.of(context).unfocus();
                       vm.armScan();
-                      setState(() => _scanning = true);
+                      setState(() {
+                        _searchFirst = false;
+                        _scanning = true;
+                      });
                     },
             ),
             const SizedBox(height: AppSpacing.x3),
@@ -268,10 +305,10 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
                 variant: AppButtonVariant.weak,
                 onPressed: busy ? null : vm.refreshStatus,
               ),
-            if (state.canSearchByName) ...[
+            if (!_searchFirst && state.canSearchByName) ...[
               const SizedBox(height: AppSpacing.x6),
               LiveEntryGuestSearch(state: state, vm: vm, busy: busy),
-            ] else ...[
+            ] else if (!state.canSearchByName) ...[
               const SizedBox(height: AppSpacing.x4),
               const AppNotice(
                 message: '이 계정은 관객 명단을 검색할 권한이 없어요. 관객의 QR로 입장해 주세요.',

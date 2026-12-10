@@ -17,6 +17,7 @@ class ConcertCreateRequestDto {
     this.place,
     this.address,
     required this.rentalFee,
+    this.posterImageUrl,
   });
 
   /// 주최할 밴드. 이 밴드가 주최 팀(라인업 1번)이 된다.
@@ -43,6 +44,10 @@ class ConcertCreateRequestDto {
 
   /// 전체 대관비(원). 미정이면 null을 보낸다.
   final int? rentalFee;
+
+  /// 저장소에 업로드한 포스터의 fileUrl. 사진을 고르지 않았으면 생략한다.
+  @JsonKey(includeIfNull: false)
+  final String? posterImageUrl;
 
   Map<String, dynamic> toJson() => _$ConcertCreateRequestDtoToJson(this);
 }

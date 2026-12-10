@@ -22,6 +22,12 @@ ConcertParticipantDto _$ConcertParticipantDtoFromJson(
   band: ConcertParticipantBandDto.fromJson(
     json['band'] as Map<String, dynamic>,
   ),
+  setlistPreview:
+      (json['setlistPreview'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      const [],
+  setlistTotalCount: _optionalInteger(json['setlistTotalCount']),
 );
 
 ConcertParticipantBandDto _$ConcertParticipantBandDtoFromJson(

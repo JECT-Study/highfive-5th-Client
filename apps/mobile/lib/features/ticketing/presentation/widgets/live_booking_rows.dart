@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_selection_controls.dart';
-import '../../../../shared/widgets/app_tag.dart';
+import 'live_booking_payment_row.dart';
 import '../../models/live_booking.dart';
 import '../view_models/live_booking_view_model.dart';
 
@@ -21,7 +20,7 @@ extension LiveBookingStatusLabel on LiveBookingStatus {
 
 enum _Operation { confirm, revert, completeCancellation }
 
-typedef _Review = ({_Operation operation, Set<int> ids});
+typedef _Review = ({_Operation operation, Set<int> ids, bool bulk});
 
 /// 선택과 확인은 현재 조회 결과에만 유효하다. 목록 교체 시 부모가 이 상태를 폐기한다.
 class LiveBookingRows extends StatefulWidget {
@@ -44,11 +43,24 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
   final _selected = <int>{};
   _Review? _review;
   int? _requestingPhone;
+  int? _expandedId;
 
-  void _reviewAction(_Operation operation, Set<int> ids) {
+  void _toggleDetails(int id) {
+    widget.vm.hidePhone();
+    setState(() {
+      _expandedId = _expandedId == id ? null : id;
+      _review = null;
+    });
+  }
+
+  void _reviewAction(_Operation operation, Set<int> ids, {bool bulk = false}) {
     widget.vm.hidePhone();
     setState(
-      () => _review = (operation: operation, ids: Set.unmodifiable(ids)),
+      () => _review = (
+        operation: operation,
+        ids: Set.unmodifiable(ids),
+        bulk: bulk,
+      ),
     );
   }
 
@@ -126,167 +138,127 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
     final roster = widget.roster;
     final list = roster.list;
     final review = _review;
+    final rows = roster.visibleBookings.toList();
     final eligible = {
-      for (final row in list.bookings)
+      for (final row in rows)
         if (row.canConfirm) row.bookingId,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.x3,
       children: [
-        if (eligible.isNotEmpty) ...[
+        if (eligible.isNotEmpty && list.canManagePayment) ...[
           Row(
             children: [
               AppCheckbox(
+                key: const ValueKey('live_booking_select_all'),
                 semanticLabel: '입금 대기 신청 전체 선택',
                 checked: _selected.length == eligible.length,
-                onChanged: !list.canManagePayment
-                    ? null
-                    : (checked) => setState(() {
-                        _review = null;
-                        _selected.clear();
-                        if (checked) _selected.addAll(eligible);
-                      }),
+                onChanged: (checked) => setState(() {
+                  _review = null;
+                  _selected.clear();
+                  if (checked) _selected.addAll(eligible);
+                }),
               ),
-              Expanded(child: Text('입금 확인 대상 전체 선택 (${eligible.length}건)')),
+              Expanded(
+                child: Text(
+                  '전체선택  (${_selected.length}/${eligible.length})',
+                  style: context.textStyles.caption1Medium,
+                ),
+              ),
             ],
           ),
-          AppButton(
-            key: const ValueKey('live_booking_confirm'),
-            label: '선택한 ${_selected.length}건 입금 확인',
-            onPressed: _selected.isEmpty || !list.canManagePayment
-                ? null
-                : () => _reviewAction(_Operation.confirm, _selected),
-          ),
-          if (review != null && review.operation == _Operation.confirm)
+          if (_selected.isNotEmpty)
+            AppButton(
+              key: const ValueKey('live_booking_confirm'),
+              label: '${_selected.length}건 입금 확인',
+              onPressed: () =>
+                  _reviewAction(_Operation.confirm, _selected, bulk: true),
+            ),
+          if (review != null &&
+              review.operation == _Operation.confirm &&
+              review.bulk)
             _confirmation(review),
         ],
-        for (final row in list.bookings)
-          Container(
+        for (final row in rows)
+          LiveBookingPaymentRow(
             key: ValueKey('live_booking_row_${row.bookingId}'),
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.x3),
-            decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(color: context.colors.lineNeutral),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: AppSpacing.x2,
-              children: [
-                Row(
-                  children: [
-                    if (row.canConfirm)
-                      AppCheckbox(
-                        key: ValueKey('live_booking_select_${row.bookingId}'),
-                        checked: _selected.contains(row.bookingId),
-                        semanticLabel: '${row.name} 입금 확인 선택',
-                        onChanged: !list.canManagePayment
-                            ? null
-                            : (checked) => setState(() {
-                                _review = null;
-                                if (checked) {
-                                  _selected.add(row.bookingId);
-                                } else {
-                                  _selected.remove(row.bookingId);
-                                }
-                              }),
-                      ),
-                    Expanded(
-                      child: Text(
-                        '${row.name} · ${row.phoneLast4}',
-                        style: context.textStyles.body1SemiBold,
-                      ),
-                    ),
-                    AppTag(label: row.status.label),
-                  ],
-                ),
-                Text(
-                  '${row.payType == LiveBookingPayType.online ? '온라인' : '현장'} · ${row.quantity}매 · ${row.amount}원',
-                  style: context.textStyles.body1Medium,
-                ),
-                if (row.depositorName.isNotEmpty)
-                  Text('입금자명 ${row.depositorName}'),
-                Text(row.invitedBandName ?? '초대 밴드 없음'),
-                Text(
-                  [
-                    '신청 ${_dateTime(row.appliedAt)}',
-                    if (row.paidAt case final at?) '입금 ${_dateTime(at)}',
-                    if (row.canceledAt case final at?) '취소 ${_dateTime(at)}',
-                  ].join(' · '),
-                  style: context.textStyles.caption1Regular,
-                ),
-                if (row.cancelState case final cancelState?)
-                  Text(switch (cancelState) {
-                    LiveBookingCancelState.refundNeeded => '환불 필요',
-                    LiveBookingCancelState.paymentCheckNeeded => '입금 확인 필요',
-                    LiveBookingCancelState.cancelDone => '취소 처리 완료',
-                  }),
-                if (list.canViewPhone &&
-                    roster.phoneBookingId == row.bookingId &&
-                    roster.phoneNumber != null)
-                  Text(
-                    roster.phoneNumber!,
-                    key: ValueKey('live_booking_number_${row.bookingId}'),
+            booking: row,
+            statusLabel: row.status.label,
+            expanded: _expandedId == row.bookingId,
+            onToggleDetails: () => _toggleDetails(row.bookingId),
+            showSelectionColumn: eligible.isNotEmpty && list.canManagePayment,
+            selection: !row.canConfirm || !list.canManagePayment
+                ? null
+                : AppCheckbox(
+                    key: ValueKey('live_booking_select_${row.bookingId}'),
+                    checked: _selected.contains(row.bookingId),
+                    semanticLabel: '${row.name} 입금 확인 선택',
+                    onChanged: (checked) => setState(() {
+                      _review = null;
+                      if (checked) {
+                        _selected.add(row.bookingId);
+                      } else {
+                        _selected.remove(row.bookingId);
+                      }
+                    }),
                   ),
-                Wrap(
-                  spacing: AppSpacing.x2,
-                  runSpacing: AppSpacing.x2,
-                  children: [
-                    if (list.canViewPhone)
-                      AppButton(
-                        key: ValueKey('live_booking_phone_${row.bookingId}'),
-                        variant: AppButtonVariant.weak,
-                        size: AppButtonSize.medium,
-                        label: roster.phoneBookingId == row.bookingId
-                            ? '번호 숨기기'
-                            : '번호 보기',
-                        onPressed: _requestingPhone == null
-                            ? () => _togglePhone(row.bookingId)
-                            : null,
-                      ),
-                    if (row.canRevert)
-                      AppButton(
-                        key: ValueKey('live_booking_revert_${row.bookingId}'),
-                        variant: AppButtonVariant.weak,
-                        size: AppButtonSize.medium,
-                        label: '입금 확인 취소',
-                        onPressed: !list.canManagePayment
-                            ? null
-                            : () => _reviewAction(_Operation.revert, {
-                                row.bookingId,
-                              }),
-                      ),
-                    if (row.canCompleteCancellation)
-                      AppButton(
-                        key: ValueKey('live_booking_cancel_${row.bookingId}'),
-                        variant: AppButtonVariant.weak,
-                        size: AppButtonSize.medium,
-                        label: '취소 처리 완료',
-                        onPressed: !list.canManagePayment
-                            ? null
-                            : () => _reviewAction(
-                                _Operation.completeCancellation,
-                                {row.bookingId},
-                              ),
-                      ),
-                  ],
-                ),
-                if (review != null &&
-                    review.operation != _Operation.confirm &&
-                    review.ids.contains(row.bookingId))
-                  _confirmation(review),
-              ],
-            ),
+            action: _rowAction(row),
+            confirmation:
+                review != null &&
+                    !review.bulk &&
+                    review.ids.contains(row.bookingId)
+                ? _confirmation(review)
+                : null,
+            phoneNumber: roster.phoneBookingId == row.bookingId
+                ? roster.phoneNumber
+                : null,
+            phoneAction: list.canViewPhone
+                ? AppButton(
+                    key: ValueKey('live_booking_phone_${row.bookingId}'),
+                    variant: AppButtonVariant.weak,
+                    size: AppButtonSize.medium,
+                    label: roster.phoneBookingId == row.bookingId
+                        ? '번호 숨기기'
+                        : '번호 보기',
+                    onPressed: _requestingPhone == null
+                        ? () => _togglePhone(row.bookingId)
+                        : null,
+                  )
+                : null,
           ),
       ],
     );
   }
-}
 
-String _dateTime(DateTime instant) {
-  final seoul = instant.toUtc().add(const Duration(hours: 9));
-  String two(int value) => value.toString().padLeft(2, '0');
-  return '${seoul.year}.${two(seoul.month)}.${two(seoul.day)} '
-      '${two(seoul.hour)}:${two(seoul.minute)}';
+  Widget? _rowAction(LiveBooking row) {
+    final canManage = widget.roster.list.canManagePayment;
+    final _Operation operation;
+    final String key;
+    final String label;
+    if (row.canConfirm && canManage) {
+      (operation, key, label) = (_Operation.confirm, 'confirmOne', '입금 확인');
+    } else if (row.canRevert) {
+      (operation, key, label) = (_Operation.revert, 'revert', '확인 취소하기');
+    } else if (row.canCompleteCancellation) {
+      (operation, key, label) = (
+        _Operation.completeCancellation,
+        'cancel',
+        '취소 처리 완료',
+      );
+    } else {
+      return null;
+    }
+    return AppButton(
+      key: ValueKey('live_booking_${key}_${row.bookingId}'),
+      label: label,
+      size: AppButtonSize.medium,
+      variant: operation == _Operation.confirm
+          ? AppButtonVariant.fill
+          : AppButtonVariant.weak,
+      onPressed: canManage
+          ? () => _reviewAction(operation, {row.bookingId})
+          : null,
+    );
+  }
 }

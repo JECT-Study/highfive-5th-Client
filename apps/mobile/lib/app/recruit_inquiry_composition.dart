@@ -7,13 +7,51 @@ import '../features/chat/presentation/providers/chat_providers.dart';
 import '../features/chat/presentation/view_models/chat_command_view_model.dart';
 import '../features/chat/presentation/widgets/chat_status.dart';
 import '../features/performances/models/host_band.dart';
+import '../features/performances/models/my_concert.dart'
+    show isConcertRegionCode;
 import '../features/performances/presentation/providers/concert_creation_providers.dart';
 import '../features/performances/presentation/widgets/host_band_picker_sheet.dart';
+import '../features/recruitments/models/recruit_post_detail.dart';
+import '../features/recruitments/presentation/providers/recruit_post_providers.dart';
 import '../features/recruitments/presentation/view_models/recruit_post_detail_view_model.dart';
 import '../features/recruitments/presentation/views/recruit_post_detail_view.dart';
+import '../shared/utils/date_format.dart';
 import '../shared/widgets/app_bottom_sheet.dart';
 import '../shared/widgets/empty_view.dart';
 import 'chat_composition.dart';
+
+final _linkedInquiryPostProvider = FutureProvider.autoDispose
+    .family<RecruitPostDetail, int>(
+      (ref, postId) async {
+        ref.watch(chatRepositoryProvider);
+        return ref.watch(recruitPostRepositoryProvider).fetchDetail(postId);
+      },
+      retry: (_, _) => null,
+      dependencies: [chatRepositoryProvider, recruitPostRepositoryProvider],
+    );
+
+/// 공고 연결 정보를 못 읽어도 문의 채팅은 계속 이용할 수 있다.
+final inquiryPostDetailsProvider = Provider.autoDispose
+    .family<List<String>, int>((ref, postId) {
+      final post = ref.watch(_linkedInquiryPostProvider(postId)).asData?.value;
+      if (post == null || post.recruitPostId != postId || post.isFixture) {
+        return const [];
+      }
+      final concert = post.concert;
+      var region = concert.region;
+      if (isConcertRegionCode(region)) {
+        final regions = ref.watch(recruitRegionsProvider).asData?.value;
+        region = regions
+            ?.where((item) => item.code == region)
+            .firstOrNull
+            ?.name;
+      }
+      return [
+        ?formatLocalMonthDay(concert.performDate),
+        if (region != null && region.isNotEmpty) region,
+        if (concert.place case final place? when place.isNotEmpty) place,
+      ];
+    }, dependencies: [_linkedInquiryPostProvider, recruitRegionsProvider]);
 
 /// 모집 공고의 문의 권한, 현재 세션의 대표 밴드, 채팅방 생성을 한 경로로 연결한다.
 class RecruitInquiryComposition extends StatelessWidget {

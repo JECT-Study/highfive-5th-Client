@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../../shared/utils/date_format.dart';
+import '../../../../shared/widgets/show/show_action_row.dart';
 import '../../../../shared/widgets/show/show_progress_card.dart';
 import '../../models/concert_detail.dart';
 import '../../models/concert_status.dart';
@@ -17,6 +18,7 @@ class ConcertRecruitmentOverview extends StatelessWidget {
     required this.concertStatus,
     this.onManage,
     this.onView,
+    this.onOpenReceivedInquiries,
   });
 
   final ConcertRecruitment recruitment;
@@ -27,6 +29,7 @@ class ConcertRecruitmentOverview extends StatelessWidget {
 
   /// 공고 상세 화면을 연다. null이면 버튼을 보이지 않는다.
   final VoidCallback? onView;
+  final VoidCallback? onOpenReceivedInquiries;
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +48,7 @@ class ConcertRecruitmentOverview extends StatelessWidget {
       RecruitmentStatus.unknown => '$confirmed팀 확정',
     };
     final deadline = formatLocalDate(recruitment.deadline);
+    final newInquiries = '새 문의 ${recruitment.newInquiryCount}건';
     return ShowProgressCard(
       stage: switch (concertStatus) {
         ConcertStatus.preparing
@@ -63,9 +67,17 @@ class ConcertRecruitmentOverview extends StatelessWidget {
       // 날짜 자체를 보여 주므로 앱을 켜 둔 채 자정이 지나도 오래된 D-day가 남지 않는다.
       description: deadline == null ? null : '공고 마감 $deadline',
       details: [
-        if (recruitment.newInquiryCount > 0)
-          '새 문의 ${recruitment.newInquiryCount}건',
+        if (recruitment.newInquiryCount > 0 && onOpenReceivedInquiries == null)
+          newInquiries,
       ],
+      info: recruitment.newInquiryCount > 0 && onOpenReceivedInquiries != null
+          ? ShowActionRow(
+              type: ShowActionRowType.inquiry,
+              title: newInquiries,
+              actionLabel: '확인하기',
+              onAction: onOpenReceivedInquiries,
+            )
+          : null,
       actions: [
         if (onManage case final onManage?)
           (label: '공고 관리', onPressed: onManage, icon: null),

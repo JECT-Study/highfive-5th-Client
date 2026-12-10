@@ -4,6 +4,7 @@ import '../features/performances/data/repositories/concert_edit_repository.dart'
 import '../features/performances/data/repositories/concert_participants_repository.dart';
 import '../features/performances/data/repositories/dev_mock_concert_repository.dart';
 import '../features/performances/data/repositories/fake_my_concerts_repository.dart';
+import '../features/performances/data/services/concert_management_service.dart';
 import '../features/performances/models/concert_edit_failure.dart';
 import '../features/performances/models/concert_participant.dart';
 import '../features/performances/models/concert_update.dart';
@@ -21,7 +22,14 @@ class DevMockConcertSession extends ConcertLineupSession
     RecruitPostRepository remotePosts,
     DevMockRecruitPostIds ids, {
     required LineupService lineupService,
-  }) : super(_concerts, participants, lineupService) {
+    required ConcertManagementService managementService,
+  }) : super(
+         _concerts,
+         participants,
+         lineupService,
+         managementService,
+         localConcertId: DevMockConcertRepository.mockConcertId,
+       ) {
     posts = DevMockRecruitPostRepository(
       remotePosts,
       _concerts,
@@ -58,6 +66,8 @@ class DevMockConcertSession extends ConcertLineupSession
           genreCustomName: team.band.genreCustomName,
           profileImageUrl: team.band.profileImageUrl,
           memberCount: team.band.memberCount,
+          setlistPreview: team.setlistPreview,
+          setlistTotalCount: team.setlistTotalCount,
         ),
     ], emptySlotCount: preview.emptySlotCount);
   }

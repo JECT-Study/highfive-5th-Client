@@ -18,6 +18,7 @@ import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/empty_view.dart';
 import 'package:highfive/shared/widgets/error_view.dart';
 import 'package:highfive/shared/widgets/loading_view.dart';
+import 'package:highfive/shared/widgets/show/show_lineup_item.dart';
 import 'package:highfive/shared/widgets/show/show_team_avatar.dart';
 
 /// 응답 시점을 테스트가 정한다.
@@ -49,6 +50,7 @@ Future<void> _pump(
   WidgetTester tester,
   ConcertParticipantsRepository repository, {
   int? recruitTeamCount,
+  Widget Function(int)? teamDurationBuilder,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -70,6 +72,7 @@ Future<void> _pump(
             child: ConcertParticipantsPreview(
               concertId: 12,
               recruitTeamCount: recruitTeamCount,
+              teamDurationBuilder: teamDurationBuilder,
             ),
           ),
         ),
@@ -81,6 +84,78 @@ Future<void> _pump(
 }
 
 void main() {
+  testWidgets('팀별 미리보기와 전체 곡 수는 받은 값만 표시하고 미상은 숨긴다', (tester) async {
+    final repository = _ControlledParticipantsRepository()
+      ..respond = () async => [
+        const ConcertParticipant(
+          bandId: 9,
+          name: '나인',
+          isHost: true,
+          setlistPreview: ['하나', '둘', '셋'],
+          setlistTotalCount: 5,
+        ),
+        const ConcertParticipant(
+          bandId: 7,
+          name: '세븐',
+          isHost: false,
+          setlistTotalCount: 0,
+        ),
+        const ConcertParticipant(bandId: 3, name: '쓰리', isHost: false),
+      ];
+    await _pump(tester, repository);
+
+    final cards = tester
+        .widgetList<ShowLineupItem>(find.byType(ShowLineupItem))
+        .toList();
+    expect(cards.map((card) => card.name), ['나인', '세븐']);
+    expect(cards.first.setList, ['하나', '둘', '셋']);
+    expect(cards.first.setListMoreLabel, '+2');
+    expect(cards.first.details, contains('5곡'));
+    expect(cards.last.details, contains('0곡'));
+    expect(repository.calls, 1);
+  });
+
+  testWidgets('연주 시간을 펼친 한 팀만 조회하고 빈 셋리스트는 조회하지 않는다', (tester) async {
+    final teams = [
+      for (final id in [3, 7, 9])
+        ConcertParticipant(
+          bandId: id,
+          name: '밴드 $id',
+          isHost: id == 3,
+          setlistTotalCount: id == 9 ? 0 : 2,
+        ),
+    ];
+    final requested = <int>{};
+    await _pump(
+      tester,
+      _ControlledParticipantsRepository()..respond = (() async => teams),
+      teamDurationBuilder: (bandId) {
+        requested.add(bandId);
+        return Text('시간 $bandId', key: ValueKey('duration_$bandId'));
+      },
+    );
+    Finder card(int id) => find.byWidgetPredicate(
+      (w) => w is ShowLineupItem && w.name == '밴드 $id',
+    );
+    Future<void> tapCard(int id) async {
+      await tester.ensureVisible(card(id));
+      await tester.tap(card(id));
+      await tester.pump();
+    }
+
+    expect(requested, isEmpty);
+    expect(tester.widget<ShowLineupItem>(card(9)).onTap, isNull);
+    await tapCard(3);
+    expect(requested, {3});
+    expect(find.byKey(const ValueKey('duration_3')), findsOneWidget);
+    await tapCard(7);
+    expect(requested, {3, 7});
+    expect(find.byKey(const ValueKey('duration_3')), findsNothing);
+    expect(find.byKey(const ValueKey('duration_7')), findsOneWidget);
+    await tapCard(7);
+    expect(find.byKey(const ValueKey('duration_7')), findsNothing);
+  });
+
   testWidgets('참여 밴드를 공연 순서대로 보이고 주최 팀에만 주최 배지를 단다', (tester) async {
     await _pump(tester, FakeConcertParticipantsRepository());
 

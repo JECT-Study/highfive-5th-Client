@@ -58,6 +58,7 @@ import '../features/performances/data/services/concert_creation_service.dart';
 import '../features/performances/data/services/host_band_service.dart';
 import '../features/performances/data/services/my_concerts_service.dart';
 import '../features/performances/data/services/concert_edit_service.dart';
+import '../features/performances/data/services/concert_management_service.dart';
 import '../features/recruitments/data/repositories/dev_mock_recruit_post_repository.dart';
 import '../features/recruitments/data/repositories/recruit_favorite_repository.dart';
 import '../features/recruitments/data/repositories/recruit_post_list_repository.dart';
@@ -164,7 +165,13 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
     ..registerLazySingleton(
       () => UploadService(getIt<Dio>(), createStorageDio()),
     )
-    ..registerLazySingleton(() => UploadRepository(getIt<UploadService>()))
+    ..registerLazySingleton(
+      () => UploadRepository(
+        getIt<UploadService>(),
+        session: getIt<SessionExpiry>(),
+      ),
+    )
+    ..registerLazySingleton(() => ConcertManagementService(getIt<Dio>()))
     ..registerLazySingleton(() => LineupService(getIt<Dio>()))
     ..registerFactory<LineupRepository>(
       () => NetworkLineupRepository(getIt<LineupService>()),
@@ -280,11 +287,13 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
               getIt<RecruitPostRepository>(),
               getIt<DevMockRecruitPostIds>(),
               lineupService: getIt<LineupService>(),
+              managementService: getIt<ConcertManagementService>(),
             )
           : ConcertLineupSession(
               getIt<ConcertRepository>(),
               getIt<ConcertParticipantsRepository>(),
               getIt<LineupService>(),
+              getIt<ConcertManagementService>(),
             ),
     )
     ..registerLazySingleton(() => FeedService(getIt<Dio>()))

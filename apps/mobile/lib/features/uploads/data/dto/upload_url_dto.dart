@@ -28,6 +28,7 @@ class UploadUrlRequestDto {
     UploadPurpose.userProfile => 'USER_PROFILE',
     UploadPurpose.bandProfile => 'BAND_PROFILE',
     UploadPurpose.bandPhoto => 'BAND_PHOTO',
+    UploadPurpose.concertPoster => 'CONCERT_POSTER',
   };
 }
 

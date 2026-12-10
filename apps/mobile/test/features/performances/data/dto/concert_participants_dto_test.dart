@@ -57,6 +57,8 @@ void main() {
         profileImageUrl: 'https://...',
         genres: ['ROCK', 'INDIE'],
         memberCount: 4,
+        setlistPreview: ['Creep', '한숨', '나는 나비'],
+        setlistTotalCount: 5,
       ),
       ConcertParticipant(
         bandId: 7,
@@ -66,6 +68,7 @@ void main() {
         genres: ['PUNK', 'ETC'],
         genreCustomName: '스카펑크',
         memberCount: 3,
+        setlistTotalCount: 0,
       ),
     ]);
   });

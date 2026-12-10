@@ -16,6 +16,7 @@ import '../../models/concert_access.dart';
 import '../view_models/concert_management_view_model.dart';
 import 'concert_participant_remove_button.dart';
 import 'concert_section.dart';
+import 'concert_setlist_preview.dart';
 
 /// 정보 탭의 참여 밴드 미리보기 (Figma `참여 밴드` Section, 2217:123297). 팀 수·빈자리·프로필을 보여 주고 주최 대표자에게만 편집을 제공한다.
 /// 참여 팀 멤버가 아니거나 공연이 없으면(403·404) 공연 페이지가 내용을 통째로 막는다.
@@ -26,6 +27,7 @@ class ConcertParticipantsPreview extends ConsumerStatefulWidget {
     this.recruitTeamCount,
     this.readOnly = false,
     this.onBandTap,
+    this.teamDurationBuilder,
     this.recruiting = false,
   });
 
@@ -33,6 +35,7 @@ class ConcertParticipantsPreview extends ConsumerStatefulWidget {
   final bool readOnly;
   final int? recruitTeamCount;
   final ValueChanged<int>? onBandTap;
+  final Widget Function(int bandId)? teamDurationBuilder;
   final bool recruiting;
 
   @override
@@ -169,7 +172,7 @@ class _ConcertParticipantsPreviewState
         ],
       );
     }
-    return ConcertSection(
+    final preview = ConcertSection(
       title: '참여 밴드',
       summary: summary,
       trailing: canManage && teams != null && !participants.hasError
@@ -184,6 +187,18 @@ class _ConcertParticipantsPreviewState
             )
           : null,
       child: content,
+    );
+    if (teams == null || participants.hasError) return preview;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        preview,
+        ConcertSetlistPreview(
+          key: ValueKey(widget.concertId),
+          teams: teams,
+          teamDurationBuilder: widget.teamDurationBuilder,
+        ),
+      ],
     );
   }
 }

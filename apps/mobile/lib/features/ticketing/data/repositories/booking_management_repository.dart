@@ -12,7 +12,7 @@ class BookingManagementRepository {
     String keyword = '',
   }) async {
     final data = await _service.list(concertId, status: status?.code);
-    // 명단 전체를 조회할 수 있으므로 입금자명을 요청 URL에 보내지 않는다.
+    // 신청자명과 입금자명을 요청 URL에 보내지 않는다.
     final search = keyword.trim().toLowerCase();
     return _decode(() {
       final counts = data['counts'] as Map<String, dynamic>;
@@ -26,9 +26,7 @@ class BookingManagementRepository {
       }
       return LiveBookingList(
         bookings: List.unmodifiable(
-          bookings.where(
-            (booking) => booking.depositorName.toLowerCase().contains(search),
-          ),
+          bookings.where((booking) => booking.matchesName(search)),
         ),
         canManagePayment: data['canManagePayment'] as bool,
         canViewPhone: data['canViewPhone'] as bool,
@@ -118,6 +116,7 @@ class BookingManagementRepository {
       },
       phoneLast4: last4,
       depositorName: item['depositorName'] as String,
+      invitedBandId: item['invitedBandId'] as int?,
       invitedBandName: item['invitedBandName'] as String?,
       amount: item['amount'] as int,
       appliedAt: _instant(item['appliedAt'] as String),

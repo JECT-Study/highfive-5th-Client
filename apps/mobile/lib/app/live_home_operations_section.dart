@@ -71,6 +71,7 @@ class _LiveHomeOperationsSectionState
           ref.invalidate(_ongoingPageProvider(_page));
           ref.invalidate(liveHomeOperationsProvider);
           ref.invalidate(liveHomeDayEntryProvider);
+          ref.invalidate(liveHomePendingQuantityProvider);
         }
         _scheduleMidnight();
       },
@@ -126,6 +127,7 @@ class _LiveHomeOperationsSectionState
       liveHomeOperationsProvider((concert: concert, today: today)),
     );
     ref.invalidate(liveHomeDayEntryProvider(id));
+    ref.invalidate(liveHomePendingQuantityProvider(id));
   }
 
   MyConcert? _selected(List<MyConcert> concerts) =>
@@ -270,13 +272,20 @@ class _SelectedConcert extends ConsumerWidget {
     final base = ready(result);
     final id = concert.concertId;
     final entryProvider = liveHomeDayEntryProvider(id);
-    final info = base != null && base.needsDayEntry
-        ? base.withDayEntry(ref.watch(entryProvider))
+    final pendingProvider = liveHomePendingQuantityProvider(id);
+    final day = base?.needsDayEntry == true;
+    final entry = day ? ref.watch(entryProvider) : null;
+    final pending = day ? ref.watch(pendingProvider) : null;
+    final info = entry != null && pending != null
+        ? base!.withDayEntry(entry, pending)
         : base;
     LiveHomeOperations? current() {
       final latest = ready(ref.read(provider));
       return latest != null && latest.needsDayEntry
-          ? latest.withDayEntry(ref.read(entryProvider))
+          ? latest.withDayEntry(
+              ref.read(entryProvider),
+              ref.read(pendingProvider),
+            )
           : latest;
     }
 
@@ -324,8 +333,14 @@ class _SelectedConcert extends ConsumerWidget {
                 onRefreshList();
                 return;
               }
-              if (base?.needsDayEntry == true) ref.invalidate(entryProvider);
-              ref.invalidate(provider);
+              if (info?.needsDayEntry == true) {
+                if (pending?.hasError == true) ref.invalidate(pendingProvider);
+                if (entry?.hasError == true || pending?.hasError != true) {
+                  ref.invalidate(entryProvider);
+                }
+              } else {
+                ref.invalidate(provider);
+              }
             }
           : null,
     );

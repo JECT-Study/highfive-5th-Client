@@ -5,7 +5,7 @@ import '../../models/concert_participant.dart';
 part 'concert_participants_dto.g.dart';
 
 /// 라인업 조회(`GET /api/v1/concerts/{concertId}/lineup`) 응답 `data`에서 참여 밴드 미리보기에 쓰는 값만 읽는다.
-/// 공연 순서·셋리스트는 라인업 기능(JECT-165)이 읽으므로 받지 않는다. docs/api/concert-participants.md 참조.
+/// 미리보기에는 곡 제목만 있다. 재생 시간은 전체 셋리스트에만 들어온다.
 @JsonSerializable(createToJson: false)
 class ConcertParticipantsDto {
   const ConcertParticipantsDto({
@@ -30,7 +30,12 @@ class ConcertParticipantsDto {
 
 @JsonSerializable(createToJson: false)
 class ConcertParticipantDto {
-  const ConcertParticipantDto({required this.isHost, required this.band});
+  const ConcertParticipantDto({
+    required this.isHost,
+    required this.band,
+    this.setlistPreview = const [],
+    this.setlistTotalCount,
+  });
 
   factory ConcertParticipantDto.fromJson(Map<String, dynamic> json) =>
       _$ConcertParticipantDtoFromJson(json);
@@ -38,6 +43,9 @@ class ConcertParticipantDto {
   // 누락·null은 파싱 실패로 남긴다. 주최 여부를 false로 채우지 않는다.
   final bool isHost;
   final ConcertParticipantBandDto band;
+  final List<String> setlistPreview;
+  @JsonKey(fromJson: _optionalInteger)
+  final int? setlistTotalCount;
 
   ConcertParticipant toModel() => ConcertParticipant(
     bandId: band.bandId,
@@ -47,6 +55,8 @@ class ConcertParticipantDto {
     genres: List.unmodifiable(band.genres),
     genreCustomName: band.genreCustomName,
     memberCount: band.memberCount,
+    setlistPreview: List.unmodifiable(setlistPreview),
+    setlistTotalCount: setlistTotalCount,
   );
 }
 
@@ -79,3 +89,5 @@ class ConcertParticipantBandDto {
 }
 
 int _integer(Object json) => json as int;
+
+int? _optionalInteger(Object? value) => value as int?;

@@ -1,9 +1,10 @@
 import 'concert_participants_repository.dart';
 import 'concert_repository.dart';
 
-/// DELETE 공연·참여 밴드 초안 계약. 배포 전까지 DI에는 fake만 연결한다.
+/// 현재 로그인 세션에 속하는 공연 조회와 관리 명령.
 abstract interface class ConcertManagementRepository
     implements ConcertRepository, ConcertParticipantsRepository {
+  bool usesLocalManagement(int concertId);
   bool get active;
   Stream<void> get sessionEnded;
   void endSession();

@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/sdk/photo_picker.dart';
+import 'package:highfive/features/uploads/data/repositories/upload_repository.dart';
+import 'package:highfive/features/uploads/models/upload_purpose.dart';
 
 class TestPosterAlbum implements PhotoPicker {
   final selected = const PickedPhoto(
@@ -18,6 +20,22 @@ class TestPosterAlbum implements PhotoPicker {
   Future<PickedPhoto?> pick(PhotoSource source) async {
     expect(source, PhotoSource.album);
     return selected;
+  }
+}
+
+class TestPosterUploads implements UploadRepository {
+  static const fileUrl = 'https://images.example/new-poster.png';
+  final uploaded = <(UploadPurpose, String, int, String)>[];
+
+  @override
+  Future<String> uploadImage({
+    required UploadPurpose purpose,
+    required String path,
+    required int sizeBytes,
+    required String contentType,
+  }) async {
+    uploaded.add((purpose, path, sizeBytes, contentType));
+    return fileUrl;
   }
 }
 

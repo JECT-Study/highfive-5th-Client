@@ -14,7 +14,10 @@ import 'package:highfive/features/performances/data/repositories/my_concerts_rep
 import 'package:highfive/features/performances/models/concert_status.dart';
 import 'package:highfive/features/performances/models/my_concert.dart';
 import 'package:highfive/features/performances/presentation/providers/my_concerts_providers.dart';
+import 'package:highfive/features/ticketing/data/repositories/booking_management_repository.dart';
 import 'package:highfive/features/ticketing/data/repositories/live_ticket_page_repository.dart';
+import 'package:highfive/features/ticketing/models/live_booking.dart';
+import 'package:highfive/features/ticketing/presentation/providers/booking_management_providers.dart';
 import 'package:highfive/features/ticketing/models/live_ticket_page.dart';
 import 'package:highfive/features/ticketing/models/ticket_sales_status.dart';
 import 'package:highfive/features/ticketing/presentation/providers/live_ticket_page_providers.dart';
@@ -51,11 +54,34 @@ class _Concerts implements MyConcertsRepository {
 }
 
 class _DayReads extends Fake
-    implements LiveTicketPageRepository, LiveEntryRepository {
+    implements
+        LiveTicketPageRepository,
+        LiveEntryRepository,
+        BookingManagementRepository {
   final ticketIds = <int>[];
   final entryIds = <int>[];
   final denied = <int, ApiException>{};
   Completer<LiveEntryStatus>? pending;
+
+  Completer<LiveBookingList>? pendingBookings;
+  final pendingIds = <int>[];
+
+  @override
+  Future<LiveBookingList> list(
+    int concertId, {
+    LiveBookingStatus? status,
+    String keyword = '',
+  }) async {
+    pendingIds.add(concertId);
+    expect(status, LiveBookingStatus.paymentPending);
+    if (pendingBookings case final request?) return request.future;
+    return const LiveBookingList(
+      counts: {LiveBookingStatus.paymentPending: 0},
+      canManagePayment: false,
+      canViewPhone: false,
+      bookings: [],
+    );
+  }
 
   @override
   Future<LiveTicketPage> fetch(int concertId) async {
@@ -129,6 +155,7 @@ Future<void> _start(
         if (dayReads != null) ...[
           liveTicketPageRepositoryProvider.overrideWithValue(dayReads),
           liveEntryRepositoryProvider.overrideWithValue(dayReads),
+          bookingManagementRepositoryProvider.overrideWithValue(dayReads),
         ],
       ],
       child: MaterialApp(
@@ -395,6 +422,7 @@ void main() {
     expect(warning, findsOneWidget);
     expect(reads.ticketIds, [17]);
     expect(reads.entryIds, [17]);
+    expect(reads.pendingIds, [17]);
     final showCard = tester.widget<HomeShowCard>(find.byType(HomeShowCard));
     final focus = Focus.of(tester.element(find.text(showCard.primaryLabel!)));
     focus.requestFocus();
@@ -423,7 +451,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(_card(tester).stats.map((stat) => stat.value), ['14명', '15명']);
+    expect(_card(tester).stats.map((stat) => stat.value), ['1명', '0명', '14명']);
     expect(warning, findsNothing);
     expect(focus.hasPrimaryFocus, isTrue);
     active.value = false;
@@ -444,6 +472,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(title), findsOneWidget);
   });
+
+  for (final failure in [
+    const ApiException(statusCode: 403, code: 'AUTH_005'),
+    const NetworkException(),
+  ]) {
+    testWidgets('대기 명단의 지연과 ${failure.runtimeType} 중에도 확인된 입장 현황과 스캔을 유지한다', (
+      tester,
+    ) async {
+      final reads = _DayReads();
+      final request = reads.pendingBookings = Completer<LiveBookingList>();
+      final entries = <int>[];
+      await _start(
+        tester,
+        concerts: _Concerts([_concert(17)]),
+        dayReads: reads,
+        clock: () => DateTime.utc(2026, 12, 9),
+        onEntry: entries.add,
+      );
+      expect(_card(tester).stats.map((stat) => stat.value), [
+        '3명',
+        '확인 중',
+        '9명',
+      ]);
+      _card(tester).onOpenEntry!();
+      request.completeError(failure);
+      await tester.pumpAndSettle();
+      final card = _card(tester);
+      expect(card.stats.map((stat) => stat.value), ['3명', '미확인', '9명']);
+      expect(card.notice, isNotNull);
+      card.onOpenEntry!();
+      expect(entries, [17, 17]);
+      reads.pendingBookings = null;
+      final retry = find.byKey(LiveHomeConcertCard.retryKey);
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(LiveHomeOperationsSection)),
+      );
+      expect(
+        container.read(liveHomePendingQuantityProvider(17)),
+        const AsyncData<int>(0),
+      );
+      expect(reads.pendingIds, [17, 17]);
+      expect(_card(tester).stats[1].value, '0명');
+      expect(reads.entryIds, [17]);
+    });
+  }
 
   testWidgets('현재 쪽에 보일 공연이 없어도 다음 쪽의 공연을 선택할 수 있다', (tester) async {
     final concerts = _Concerts([])

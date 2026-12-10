@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/features/entry/models/live_entry.dart';
 import 'package:highfive/features/entry/presentation/widgets/live_entry_scanner.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -43,6 +44,8 @@ class _Camera extends MobileScannerPlatform {
   Widget buildCameraView() => const SizedBox.expand();
   @override
   Future<void> stop() async {}
+  @override
+  Future<void> updateScanWindow(Rect? window) async {}
 
   @override
   Future<void> dispose() async {
@@ -79,7 +82,16 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
-        home: LiveEntryScanner(onScan: scanned.add, onClose: () => closes++),
+        home: LiveEntryScanner(
+          status: const LiveEntryStatus(
+            confirmedCount: 4,
+            enteredCount: 0,
+            salesLimit: 6,
+            overLimit: false,
+          ),
+          onScan: scanned.add,
+          onClose: () => closes++,
+        ),
       ),
     );
     await tester.pumpAndSettle();

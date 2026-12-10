@@ -21,6 +21,7 @@ class LiveBooking {
     required this.status,
     required this.quantity,
     required this.depositorName,
+    this.invitedBandId,
     this.invitedBandName,
     required this.amount,
     required this.payType,
@@ -36,6 +37,7 @@ class LiveBooking {
   final LiveBookingStatus status;
   final int quantity;
   final String depositorName;
+  final int? invitedBandId;
   final String? invitedBandName;
   final int amount;
   final LiveBookingPayType payType;
@@ -43,6 +45,10 @@ class LiveBooking {
   final DateTime appliedAt;
   final DateTime? paidAt;
   final DateTime? canceledAt;
+
+  bool matchesName(String normalizedKeyword) =>
+      name.toLowerCase().contains(normalizedKeyword) ||
+      depositorName.toLowerCase().contains(normalizedKeyword);
 
   bool get canConfirm =>
       status == LiveBookingStatus.paymentPending &&

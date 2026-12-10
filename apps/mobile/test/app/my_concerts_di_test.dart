@@ -191,7 +191,7 @@ void main() {
     });
   }
 
-  testWidgets('숨긴 공연은 현재 계정의 페이지에만 적용하고 다음 페이지와 새 계정은 유지한다', (tester) async {
+  testWidgets('삭제 성공 뒤 늦은 페이지에서도 공연을 제외하고 새 계정은 서버 목록을 읽는다', (tester) async {
     setupDi(AppEnv.forFlavorName('dev'));
     FlutterSecureStorage.setMockInitialValues({
       SecureStore.accessTokenKey: 'fixture-A',
@@ -215,6 +215,7 @@ void main() {
       'hasNext': hasNext,
     };
     final http = ChatApiStub()
+      ..reply('DELETE /api/v1/concerts/84', {})
       ..reply(detailPath, {
         ...concertData(),
         'myPermissions': {'isHostLeader': true, 'isTeamLeader': true},
@@ -274,11 +275,12 @@ void main() {
       listA.fetchPage(type, page: 1),
       throwsA(isA<ApiException>()),
     );
-    http.reply(listPath, page(84, hasNext: true));
+    http.reply(listPath, page(86, hasNext: true));
     final afterLogin = await settle(
       scope().read(myConcertsRepositoryProvider).fetchPage(type, page: 1),
     );
-    expect(afterLogin.items.single.concertId, 84);
+    expect(afterLogin.items.single.concertId, 86);
+    expect(http.requestsTo('DELETE /api/v1/concerts/84'), hasLength(1));
     // 상세 조회 1회는 숨김 명령의 권한 확인이다. 목록은 공연별 추가 요청 없이 동작한다.
     expect(http.requestsTo(detailPath), hasLength(1));
     expect(http.requestsTo(listPath).map((r) => r.queryParameters['page']), [

@@ -13,11 +13,13 @@ LiveBooking _booking(
   LiveBookingPayType payType = LiveBookingPayType.online,
 }) => LiveBooking(
   bookingId: id,
-  name: '관객',
+  name: '관객$id',
   phoneLast4: '0000',
   status: status,
   quantity: 1,
-  depositorName: '예시',
+  depositorName: '예시$id',
+  invitedBandId: id == 1 ? 11 : null,
+  invitedBandName: id == 1 ? '밴드' : null,
   amount: 1000,
   payType: payType,
   appliedAt: DateTime.utc(2026, 12, 7),
@@ -41,7 +43,7 @@ LiveBookingList _list({bool manage = true, bool viewPhone = false}) =>
 
 class _Repository extends Fake implements BookingManagementRepository {
   LiveBookingList current = _list();
-  final searches = <String, Completer<LiveBookingList>>{};
+  Completer<LiveBookingList>? delayedList;
   final phoneCalled = <int>[];
   final confirmations = <List<int>>[];
   final phoneReply = Completer<String>();
@@ -56,7 +58,7 @@ class _Repository extends Fake implements BookingManagementRepository {
     String keyword = '',
   }) {
     reads++;
-    return searches[keyword]?.future ?? Future.value(current);
+    return delayedList?.future ?? Future.value(current);
   }
 
   @override
@@ -134,21 +136,35 @@ void main() {
     expect(container.read(roster).requireValue.phoneNumber, isNull);
   });
 
-  test('가장 최근 검색만 표시하고 이전 응답은 버린다', () async {
+  test('가장 최근 새로고침의 권한만 적용하고 검색 조건을 유지한다', () async {
     await start();
-    final first = Completer<LiveBookingList>();
-    final second = Completer<LiveBookingList>();
-    repository.searches['첫'] = first;
-    repository.searches['둘'] = second;
-    final previousQuery = model.search('첫');
-    final latestQuery = model.search(' 둘 ');
+    model.search(' 관객2 ');
+    final first = repository.delayedList = Completer();
+    final previous = model.reload();
+    final second = repository.delayedList = Completer();
+    final latest = model.reload();
     second.complete(_list(manage: false));
-    await latestQuery;
+    await latest;
     first.complete(_list(manage: true));
-    await previousQuery;
-    final latest = container.read(roster).requireValue;
-    expect(latest.keyword, '둘');
-    expect(latest.list.canManagePayment, isFalse);
+    await previous;
+    final visible = container.read(roster).requireValue;
+    expect(visible.keyword, '관객2');
+    expect(visible.visibleBookings.single.bookingId, 2);
+    expect(visible.list.canManagePayment, isFalse);
+  });
+
+  test('필터로 숨긴 신청의 입금 처리·번호 조회와 이전 조회 응답을 차단한다', () async {
+    await start(phone: true);
+    final reveal = model.revealPhone(2);
+    model.filterBand((id: 11, label: '밴드'));
+    repository.phoneReply.complete('01000000000');
+    expect(await reveal, isFalse);
+    expect(container.read(roster).requireValue.phoneNumber, isNull);
+    expect(await model.confirm({1, 2}), isFalse);
+    expect(await model.revealPhone(2), isFalse);
+    expect(repository.confirmations, isEmpty);
+    expect(repository.phoneCalled, [2]);
+    expect(repository.reads, 1);
   });
 
   test('입금 대기 중인 온라인 신청만 일괄 처리하고 연속 클릭은 한 번만 전송한다', () async {

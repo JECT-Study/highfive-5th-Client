@@ -3,10 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
-import '../../../../shared/theme/app_spacing.dart';
-import '../../../../shared/theme/app_typography.dart';
+import '../../models/live_entry.dart';
 import '../../../../shared/widgets/error_view.dart';
-import '../../../../shared/widgets/show/show_top_bar.dart';
+import 'live_entry_scan_surface.dart';
 
 /// 사용자가 연 스캐너 한 번당 입장권 한 장만 전달한다.
 class LiveEntryScanner extends StatefulWidget {
@@ -14,10 +13,16 @@ class LiveEntryScanner extends StatefulWidget {
     super.key,
     required this.onScan,
     required this.onClose,
+    required this.status,
+    this.concertInfo,
+    this.onSearch,
   });
 
   final ValueChanged<String> onScan;
   final VoidCallback onClose;
+  final LiveEntryStatus status;
+  final Widget? concertInfo;
+  final VoidCallback? onSearch;
 
   @override
   State<LiveEntryScanner> createState() => _LiveEntryScannerState();
@@ -128,11 +133,11 @@ class _LiveEntryScannerState extends State<LiveEntryScanner>
     }
   }
 
-  void _close() {
+  void _leave(VoidCallback next) {
     if (_finished) return;
     setState(() => _finished = true);
     _releaseCamera();
-    widget.onClose();
+    next();
   }
 
   Widget _error(bool denied) => ErrorView(
@@ -151,45 +156,28 @@ class _LiveEntryScannerState extends State<LiveEntryScanner>
   @override
   Widget build(BuildContext context) {
     final camera = _camera;
-    return Scaffold(
-      appBar: EntryTopBar(
-        title: '입장권 QR 스캔',
-        closeTooltip: '닫기',
-        onClose: _close,
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: _failed
-                  ? _error(false)
-                  : camera == null
-                  ? const SizedBox.expand()
-                  : MobileScanner(
-                      key: ObjectKey(camera),
-                      controller: camera,
-                      onDetect: (capture) => _detect(camera, capture),
-                      onDetectError: (_, _) => _cameraFailed(camera),
-                      errorBuilder: (context, error) => _error(
-                        error.errorCode ==
-                            MobileScannerErrorCode.permissionDenied,
-                      ),
-                    ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.x4),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  _invalid ? '입장권 QR 하나만 화면에 비춰 주세요.' : '현장 결제는 신청 전체 금액의 입금을 먼저 확인해 주세요.\n입장권 QR을 비추면 1명이 입장해요.',
-                  textAlign: TextAlign.center,
-                  style: context.textStyles.body1Medium,
+    return LiveEntryScanSurface(
+      status: widget.status,
+      concertInfo: widget.concertInfo,
+      invalid: _invalid,
+      onClose: () => _leave(widget.onClose),
+      onSearch: widget.onSearch == null ? null : () => _leave(widget.onSearch!),
+      camera: _failed
+          ? _error(false)
+          : camera == null
+          ? const SizedBox.expand()
+          : LayoutBuilder(
+              builder: (context, bounds) => MobileScanner(
+                key: ObjectKey(camera),
+                controller: camera,
+                scanWindow: Offset.zero & bounds.biggest,
+                onDetect: (capture) => _detect(camera, capture),
+                onDetectError: (_, _) => _cameraFailed(camera),
+                errorBuilder: (context, error) => _error(
+                  error.errorCode == MobileScannerErrorCode.permissionDenied,
                 ),
               ),
             ),
-          ],
-        ),
-      ),
     );
   }
 }

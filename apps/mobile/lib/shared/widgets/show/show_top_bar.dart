@@ -124,6 +124,8 @@ class EntryTopBar extends StatelessWidget implements PreferredSizeWidget {
     required this.closeTooltip,
     required this.onClose,
     this.details = const [],
+    this.subtitle,
+    this.lightSurface = false,
   });
 
   /// 가운데 제목 (예: 현장 입장).
@@ -131,6 +133,8 @@ class EntryTopBar extends StatelessWidget implements PreferredSizeWidget {
 
   /// 제목 아래 점으로 나눈 정보 (예: 소음공장 합동공연, 오늘 19:00).
   final List<String> details;
+  final Widget? subtitle;
+  final bool lightSurface;
 
   /// 닫기 버튼을 읽어 주는 이름 (예: 닫기).
   final String closeTooltip;
@@ -142,8 +146,9 @@ class EntryTopBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final foreground = lightSurface ? colors.brandCanvas : colors.staticWhite;
     return Material(
-      color: colors.inverseBackground,
+      color: lightSurface ? colors.fillEmphasis : colors.inverseBackground,
       child: SafeArea(
         bottom: false,
         child: SizedBox(
@@ -168,18 +173,20 @@ class EntryTopBar extends StatelessWidget implements PreferredSizeWidget {
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
                         style: context.textStyles.title2Bold.copyWith(
-                          color: colors.staticWhite,
+                          color: foreground,
                         ),
                       ),
-                      if (details.isNotEmpty)
-                        ShowMetaText(details, onDark: true),
+                      if (subtitle case final child?)
+                        child
+                      else if (details.isNotEmpty)
+                        ShowMetaText(details, onDark: !lightSurface),
                     ],
                   ),
                 ),
                 Row(
                   children: [
                     AppIconButton(
-                      icon: AppIcon(AppIcons.close, color: colors.staticWhite),
+                      icon: AppIcon(AppIcons.close, color: foreground),
                       tooltip: closeTooltip,
                       onPressed: onClose,
                     ),

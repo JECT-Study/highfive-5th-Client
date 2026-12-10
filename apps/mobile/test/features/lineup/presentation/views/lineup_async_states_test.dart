@@ -8,6 +8,7 @@ import 'package:highfive/features/lineup/models/lineup.dart';
 import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
 import 'package:highfive/features/lineup/presentation/views/lineup_view.dart';
 import 'package:highfive/features/lineup/presentation/views/setlist_view.dart';
+import 'package:highfive/features/lineup/presentation/widgets/setlist_band_card.dart';
 import 'package:highfive/features/lineup/presentation/widgets/song_add_sheet.dart';
 import 'package:highfive/features/lineup/presentation/widgets/song_row.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
@@ -122,6 +123,65 @@ Future<void> _submitSearch(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('읽기 전용 셋리스트에서도 해당 밴드 프로필을 연다', (tester) async {
+    final repository = _ControlledRepository();
+    var opened = false;
+    await _open(
+      tester,
+      repository,
+      SetlistView(
+        concertId: 5,
+        bandId: _band.bandId,
+        onOpenBandProfile: () => opened = true,
+      ),
+    );
+    repository.setlists.single.complete(
+      const BandSetlist(isHost: false, canEdit: false, band: _band, songs: []),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(SetlistBandCard.profileKey));
+    expect(opened, isTrue);
+    expect(find.byKey(SetlistView.emptyAddKey), findsNothing);
+  });
+
+  for (final (secondDuration, expectedTotal) in [
+    (130, '3:15'),
+    (null, null),
+    (0, null),
+  ]) {
+    testWidgets('두 번째 곡의 길이가 $secondDuration초인 경우 재생시간 합계 표시', (tester) async {
+      final repository = _ControlledRepository();
+      await _open(
+        tester,
+        repository,
+        const SetlistView(concertId: 5, bandId: 17),
+      );
+      repository.setlists.single.complete(
+        BandSetlist(
+          isHost: true,
+          canEdit: true,
+          band: _band,
+          songs: [
+            _song.copyWith(durationSeconds: 65),
+            _song.copyWith(durationSeconds: secondDuration),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      String? summary() =>
+          tester.widget<Text>(find.byKey(SetlistView.songCountKey)).data;
+      expect(summary(), expectedTotal == null ? '2곡' : '2곡 · 총 $expectedTotal');
+      await tester.tap(find.byKey(SetlistView.editKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(SetlistView.removeKey(1)));
+      await tester.pumpAndSettle();
+      expect(summary(), '1곡 · 총 1:05');
+      await tester.tap(find.byKey(SetlistView.removeKey(0)));
+      await tester.pumpAndSettle();
+      expect(summary(), '0곡');
+    });
+  }
+
   testWidgets('조회 전용 라인업은 서버 순번과 미정 팀을 표시하고 편집 동작을 노출하지 않는다', (tester) async {
     final repository = _ControlledRepository()..editingEnabled = false;
     var opens = 0;
