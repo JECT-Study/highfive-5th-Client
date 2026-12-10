@@ -49,8 +49,8 @@ class AppEnv {
       ),
       Flavor.prod => const AppEnv(
         flavor: Flavor.prod,
-        // TODO(BE): prod API 주소 확정 후 교체
-        apiBaseUrl: 'https://api.highfive.example',
+        // TODO(BE): prod 서버가 준비되기 전까지 스토어 빌드도 dev 서버를 쓴다. prod API 주소가 확정되면 교체
+        apiBaseUrl: 'https://dev-api.highfive-app.link',
         kakaoNativeAppKey: '68320ddfa8016bae212ff9306cf24c8d', // Default 키
         googleIosClientId: '620350281095-gadtuaqoi2aatm5bcgapgcgcq14eem35.apps.googleusercontent.com',
         googleServerClientId: _googleServerClientId,

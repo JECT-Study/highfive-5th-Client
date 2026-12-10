@@ -9,12 +9,12 @@ void main() {
     expect(env.isDev, isTrue);
   });
 
-  test('prod 이름은 prod 환경과 dev와 다른 API 주소로 정한다', () {
+  test('prod 이름은 prod 환경으로 정하고, prod 서버가 준비되기 전까지 dev 서버를 쓴다', () {
     final prod = AppEnv.forFlavorName('prod');
 
     expect(prod.flavor, Flavor.prod);
     expect(prod.isDev, isFalse);
-    expect(prod.apiBaseUrl, isNot(AppEnv.forFlavorName('dev').apiBaseUrl));
+    expect(prod.apiBaseUrl, AppEnv.forFlavorName('dev').apiBaseUrl);
   });
 
   test('dev와 prod는 서로 다른 카카오 앱 키를 쓴다', () {
