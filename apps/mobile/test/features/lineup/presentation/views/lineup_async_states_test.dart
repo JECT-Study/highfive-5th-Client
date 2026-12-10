@@ -144,6 +144,44 @@ void main() {
     expect(find.byKey(SetlistView.emptyAddKey), findsNothing);
   });
 
+  for (final empty in [false, true]) {
+    testWidgets('끝난 공연은 직접 입력한 곡만 보여 준다 (곡 ${empty ? '없음' : '있음'})', (
+      tester,
+    ) async {
+      final repository = _ControlledRepository();
+      await _open(
+        tester,
+        repository,
+        const SetlistView(concertId: 5, bandId: 17, concertEnded: true),
+      );
+      repository.setlists.single.complete(
+        BandSetlist(
+          isHost: true,
+          canEdit: false,
+          band: _band,
+          songs: [
+            if (!empty)
+              const LineupSong(type: SongType.original, songTitle: 'Own song'),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(SetlistView.emptyKey),
+        empty ? findsOneWidget : findsNothing,
+      );
+      expect(find.byKey(SetlistView.emptyAddKey), findsNothing);
+      expect(find.byKey(SetlistView.editKey), findsNothing);
+      if (!empty) {
+        expect(
+          tester.widget<Text>(find.byKey(SetlistView.songListTitleKey)).data,
+          '직접 입력한 곡',
+        );
+      }
+    });
+  }
+
   for (final (secondDuration, expectedTotal) in [
     (130, '3:15'),
     (null, null),
