@@ -20,6 +20,8 @@ import 'package:highfive/features/ticketing/presentation/views/concert_ticket_ta
 import 'package:highfive/features/ticketing/presentation/widgets/concert_ticket_create_form.dart';
 import 'package:highfive/features/ticketing/presentation/widgets/live_ticket_sales_controls.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_dialog.dart';
 
 import '../../../../helpers/concert_http_adapter.dart';
 import '../../../../support/capture.dart';
@@ -163,7 +165,15 @@ void main() {
     await h.render(tester, ended: true);
     expect(find.byKey(const ValueKey('concertTicket_ended')), findsOneWidget);
     expect(find.textContaining('신청 5장'), findsOneWidget);
-    expect(find.textContaining('합주 팀  45000원'), findsOneWidget);
+    final summary = find.byKey(const ValueKey('live_booking_summary'));
+    expect(
+      find.descendant(of: summary, matching: find.text('합주 팀')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: summary, matching: find.text('45,000원')),
+      findsOneWidget,
+    );
     expect(find.textContaining('입장 2 / 입금 확인 3명'), findsOneWidget);
     expect(find.byType(LiveTicketSalesControls), findsNothing);
     for (final key in [
@@ -414,7 +424,16 @@ void main() {
     await tap('live_booking_select_11');
     await tap('live_booking_confirm');
     expect(h.adapter.requests.where((r) => r.method == 'POST'), isEmpty);
-    await tap('live_booking_apply');
+    // 확인 창이 떠 있는 동안에도 명단이 유지되어 처리 버튼을 누르면 요청한다.
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(AppDialog),
+            matching: find.byType(AppButton),
+          )
+          .last,
+    );
+    await tester.pumpAndSettle();
     expect(
       h.adapter.requests.where((r) => r.method == 'POST').single.path,
       '/api/v1/concerts/7/ticket-page/bookings/confirm',

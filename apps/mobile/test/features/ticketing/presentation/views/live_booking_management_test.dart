@@ -9,6 +9,7 @@ import 'package:highfive/features/ticketing/presentation/providers/booking_manag
 import 'package:highfive/features/ticketing/presentation/views/live_booking_management.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_dialog.dart';
 
 class _Repository implements BookingManagementRepository {
   final reads = <({LiveBookingStatus? status, String keyword})>[];
@@ -125,6 +126,27 @@ void _expectNoAction(WidgetTester tester, String id) {
   expect(buttons.where((button) => button.onPressed != null), isEmpty);
 }
 
+Finder _dialogButtons() => find.descendant(
+  of: find.byType(AppDialog),
+  matching: find.byType(AppButton),
+);
+
+// 확인 창의 버튼은 닫기, 처리 순서다.
+Future<void> _confirmDialog(WidgetTester tester) async {
+  await tester.tap(_dialogButtons().last);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _closeDialog(WidgetTester tester) async {
+  await tester.tap(_dialogButtons().first);
+  await tester.pumpAndSettle();
+}
+
+Finder _inDialog(String value) => find.descendant(
+  of: find.byType(AppDialog),
+  matching: find.textContaining(value),
+);
+
 Future<_Repository> _mount(
   WidgetTester tester, {
   _Repository? source,
@@ -225,7 +247,7 @@ void main() {
     expect(_control('row_3'), findsNothing);
     await _tap(tester, 'select_all');
     await _tap(tester, 'confirm');
-    await _tap(tester, 'apply');
+    await _confirmDialog(tester);
     expect(repository.confirmed, [
       [1],
     ]);
@@ -246,20 +268,25 @@ void main() {
     await _tap(tester, 'select_1');
     await _tap(tester, 'confirm');
     expect(repository.confirmed, isEmpty);
-    await _tap(tester, 'apply');
+    await _confirmDialog(tester);
     expect(repository.confirmed.single, [1]);
     await _tap(tester, 'select_1');
     await _tap(tester, 'select_2');
     await _tap(tester, 'confirm');
-    await _tap(tester, 'apply');
+    expect(_inDialog('30,000원 (2매)'), findsOneWidget);
+    await _confirmDialog(tester);
     expect(repository.confirmed.last, [1, 2]);
     await _tap(tester, 'revert_3');
     expect(repository.reverted, isEmpty);
-    await _tap(tester, 'apply');
+    await _confirmDialog(tester);
     expect(repository.reverted, [3]);
     await _tap(tester, 'cancel_4');
+    expect(_inDialog('입금자4'), findsOneWidget);
+    expect(_inDialog('15,000원 (1매)'), findsOneWidget);
+    await _closeDialog(tester);
     expect(repository.canceled, isEmpty);
-    await _tap(tester, 'apply');
+    await _tap(tester, 'cancel_4');
+    await _confirmDialog(tester);
     expect(repository.canceled, [4]);
   });
 
@@ -268,11 +295,9 @@ void main() {
     await _tap(tester, 'select_2');
     await _tap(tester, 'confirmOne_1');
     expect(repository.confirmed, isEmpty);
-    expect(
-      find.descendant(of: _control('row_1'), matching: _control('apply')),
-      findsOneWidget,
-    );
-    await _tap(tester, 'apply');
+    expect(_inDialog(repository.firstDepositor), findsOneWidget);
+    expect(_inDialog('입금자2'), findsNothing);
+    await _confirmDialog(tester);
     expect(repository.confirmed, [
       [1],
     ]);
@@ -291,7 +316,7 @@ void main() {
     repository.delayedPhone!.complete('01000001234');
     await tester.pumpAndSettle();
     expect(find.text('01000001234'), findsNothing);
-    await _tap(tester, 'more_1');
+    expect(_control('more_1'), findsNothing);
     expect(_control('phone_1'), findsNothing);
     expect(repository.phoneReads, 1);
     expect(_control('select_all'), findsNothing);

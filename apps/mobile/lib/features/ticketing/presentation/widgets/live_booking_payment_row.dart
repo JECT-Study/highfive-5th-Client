@@ -24,7 +24,6 @@ class LiveBookingPaymentRow extends StatelessWidget {
     required this.showSelectionColumn,
     this.selection,
     this.action,
-    this.confirmation,
     this.phoneAction,
     this.phoneNumber,
   });
@@ -32,11 +31,12 @@ class LiveBookingPaymentRow extends StatelessWidget {
   final LiveBooking booking;
   final String statusLabel;
   final bool expanded;
-  final VoidCallback onToggleDetails;
+
+  /// 전체 번호를 볼 수 없는 계정에는 상세를 여는 더보기 버튼을 두지 않는다.
+  final VoidCallback? onToggleDetails;
   final bool showSelectionColumn;
   final Widget? selection;
   final Widget? action;
-  final Widget? confirmation;
   final Widget? phoneAction;
   final String? phoneNumber;
 
@@ -50,13 +50,7 @@ class LiveBookingPaymentRow extends StatelessWidget {
             ? '초대 밴드 없음'
             : '밴드 #${booking.invitedBandId}');
     final channel = booking.payType == LiveBookingPayType.online ? '온라인' : '현장';
-    final date = _bookingTime(booking.appliedAt);
-    final cancelLabel = switch (booking.cancelState) {
-      LiveBookingCancelState.refundNeeded => '환불 필요',
-      LiveBookingCancelState.paymentCheckNeeded => '입금 확인 필요',
-      LiveBookingCancelState.cancelDone => '취소 처리 완료',
-      null => null,
-    };
+    final date = formatBookingTime(booking.appliedAt);
 
     final payment = Column(
       mainAxisSize: MainAxisSize.min,
@@ -85,15 +79,6 @@ class LiveBookingPaymentRow extends StatelessWidget {
             ),
           ),
         ShowMetaText([band, date.substring(5), channel]),
-        if (cancelLabel != null)
-          Text(
-            cancelLabel,
-            style: text.caption1SemiBold.copyWith(
-              color: booking.cancelState == LiveBookingCancelState.cancelDone
-                  ? colors.labelNeutral
-                  : colors.statusDestructive,
-            ),
-          ),
       ],
     );
 
@@ -133,21 +118,24 @@ class LiveBookingPaymentRow extends StatelessWidget {
                       ),
                     ),
                     AppTag(label: statusLabel),
-                    Semantics(
-                      expanded: expanded,
-                      child: AppIconButton(
-                        key: ValueKey('live_booking_more_${booking.bookingId}'),
-                        tooltip:
-                            '${booking.name} 신청 상세 ${expanded ? '닫기' : '보기'}',
-                        icon: AppIcon(
-                          expanded
-                              ? AppIcons.chevronDown
-                              : AppIcons.concertMore,
-                          size: AppSpacing.x4,
+                    if (onToggleDetails case final toggle?)
+                      Semantics(
+                        expanded: expanded,
+                        child: AppIconButton(
+                          key: ValueKey(
+                            'live_booking_more_${booking.bookingId}',
+                          ),
+                          tooltip:
+                              '${booking.name} 신청 상세 ${expanded ? '닫기' : '보기'}',
+                          icon: AppIcon(
+                            expanded
+                                ? AppIcons.chevronDown
+                                : AppIcons.concertMore,
+                            size: AppSpacing.x4,
+                          ),
+                          onPressed: toggle,
                         ),
-                        onPressed: onToggleDetails,
                       ),
-                    ),
                   ],
                 ),
                 LayoutBuilder(
@@ -177,11 +165,6 @@ class LiveBookingPaymentRow extends StatelessWidget {
                     );
                   },
                 ),
-                if (confirmation case final box?)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.x3),
-                    child: box,
-                  ),
                 if (expanded)
                   Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.x3),
@@ -200,9 +183,9 @@ class LiveBookingPaymentRow extends StatelessWidget {
                               ('초대 밴드', band),
                               ('신청 일시', date),
                               if (booking.paidAt case final at?)
-                                ('입금 일시', _bookingTime(at)),
+                                ('입금 일시', formatBookingTime(at)),
                               if (booking.canceledAt case final at?)
-                                ('취소 일시', _bookingTime(at)),
+                                ('취소 일시', formatBookingTime(at)),
                             ])
                               _DetailLine(label: label, value: value),
                             if (phoneNumber case final number?)
@@ -262,7 +245,8 @@ class _DetailLine extends StatelessWidget {
   );
 }
 
-String _bookingTime(DateTime instant) {
+/// 서버의 신청·입금·취소 시각을 한국 시간 `2026.12.08 13:20` 형식으로 바꾼다.
+String formatBookingTime(DateTime instant) {
   final date = instant.toUtc().add(const Duration(hours: 9));
   String two(int value) => value.toString().padLeft(2, '0');
   return '${date.year}.${two(date.month)}.${two(date.day)} ${two(date.hour)}:${two(date.minute)}';
