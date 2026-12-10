@@ -59,6 +59,7 @@ BE 명세를 앱에서 쓰는 부분만 옮겼다. 명세가 바뀌면 이 파�
 | 400 | AUTH_007 | provider 오류 | 개발 오류. "잠시 후 다시 시도해 주세요" |
 | 401 | AUTH_006 | 소셜 토큰 검증 실패 | "소셜 로그인 인증에 실패했어요" 안내 후 로그인 화면 유지 |
 | 403 | USER_004 | 탈퇴한 계정 (재가입 정책 결정 전 임시) | "탈퇴한 계정이에요" 안내 |
+| 403 | AUTH_010 | 이용 제한 계정. `data`에 `reason`·`restrictedUntil`(시간대 없는 한국 시각, 영구 제한이면 null)·`contactEmail` | 오류 팝업 대신 이용 제한 안내 화면 (Figma 2612:32990). "로그아웃"은 안내를 닫고 로그인 화면으로 돌아간다 |
 | 400 | COMMON_004 | token 누락 | 개발 오류. "잠시 후 다시 시도해 주세요" |
 
 연결 실패·시간 초과는 "네트워크 상태를 확인하고 다시 시도해 주세요" (Figma 공통 문구), 그 밖의 오류는 "잠시 후 다시 시도해 주세요". 모두 로그인 화면에 머문다.
@@ -71,4 +72,5 @@ BE 명세를 앱에서 쓰는 부분만 옮겼다. 명세가 바뀌면 이 파�
 - `nextStep`에 따라 화면을 옮긴다. `TERMS`면 로그인 화면에 약관 동의 시트를 띄운다 (docs/api/terms.md). 프로필·밴드 시작 화면이 생기기 전까지 나머지는 홈으로 간다. `nextStep`은 토큰과 함께 secure storage에 저장한다.
 - 구글은 SDK에 서버용(웹) 클라이언트 ID를 `serverClientId`로 넣어야 서버 검증을 통과한다 (`env.dart` `googleServerClientId`).
 - 애플은 `sign_in_with_apple`로 identityToken과 authorizationCode를 받는다 (`AppleAuthService`). 이메일·이름은 서버가 쓰지 않아 요청하지 않는다. iOS `Runner.entitlements`·`RunnerRelease.entitlements`에 Sign in with Apple capability가 있어야 하고, App ID(dev·prod)에도 켜져 있어야 한다 (release 프로파일은 [ci-cd.md](../ci-cd.md)).
-- 이후 요청은 `Authorization: Bearer {accessToken}`. `AUTH_002`(액세스 토큰 만료)일 때만 `POST /api/v1/auth/refresh` 후 원래 요청을 다시 보낸다. 재발급하면 리프레시 토큰도 바뀌므로 새 값으로 저장한다. `AUTH_004`면 로그인 화면으로 (다른 기기 로그인 포함). 재발급은 `core/network/auth_interceptor.dart`가 한다. 로그아웃은 `POST /api/v1/auth/logout` (Bearer, 본문 없음)이고, 응답과 관계없이 앱의 토큰을 지운다 (`SessionViewModel.logout`). 서버 오류로 세션이 끝날 때는 서버에 알리지 않고 지우기만 한다 (`signOut`). 소셜 SDK 로그아웃은 하지 않는다 (선택 사항).
+- 이후 요청은 `Authorization: Bearer {accessToken}`. `AUTH_002`(액세스 토큰 만료)일 때만 `POST /api/v1/auth/refresh` 후 원래 요청을 다시 보낸다. 재발급하면 리프레시 토큰도 바뀌므로 새 값으로 저장한다. 재발급은 `core/network/auth_interceptor.dart`가 한다. 로그아웃은 `POST /api/v1/auth/logout` (Bearer, 본문 없음)이고, 응답과 관계없이 앱의 토큰을 지운다 (`SessionViewModel.logout`). 서버 오류로 세션이 끝날 때는 서버에 알리지 않고 지우기만 한다 (`signOut`). 소셜 SDK 로그아웃은 하지 않는다 (선택 사항).
+- 재발급 오류별 처리: `AUTH_004`(만료·이미 쓴 토큰·로그아웃·탈퇴)는 로그인 화면으로. `AUTH_008`(다른 기기에서 로그인)은 로그인 화면에 "다른 기기에서 로그인했어요" 팝업을 띄운다 (Figma 2216:140207). `AUTH_010`(이용 제한)은 서버가 리프레시 토큰을 지우고, 앱은 로그인 화면 대신 이용 제한 안내 화면을 보인다. 일반 API가 403 `AUTH_010`을 줘도 같다. 안내 내용은 `sessionNoticeProvider`가 로그인 화면까지 전한다.

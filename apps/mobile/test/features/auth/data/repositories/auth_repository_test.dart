@@ -207,4 +207,42 @@ void main() {
       );
     }
   });
+
+  test('이용 제한(AUTH_010)은 제한 사유·기간·문의 이메일을 담아 실패한다', () async {
+    final repository = AuthRepository(
+      _FakeAuthService(
+        const ApiException(
+          statusCode: 403,
+          code: 'AUTH_010',
+          data: {
+            'reason': '욕설',
+            'restrictedUntil': '2099-12-10T23:59:59',
+            'contactEmail': 'ops@example.com',
+          },
+        ),
+      ),
+      _FakeKakaoAuthService(),
+      _FakeGoogleAuthService(),
+      _FakeAppleAuthService(),
+    );
+
+    await expectLater(
+      repository.login(SocialProvider.kakao),
+      throwsA(
+        isA<LoginFailure>()
+            .having((f) => f.reason, 'reason', LoginFailureReason.restricted)
+            .having((f) => f.restriction?.reason, 'restriction.reason', '욕설')
+            .having(
+              (f) => f.restriction?.until,
+              'restriction.until',
+              DateTime(2099, 12, 10, 23, 59, 59),
+            )
+            .having(
+              (f) => f.restriction?.contactEmail,
+              'restriction.contactEmail',
+              'ops@example.com',
+            ),
+      ),
+    );
+  });
 }

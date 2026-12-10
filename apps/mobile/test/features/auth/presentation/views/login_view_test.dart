@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/core/error/app_exception.dart';
 import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/core/storage/secure_store.dart';
 import 'package:dio/dio.dart';
@@ -17,10 +18,12 @@ import 'package:highfive/features/auth/data/services/kakao_auth_service.dart';
 import 'package:highfive/features/auth/models/social_provider.dart';
 import 'package:highfive/features/auth/presentation/providers/auth_providers.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
+import 'package:highfive/features/auth/presentation/views/account_restricted_view.dart';
 import 'package:highfive/features/auth/presentation/views/login_view.dart';
 import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
 import 'package:social_signin_kit/social_signin_kit.dart';
 
@@ -75,6 +78,7 @@ Future<void> _pump(
   AuthService service, {
   KakaoAuthService? kakao,
   ThemeData? theme,
+  SessionExpiry? expiry,
 }) async {
   FlutterSecureStorage.setMockInitialValues({});
   await tester.pumpWidget(
@@ -88,7 +92,7 @@ Future<void> _pump(
             _FakeAppleAuthService(),
           ),
         ),
-        sessionExpiryProvider.overrideWithValue(SessionExpiry()),
+        sessionExpiryProvider.overrideWithValue(expiry ?? SessionExpiry()),
         sessionRepositoryProvider.overrideWithValue(
           SessionRepository(SecureStore(const FlutterSecureStorage())),
         ),
@@ -299,5 +303,57 @@ void main() {
 
     expect(find.byType(AppDialog), findsOneWidget);
     expect(_loader(SocialProvider.kakao), findsNothing);
+  });
+
+  testWidgets('이용 제한 계정으로 로그인하면 제한 안내를 보이고, 닫으면 로그인 화면으로 돌아온다', (tester) async {
+    final service = _FakeAuthService();
+    await _pump(tester, service);
+
+    await tester.tap(_buttonFinder(SocialProvider.kakao));
+    await tester.pump();
+    service.response.completeError(
+      const ApiException(
+        statusCode: 403,
+        code: 'AUTH_010',
+        data: {'reason': '욕설', 'restrictedUntil': '2099-12-10T23:59:59'},
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AppDialog), findsNothing);
+    expect(find.byType(AccountRestrictedView), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(AccountRestrictedView.reasonKey)).data,
+      '욕설',
+    );
+    expect(
+      tester.widget<Text>(find.byKey(AccountRestrictedView.periodKey)).data,
+      AccountRestrictedView.periodLabel(DateTime(2099, 12, 10, 23, 59, 59)),
+    );
+
+    await tester.tap(find.byKey(AccountRestrictedView.closeKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AccountRestrictedView), findsNothing);
+    expect(_buttonFinder(SocialProvider.kakao), findsOneWidget);
+  });
+
+  testWidgets('다른 기기 로그인으로 세션이 끝나면 로그인 화면에 안내 팝업을 한 번 띄운다', (tester) async {
+    final expiry = SessionExpiry();
+    await _pump(tester, _FakeAuthService(), expiry: expiry);
+
+    expiry.notify('AUTH_008');
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.byType(AppButton),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AppDialog), findsNothing);
   });
 }

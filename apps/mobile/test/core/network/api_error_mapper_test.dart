@@ -40,6 +40,23 @@ void main() {
     );
   });
 
+  test('오류 응답의 data는 ApiException.data로 넘긴다 (이용 제한 정보 등)', () {
+    const restriction = {'reason': '욕설', 'restrictedUntil': null};
+    final error = _error(
+      DioExceptionType.badResponse,
+      response: Response(
+        requestOptions: RequestOptions(path: '/x'),
+        statusCode: 403,
+        data: {'status': 403, 'code': 'AUTH_010', 'data': restriction},
+      ),
+    );
+
+    expect(
+      mapDioException(error),
+      isA<ApiException>().having((e) => e.data, 'data', restriction),
+    );
+  });
+
   test('오류 응답 본문이 JSON이 아니면 code 없이 상태 코드만 담는다', () {
     final error = _error(
       DioExceptionType.badResponse,

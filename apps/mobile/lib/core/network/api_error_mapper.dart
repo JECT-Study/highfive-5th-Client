@@ -23,6 +23,10 @@ AppException mapDioException(DioException error) {
           {'message': final String message} => message,
           _ => null,
         },
+        data: switch (body) {
+          {'data': final Object? data} => data,
+          _ => null,
+        },
       );
     case DioExceptionType.badCertificate:
     case DioExceptionType.transformTimeout:

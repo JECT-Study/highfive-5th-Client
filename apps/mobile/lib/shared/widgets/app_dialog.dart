@@ -140,7 +140,8 @@ class AppDialog extends StatelessWidget {
                           color: colors.statusDestructive,
                         ),
                       ),
-                    if (notice case final notice?) _DialogNotice(notice),
+                    if (notice case final notice?)
+                      _DialogNotice(notice, raisedSurface: raisedSurface),
                   ],
                 ),
               Row(
@@ -176,10 +177,12 @@ class AppDialog extends StatelessWidget {
 }
 
 /// 다이얼로그 안 회색 안내 띠. 공용 `AppNotice`(Body-1, 왼쪽 정렬)와 달리 Caption-1 가운데 정렬이다.
+/// 강조된 다크 팝업은 바탕과 같은 색이 되지 않게 한 단계 진한 바탕과 밝은 글자를 쓴다 (Figma 2216:140207).
 class _DialogNotice extends StatelessWidget {
-  const _DialogNotice(this.message);
+  const _DialogNotice(this.message, {required this.raisedSurface});
 
   final String message;
+  final bool raisedSurface;
 
   @override
   Widget build(BuildContext context) {
@@ -191,14 +194,14 @@ class _DialogNotice extends StatelessWidget {
         vertical: AppNoticeTokens.paddingY,
       ),
       decoration: BoxDecoration(
-        color: colors.backgroundAlternative,
+        color: raisedSurface ? colors.fillStrong : colors.backgroundAlternative,
         borderRadius: BorderRadius.circular(AppNoticeTokens.radius),
       ),
       child: Text(
         message,
         textAlign: TextAlign.center,
         style: context.textStyles.caption1Medium.copyWith(
-          color: colors.labelAlternative,
+          color: raisedSurface ? colors.labelNormal : colors.labelAlternative,
         ),
       ),
     );
