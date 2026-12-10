@@ -146,6 +146,9 @@ class _AppTextFieldState extends State<AppTextField> {
       obscureText: widget.obscureText,
       onChanged: widget.onChanged,
       onSubmitted: widget.onSubmitted,
+      // 입력칸 밖을 누르면 키보드를 내린다 (Flutter 기본은 휴대폰 터치에서 내리지 않는다).
+      // 다른 입력칸을 누르는 것은 밖으로 치지 않아 키보드가 깜빡이지 않는다.
+      onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
       textAlignVertical: TextAlignVertical.center,
       style: valueStyle.copyWith(color: foreground),
       cursorColor: colors.labelNormal,
