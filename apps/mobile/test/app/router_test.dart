@@ -80,6 +80,7 @@ import 'package:highfive/shared/widgets/show/show_confirm_popup.dart';
 import 'package:highfive/shared/widgets/show/show_team_avatar.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_page_header.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_text_field.dart';
 import 'package:highfive/shared/widgets/error_view.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
 import 'package:highfive/features/performances/data/repositories/host_band_repository.dart';
@@ -88,8 +89,12 @@ import 'package:highfive/features/performances/data/services/concert_creation_se
 import 'package:highfive/features/performances/data/repositories/concert_creation_repository.dart';
 import 'package:highfive/features/performances/data/repositories/local_concert_creation_repository.dart';
 import 'package:highfive/features/performances/models/concert_draft.dart';
+import 'package:highfive/features/performances/data/dto/kakao_venue_page_dto.dart';
+import 'package:highfive/features/performances/data/services/kakao_venue_search.dart';
 import 'package:highfive/features/performances/models/concert_genre.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_creation_providers.dart';
+import 'package:highfive/features/performances/presentation/providers/kakao_venue_search_provider.dart';
+import 'package:highfive/features/performances/presentation/views/concert_venue_confirmation_view.dart';
 import 'package:highfive/features/performances/presentation/views/concert_creation_view.dart';
 import 'package:highfive/features/performances/presentation/views/concert_venue_search_view.dart';
 import 'package:highfive/features/performances/presentation/widgets/host_band_picker_sheet.dart';
@@ -111,6 +116,22 @@ import 'package:highfive/features/recruitments/presentation/views/recruit_post_d
 import 'package:highfive/features/recruitments/presentation/views/recruit_search_view.dart';
 
 const _session = Session(accessToken: 'a');
+
+class _VenueSearch extends KakaoVenueSearchService {
+  _VenueSearch(super.javascriptAppKey);
+
+  @override
+  Future<KakaoVenuePageDto> search(String query, int page) async =>
+      KakaoVenuePageDto({
+        'status': 'OK',
+        'items': [
+          for (var index = 1; index <= 15; index++)
+            {'place_name': query, 'address_name': '서울 마포구 $index'},
+        ],
+        'hasNext': false,
+        'totalCount': 15,
+      });
+}
 
 /// 주최 밴드 목록을 비운 횟수를 센다.
 class _CountingHostBands extends RemoteHostBandRepository {
@@ -299,6 +320,7 @@ Future<void> _start(
   List<RecruitPostSummary> recruiting = const [],
   FakeRecruitPostListRepository? homePosts,
   RecruitPostRepository? recruitPosts,
+  KakaoVenueSearchService Function(String)? venueSearch,
   AppEnv env = _prodEnv,
 }) async {
   usePhoneSize(tester);
@@ -307,6 +329,8 @@ Future<void> _start(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        if (venueSearch != null)
+          kakaoVenueSearchFactoryProvider.overrideWithValue(venueSearch),
         sessionConcertRepositoryProvider.overrideWith((ref) {
           ref.watch(
             sessionProvider.select((state) => state.value?.accessToken),
@@ -1305,6 +1329,78 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ConcertCreationView), findsOneWidget);
     expect(find.text(title), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('위치 확인에서 돌아가 검색 결과를 다시 보고 최종 확인한 주소를 폼에 반영한다', (tester) async {
+    await _start(
+      tester,
+      {SecureStore.accessTokenKey: 'a'},
+      hostBands: FakeHostBandRepository(
+        bands: [FakeHostBandRepository.devBands.first],
+      ),
+      venueSearch: _VenueSearch.new,
+    );
+    await tester.tap(find.byKey(HomeView.createConcertKey));
+    await tester.pumpAndSettle();
+    final venueField = find.byKey(ConcertCreationView.venueKey);
+    await tester.ensureVisible(venueField);
+    await tester.tap(venueField);
+    await tester.pumpAndSettle();
+
+    const query = '테스트홀';
+    await tester.enterText(
+      find.byKey(const ValueKey('venueSearch_field')),
+      query,
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    const selectedAddress = '서울 마포구 14';
+    final address = find.text(selectedAddress);
+    final results = find.descendant(
+      of: find.byType(ListView),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(address, 240, scrollable: results);
+    final offset = tester.state<ScrollableState>(results).position.pixels;
+    expect(offset, greaterThan(0));
+    await tester.tap(address);
+    await tester.pumpAndSettle();
+    expect(find.byType(ConcertVenueConfirmationView), findsOneWidget);
+    await tester.tap(find.byKey(ConcertVenueConfirmationView.searchAgainKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConcertVenueSearchView), findsOneWidget);
+    expect(tester.state<ScrollableState>(results).position.pixels, offset);
+
+    await tester.tap(address);
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(tester.state<ScrollableState>(results).position.pixels, offset);
+
+    await tester.tap(address);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(ConcertVenueConfirmationView.detailKey),
+      '지하 1층',
+    );
+    await tester.tap(find.byKey(ConcertVenueConfirmationView.confirmKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConcertCreationView), findsOneWidget);
+    final chosen = tester.widget<AppTextField>(venueField);
+    expect(chosen.controller!.text, query);
+    expect(chosen.subtext, '$selectedAddress 지하 1층');
+  });
+
+  testWidgets('장소 없이 위치 확인 경로에 들어오면 검색 화면으로 돌아간다', (tester) async {
+    await _start(tester, {SecureStore.accessTokenKey: 'a'});
+    final router = ProviderScope.containerOf(
+      tester.element(find.byType(HighfiveApp)),
+    ).read(routerProvider);
+    router.go(AppRoutes.showNewPlaceConfirm);
+    await tester.pumpAndSettle();
+    expect(find.byType(ConcertVenueSearchView), findsOneWidget);
+    expect(router.state.matchedLocation, AppRoutes.showNewPlace);
     expect(tester.takeException(), isNull);
   });
 

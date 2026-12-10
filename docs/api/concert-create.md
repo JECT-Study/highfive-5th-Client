@@ -25,7 +25,7 @@
 | recruitTeamCount | Integer | O | 1 이상 | 주최 팀 제외, 1부터 |
 | performDate | LocalDate | - | 오늘보다 이전이면 거절, null = 미정 | 생성 시안에서 필수 정보라 꼭 고르게 한다 |
 | startTime · endTime | LocalTime | - | 함께 보내거나 함께 null | 생성 시안에 없어 보내지 않는다 |
-| place · address | String | - | 100자 · 200자 | 검색에서 선택한 장소명과 주소. 장소가 미정이면 두 필드를 생략한다 |
+| place · address | String | - | 100자 · 200자 | 위치 확인에서 확정한 장소명과 주소. 상세 주소가 있으면 기본 주소 뒤에 공백 한 칸을 두고 붙인다. 미정이면 두 필드를 생략한다 |
 | region | String | - | 시·도 코드 (예: `SEOUL`) | 생성 폼에 시·도 선택이 없어 생략한다 |
 | rentalFee | Integer | - | 0 이상, null = 미정 | "아직 미정이에요"면 null |
 | posterImageUrl | String | - | 업로드 API의 `fileUrl` | 앨범에서 선택한 포스터는 폼에서 미리보기만 제공한다. 포스터 업로드 용도가 추가될 때까지 생성 요청에서 생략한다 |
@@ -46,7 +46,7 @@
 
 ## 공연장 지도와 좌표
 
-홈이나 내 공연에서 **합동 공연 만들기 → 공연 장소**를 열어 이름을 입력한다. 검색 결과에는 카카오 장소명과 주소가 표시된다. 도로명 주소가 비어 있으면 지번 주소를 사용한다. 선택한 결과가 생성 폼에 반영되고 공연 생성 시 함께 전송된다.
+홈이나 내 공연에서 **합동 공연 만들기 → 공연 장소**를 열어 이름을 입력한다. 검색 결과를 누르면 위치 확인 화면에 해당 장소의 지도 핀, 이름, 주소가 표시된다. 도로명 주소가 비어 있으면 지번 주소를 사용한다. 층·호수 등 상세 주소는 선택 입력이다. **이 장소로 선택**을 누르면 생성 폼에 반영되고, **다시 검색** 또는 뒤로 가기를 누르면 이전 검색 결과로 돌아간다. 공연을 만들 때 확정한 장소명과 주소를 전송한다. [피그마 위치 확인](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2217-123503)
 
 검색은 등록된 `http://localhost` 출처에서 카카오맵 JavaScript SDK의 `Places.keywordSearch`를 호출한다. 앱 설정에는 JavaScript 앱 키를 사용한다. 검색 오류가 계속되면 네트워크, 카카오맵 사용 설정, JavaScript 키의 등록 도메인을 확인한다. [카카오 장소 키워드 검색](https://apis.map.kakao.com/web/documentation/#services_Places_keywordSearch)
 

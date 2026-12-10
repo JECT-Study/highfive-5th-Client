@@ -21,27 +21,33 @@ class ConcertVenueSearchView extends StatelessWidget {
   const ConcertVenueSearchView({
     super.key,
     required this.javascriptAppKey,
+    required this.onConfirmVenue,
     this.search,
   });
 
   final String javascriptAppKey;
+  final Future<ConcertVenue?> Function(ConcertVenue) onConfirmVenue;
   final VenueSearch? search;
 
   @override
   Widget build(BuildContext context) {
     final supplied = search;
-    if (supplied != null) return _SearchForm(search: supplied);
+    if (supplied != null) {
+      return _SearchForm(search: supplied, onConfirmVenue: onConfirmVenue);
+    }
     return KakaoVenueSearchHost(
       javascriptAppKey: javascriptAppKey,
-      builder: (context, search) => _SearchForm(search: search),
+      builder: (context, search) =>
+          _SearchForm(search: search, onConfirmVenue: onConfirmVenue),
     );
   }
 }
 
 class _SearchForm extends StatefulWidget {
-  const _SearchForm({required this.search});
+  const _SearchForm({required this.search, required this.onConfirmVenue});
 
   final VenueSearch search;
+  final Future<ConcertVenue?> Function(ConcertVenue) onConfirmVenue;
 
   @override
   State<_SearchForm> createState() => _SearchFormState();
@@ -51,6 +57,7 @@ class _SearchFormState extends State<_SearchForm> {
   final _controller = TextEditingController();
   final _focus = FocusNode();
   final _scroll = ScrollController();
+  bool _confirming = false;
   late final _model = ConcertVenueSearchViewModel(
     (query, page) => widget.search(query, page),
   );
@@ -66,6 +73,22 @@ class _SearchFormState extends State<_SearchForm> {
       baseOffset: 0,
       extentOffset: _controller.text.length,
     );
+  }
+
+  Future<void> _confirm(ConcertVenue venue) async {
+    if (_confirming) return;
+    _confirming = true;
+    _focus.unfocus();
+    try {
+      final confirmed = await widget.onConfirmVenue(venue);
+      if (confirmed != null &&
+          mounted &&
+          ModalRoute.isCurrentOf(context) == true) {
+        Navigator.pop(context, confirmed);
+      }
+    } finally {
+      _confirming = false;
+    }
   }
 
   @override
@@ -180,7 +203,7 @@ class _SearchFormState extends State<_SearchForm> {
             name: venue.name,
             address: venue.address,
             iconColor: context.colors.accentStrong,
-            onTap: () => Navigator.pop(context, venue),
+            onTap: () => _confirm(venue),
           ),
         if (failed)
           ErrorView(

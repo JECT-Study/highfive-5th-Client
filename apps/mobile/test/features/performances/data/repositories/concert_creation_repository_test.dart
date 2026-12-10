@@ -186,7 +186,7 @@ void main() {
     });
   });
 
-  test('선택한 장소명과 주소를 보내고 좌표는 서버 요청에서 생략한다', () async {
+  test('위치 확인에서 확정한 상세 주소를 기본 주소와 합쳐 보내고 좌표는 생략한다', () async {
     const venue = ConcertVenue(
       name: ' 롤링홀 ',
       address: ' 서울 마포구 어울마당로 35 ',
@@ -194,7 +194,8 @@ void main() {
       longitude: 126.9201,
     );
     final service = _FakeService();
-    await _remote(service).create(_band, _draft(venue: venue));
+    await _remote(service)
+        .create(_band, _draft(venue: venue.withAddressDetail(' 지하 1층 ')));
 
     expect(service.request!.toJson(), {
       'bandId': 3,
@@ -205,7 +206,7 @@ void main() {
       'performDate': '2026-12-05',
       'rentalFee': null,
       'place': '롤링홀',
-      'address': '서울 마포구 어울마당로 35',
+      'address': '서울 마포구 어울마당로 35 지하 1층',
     });
   });
 
