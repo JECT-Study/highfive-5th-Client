@@ -21,6 +21,7 @@ import 'package:highfive/features/auth/data/repositories/auth_repository.dart';
 import 'package:highfive/features/auth/data/repositories/session_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:highfive/features/auth/data/dto/login_response_dto.dart';
+import 'package:highfive/features/auth/data/services/apple_auth_service.dart';
 import 'package:highfive/features/auth/data/services/auth_service.dart';
 import 'package:highfive/features/auth/data/services/google_auth_service.dart';
 import 'package:highfive/features/auth/data/services/kakao_auth_service.dart';
@@ -190,6 +191,7 @@ class _FakeAuthService extends AuthService {
   Future<LoginResponseDto> login(
     String provider, {
     required String providerToken,
+    String? authorizationCode,
   }) async => const LoginResponseDto(
     accessToken: 'a',
     refreshToken: 'r',
@@ -337,6 +339,7 @@ Future<void> _start(
             _FakeAuthService(),
             _FakeKakaoAuthService(),
             _FakeGoogleAuthService(),
+            AppleAuthService(),
           ),
         ),
         concertRepositoryProvider.overrideWithValue(concerts ?? _concerts),

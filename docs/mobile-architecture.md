@@ -338,7 +338,7 @@ Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까�
 - 공연 페이지(`/shows/:showId`, `concertShowRoute`)는 하단 탭 밖 루트에 등록해 탭 바 없이 연다. 스택에 이전 화면이 없으면 상단·시스템 뒤로 가기가 홈으로 간다. 콜드 스타트 때 인증 복원 이후 원래 딥링크를 여는 것은 아직 지원하지 않는다. 다른 작업이 만드는 화면으로 가는 버튼(예: 정보 수정 → `/shows/:showId/edit`)은 `hasRoutePath(router.configuration, path)`로 그 경로가 라우트 표에 있을 때만 켠다. 그 화면의 `GoRoute`가 등록되면 따로 연결하지 않아도 버튼이 켜진다.
 - `/dev/widgets`(공통 위젯 모음)는 dev flavor 라우터에만 등록한다. 왼쪽 위 DEV 띠를 길게 누르거나 `fvm flutter run --flavor dev --route /dev/widgets`로 연다. 위쪽 칩으로 폴더(범용 · message · show · qr · home · onboarding · list)를 고르고, `--route "/dev/widgets?folder=message"`처럼 폴더를 바로 열 수도 있다. 화면은 `features/dev_gallery/`. 로그인 redirect(`sessionRedirect`)에서 제외해 로그아웃 상태에서도 열린다.
 - 로그인 전 화면 외에는 전부 로그인 필요. 인증 redirect는 `routerProvider`의 `sessionRedirect`: 앱 시작 → `/splash`에서 저장된 세션(`sessionProvider`, secure storage) 복원 → 세션 있으면 `/home`, 없거나 복원 실패면 `/login`. 로그아웃하면 `/login`. 온보딩 미완료 → 온보딩 분기는 온보딩 정보를 받을 때 추가한다.
-- 로그인 버튼은 `social_signin_kit`으로 표시한다. 카카오·Google은 `LoginViewModel` → `AuthRepository`에서 각 SDK의 ID 토큰을 받아 앱 서버 세션으로 교환한다. Android는 카카오·Google 버튼을 표시한다. iOS에는 Apple 버튼도 표시하며, Apple identityToken 발급은 아직 연결 전이다. [로그인 API](./api/auth-login.md)
+- 로그인 버튼은 `social_signin_kit`으로 표시한다. `LoginViewModel` → `AuthRepository`에서 각 SDK의 토큰(카카오·Google ID 토큰, Apple identityToken·authorizationCode)을 받아 앱 서버 세션으로 교환한다. Android는 카카오·Google 버튼을 표시하고, iOS에는 Apple 버튼도 표시한다. [로그인 API](./api/auth-login.md)
 
 ### 로그인 전
 

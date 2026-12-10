@@ -9,6 +9,7 @@ import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/core/storage/secure_store.dart';
 import 'package:highfive/features/auth/data/repositories/auth_repository.dart';
 import 'package:highfive/features/auth/data/repositories/session_repository.dart';
+import 'package:highfive/features/auth/data/services/apple_auth_service.dart';
 import 'package:highfive/features/auth/data/services/auth_service.dart';
 import 'package:highfive/features/auth/data/services/google_auth_service.dart';
 import 'package:highfive/features/auth/data/services/kakao_auth_service.dart';
@@ -75,6 +76,7 @@ ProviderContainer _container([
           authService ?? _FakeAuthService(),
           KakaoAuthService(),
           GoogleAuthService(iosClientId: '', serverClientId: ''),
+          AppleAuthService(),
         ),
       ),
       sessionRepositoryProvider.overrideWithValue(

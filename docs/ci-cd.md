@@ -30,6 +30,7 @@ develop → main 머지 → 모바일 변경이 있으면 자동 prod 빌드·�
 - `AndroidManifest.xml`의 INTERNET 권한: release 앱이 patch를 받으려면 필요
 - Android release 서명: CI가 `android/key.properties`를 만들면 그 키로, 없으면(로컬) debug 키로 서명 (`android/app/build.gradle.kts`)
 - iOS `Release-dev`, `Release-prod`: manual signing, Team `Q4E6NKD9VN`, 프로파일 `Highfive Dev AppStore` / `Highfive AppStore`. Debug·Profile은 그대로
+- iOS capability: Push Notifications, Sign in with Apple (`Runner/*.entitlements`). capability를 더하면 Apple Developer의 App ID(dev·prod)에서도 켜고 두 release 프로파일을 다시 만들어 `IOS_PROFILE_*_BASE64` secret을 바꾼다. 안 바꾸면 release 빌드가 서명 단계에서 실패한다
 
 ## GitHub 설정
 
