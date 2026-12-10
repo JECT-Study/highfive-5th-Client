@@ -10,6 +10,8 @@ import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_form_section.dart';
 import '../../../../shared/widgets/app_progress_bar.dart';
 import '../../../../shared/widgets/app_text_field.dart';
+import '../../../../shared/widgets/error_view.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import '../../models/nickname_check_result.dart';
 import '../../models/profile_failure.dart';
 import '../../models/profile_options.dart';
@@ -26,6 +28,7 @@ import '../view_models/profile_view_model.dart';
 /// "다음"을 누르면 사진 화면이 이 화면 위에 쌓이고, 저장은 사진 화면에서 한 번에 한다.
 /// "이전"은 가입을 그만두는 것이다 (약관 동의는 이미 저장되어 되돌릴 화면이 없다).
 /// 확인 팝업(Figma `2901:36007`)에서 "그만두기"를 골라야 그만둔다.
+/// 밴드 시작에서 "이전"으로 돌아왔으면 저장된 프로필을 읽어 입력칸을 채운다.
 class ProfileInfoView extends ConsumerStatefulWidget {
   const ProfileInfoView({
     super.key,
@@ -47,6 +50,7 @@ class ProfileInfoView extends ConsumerStatefulWidget {
   static const positionCustomFieldKey = ValueKey('profile_position_custom');
   static const nextButtonKey = ValueKey('profile_next');
   static const leaveButtonKey = ValueKey('profile_leave');
+  static const loadRetryKey = ValueKey('profile_load_retry');
 
   /// 서버 결과·입력 규칙별 안내 (docs/api/profile.md "화면 문구").
   static String _nicknameMessage(NicknameCheckResult result) =>
@@ -101,6 +105,18 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
     final colors = context.colors;
     final textStyles = context.textStyles;
 
+    // 저장된 프로필을 읽었다: 입력칸(이 화면이 가진 컨트롤러)에 한 번 옮긴다.
+    ref.listen(profileViewModelProvider.select((s) => s.loadingSaved), (
+      previous,
+      loading,
+    ) {
+      if (previous != true || loading) return;
+      final loaded = ref.read(profileViewModelProvider);
+      _nickname.text = loaded.nickname;
+      _genreCustomName.text = loaded.genreCustomName;
+      _positionCustomName.text = loaded.positionCustomName;
+    });
+
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -117,110 +133,123 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
                 ),
               ),
               Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: AppSpacing.x8 + AppSpacing.x4,
+                child: switch (state) {
+                  ProfileState(loadingSaved: true) => const LoadingView(),
+                  ProfileState(loadFailure: final failure?) => ErrorView(
+                    message:
+                        '프로필을 불러오지 못했어요. '
+                        '${ProfileInfoView._failureMessage(failure)}',
+                    actionLabel: '다시 시도',
+                    actionKey: ProfileInfoView.loadRetryKey,
+                    onAction: viewModel.retryLoad,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        '반가워요,\n나를 소개해 주세요!',
-                        style: textStyles.head.copyWith(
-                          color: colors.labelNormal,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.x3),
-                      Text(
-                        '밴드 활동에 필요한 프로필 정보를 입력해 주세요.',
-                        style: textStyles.body1Medium.copyWith(
-                          color: colors.labelAlternative,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.x8 + AppSpacing.x6),
-                      AppFormSection(
-                        title: '닉네임',
-                        required: true,
-                        hint: '2~10자로 설정해주세요.',
-                        children: [
-                          AppTextField(
-                            key: ProfileInfoView.nicknameFieldKey,
-                            controller: _nickname,
-                            hintText: '이름을 입력해 주세요.',
-                            enabled: !state.saving,
-                            invalid:
-                                state.nicknameCheck != null &&
-                                !state.nicknameAvailable,
-                            textInputAction: TextInputAction.done,
-                            onChanged: viewModel.changeNickname,
+                  _ => SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.x8 + AppSpacing.x4,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '반가워요,\n나를 소개해 주세요!',
+                          style: textStyles.head.copyWith(
+                            color: colors.labelNormal,
                           ),
-                          ?_nicknameStatus(state),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: AppButton(
-                              key: ProfileInfoView.checkButtonKey,
-                              label: '중복 확인',
-                              variant: AppButtonVariant.weak,
-                              size: AppButtonSize.small,
-                              loading: state.checkingNickname,
-                              onPressed: state.canCheckNickname
-                                  ? viewModel.checkNickname
-                                  : null,
+                        ),
+                        const SizedBox(height: AppSpacing.x3),
+                        Text(
+                          '밴드 활동에 필요한 프로필 정보를 입력해 주세요.',
+                          style: textStyles.body1Medium.copyWith(
+                            color: colors.labelAlternative,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.x8 + AppSpacing.x6),
+                        AppFormSection(
+                          title: '닉네임',
+                          required: true,
+                          hint: '2~10자로 설정해주세요.',
+                          children: [
+                            AppTextField(
+                              key: ProfileInfoView.nicknameFieldKey,
+                              controller: _nickname,
+                              hintText: '이름을 입력해 주세요.',
+                              enabled: !state.saving,
+                              invalid:
+                                  state.nicknameCheck != null &&
+                                  !state.nicknameAvailable,
+                              textInputAction: TextInputAction.done,
+                              onChanged: viewModel.changeNickname,
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.x8),
-                      ...switch (options) {
-                        AsyncData(value: final options) => [
-                          _OptionSection(
-                            title: '선호 장르',
-                            hint: '여러개 선택할 수 있어요.',
-                            options: options.genres,
-                            selectedCodes: state.genreCodes,
-                            onToggle: state.saving
-                                ? null
-                                : viewModel.toggleGenre,
-                            customSelected: state.genreCustomSelected,
-                            customValue: state.genreCustomName,
-                            customFieldKey: ProfileInfoView.genreCustomFieldKey,
-                            customController: _genreCustomName,
-                            customHint: '장르를 입력해 주세요.',
-                            onCustomChanged: viewModel.changeGenreCustomName,
-                          ),
-                          const SizedBox(height: AppSpacing.x8),
-                          _OptionSection(
-                            title: '연주 포지션',
-                            hint: '우리 팀 포지션을 모두 선택해 주세요.',
-                            options: options.positions,
-                            selectedCodes: state.positionCodes,
-                            onToggle: state.saving
-                                ? null
-                                : viewModel.togglePosition,
-                            customSelected: state.positionCustomSelected,
-                            customValue: state.positionCustomName,
-                            customFieldKey:
-                                ProfileInfoView.positionCustomFieldKey,
-                            customController: _positionCustomName,
-                            customHint: '포지션을 입력해 주세요.',
-                            onCustomChanged: viewModel.changePositionCustomName,
-                          ),
-                        ],
-                        AsyncError() => [
-                          _OptionsError(
-                            onRetry: () =>
-                                ref.invalidate(profileOptionsProvider),
-                          ),
-                        ],
-                        _ => [
-                          const Center(
-                            child: CircularProgressIndicator.adaptive(),
-                          ),
-                        ],
-                      },
-                    ],
+                            ?_nicknameStatus(state),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: AppButton(
+                                key: ProfileInfoView.checkButtonKey,
+                                label: '중복 확인',
+                                variant: AppButtonVariant.weak,
+                                size: AppButtonSize.small,
+                                loading: state.checkingNickname,
+                                onPressed: state.canCheckNickname
+                                    ? viewModel.checkNickname
+                                    : null,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.x8),
+                        ...switch (options) {
+                          AsyncData(value: final options) => [
+                            _OptionSection(
+                              title: '선호 장르',
+                              hint: '여러개 선택할 수 있어요.',
+                              options: options.genres,
+                              selectedCodes: state.genreCodes,
+                              onToggle: state.saving
+                                  ? null
+                                  : viewModel.toggleGenre,
+                              customSelected: state.genreCustomSelected,
+                              customValue: state.genreCustomName,
+                              customFieldKey:
+                                  ProfileInfoView.genreCustomFieldKey,
+                              customController: _genreCustomName,
+                              customHint: '장르를 입력해 주세요.',
+                              onCustomChanged: viewModel.changeGenreCustomName,
+                            ),
+                            const SizedBox(height: AppSpacing.x8),
+                            _OptionSection(
+                              title: '연주 포지션',
+                              hint: '우리 팀 포지션을 모두 선택해 주세요.',
+                              options: options.positions,
+                              selectedCodes: state.positionCodes,
+                              onToggle: state.saving
+                                  ? null
+                                  : viewModel.togglePosition,
+                              customSelected: state.positionCustomSelected,
+                              customValue: state.positionCustomName,
+                              customFieldKey:
+                                  ProfileInfoView.positionCustomFieldKey,
+                              customController: _positionCustomName,
+                              customHint: '포지션을 입력해 주세요.',
+                              onCustomChanged:
+                                  viewModel.changePositionCustomName,
+                            ),
+                          ],
+                          AsyncError() => [
+                            _OptionsError(
+                              onRetry: () =>
+                                  ref.invalidate(profileOptionsProvider),
+                            ),
+                          ],
+                          _ => [
+                            const Center(
+                              child: CircularProgressIndicator.adaptive(),
+                            ),
+                          ],
+                        },
+                      ],
+                    ),
                   ),
-                ),
+                },
               ),
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.x2),

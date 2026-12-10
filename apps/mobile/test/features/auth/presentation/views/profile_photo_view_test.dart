@@ -52,7 +52,7 @@ class _FakePhotoPicker extends PhotoPicker {
   Future<PickedPhoto?> pick(PhotoSource source) async => result;
 }
 
-/// 정보 화면을 다 채운 상태로 사진 화면을 띄운다. "이전"이 눌린 횟수를 돌려받는다.
+/// 정보 화면을 다 채운 상태로 사진 화면을 띄운다. "이전"·저장 완료가 알려진 기록을 돌려받는다.
 Future<(ProviderContainer, List<String>)> _pump(
   WidgetTester tester, {
   _FakeProfileRepository? repository,
@@ -89,7 +89,10 @@ Future<(ProviderContainer, List<String>)> _pump(
       container: container,
       child: MaterialApp(
         theme: AppTheme.light,
-        home: ProfilePhotoView(onBack: () => calls.add('back')),
+        home: ProfilePhotoView(
+          onBack: () => calls.add('back'),
+          onSaved: () => calls.add('saved'),
+        ),
       ),
     ),
   );
@@ -113,9 +116,9 @@ void main() {
     expect(find.text('두현'), findsOneWidget);
   });
 
-  testWidgets('사진 없이 건너뛰면 사진 없이 저장하고 세션이 밴드 시작으로 바뀐다', (tester) async {
+  testWidgets('사진 없이 건너뛰면 사진 없이 저장하고 세션이 밴드 시작으로 바뀌며 저장을 알린다', (tester) async {
     final repository = _FakeProfileRepository();
-    final (container, _) = await _pump(tester, repository: repository);
+    final (container, calls) = await _pump(tester, repository: repository);
     expect(_submit(tester).label, '건너뛰기');
 
     await tester.tap(find.byKey(ProfilePhotoView.submitButtonKey));
@@ -123,6 +126,21 @@ void main() {
 
     expect(repository.saved.single.profileImageUrl, isNull);
     expect(container.read(sessionProvider).value!.nextStep, NextStep.bandStart);
+    expect(calls, ['saved']);
+  });
+
+  testWidgets('저장 실패면 저장을 알리지 않는다', (tester) async {
+    final (_, calls) = await _pump(
+      tester,
+      repository: _FakeProfileRepository(
+        saveError: const ProfileFailure(ProfileFailureReason.network),
+      ),
+    );
+
+    await tester.tap(find.byKey(ProfilePhotoView.submitButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(calls, isEmpty);
   });
 
   testWidgets('앨범에서 사진을 고르면 버튼이 다음으로 바뀐다', (tester) async {

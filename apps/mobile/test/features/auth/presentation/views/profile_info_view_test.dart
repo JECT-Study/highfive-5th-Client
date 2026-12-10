@@ -7,7 +7,9 @@ import 'package:highfive/core/storage/secure_store.dart';
 import 'package:highfive/features/auth/data/repositories/profile_repository.dart';
 import 'package:highfive/features/auth/data/repositories/session_repository.dart';
 import 'package:highfive/features/auth/data/services/profile_service.dart';
+import 'package:highfive/features/auth/models/next_step.dart';
 import 'package:highfive/features/auth/models/nickname_check_result.dart';
+import 'package:highfive/features/auth/models/profile_draft.dart';
 import 'package:highfive/features/auth/models/profile_failure.dart';
 import 'package:highfive/features/auth/models/profile_options.dart';
 import 'package:highfive/features/auth/models/session.dart';
@@ -42,6 +44,16 @@ class _FakeProfileRepository extends ProfileRepository {
     return _options;
   }
 
+  /// 저장된 프로필. [loadError]가 있으면 읽기가 실패한다.
+  ProfileDraft? savedProfile;
+  Object? loadError;
+
+  @override
+  Future<ProfileDraft?> fetchSavedProfile() async {
+    if (loadError case final error?) throw error;
+    return savedProfile;
+  }
+
   @override
   Future<NicknameCheckResult> checkNickname(String nickname) async {
     checked.add(nickname);
@@ -51,9 +63,11 @@ class _FakeProfileRepository extends ProfileRepository {
 }
 
 /// 화면을 띄우고 "다음"·"이전"이 눌린 기록을 돌려받는다.
+/// [nextStep]이 밴드 시작이면 저장한 프로필을 고치러 연 화면이다.
 Future<List<String>> _pump(
   WidgetTester tester, [
   _FakeProfileRepository? repository,
+  NextStep nextStep = NextStep.profile,
 ]) async {
   final calls = <String>[];
   // 칩·입력칸이 모두 보이도록 화면을 길게 둔다.
@@ -67,7 +81,7 @@ Future<List<String>> _pump(
           SessionRepository(SecureStore(const FlutterSecureStorage())),
         ),
         sessionProvider.overrideWithBuild(
-          (_, _) => const Session(accessToken: 'a'),
+          (_, _) => Session(accessToken: 'a', nextStep: nextStep),
         ),
         profileRepositoryProvider.overrideWithValue(
           repository ?? _FakeProfileRepository(),
@@ -243,5 +257,30 @@ void main() {
     await tester.tap(find.widgetWithText(AppButton, '그만두기'));
     await tester.pumpAndSettle();
     expect(calls, ['leave']);
+  });
+
+  testWidgets('저장한 프로필을 고칠 때 못 읽으면 다시 시도하고, 읽으면 입력칸을 채운다', (tester) async {
+    final repository = _FakeProfileRepository()
+      ..loadError = const ProfileFailure(ProfileFailureReason.network);
+    await _pump(tester, repository, NextStep.bandStart);
+    expect(find.byKey(ProfileInfoView.loadRetryKey), findsOneWidget);
+    expect(find.byKey(ProfileInfoView.nicknameFieldKey), findsNothing);
+
+    repository
+      ..loadError = null
+      ..savedProfile = const ProfileDraft(
+        nickname: '두현',
+        genreCodes: ['ROCK', 'ETC'],
+        genreCustomName: '시티팝',
+        positionCodes: ['VOCAL', 'CUSTOM'],
+        positionCustomName: '하모니카',
+      );
+    await tester.tap(find.byKey(ProfileInfoView.loadRetryKey));
+    await tester.pumpAndSettle();
+
+    expect(find.text('두현'), findsOneWidget);
+    expect(find.text('시티팝'), findsOneWidget);
+    expect(find.text('하모니카'), findsOneWidget);
+    expect(_next(tester).onPressed, isNotNull);
   });
 }
