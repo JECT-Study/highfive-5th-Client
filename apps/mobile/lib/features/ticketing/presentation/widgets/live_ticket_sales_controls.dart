@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/error/app_exception.dart';
+import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_list_row.dart';
 import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/error_view.dart';
@@ -328,7 +330,13 @@ class _OwnerPickerState extends ConsumerState<_OwnerPicker> {
                         ...member.otherBandNames,
                       ].join(' · '),
                       trailing: member.id == candidates.currentOwnerUserId
-                          ? const Icon(Icons.check, semanticLabel: '현재 계좌 주인')
+                          ? Semantics(
+                              label: '현재 계좌 주인',
+                              child: AppIcon(
+                                AppIcons.check,
+                                color: context.colors.labelNormal,
+                              ),
+                            )
                           : null,
                       onTap:
                           widget.busy ||

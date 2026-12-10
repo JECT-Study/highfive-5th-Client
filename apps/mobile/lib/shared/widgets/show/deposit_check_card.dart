@@ -4,6 +4,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../app_button.dart';
+import '../app_icon.dart';
 import '../app_selection_controls.dart';
 import '../app_tag.dart';
 
@@ -153,8 +154,8 @@ class DepositCheckCard extends StatelessWidget {
                                   : Row(
                                       spacing: AppSpacing.x1,
                                       children: [
-                                        Icon(
-                                          Icons.timer_outlined,
+                                        AppIcon(
+                                          AppIcons.timer,
                                           size: _deadlineIconSize,
                                           color: colors.labelNormal,
                                         ),

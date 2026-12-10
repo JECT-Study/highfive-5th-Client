@@ -7,6 +7,7 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/qr/qr_list_card.dart';
@@ -73,7 +74,7 @@ class OnsiteApplicationView extends ConsumerWidget {
           title: 'DEV · 현장 신청',
           leading: AppIconButton(
             key: const ValueKey('onsite_back'),
-            icon: const Icon(Icons.arrow_back_ios_new),
+            icon: const AppIcon(AppIcons.arrowBack),
             tooltip: '이전 단계',
             onPressed: back,
           ),

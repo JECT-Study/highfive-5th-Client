@@ -223,7 +223,7 @@ class HomeShowAddCard extends StatelessWidget {
   final VoidCallback? onTap;
 
   static const _minHeight = 217.0; // Figma: 다른 CardLarge와 같은 높이
-  static const _paddingY = 18.0; // Figma: 위아래 여백
+  static const _paddingY = AppSpacing.x4_5; // Figma: 위아래 여백
 
   @override
   Widget build(BuildContext context) {

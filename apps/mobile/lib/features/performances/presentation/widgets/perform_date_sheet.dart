@@ -5,6 +5,7 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/show/calendar_day_cell.dart';
 import '../../../../shared/widgets/show/calendar_week_row.dart';
 
@@ -88,7 +89,7 @@ class _PerformDateSheetState extends State<PerformDateSheet> {
 
     Widget monthButton(
       Key key,
-      IconData icon,
+      Widget icon,
       String tooltip, {
       required int delta,
       required bool enabled,
@@ -96,7 +97,7 @@ class _PerformDateSheetState extends State<PerformDateSheet> {
       key: key,
       onPressed: enabled ? () => _moveMonth(delta) : null,
       tooltip: tooltip,
-      icon: Icon(icon),
+      icon: icon,
       color: colors.labelNormal,
       disabledColor: colors.labelAssistive,
     );
@@ -116,7 +117,7 @@ class _PerformDateSheetState extends State<PerformDateSheet> {
             children: [
               monthButton(
                 PerformDateSheet.previousMonthKey,
-                Icons.chevron_left,
+                const AppIcon(AppIcons.arrowBack),
                 '이전 달',
                 delta: -1,
                 enabled: _canGoBack,
@@ -132,7 +133,11 @@ class _PerformDateSheetState extends State<PerformDateSheet> {
               ),
               monthButton(
                 PerformDateSheet.nextMonthKey,
-                Icons.chevron_right,
+                // 다음 달은 이전 달 화살표를 좌우로 뒤집어 쓴다.
+                Transform.flip(
+                  flipX: true,
+                  child: const AppIcon(AppIcons.arrowBack),
+                ),
                 '다음 달',
                 delta: 1,
                 enabled: true,

@@ -513,10 +513,13 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
                         invalid:
                             errors.containsKey(ConcertDraftField.venue) &&
                             ConcertDraft.validateVenue(_venue) != null,
-                        suffix: Icon(
-                          Icons.chevron_right,
-                          size: _chevronSize,
-                          color: colors.labelAssistive,
+                        suffix: Transform.flip(
+                          flipX: true,
+                          child: AppIcon(
+                            AppIcons.chevronLeft,
+                            size: _chevronSize,
+                            color: colors.labelAssistive,
+                          ),
                         ),
                       ),
                       ?errorText(ConcertDraftField.venue),

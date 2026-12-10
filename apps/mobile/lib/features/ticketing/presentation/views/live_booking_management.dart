@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
+import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_text_field.dart';
@@ -141,15 +142,18 @@ class _Management extends ConsumerWidget {
             Expanded(
               child: Text('관객 명단', style: context.textStyles.title2SemiBold),
             ),
-            IconButton(
-              tooltip: '명단과 집계 새로고침',
+            // Figma 아이콘 세트에 새로고침 아이콘이 없어 공연 입장 관리의 '현황 새로고침'처럼 글자 버튼으로 둔다.
+            AppButton(
+              key: const ValueKey('live_booking_refresh'),
+              label: '새로고침',
+              size: AppButtonSize.small,
+              variant: AppButtonVariant.weak,
               onPressed: state.isLoading
                   ? null
                   : () {
                       ref.invalidate(liveBookingSummaryProvider(concertId));
                       vm.reload();
                     },
-              icon: const Icon(Icons.refresh),
             ),
           ],
         ),

@@ -77,7 +77,7 @@ class _BellCircle extends StatelessWidget {
         color: context.colors.fillNormal,
         shape: BoxShape.circle,
       ),
-      child: AppIcon(AppIcons.bell, color: context.colors.gray800),
+      child: AppIcon(AppIcons.bell, color: context.colors.iconNormal),
     );
   }
 }

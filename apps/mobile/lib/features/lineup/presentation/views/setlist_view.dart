@@ -479,7 +479,6 @@ class _SongEditRow extends StatelessWidget {
   final VoidCallback onRemove;
 
   /// Figma `menu`·`ban` 아이콘 크기.
-  /// 두 아이콘의 SVG가 아직 `AppIcons`에 없어 Material 아이콘으로 같은 모양을 그린다.
   static const _iconSize = 24.0;
 
   @override
@@ -496,11 +495,15 @@ class _SongEditRow extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           child: SizedBox.square(
             dimension: kMinInteractiveDimension,
-            child: Icon(
-              Icons.menu,
-              size: _iconSize,
-              color: colors.labelAssistive,
-              semanticLabel: '순서 바꾸기',
+            child: Semantics(
+              label: '순서 바꾸기',
+              child: Center(
+                child: AppIcon(
+                  AppIcons.menu,
+                  size: _iconSize,
+                  color: colors.labelAssistive,
+                ),
+              ),
             ),
           ),
         ),
@@ -520,10 +523,12 @@ class _SongEditRow extends StatelessWidget {
           onTap: enabled ? onRemove : null,
           child: SizedBox.square(
             dimension: kMinInteractiveDimension,
-            child: Icon(
-              Icons.remove_circle,
-              size: _iconSize,
-              color: colors.statusDestructive,
+            child: Center(
+              child: AppIcon(
+                AppIcons.ban,
+                size: _iconSize,
+                color: colors.statusDestructive,
+              ),
             ),
           ),
         ),

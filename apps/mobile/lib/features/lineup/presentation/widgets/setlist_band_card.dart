@@ -4,6 +4,7 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
+import '../../../../shared/widgets/app_icon.dart';
 import '../../models/lineup.dart';
 import 'lineup_formats.dart';
 import 'song_row.dart';
@@ -71,7 +72,13 @@ class SetlistBandCard extends StatelessWidget {
                 key: profileKey,
                 onPressed: onOpenProfile,
                 iconAlignment: IconAlignment.end,
-                icon: const Icon(Icons.chevron_right, size: AppSpacing.x4),
+                icon: Transform.flip(
+                  flipX: true,
+                  child: const AppIcon(
+                    AppIcons.chevronLeft,
+                    size: AppSpacing.x4,
+                  ),
+                ),
                 label: const Text('밴드 프로필'),
                 style: TextButton.styleFrom(
                   foregroundColor: colors.labelNeutral,

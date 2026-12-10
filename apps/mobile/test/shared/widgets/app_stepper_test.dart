@@ -26,9 +26,8 @@ void main() {
 
     expect(increments, 1);
     final decrement = tester.widget<IconButton>(
-      find.ancestor(
-        of: find.byIcon(Icons.remove),
-        matching: find.byType(IconButton),
+      find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.tooltip == '줄이기',
       ),
     );
     expect(decrement.onPressed, isNull);

@@ -9,6 +9,7 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_chip_group.dart';
 import '../../../../shared/widgets/app_dialog.dart';
+import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_text_area.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../models/recruit_post_draft.dart';
@@ -253,8 +254,8 @@ class _RecruitPostFormState extends ConsumerState<RecruitPostForm> {
                     ),
                     hintText: '날짜를 골라 주세요',
                     onTap: _pickDeadline,
-                    suffix: Icon(
-                      Icons.calendar_today_outlined,
+                    suffix: AppIcon(
+                      AppIcons.calendar,
                       color: colors.labelAlternative,
                     ),
                   ),

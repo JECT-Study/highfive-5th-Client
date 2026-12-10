@@ -3,7 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 /// Figma Icon 컴포넌트 (`와이어프레임 New/컴포넌트` → Icon → IconList24 · IconList20 등).
 /// 파일은 `assets/icons/`. 주석은 Figma 레이어 이름이다. 이름 뒤 숫자(add20)는 20 크기 목록의 아이콘.
-/// Figma에서 여러 조각으로 그려진 아이콘(menu 등)은 아직 없다. 쓸 때 Figma에서 SVG로 내보내 추가한다.
+/// 새 아이콘은 Figma에서 SVG로 내보내 아이콘 틀(24·16 등) 안 위치 그대로 옮겨 추가한다.
 enum AppIcons {
   home('assets/icons/home.svg'), // Icon: home
   search('assets/icons/search.svg'), // search
@@ -69,7 +69,17 @@ enum AppIcons {
   heartFill('assets/icons/heart_fill.svg'), // 피드 카드 하트 (18, 눌림)
   comment('assets/icons/comment.svg'), // 피드 카드 댓글 (16)
   link('assets/icons/link.svg'), // 피드 글쓰기 링크 첨부 (16)
-  clip('assets/icons/clip.svg'); // 피드 글쓰기 파일 첨부 (16)
+  clip('assets/icons/clip.svg'), // 피드 글쓰기 파일 첨부 (16)
+  qr('assets/icons/qr.svg'), // QR Weight=Fill (24)
+  calendar('assets/icons/calendar.svg'), // calendar Weight=Line (24)
+  checkDouble('assets/icons/check_double.svg'), // andrsrxn:check-double (24)
+  menu('assets/icons/menu.svg'), // menu Weight=Fill (24, 셋리스트 순서 손잡이)
+  ban('assets/icons/ban.svg'), // ban Weight=Fill (24, 셋리스트 곡 빼기)
+  image('assets/icons/image.svg'), // InputImg의 사진 아이콘 (24)
+  copy16('assets/icons/copy_16.svg'), // copy (16)
+  add16('assets/icons/add_16.svg'), // add16 (16)
+  minus16('assets/icons/minus_16.svg'), // Minus16 (16)
+  timer('assets/icons/timer.svg'); // ep:timer (14, 입금 확인 자동 취소 안내)
 
   const AppIcons(this.asset, {this.keepsOwnColors = false});
 

@@ -5,6 +5,7 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_chip.dart';
+import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
@@ -97,7 +98,7 @@ class ScheduleTab extends ConsumerWidget {
                         key: previousMonthKey,
                         onPressed: notifier.previousMonth,
                         tooltip: '이전 달',
-                        icon: const Icon(Icons.chevron_left),
+                        icon: const AppIcon(AppIcons.arrowBack),
                         color: colors.labelNormal,
                       ),
                       Text(
@@ -113,7 +114,11 @@ class ScheduleTab extends ConsumerWidget {
                         key: nextMonthKey,
                         onPressed: notifier.nextMonth,
                         tooltip: '다음 달',
-                        icon: const Icon(Icons.chevron_right),
+                        // 다음 달은 이전 달 화살표를 좌우로 뒤집어 쓴다.
+                        icon: Transform.flip(
+                          flipX: true,
+                          child: const AppIcon(AppIcons.arrowBack),
+                        ),
                         color: colors.labelNormal,
                       ),
                     ],

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_icon.dart';
 import 'package:highfive/shared/widgets/app_selection_controls.dart';
 import 'package:highfive/shared/widgets/app_tag.dart';
 import 'package:highfive/shared/widgets/show/deposit_check_card.dart';
@@ -82,12 +83,15 @@ void main() {
   });
 
   testWidgets('태그와 자동 취소 안내는 값을 줄 때만 보인다', (tester) async {
+    final timer = find.byWidgetPredicate(
+      (widget) => widget is AppIcon && widget.icon == AppIcons.timer,
+    );
     await _pump(tester, _card());
     expect(find.byType(AppTag), findsNothing);
-    expect(find.byIcon(Icons.timer_outlined), findsNothing);
+    expect(timer, findsNothing);
 
     await _pump(tester, _card(tagLabel: '미입금', deadlineLabel: '5시간 후 자동 취소'));
     expect(find.byType(AppTag), findsOneWidget);
-    expect(find.byIcon(Icons.timer_outlined), findsOneWidget);
+    expect(timer, findsOneWidget);
   });
 }
