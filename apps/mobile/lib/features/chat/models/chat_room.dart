@@ -22,8 +22,11 @@ enum ChatFailure {
   /// 전송 전에 클라이언트에서 직접 확인한 글자 수 초과.
   messageTooLong,
 
-  /// `CHAT_005`: 양쪽 밴드의 대표자라 보낼 밴드를 정해야 한다.
+  /// 밴드 프로필 문의에서 문의할 대표 밴드를 정해야 한다.
   senderBandRequired,
+
+  /// `CHAT_014`: 상대가 문의방을 나가서 보내기·수락·거절을 할 수 없다.
+  counterpartLeft,
 
   /// `RECRUIT_001`: 공고가 없다.
   postMissing,
@@ -133,13 +136,24 @@ class ChatMessage {
     required this.text,
     required this.sentAt,
     this.kind = ChatMessageKind.text,
+    this.senderTeamIds = const [],
   });
   final String id;
 
   /// 서버 SYSTEM 메시지는 작성자가 없어 [authorId]·[authorName]·[teamId]가 비어 있다.
   final String authorId;
   final String authorName;
+
+  /// 보낸 팀 중 첫 번째. 팀이 하나뿐인 메시지는 [teamIds]와 같다.
   final String teamId;
+
+  /// 서버 `senderBands`. 두 팀 모두의 대표자가 보내면 두 팀이 들어 있다.
+  final List<String> senderTeamIds;
+
+  /// 이 메시지를 보낸 팀 전부. `senderBands`가 없던 응답은 [teamId] 하나다.
+  List<String> get teamIds => senderTeamIds.isNotEmpty
+      ? senderTeamIds
+      : [if (teamId.isNotEmpty) teamId];
 
   /// SYSTEM 메시지는 서버가 문구를 주지 않아 앱이 만든 문구다.
   final String text;
@@ -163,13 +177,9 @@ class ChatRoomAccess {
     required this.canDecide,
     this.canLeave = true,
     this.roleRevision = 0,
-    this.senderBandRequired = false,
   });
   final bool canSend;
   final bool canLeave;
-
-  /// 서버가 이 방의 전송을 CHAT_005로 거절하면 발신 밴드를 고른다.
-  final bool senderBandRequired;
   final int roleRevision;
 
   /// JECT-156: 참가 수락·거절은 주최팀 대표자만 가능하다.
@@ -215,6 +225,7 @@ class ChatRoom {
     this.hasOlder = false,
     this.blockTarget,
     this.muted = false,
+    this.counterpartLeft = false,
     List<InquiryTeam> teams = const [],
     List<ChatActor> participants = const [],
     List<ConcertTeamJoin> joins = const [],
@@ -256,6 +267,9 @@ class ChatRoom {
 
   /// 내가 이 방의 새 메시지 알림을 껐다. 서버가 사람마다 저장하고 끈 방에는 푸시를 보내지 않는다.
   final bool muted;
+
+  /// 문의방의 상대가 나갔다. 이전 대화는 보이지만 보내기·수락·거절은 할 수 없다.
+  final bool counterpartLeft;
 
   /// 내가 속한 밴드가 공고를 올린 쪽이다 (받은 문의).
   bool get isHostSide => viewer.teamIds.contains(target.host.id);

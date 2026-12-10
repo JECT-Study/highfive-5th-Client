@@ -10,7 +10,6 @@ import '../../../../shared/widgets/message/message_input_bar.dart';
 import '../../../../shared/widgets/message/post_link_bar.dart';
 import '../../../../shared/widgets/message/system_message.dart';
 import '../../../../shared/widgets/app_icon.dart';
-import '../../../../shared/widgets/app_chip_group.dart';
 import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/loading_view.dart';
@@ -58,8 +57,10 @@ class ChatRoomView extends ConsumerStatefulWidget {
 }
 
 class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
-  String? _senderBandId;
   final _input = TextEditingController();
+
+  /// 상대가 나간 방의 비활성 입력창. 보내지 못한 초안 대신 안내 문구가 보이도록 비워 둔다.
+  final _closedInput = TextEditingController();
   final _scroll = ScrollController();
   final _messageRows = <String, GlobalKey>{};
 
@@ -103,14 +104,12 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
     }
   }
 
-  void _clearDraft() {
-    _senderBandId = null;
-    _input.clear();
-  }
+  void _clearDraft() => _input.clear();
 
   @override
   void dispose() {
     _input.dispose();
+    _closedInput.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -174,14 +173,6 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
               identical(repository, ref.read(chatRepositoryProvider)),
           onLeft: widget.onLeft ?? widget.onBack,
         );
-        final chooseBand =
-            room.access.canSend && room.access.senderBandRequired;
-        final teams = [room.target.host, room.target.applicant];
-        final senderBandId =
-            chooseBand && teams.any((team) => team.id == _senderBandId)
-            ? _senderBandId
-            : null;
-        final needsBand = chooseBand && senderBandId == null;
         if (room.hasOlder) {
           // 받은 쪽이 화면을 다 채우지 못하면 스크롤 없이도 이어서 불러온다.
           WidgetsBinding.instance.addPostFrameCallback(
@@ -309,30 +300,11 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                 ),
                 if (commandError != null &&
                     !(commandError is ChatException &&
-                        (commandError.reason ==
-                                ChatFailure.senderBandRequired ||
-                            commandError.reason == ChatFailure.forbiddenWord)))
+                        (commandError.reason == ChatFailure.forbiddenWord ||
+                            (room.counterpartLeft &&
+                                commandError.reason ==
+                                    ChatFailure.counterpartLeft))))
                   ChatStatus(error: commandError),
-                if (chooseBand)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.x5,
-                    ),
-                    child: AppChipGroup(
-                      title: '보낼 밴드',
-                      labels: [for (final team in teams) team.name],
-                      selectedIndexes: {
-                        for (final (i, team) in teams.indexed)
-                          if (team.id == senderBandId) i,
-                      },
-                      onTap: command.isLoading
-                          ? null
-                          : (index) => setState(() {
-                              final id = teams[index].id;
-                              _senderBandId = _senderBandId == id ? null : id;
-                            }),
-                    ),
-                  ),
                 if (leave.hasError)
                   ChatStatus(
                     error: leave.error!,
@@ -354,7 +326,18 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                   ),
                 Padding(
                   padding: const EdgeInsets.all(AppSpacing.x5),
-                  child: !room.access.canSend
+                  child: room.counterpartLeft
+                      // Figma 1190:10520: 전송 버튼 없는 비활성 입력창. 남은 초안 대신 안내 문구를 보인다.
+                      ? MessageInputBar(
+                          key: const ValueKey('inquiry_chat_counterpart_left'),
+                          controller: _closedInput,
+                          hintText: '메세지를 보낼 수 없는 채팅방이에요.',
+                          sendLabel: '보내기',
+                          onSend: null,
+                          enabled: false,
+                          disabledIndicator: const SizedBox.shrink(),
+                        )
+                      : !room.access.canSend
                       ? const AppNotice(
                           key: ValueKey('inquiry_chat_read_only'),
                           message: '대표자만 메시지를 보낼 수 있어요.',
@@ -369,13 +352,11 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                             sendLabel: '보내기',
                             enabled: !command.isLoading,
                             invalid: _rejectedText != null,
-                            onSend: command.isLoading || needsBand
+                            onSend: command.isLoading
                                 ? null
                                 : () async {
                                     if (!mounted ||
                                         widget.roomId != room.id ||
-                                        (chooseBand &&
-                                            _senderBandId != senderBandId) ||
                                         !identical(
                                           repository,
                                           ref.read(chatRepositoryProvider),
@@ -390,7 +371,6 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                                           text,
                                           expectedRevision:
                                               room.access.roleRevision,
-                                          bandId: senderBandId,
                                         );
                                     if (!sent && context.mounted) {
                                       final failure = ref

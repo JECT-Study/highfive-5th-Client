@@ -24,6 +24,7 @@ String chatFailureMessage(
     ChatFailure.invalidInput => '입력한 내용을 확인한 뒤 다시 시도해 주세요.',
     ChatFailure.messageTooLong => '메시지는 1,000자까지 보낼 수 있어요. 내용을 확인해 주세요.',
     ChatFailure.senderBandRequired => '메시지를 보낼 밴드를 선택해 주세요.',
+    ChatFailure.counterpartLeft => '상대가 채팅방을 나갔어요.',
     ChatFailure.postMissing => '공고를 찾지 못했어요. 삭제된 공고일 수 있어요.',
     ChatFailure.ownBand => '내가 속한 밴드에는 문의할 수 없어요.',
     ChatFailure.bandMissing => '문의할 밴드를 찾지 못했어요. 밴드 목록을 확인해 주세요.',

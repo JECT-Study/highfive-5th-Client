@@ -47,6 +47,7 @@ class ChatMessageDto {
     this.systemType,
     this.senderUserId,
     this.senderBandId,
+    this.senderBands = const [],
     this.senderNickname,
     this.senderProfileImageUrl,
     this.subjectUserId,
@@ -69,7 +70,12 @@ class ChatMessageDto {
 
   /// `SYSTEM`이면 null.
   final int? senderUserId;
+
+  /// 호환용 (보낸 팀 중 첫 번째). [senderBands]가 비어 온 이전 응답에서만 쓴다.
   final int? senderBandId;
+
+  /// 보낸 대표자의 팀. 두 팀 모두의 대표자면 두 팀이 온다. `SYSTEM`이면 비어 있다.
+  final List<ChatBandDto> senderBands;
   final String? senderNickname;
 
   /// 채팅 화면은 아직 보낸 사람 이미지를 그리지 않는다.
@@ -127,6 +133,7 @@ class ChatRoomDetailDto {
     this.myLastReadMessageId,
     this.blockTarget,
     this.muted,
+    this.counterpartLeft,
   });
 
   factory ChatRoomDetailDto.fromJson(Map<String, dynamic> json) =>
@@ -171,6 +178,9 @@ class ChatRoomDetailDto {
 
   /// 내가 이 방의 알림을 껐는지. 이전 응답처럼 없으면 켜진 것으로 본다.
   final bool? muted;
+
+  /// 문의방에서 상대가 나갔는지. 공연 채팅방은 늘 false이고, 없으면 나가지 않은 것으로 본다.
+  final bool? counterpartLeft;
 }
 
 /// 차단하기 대상 (`BlockTargetResponse`). 상대 밴드의 지금 대표자.

@@ -9,7 +9,6 @@ import 'package:highfive/features/chat/presentation/providers/chat_providers.dar
 import 'package:highfive/features/chat/presentation/views/concert_chat_room_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
-import 'package:highfive/shared/widgets/app_chip_group.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
 import 'package:highfive/shared/widgets/app_notice.dart';
 import 'package:highfive/shared/widgets/app_top_bar.dart';
@@ -282,6 +281,33 @@ void main() {
     expect(bubble.bandLabel, isNull);
   });
 
+  testWidgets('두 팀 모두의 대표자가 보낸 메시지는 senderBands의 두 팀을 함께 표시한다', (tester) async {
+    final api = ChatApiStub()
+      ..reply(_detail, {
+        ..._concert(),
+        'myBandIds': [2],
+      })
+      ..reply(_history, {
+        'messages': [
+          {
+            ...chatMessageJson(10, bandId: 5),
+            'senderUserId': 42,
+            'senderBands': [_teams[0], _teams[2]],
+          },
+          {...chatMessageJson(11, bandId: 8), 'senderUserId': 43},
+        ],
+        'hasNext': false,
+      })
+      ..reply(_read, null);
+    await _mount(tester, api, viewerUserId: '73');
+
+    String? label(int id) => tester
+        .widget<MessageBubble>(find.byKey(ValueKey('concert_message_$id')))
+        .bandLabel;
+    expect(label(10), allOf(contains('새벽'), contains('파도')));
+    expect(label(11), allOf(contains('파도'), isNot(contains('새벽'))));
+  });
+
   testWidgets('동일 밴드로 보낸 이전 대화도 재입장 시 작성자 ID로 구분한다', (tester) async {
     final mine = {...chatMessageJson(10), 'senderUserId': 73};
     final removed = {...chatMessageJson(11), 'senderUserId': null};
@@ -385,7 +411,7 @@ void main() {
     expect(backedOut, 1);
   });
 
-  testWidgets('작은 화면에서 큰 글자와 키보드로도 마지막 밴드·안내·전송 오류에 접근한다', (tester) async {
+  testWidgets('작은 화면에서 큰 글자와 키보드로도 안내·전송 오류에 접근한다', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 568);
     tester.view.padding = tester.view.viewPadding = const FakeViewPadding(
@@ -405,35 +431,20 @@ void main() {
         'myBandIds': List.generate(bands.length, (index) => index + 1),
       })
       ..reply(_history, chatPageJson([]))
-      ..reply('GET /api/v1/users/me/bands', {
-        'bands': [
-          for (final band in bands) {...band, 'role': 'LEADER'},
-        ],
-      })
-      ..fail(_send, 400, 'CHAT_005')
       ..fail(_send, 500, 'COMMON_999');
     await _mount(tester, api);
     const draft = '리허설을 시작할게요';
     await tester.enterText(find.byType(TextField), draft);
     tester.view.viewInsets = const FakeViewPadding(bottom: 216);
     await tester.pumpAndSettle();
-    await tester.tap(_sendButton.hitTestable());
-    await tester.pumpAndSettle();
-
-    final controls = find.byKey(const ValueKey('concert_chat_controls'));
-    final lastBand = find.descendant(
-      of: controls,
-      matching: find.text(bands.last['name']! as String),
-    );
-    await tester.ensureVisible(lastBand);
-    await tester.tap(lastBand.hitTestable());
-    await tester.pump();
     final composerBounds = tester.getRect(find.byType(MessageInputBar));
     expect(composerBounds.height, greaterThanOrEqualTo(47));
     expect(composerBounds.bottom, lessThanOrEqualTo(568 - 216));
     await tester.tap(_sendButton.hitTestable());
     await tester.pumpAndSettle();
-    expect(api.requestsTo(_send).last.data, {'content': draft, 'bandId': 6});
+    expect(api.requestsTo(_send).single.data, {'content': draft});
+
+    final controls = find.byKey(const ValueKey('concert_chat_controls'));
 
     final error = find.byKey(const ValueKey('concert_chat_send_error'));
     final notice = find.descendant(
@@ -448,128 +459,6 @@ void main() {
       expect(tester.getRect(find.byType(MessageInputBar)), composerBounds);
     }
     expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('CHAT_005 후 이 공연에서 대표자인 밴드만 골라 같은 초안을 재전송한다', (tester) async {
-    const content = '두 번째 팀으로 보냅니다';
-    final api = ChatApiStub()
-      ..reply(_detail, _concert(canWrite: true))
-      ..reply(_history, chatPageJson([]))
-      ..reply('GET /api/v1/users/me/bands', {
-        'bands': [
-          for (final band in _teams)
-            {...band, 'role': band['bandId'] == 8 ? 'MEMBER' : 'LEADER'},
-          {'bandId': 19, 'name': '미참가 팀', 'role': 'LEADER'},
-        ],
-      })
-      ..fail(_send, 400, 'CHAT_005')
-      ..reply(_send, chatMessageJson(10, content: content), status: 201)
-      ..reply(_read, null);
-    await _mount(tester, api);
-    await tester.enterText(find.byType(TextField), content);
-    await tester.pump();
-    await tester.tap(_sendButton);
-    await tester.pumpAndSettle();
-    expect(api.requestsTo(_send).single.data, {'content': content});
-    final group = tester.widget<AppChipGroup>(find.byType(AppChipGroup));
-    expect(group.labels, unorderedEquals(['새벽', '해질녘']));
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AppChipGroup),
-        matching: find.text('해질녘'),
-      ),
-    );
-    await tester.pump();
-    await tester.tap(_sendButton);
-    await tester.pumpAndSettle();
-    expect(api.requestsTo(_send).last.data, {'content': content, 'bandId': 2});
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      isEmpty,
-    );
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('공연방의 대표 후보가 하나면 초안을 유지하고 다시 보내기를 누를 때만 그 밴드로 보낸다', (
-    tester,
-  ) async {
-    const content = '하나만 남은 밴드';
-    const memberships = 'GET /api/v1/users/me/bands';
-    final api = ChatApiStub()
-      ..reply(_detail, _concert(canWrite: true))
-      ..reply(_history, chatPageJson([]))
-      ..reply(memberships, {
-        'bands': [
-          for (final band in _teams)
-            {...band, 'role': band['bandId'] == 2 ? 'LEADER' : 'MEMBER'},
-          {'bandId': 19, 'name': '미참가 팀', 'role': 'LEADER'},
-        ],
-      })
-      ..fail(_send, 400, 'CHAT_005')
-      ..fail(_send, 403, 'AUTH_005')
-      ..reply(_send, chatMessageJson(10, content: content), status: 201)
-      ..reply(_read, null);
-    await _mount(tester, api);
-    expect(api.requestsTo(memberships), isEmpty);
-    await tester.enterText(find.byType(TextField), content);
-    await tester.pump();
-    await tester.tap(_sendButton);
-    await tester.pumpAndSettle();
-
-    expect(api.requestsTo(_send).single.data, {'content': content});
-    expect(api.requestsTo(memberships), hasLength(1));
-    expect(find.byType(AppChipGroup), findsNothing);
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      content,
-    );
-
-    final staleSend = tester
-        .widget<MessageInputBar>(find.byType(MessageInputBar))
-        .onSend!;
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(ConcertChatRoomView)),
-    );
-    final revision = container.read(chatRepositoryProvider)!.roleRevision;
-    container.invalidate(chatLeaderBandIdsProvider(revision));
-    staleSend();
-    await tester.pumpAndSettle();
-    expect(api.requestsTo(_send), hasLength(1));
-
-    // 방의 canWrite가 그대로여도 어느 팀의 대표인지는 바뀔 수 있다.
-    final refresh = api.hold(memberships);
-    await tester.tap(_sendButton);
-    final refreshing = find.byType(LinearProgressIndicator);
-    for (var frame = 0; frame < 20 && refreshing.evaluate().isEmpty; frame++) {
-      await tester.pump(Duration.zero);
-    }
-    expect(refreshing, findsOneWidget);
-    expect(
-      tester.widget<MessageInputBar>(find.byType(MessageInputBar)).onSend,
-      isNull,
-    );
-    refresh.complete({
-      'bands': [
-        for (final band in _teams)
-          {...band, 'role': band['bandId'] == 5 ? 'LEADER' : 'MEMBER'},
-      ],
-    });
-    await tester.pumpAndSettle();
-    expect(api.requestsTo(_send).last.data, {'content': content, 'bandId': 2});
-    expect(api.requestsTo(_send), hasLength(2));
-    expect(find.byType(AppChipGroup), findsNothing);
-
-    await tester.tap(_sendButton);
-    await tester.pumpAndSettle();
-    expect(api.requestsTo(_send).map((request) => request.data), [
-      {'content': content},
-      {'content': content, 'bandId': 2},
-      {'content': content, 'bandId': 5},
-    ]);
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      isEmpty,
-    );
   });
 
   testWidgets('권한 재조회에 실패하고 메시지가 더 와도 다시 시도해 대화를 복구한다', (tester) async {
