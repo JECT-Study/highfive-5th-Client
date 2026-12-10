@@ -38,6 +38,7 @@ Future<void> _open(
   WidgetTester tester,
   VenueSearch search, {
   ValueChanged<ConcertVenue?>? onSelected,
+  Future<ConcertVenue?> Function(ConcertVenue)? onConfirmVenue,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -52,6 +53,7 @@ Future<void> _open(
                   builder: (_) => ConcertVenueSearchView(
                     javascriptAppKey: '',
                     search: search,
+                    onConfirmVenue: onConfirmVenue ?? (_) async => null,
                   ),
                 ),
               );
@@ -74,23 +76,47 @@ Future<void> _submit(WidgetTester tester, String query) async {
 }
 
 void main() {
-  testWidgets('이름이 같아도 누른 장소의 주소와 좌표를 호출 화면에 돌려준다', (tester) async {
+  testWidgets('다시 검색하면 목록을 유지하고 최종 확인한 장소와 상세 주소만 반환한다', (tester) async {
     ConcertVenue? selection;
     final queries = <(String, int)>[];
-    await _open(tester, (query, page) async {
-      queries.add((query, page));
-      return _page([_mapo, _jongno]);
-    }, onSelected: (venue) => selection = venue);
+    final choices = <ConcertVenue>[];
+    var confirm = Completer<ConcertVenue?>();
+    await _open(
+      tester,
+      (query, page) async {
+        queries.add((query, page));
+        return _page([_mapo, _jongno]);
+      },
+      onSelected: (venue) => selection = venue,
+      onConfirmVenue: (venue) {
+        choices.add(venue);
+        return confirm.future;
+      },
+    );
 
     await _submit(tester, ' 라이브홀 ');
     await tester.pumpAndSettle();
     expect(queries, [('라이브홀', 1)]);
     expect(find.byType(LocationListItem), findsNWidgets(2));
 
+    await tester.tap(find.text(_mapo.address));
     await tester.tap(find.text(_jongno.address));
+    expect(choices, [_mapo]);
+    confirm.complete(null);
+    await tester.pumpAndSettle();
+    expect(selection, isNull);
+    expect(find.byType(LocationListItem), findsNWidgets(2));
+    expect(queries, [('라이브홀', 1)]);
+
+    confirm = Completer<ConcertVenue?>();
+    await tester.tap(find.text(_jongno.address));
+    expect(choices, [_mapo, _jongno]);
+    expect(selection, isNull);
+    final confirmed = _jongno.withAddressDetail('지하 2층');
+    confirm.complete(confirmed);
     await tester.pumpAndSettle();
     expect(selection?.name, _jongno.name);
-    expect(selection?.address, _jongno.address);
+    expect(selection?.address, confirmed.address);
     expect(selection?.latitude, _jongno.latitude);
     expect(selection?.longitude, _jongno.longitude);
   });

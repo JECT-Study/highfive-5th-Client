@@ -62,6 +62,7 @@ import '../features/schedules/presentation/views/schedule_write_view.dart';
 import '../features/schedules/presentation/widgets/schedule_tab.dart';
 import '../features/performances/presentation/views/concert_edit_view.dart';
 import '../features/performances/presentation/views/concert_venue_map_preview.dart';
+import '../features/performances/presentation/views/concert_venue_confirmation_view.dart';
 import '../features/performances/presentation/views/concert_venue_search_view.dart';
 import '../features/performances/presentation/views/my_concerts_section.dart';
 import '../features/recruitments/presentation/views/recruit_post_create_view.dart';
@@ -1143,7 +1144,23 @@ final routerProvider = Provider<GoRouter>(
               path: AppRoutes.showNewPlaceSegment,
               builder: (context, state) => ConcertVenueSearchView(
                 javascriptAppKey: env.kakaoMapJavascriptKey,
+                onConfirmVenue: (venue) => context.push<ConcertVenue>(
+                  AppRoutes.showNewPlaceConfirm,
+                  extra: venue,
+                ),
               ),
+              routes: [
+                GoRoute(
+                  path: AppRoutes.showNewPlaceConfirmSegment,
+                  redirect: (_, state) => state.extra is ConcertVenue
+                      ? null
+                      : AppRoutes.showNewPlace,
+                  builder: (_, state) => ConcertVenueConfirmationView(
+                    venue: state.extra! as ConcertVenue,
+                    nativeAppKey: env.kakaoNativeAppKey,
+                  ),
+                ),
+              ],
             ),
           ],
         ),

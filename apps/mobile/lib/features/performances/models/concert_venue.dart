@@ -13,6 +13,17 @@ class ConcertVenue {
   final String address;
   final double? latitude;
   final double? longitude;
+
+  /// 공연 생성 API는 기본 주소와 상세 주소를 하나의 address 필드로 받는다.
+  ConcertVenue withAddressDetail(String detail) {
+    final parts = [address.trim(), detail.trim()];
+    return ConcertVenue(
+      name: name,
+      address: parts.where((part) => part.isNotEmpty).join(' '),
+      latitude: latitude,
+      longitude: longitude,
+    );
+  }
 }
 
 class VenueSearchPage {

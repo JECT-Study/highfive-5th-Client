@@ -73,6 +73,9 @@ abstract final class AppRoutes {
   static const showNew = '/shows/new';
   static const showNewPlaceSegment = 'place';
   static const showNewPlace = '$showNew/$showNewPlaceSegment';
+  static const showNewPlaceConfirmSegment = 'confirm';
+  static const showNewPlaceConfirm =
+      '$showNewPlace/$showNewPlaceConfirmSegment';
   static const show = '/shows/:showId';
   static String showOf(String showId) => '/shows/$showId';
   static const showEdit = '/shows/:showId/edit';
