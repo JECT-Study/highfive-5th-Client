@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/login_cancelled.dart';
 import '../../models/login_failure.dart';
+import '../../models/session_notice.dart';
 import '../../models/social_provider.dart';
 import '../providers/auth_providers.dart';
 import 'session_view_model.dart';
+import 'session_notice_view_model.dart';
 
 /// 로그인 화면의 명령. 성공하면 세션이 바뀌고 라우터가 홈으로 보낸다.
 final loginViewModelProvider =
@@ -42,12 +44,19 @@ class LoginViewModel extends Notifier<LoginState> {
       debugPrint('[Login] ${provider.name} 실패: ${result.error}');
     }
     if (!ref.mounted) return;
+    // 이용 제한은 오류 안내 대신 로그인 화면이 제한 안내 화면으로 바뀐다.
+    if (result.error case LoginFailure(:final restriction?)) {
+      ref
+          .read(sessionNoticeProvider.notifier)
+          .show(AccountRestrictedNotice(restriction));
+    }
     state = LoginState(failure: _failureOf(result.error));
   }
 
   /// SDK 오류처럼 이유를 모르는 실패는 [LoginFailureReason.unknown].
   static LoginFailureReason? _failureOf(Object? error) => switch (error) {
     null || LoginCancelled() => null,
+    LoginFailure(reason: LoginFailureReason.restricted) => null,
     LoginFailure(:final reason) => reason,
     _ => LoginFailureReason.unknown,
   };

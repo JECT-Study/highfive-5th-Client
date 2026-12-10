@@ -13,12 +13,19 @@ final class NetworkException extends AppException {
 }
 
 /// 서버가 오류 응답을 줬다. [code]는 서버 오류 코드 (예: `AUTH_006`). 본문이 없으면 null.
+/// [data]는 오류 응답의 `data`다 (예: `AUTH_010`의 제한 사유·기간). 로그에 남기지 않는다.
 final class ApiException extends AppException {
-  const ApiException({required this.statusCode, this.code, this.message});
+  const ApiException({
+    required this.statusCode,
+    this.code,
+    this.message,
+    this.data,
+  });
 
   final int? statusCode;
   final String? code;
   final String? message;
+  final Object? data;
 
   @override
   String toString() => 'ApiException($statusCode, $code: $message)';

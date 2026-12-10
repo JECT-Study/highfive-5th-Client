@@ -6,8 +6,10 @@ import 'session_expiry.dart';
 /// 요청에 액세스 토큰을 붙이고, 만료(`AUTH_002`)면 한 번 재발급한 뒤 원래 요청을 다시 보낸다.
 ///
 /// - 같은 세대의 재발급을 공유한다. 한 화면의 요청 취소로 다른 화면의 토큰 갱신이 중단되지 않는다.
-/// - 재발급이 `AUTH_004`(만료·이미 쓴 토큰·다른 기기 로그인)이거나 요청이 `AUTH_001`·`AUTH_003`이면
-///   [SessionExpiry]로 알린다. 토큰 삭제와 로그인 화면 이동은 세션 ViewModel이 한다.
+/// - 재발급이 `AUTH_004`(만료·이미 쓴 토큰·탈퇴)·`AUTH_008`(다른 기기 로그인)·`AUTH_010`(이용 제한)이거나
+///   요청이 `AUTH_001`·`AUTH_003`·`AUTH_010`이면 [SessionExpiry]로 알린다.
+///   `AUTH_010`은 응답의 `data`(제한 사유·기간·문의 이메일)를 함께 넘긴다.
+///   토큰 삭제와 로그인 화면 이동·안내는 세션 ViewModel과 로그인 화면이 한다.
 /// - 재발급이 네트워크 등으로 실패하면 로그아웃하지 않고 원래 오류를 돌려준다.
 /// - 재발급·재시도는 이 인터셉터가 없는 [_plainDio]로 보낸다 (재발급 오류가 재귀적으로 재발급을 일으키지 않게 한다).
 class AuthInterceptor extends Interceptor {
@@ -90,8 +92,8 @@ class AuthInterceptor extends Interceptor {
     if (sentToken == null) return handler.next(err);
     final code = _codeOf(err.response);
     switch (code) {
-      case 'AUTH_001' || 'AUTH_003':
-        _expiry.notify(code!);
+      case 'AUTH_001' || 'AUTH_003' || 'AUTH_010':
+        _expiry.notify(code!, data: _dataOf(err.response));
         return handler.next(err);
       case 'AUTH_002':
         break;
@@ -171,9 +173,10 @@ class AuthInterceptor extends Interceptor {
         });
       }
     } on DioException catch (error) {
+      final code = _codeOf(error.response);
       if (generation == _store.sessionGeneration &&
-          _codeOf(error.response) == 'AUTH_004') {
-        _expiry.notify('AUTH_004');
+          (code == 'AUTH_004' || code == 'AUTH_008' || code == 'AUTH_010')) {
+        _expiry.notify(code!, data: _dataOf(error.response));
       }
     }
     return null;
@@ -182,6 +185,12 @@ class AuthInterceptor extends Interceptor {
   static String? _codeOf(Response<Object?>? response) =>
       switch (response?.data) {
         {'code': final String code} => code,
+        _ => null,
+      };
+
+  static Object? _dataOf(Response<Object?>? response) =>
+      switch (response?.data) {
+        {'data': final Object? data} => data,
         _ => null,
       };
 

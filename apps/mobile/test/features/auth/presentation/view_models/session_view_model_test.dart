@@ -14,8 +14,10 @@ import 'package:highfive/features/auth/data/services/auth_service.dart';
 import 'package:highfive/features/auth/data/services/google_auth_service.dart';
 import 'package:highfive/features/auth/data/services/kakao_auth_service.dart';
 import 'package:highfive/features/auth/models/session.dart';
+import 'package:highfive/features/auth/models/session_notice.dart';
 import 'package:highfive/features/auth/presentation/providers/auth_providers.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
+import 'package:highfive/features/auth/presentation/view_models/session_notice_view_model.dart';
 import 'package:highfive/features/auth/presentation/view_models/session_view_model.dart';
 
 /// 서버 로그아웃 호출 수를 센다. [error]가 있으면 그 오류로 실패한다.
@@ -156,6 +158,41 @@ void main() {
     await signedOut.future;
 
     expect(await container.read(sessionRepositoryProvider).restore(), isNull);
+    expect(container.read(sessionNoticeProvider), isNull);
+  });
+
+  test('다른 기기 로그인·이용 제한으로 끝나면 로그아웃하고 로그인 화면 안내를 남긴다', () async {
+    for (final (code, data) in [
+      ('AUTH_008', null),
+      ('AUTH_010', {'reason': '욕설', 'restrictedUntil': null}),
+    ]) {
+      final expiry = SessionExpiry();
+      final container = _container({SecureStore.accessTokenKey: 'a'}, expiry);
+      await container.read(sessionProvider.future);
+      final signedOut = Completer<void>();
+      container.listen(sessionProvider, (_, next) {
+        if (next.hasValue && next.value == null && !signedOut.isCompleted) {
+          signedOut.complete();
+        }
+      });
+
+      expiry.notify(code, data: data);
+      await signedOut.future;
+
+      final notice = container.read(sessionNoticeProvider);
+      if (code == 'AUTH_008') {
+        expect(notice, isA<OtherDeviceLoginNotice>());
+      } else {
+        expect(
+          notice,
+          isA<AccountRestrictedNotice>().having(
+            (n) => n.restriction.reason,
+            'reason',
+            '욕설',
+          ),
+        );
+      }
+    }
   });
 
   test('만료 시 저장소 삭제 실패는 세션 오류 상태로 알리고 직접 로그아웃은 오류를 돌려준다', () async {

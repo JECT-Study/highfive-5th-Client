@@ -12,10 +12,13 @@ import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/highfive_brand_mark.dart';
 import '../../models/login_failure.dart';
 import '../../models/next_step.dart';
+import '../../models/session_notice.dart';
 import '../../models/social_provider.dart';
 import '../../models/term.dart';
 import '../view_models/login_view_model.dart';
+import '../view_models/session_notice_view_model.dart';
 import '../view_models/session_view_model.dart';
+import 'account_restricted_view.dart';
 import 'terms_agreement_sheet.dart';
 
 /// 로그인 화면 (Figma `계정-회원가입`, 라이트 `1372:6594`, 다크 `2216:140022`).
@@ -24,6 +27,9 @@ import 'terms_agreement_sheet.dart';
 ///
 /// 로그인했지만 약관 동의 전(`nextStep` terms)이면 라우터가 이 화면에 머물게 하고,
 /// 이 화면이 약관 동의 시트를 띄운다 (docs/api/terms.md). [holdTerms]인 동안은 미룬다.
+///
+/// 서버가 세션을 끝낸 이유가 남아 있으면 안내한다. 다른 기기 로그인은 팝업(Figma 2216:140207),
+/// 이용 제한은 로그인 화면 대신 제한 안내 화면(2612:32990)이다.
 class LoginView extends ConsumerStatefulWidget {
   const LoginView({
     super.key,
@@ -45,6 +51,7 @@ class LoginView extends ConsumerStatefulWidget {
   static String _failureMessage(LoginFailureReason reason) => switch (reason) {
     LoginFailureReason.socialAuthFailed => '소셜 로그인 인증에 실패했어요. 다시 시도해 주세요.',
     LoginFailureReason.withdrawn => '탈퇴한 계정이에요.',
+    LoginFailureReason.restricted => '이용이 제한된 계정이에요.',
     LoginFailureReason.network => '네트워크 상태를 확인하고 다시 시도해 주세요.',
     LoginFailureReason.unknown => '잠시 후 다시 시도해 주세요.',
   };
@@ -58,6 +65,9 @@ class _LoginViewState extends ConsumerState<LoginView> {
 
   /// 지금 계정이 약관 동의 전인지. 시트를 미루는 동안에도 기억해 둔다.
   var _needsTerms = false;
+
+  /// 다른 기기 로그인 팝업이 떠 있는지. 같은 안내를 두 번 띄우지 않는다.
+  var _showingOtherDevice = false;
 
   @override
   void initState() {
@@ -77,6 +87,30 @@ class _LoginViewState extends ConsumerState<LoginView> {
       },
       fireImmediately: true,
     );
+    ref.listenManual(
+      sessionNoticeProvider,
+      (_, notice) => _showOtherDeviceNotice(notice),
+      fireImmediately: true,
+    );
+  }
+
+  void _showOtherDeviceNotice(SessionNotice? notice) {
+    if (notice is! OtherDeviceLoginNotice || _showingOtherDevice) return;
+    _showingOtherDevice = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await showAppDialog(
+        context,
+        title: '다른 기기에서 로그인했어요',
+        message: '동시에 한 기기에서만 쓸 수 있어 로그아웃됐어요.',
+        notice: '본인이 아니라면 다시 로그인한 뒤\n소셜 계정 비밀번호를 바꿔 주세요.',
+        confirmLabel: '다시 로그인',
+        raisedSurface: true,
+      );
+      if (!mounted) return;
+      _showingOtherDevice = false;
+      ref.read(sessionNoticeProvider.notifier).dismiss();
+    });
   }
 
   @override
@@ -132,6 +166,15 @@ class _LoginViewState extends ConsumerState<LoginView> {
         );
       }
     });
+
+    if (ref.watch(sessionNoticeProvider) case AccountRestrictedNotice(
+      :final restriction,
+    )) {
+      return AccountRestrictedView(
+        restriction: restriction,
+        onClose: ref.read(sessionNoticeProvider.notifier).dismiss,
+      );
+    }
 
     return Scaffold(
       body: SafeArea(

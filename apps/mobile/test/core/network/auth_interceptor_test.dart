@@ -87,10 +87,17 @@ DioException _authError(CancelToken token, {String code = 'AUTH_002'}) {
 }
 
 /// 재발급 API가 어떻게 답할지.
-enum _Refresh { ok, expired, offline }
+enum _Refresh { ok, expired, otherDevice, restricted, offline }
+
+/// 이용 제한(`AUTH_010`) 응답의 `data`.
+const _restriction = {
+  'reason': '욕설',
+  'restrictedUntil': '2099-12-10T23:59:59',
+  'contactEmail': 'ops@example.com',
+};
 
 /// 네트워크 대신 서버처럼 답한다.
-/// - `GET /me`: `new-access`면 200, 아니면 [meError] 코드로 401.
+/// - `GET /me`: `new-access`면 200, 아니면 [meError] 코드로 401 (`AUTH_010`은 제한 정보와 403).
 /// - `POST /api/v1/auth/refresh`: [refresh]대로 답하고 호출 수를 센다.
 class _FakeServer implements HttpClientAdapter {
   _FakeServer({this.refresh = _Refresh.ok, this.meError = 'AUTH_002'});
@@ -114,6 +121,11 @@ class _FakeServer implements HttpClientAdapter {
           'data': {'accessToken': 'new-access', 'refreshToken': 'new-refresh'},
         }),
         _Refresh.expired => _json(401, {'code': 'AUTH_004'}),
+        _Refresh.otherDevice => _json(401, {'code': 'AUTH_008'}),
+        _Refresh.restricted => _json(403, {
+          'code': 'AUTH_010',
+          'data': _restriction,
+        }),
         _Refresh.offline => throw DioException.connectionError(
           requestOptions: options,
           reason: 'offline',
@@ -124,6 +136,8 @@ class _FakeServer implements HttpClientAdapter {
     meTokens.add(token);
     return token == 'Bearer new-access'
         ? _json(200, {'code': 'COMMON_000', 'data': 'me'})
+        : meError == 'AUTH_010'
+        ? _json(403, {'code': meError, 'data': _restriction})
         : _json(401, {'code': meError});
   }
 
@@ -162,6 +176,26 @@ class _FakeServer implements HttpClientAdapter {
       AuthInterceptor(store: store, plainDio: newDio(), expiry: expiry),
     );
   return (dio: dio, store: store, expired: expired);
+}
+
+/// [_setUp]과 같은 구성에서 세션 종료 코드와 함께 넘긴 `data`까지 기록한다.
+({Dio dio, List<SessionEnd> ends}) _setUpEnds(_FakeServer server) {
+  FlutterSecureStorage.setMockInitialValues({
+    SecureStore.accessTokenKey: 'old-access',
+    SecureStore.refreshTokenKey: 'old-refresh',
+  });
+  final store = SecureStore(const FlutterSecureStorage());
+  final expiry = SessionExpiry();
+  final ends = <SessionEnd>[];
+  final subscription = expiry.ends.listen(ends.add);
+  addTearDown(subscription.cancel);
+  Dio newDio() =>
+      Dio(BaseOptions(baseUrl: 'https://api.test'))..httpClientAdapter = server;
+  final dio = newDio()
+    ..interceptors.add(
+      AuthInterceptor(store: store, plainDio: newDio(), expiry: expiry),
+    );
+  return (dio: dio, ends: ends);
 }
 
 void main() {
@@ -349,6 +383,38 @@ void main() {
 
     expect(server.refreshCalls, 1);
     expect(expired, ['AUTH_004']);
+  });
+
+  test('재발급이 AUTH_008이면 다른 기기 로그인으로 세션이 끝났다고 알린다', () async {
+    final server = _FakeServer(refresh: _Refresh.otherDevice);
+    final (:dio, :ends) = _setUpEnds(server);
+
+    await expectLater(dio.get<Object?>('/me'), throwsA(isA<DioException>()));
+
+    expect(server.refreshCalls, 1);
+    expect(ends.map((end) => end.code), ['AUTH_008']);
+  });
+
+  test('재발급이 AUTH_010이면 제한 정보와 함께 세션이 끝났다고 알린다', () async {
+    final server = _FakeServer(refresh: _Refresh.restricted);
+    final (:dio, :ends) = _setUpEnds(server);
+
+    await expectLater(dio.get<Object?>('/me'), throwsA(isA<DioException>()));
+
+    expect(ends, hasLength(1));
+    expect(ends.single.code, 'AUTH_010');
+    expect(ends.single.data, _restriction);
+  });
+
+  test('일반 요청이 AUTH_010이면 재발급하지 않고 제한 정보와 함께 알린다', () async {
+    final server = _FakeServer(meError: 'AUTH_010');
+    final (:dio, :ends) = _setUpEnds(server);
+
+    await expectLater(dio.get<Object?>('/me'), throwsA(isA<DioException>()));
+
+    expect(server.refreshCalls, 0);
+    expect(ends.single.code, 'AUTH_010');
+    expect(ends.single.data, _restriction);
   });
 
   test('저장된 리프레시 토큰이 없으면 재발급하지 않고 세션 만료를 알린다', () async {
