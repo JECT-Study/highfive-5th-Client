@@ -14,7 +14,6 @@ ChatFailure? chatFailureOf(AppException error) => switch (error) {
     'CHAT_002' => ChatFailure.ownPost,
     'CHAT_003' => ChatFailure.decisionConflict,
     'CHAT_004' => ChatFailure.postClosed,
-    'CHAT_005' => ChatFailure.senderBandRequired,
     'CHAT_006' => ChatFailure.inquiryBusy,
     'CHAT_007' => ChatFailure.invalidReadPosition,
     'CHAT_008' => ChatFailure.notAnswerable,
@@ -22,6 +21,7 @@ ChatFailure? chatFailureOf(AppException error) => switch (error) {
     'CHAT_010' || 'CHAT_011' => ChatFailure.notBlockable,
     'CHAT_012' => ChatFailure.blockedByMe,
     'CHAT_013' => ChatFailure.blockedByCounterpart,
+    'CHAT_014' => ChatFailure.counterpartLeft,
     'MODERATION_001' => ChatFailure.forbiddenWord,
     'REPORT_001' => ChatFailure.reportDetailRequired,
     'BAND_004' => ChatFailure.bandMissing,
@@ -121,11 +121,15 @@ ChatMessage chatMessageOf(
     ('SYSTEM', 'LEADER_CHANGED') => ChatMessageKind.handover,
     _ => ChatMessageKind.system,
   };
+  final senderTeamIds = [for (final band in dto.senderBands) '${band.bandId}'];
   return ChatMessage(
     id: '${dto.messageId}',
     authorId: dto.senderUserId == null ? '' : '${dto.senderUserId}',
     authorName: dto.senderNickname ?? '',
-    teamId: dto.senderBandId == null ? '' : '${dto.senderBandId}',
+    teamId:
+        senderTeamIds.firstOrNull ??
+        (dto.senderBandId == null ? '' : '${dto.senderBandId}'),
+    senderTeamIds: senderTeamIds,
     text: kind == ChatMessageKind.text
         ? dto.content ?? ''
         : _systemText(

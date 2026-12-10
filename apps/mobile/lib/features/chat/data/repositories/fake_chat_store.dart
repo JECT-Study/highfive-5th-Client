@@ -409,10 +409,10 @@ class FakeChatRepository implements ChatRepository {
   }
 
   @override
-  Future<void> send(String roomId, String text, {String? bandId}) async {
+  Future<void> send(String roomId, String text) async {
     final revision = actor.roleRevision;
     final room = _room(roomId);
-    if (!room.access.canSend || (bandId != null && bandId != actor.teamId)) {
+    if (!room.access.canSend) {
       throw const ChatException(ChatFailure.forbidden);
     }
     final trimmed = text.trim();

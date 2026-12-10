@@ -85,6 +85,41 @@ void main() {
     }
   });
 
+  test('보낸 팀은 senderBands를 따르고, 없던 이전 응답은 senderBandId 하나다', () {
+    final both = chatMessageOf(
+      ChatMessageDto.fromJson({
+        ...chatMessageJson(10, bandId: 4),
+        'senderBands': [
+          {'bandId': 9, 'name': '아홉'},
+          {'bandId': 4, 'name': '넷'},
+        ],
+      }),
+    );
+    expect(both.teamIds, ['9', '4']);
+    expect(both.teamId, '9');
+
+    final legacy = chatMessageOf(
+      ChatMessageDto.fromJson(chatMessageJson(11, bandId: 4)),
+    );
+    expect(legacy.teamIds, ['4']);
+
+    final system = chatMessageOf(
+      ChatMessageDto.fromJson({
+        ...chatMessageJson(12, systemType: 'ACCEPTED'),
+        'senderBandId': null,
+        'senderBands': <Object?>[],
+      }),
+    );
+    expect(system.teamIds, isEmpty);
+  });
+
+  test('CHAT_014는 상대가 나간 방이고 삭제된 CHAT_005는 표에 없다', () {
+    ChatFailure? of(String code) =>
+        chatFailureOf(ApiException(statusCode: 409, code: code));
+    expect(of('CHAT_014'), ChatFailure.counterpartLeft);
+    expect(of('CHAT_005'), isNull);
+  });
+
   test('공연 대표자 변경은 대상 팀과 새 대표자 닉네임을 표시한다', () {
     final dto = ChatMessageDto.fromJson({
       ...chatMessageJson(12, systemType: 'LEADER_CHANGED'),

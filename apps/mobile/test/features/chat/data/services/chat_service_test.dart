@@ -372,7 +372,7 @@ void main() {
         '메시지 보내기': (
           'POST /api/v1/chat-rooms/3/messages',
           (service) => service.sendMessage(3, content: '안녕하세요'),
-          ['CHAT_001', 'AUTH_005', 'CHAT_005', 'COMMON_004'],
+          ['CHAT_001', 'AUTH_005', 'CHAT_014', 'COMMON_004'],
         ),
         '수락': (
           'POST /api/v1/chat-rooms/3/accept',
@@ -400,7 +400,7 @@ void main() {
     'CHAT_002': 400,
     'CHAT_003': 409,
     'CHAT_004': 400,
-    'CHAT_005': 400,
+    'CHAT_014': 409,
     'CHAT_006': 409,
     'RECRUIT_001': 404,
     'CONCERT_001': 404,

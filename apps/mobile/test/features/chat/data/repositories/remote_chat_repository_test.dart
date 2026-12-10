@@ -118,20 +118,6 @@ void main() {
     return next(events);
   }
 
-  test('양수가 아니거나 방에 없는 발신 밴드는 전송하지 않는다', () async {
-    api
-      ..reply(_detail, chatDetailJson(myBandIds: [2, 3]))
-      ..reply(_messages, chatPageJson([]));
-    await enter();
-    for (final id in ['0', '-1', 'band', '4']) {
-      await expectLater(
-        repository.send('3', '문의', bandId: id),
-        _fails(ChatFailure.invalidInput),
-      );
-    }
-    expect(api.requestsTo(_send), isEmpty);
-  });
-
   group('메시지함', () {
     test('모든 쪽을 받아 방향·상대 밴드·결정 상태를 담는다', () async {
       api
@@ -362,11 +348,8 @@ void main() {
       expect(room.access.canDecide, isFalse);
       expect(room.decision, isNull);
 
-      await repository.send('3', '안녕하세요', bandId: '5');
-      expect(api.requestsTo(_send).single.data, {
-        'content': '안녕하세요',
-        'bandId': 5,
-      });
+      await repository.send('3', '안녕하세요');
+      expect(api.requestsTo(_send).single.data, {'content': '안녕하세요'});
     });
 
     test('최신순으로 받은 메시지를 오래된 순으로 두고 방 권한을 담는다', () async {
@@ -1172,7 +1155,7 @@ void main() {
     for (final (code, status, reason) in [
       ('CHAT_001', 404, ChatFailure.roomMissing),
       ('AUTH_005', 403, ChatFailure.forbidden),
-      ('CHAT_005', 400, ChatFailure.senderBandRequired),
+      ('CHAT_014', 409, ChatFailure.counterpartLeft),
       ('COMMON_004', 400, ChatFailure.invalidInput),
       ('MODERATION_001', 400, ChatFailure.forbiddenWord),
       ('AUTH_001', 401, ChatFailure.sessionEnded),
@@ -1210,6 +1193,36 @@ void main() {
         room = await next(events);
       }
       expect(socket.subscriptions.keys, contains(_topic));
+    });
+
+    test('상대가 나간 방(CHAT_014)은 상세를 다시 받아 입력을 막는다', () async {
+      final (events, first) = await enter();
+      expect(first.counterpartLeft, isFalse);
+      api
+        ..fail(_send, 409, 'CHAT_014')
+        ..reply(_detail, {
+          ...chatDetailJson(canWrite: false),
+          'counterpartLeft': true,
+        });
+
+      await expectLater(
+        repository.send('3', '메시지'),
+        _fails(ChatFailure.counterpartLeft),
+      );
+      var room = await next(events);
+      while (!room.counterpartLeft) {
+        room = await next(events);
+      }
+      expect(room.access.canSend, isFalse);
+      expect(api.requestsTo(_send), hasLength(1));
+    });
+
+    test('공연 채팅방은 counterpartLeft 값이 와도 상대가 나간 방으로 보지 않는다', () async {
+      api
+        ..reply(_detail, {..._concertDetail(), 'counterpartLeft': true})
+        ..reply(_messages, chatPageJson([]));
+      final (_, room) = await enter();
+      expect(room.counterpartLeft, isFalse);
     });
 
     test('표에 없는 서버 오류는 원래 오류를 그대로 던진다', () async {

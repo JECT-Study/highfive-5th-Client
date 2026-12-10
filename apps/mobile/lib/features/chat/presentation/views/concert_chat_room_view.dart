@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_spacing.dart';
-import '../../../../shared/widgets/app_chip_group.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/error_view.dart';
@@ -52,7 +51,6 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
   final _draft = TextEditingController();
   final _scroll = ScrollController();
   final _bubbles = <String, GlobalKey>{};
-  String? _senderBandId;
 
   /// 사용할 수 없는 단어로 거절된 글. 입력창에 그대로 남아 있는 동안 오류로 표시한다.
   String? _rejectedText;
@@ -91,10 +89,7 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
     }
   }
 
-  void _clearDraft() {
-    _senderBandId = null;
-    _draft.clear();
-  }
+  void _clearDraft() => _draft.clear();
 
   @override
   void dispose() {
@@ -182,24 +177,6 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
               identical(repository, ref.read(chatRepositoryProvider)),
           onLeft: widget.onLeft ?? widget.onBack,
         );
-        final chooseBand =
-            room.access.canSend && room.access.senderBandRequired;
-        final leadersProvider = chatLeaderBandIdsProvider(
-          room.access.roleRevision,
-        );
-        final leaders = chooseBand ? ref.watch(leadersProvider) : null;
-        final teams = [
-          if (leaders case AsyncData(isLoading: false, value: final leaderIds))
-            for (final team in room.teams)
-              if (room.viewer.teamIds.contains(team.id) &&
-                  leaderIds.contains(team.id))
-                team,
-        ];
-        final sender = switch (teams) {
-          [final team] => team.id,
-          _ when teams.any((team) => team.id == _senderBandId) => _senderBandId,
-          _ => null,
-        };
         final messageIds = {for (final message in room.messages) message.id};
         _bubbles.removeWhere((id, _) => !messageIds.contains(id));
         if (room.hasOlder) {
@@ -299,12 +276,7 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
                               ),
                             if (command.error case final error?
                                 when !(error is ChatException &&
-                                    (error.reason ==
-                                            ChatFailure.forbiddenWord ||
-                                        (chooseBand &&
-                                            error.reason ==
-                                                ChatFailure
-                                                    .senderBandRequired))))
+                                    error.reason == ChatFailure.forbiddenWord))
                               ChatStatus(
                                 key: const ValueKey('concert_chat_send_error'),
                                 error: error,
@@ -317,60 +289,13 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
                                     ? confirmLeave
                                     : null,
                               ),
-                            if (chooseBand)
-                              if (leaders!.isLoading)
-                                const LinearProgressIndicator()
-                              else if (leaders.hasError)
-                                ChatStatus(
-                                  error: leaders.error!,
-                                  onRetry: () =>
-                                      ref.invalidate(leadersProvider),
-                                )
-                              else if (teams.isEmpty)
-                                ErrorView(
-                                  message: '이 공연에서 메시지를 보낼 수 있는 대표 밴드가 없어요.',
-                                  actionLabel: '대표 권한 다시 확인',
-                                  onAction: () =>
-                                      ref.invalidate(leadersProvider),
-                                )
-                              else if (teams.length > 1)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: AppSpacing.x5,
-                                  ),
-                                  child: AppChipGroup(
-                                    title: '보낼 밴드',
-                                    labels: [
-                                      for (final team in teams) team.name,
-                                    ],
-                                    selectedIndexes: {
-                                      for (final (index, team) in teams.indexed)
-                                        if (team.id == sender) index,
-                                    },
-                                    onTap: command.isLoading
-                                        ? null
-                                        : (index) => setState(
-                                            () =>
-                                                _senderBandId = teams[index].id,
-                                          ),
-                                  ),
-                                ),
                           ],
                           controller: _draft,
-                          onSend:
-                              command.isLoading ||
-                                  (chooseBand && sender == null)
+                          onSend: command.isLoading
                               ? null
                               : () async {
                                   if (!mounted ||
                                       widget.roomId != room.id ||
-                                      (chooseBand &&
-                                          !identical(
-                                            leaders,
-                                            ref.read(leadersProvider),
-                                          )) ||
-                                      (teams.length > 1 &&
-                                          sender != _senderBandId) ||
                                       !identical(
                                         repository,
                                         ref.read(chatRepositoryProvider),
@@ -385,7 +310,6 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
                                         submitted,
                                         expectedRevision:
                                             room.access.roleRevision,
-                                        bandId: sender,
                                       );
                                   if (!mounted ||
                                       widget.roomId != room.id ||
@@ -399,12 +323,6 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
                                     final failure = ref
                                         .read(chatCommandProvider)
                                         .error;
-                                    if (sender != null &&
-                                        failure is ChatException &&
-                                        failure.reason ==
-                                            ChatFailure.forbidden) {
-                                      ref.invalidate(leadersProvider);
-                                    }
                                     if (failure is ChatException &&
                                         failure.reason ==
                                             ChatFailure.forbiddenWord) {
@@ -489,12 +407,15 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
     );
   }
 
+  /// 두 팀 모두의 대표자가 보내면 두 팀 이름을 함께 표시한다 (예: "블루노트, 레드락 대표").
   String? _bandLabel(ChatRoom room, ChatMessage message) {
-    if (room.viewer.teamIds.contains(message.teamId)) return null;
-    final team = room.teams
-        .where((team) => team.id == message.teamId)
-        .firstOrNull;
-    return team == null ? null : '${team.name} 대표';
+    final teamIds = message.teamIds;
+    if (teamIds.any(room.viewer.teamIds.contains)) return null;
+    final names = [
+      for (final id in teamIds)
+        ?room.teams.where((team) => team.id == id).firstOrNull?.name,
+    ];
+    return names.isEmpty ? null : '${names.join(', ')} 대표';
   }
 
   Widget _joinNotice(ConcertTeamJoin join, {bool includeRules = false}) {
