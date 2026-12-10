@@ -20,7 +20,8 @@ import '../widgets/song_add_sheet.dart';
 import '../widgets/song_row.dart';
 
 /// 한 팀의 셋리스트 (Figma 보기 `라인업->각 밴드 셋리스트 페이지` 2217:124273,
-/// 편집 `셋리스트-편집` 2217:124234, 빈 상태 `셋리스트-아직 추가하지 않았을 때` 2217:124309).
+/// 편집 `셋리스트-편집` 2217:124234, 빈 상태 `셋리스트-아직 추가하지 않았을 때` 2217:124309,
+/// 지난 공연 `라인업-지난공연_직접 입력한 곡만 남김` 2730:34272·`직접 입력한 곡 없음` 2726:34681).
 ///
 /// 편집(곡 추가·빼기·순서 바꾸기)은 화면 안 초안에서만 하고, "완료"에서 목록 전체를 한 번 저장한다 (명세 1.8).
 /// 입력값이 거절되면 초안을 유지한다. 권한이 바뀌거나 저장 결과를 확인할 수 없으면 다시 조회한다.
@@ -34,6 +35,7 @@ class SetlistView extends ConsumerStatefulWidget {
     this.canPopRoute = false,
     this.editOnOpen = false,
     this.onOpenBandProfile,
+    this.concertEnded = false,
   });
 
   final int concertId;
@@ -47,6 +49,10 @@ class SetlistView extends ConsumerStatefulWidget {
   final bool editOnOpen;
   final VoidCallback? onOpenBandProfile;
 
+  /// 공연이 끝나면 서버가 검색해서 넣은 곡을 지우고 직접 입력한 곡만 남긴다.
+  /// 그래서 목록 제목을 "직접 입력한 곡"으로 바꾸고, 남은 곡이 없으면 "셋리스트가 없어요"만 보인다.
+  final bool concertEnded;
+
   static const backKey = ValueKey('setlist_back');
   static const editKey = ValueKey('setlist_edit');
   static const doneKey = ValueKey('setlist_done');
@@ -56,6 +62,7 @@ class SetlistView extends ConsumerStatefulWidget {
   static const emptyKey = ValueKey('setlist_empty');
   static const emptyAddKey = ValueKey('setlist_emptyAdd');
   static const addSongKey = ValueKey('setlist_addSong');
+  static const songListTitleKey = ValueKey('setlist_songListTitle');
   static const songCountKey = ValueKey('setlist_songCount');
   static ValueKey<String> songKey(int index) => ValueKey('setlist_song_$index');
   static ValueKey<String> dragHandleKey(int index) =>
@@ -292,16 +299,19 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
         const SliverToBoxAdapter(child: AppSectionDivider()),
         if (draft == null && setlist.songs.isEmpty)
           SliverToBoxAdapter(
-            child: _EmptySetlist(
-              key: SetlistView.emptyKey,
-              onAdd: setlist.canEdit && !saving
-                  ? () => _startEditing(setlist, openSongSheet: true)
-                  : null,
-            ),
+            child: widget.concertEnded
+                ? const _EndedEmptySetlist(key: SetlistView.emptyKey)
+                : _EmptySetlist(
+                    key: SetlistView.emptyKey,
+                    onAdd: setlist.canEdit && !saving
+                        ? () => _startEditing(setlist, openSongSheet: true)
+                        : null,
+                  ),
           )
         else ...[
           SliverToBoxAdapter(
             child: _SongListHeader(
+              title: widget.concertEnded ? '직접 입력한 곡' : '곡 목록',
               songs: draft?.map((entry) => entry.song) ?? setlist.songs,
             ),
           ),
@@ -376,10 +386,11 @@ const _songRowPadding = EdgeInsets.symmetric(
   vertical: AppSpacing.x3_5,
 );
 
-/// "곡 목록 · N곡" 줄 (Figma `List`의 첫 `Row`: 위 14, 아래 8, 양옆 20).
+/// "곡 목록 · N곡" 줄 (Figma `List`의 첫 `Row`: 위 14, 아래 8, 양옆 20). 지난 공연은 "직접 입력한 곡"이다.
 class _SongListHeader extends StatelessWidget {
-  const _SongListHeader({required this.songs});
+  const _SongListHeader({required this.title, required this.songs});
 
+  final String title;
   final Iterable<LineupSong> songs;
 
   @override
@@ -397,7 +408,8 @@ class _SongListHeader extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              '곡 목록',
+              title,
+              key: SetlistView.songListTitleKey,
               style: textStyles.body1SemiBold.copyWith(
                 color: colors.labelNormal,
               ),
@@ -594,6 +606,30 @@ class _EmptySetlist extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 지난 공연에 직접 입력한 곡이 없을 때 (Figma 2726:34681: 구분선 아래 30, 양옆 20, 가운데 Title-1 Bold).
+class _EndedEmptySetlist extends StatelessWidget {
+  const _EndedEmptySetlist({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.x5,
+        AppSpacing.x7_5,
+        AppSpacing.x5,
+        AppSpacing.x5,
+      ),
+      child: Text(
+        '셋리스트가 없어요',
+        textAlign: TextAlign.center,
+        style: context.textStyles.title1Bold.copyWith(
+          color: context.colors.labelNormal,
+        ),
       ),
     );
   }

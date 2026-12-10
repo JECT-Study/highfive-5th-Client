@@ -1651,16 +1651,26 @@ final routerProvider = Provider<GoRouter>(
               key: ValueKey((state.pageKey, concert, band)),
               child: Builder(
                 builder: (pageContext) => LineupRouteScope(
-                  child: SetlistView(
-                    concertId: concert,
-                    bandId: band,
-                    onOpenBandProfile: () => context.push<void>(
-                      AppRoutes.showBandOf('$concert', '$band'),
+                  // 공연 상세는 보통 아래 공연 화면이 이미 읽어 둔 값을 함께 쓴다.
+                  // 읽지 못하면 진행 중인 공연처럼 "곡 목록"으로 보인다.
+                  child: Consumer(
+                    builder: (_, ref, _) => SetlistView(
+                      concertId: concert,
+                      bandId: band,
+                      concertEnded:
+                          ref
+                              .watch(concertDetailProvider(concert))
+                              .value
+                              ?.status ==
+                          ConcertStatus.ended,
+                      onOpenBandProfile: () => context.push<void>(
+                        AppRoutes.showBandOf('$concert', '$band'),
+                      ),
+                      canPopRoute: !ModalRoute.of(pageContext)!.isFirst,
+                      onExit: () => context.canPop()
+                          ? context.pop()
+                          : context.go(AppRoutes.showLineupOf(concert)),
                     ),
-                    canPopRoute: !ModalRoute.of(pageContext)!.isFirst,
-                    onExit: () => context.canPop()
-                        ? context.pop()
-                        : context.go(AppRoutes.showLineupOf(concert)),
                   ),
                 ),
               ),
