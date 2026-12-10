@@ -107,7 +107,8 @@ class _ReasonField extends StatelessWidget {
     return Container(
       height: _height,
       decoration: BoxDecoration(
-        color: colors.backgroundAlternative,
+        // 다크 시트 바탕(fillNormal)과 구분되는 한 단계 진한 바탕 (Figma 2654:45300 #2C2B2F).
+        color: colors.fillStrong,
         borderRadius: BorderRadius.circular(_radius),
       ),
       child: Stack(

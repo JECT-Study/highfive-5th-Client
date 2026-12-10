@@ -18,6 +18,7 @@ class ChatRoomSummary {
     this.decision = InquiryDecision.pending,
     this.unreadCount,
     bool? canLeave,
+    this.muted = false,
   }) : canLeave = canLeave ?? kind == ChatRoomKind.inquiry;
 
   final String id;
@@ -44,4 +45,7 @@ class ChatRoomSummary {
 
   /// 안 읽은 메시지 수. null은 서버가 알려 주지 않은 것(모름)이라 배지를 그리지 않는다.
   final int? unreadCount;
+
+  /// 내가 이 방의 알림을 껐다. 이름 옆에 알림 꺼짐을 표시한다.
+  final bool muted;
 }

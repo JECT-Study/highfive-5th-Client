@@ -126,6 +126,36 @@ class ChatService {
     ChatMessageDto.fromJson,
   );
 
+  /// 채팅방을 신고한다. [detail]은 기타(`ETC`) 사유의 내용이다. 응답의 신고 ID는 쓰지 않는다.
+  Future<void> report(int roomId, {required String reason, String? detail}) =>
+      _send(
+        () => _dio.post<Map<String, dynamic>>(
+          '$_rooms/$roomId/reports',
+          data: {'reason': reason, 'detail': ?detail},
+          cancelToken: _cancelToken,
+        ),
+        (_) {},
+      );
+
+  /// 문의방의 상대 대표자를 차단한다. 이 방은 내 메시지함에서 사라진다.
+  Future<void> block(int roomId) => _send(
+    () => _dio.post<Map<String, dynamic>>(
+      '$_rooms/$roomId/block',
+      cancelToken: _cancelToken,
+    ),
+    (_) {},
+  );
+
+  /// 이 방의 새 메시지 알림을 끄거나([muted] true) 켠다. 사람마다 따로 저장된다.
+  Future<void> setNotification(int roomId, {required bool muted}) => _send(
+    () => _dio.patch<Map<String, dynamic>>(
+      '$_rooms/$roomId/notification',
+      data: {'muted': muted},
+      cancelToken: _cancelToken,
+    ),
+    (_) {},
+  );
+
   /// 방의 [lastReadMessageId]까지 읽었다고 알린다. 200 응답의 `data`는 쓰지 않는다:
   /// 새 안 읽은 수는 응답이 아니라 이후 메시지함·방 조회로 받는다.
   Future<void> markRead(int roomId, int lastReadMessageId) => _send(

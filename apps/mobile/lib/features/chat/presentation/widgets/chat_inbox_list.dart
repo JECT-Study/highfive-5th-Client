@@ -13,7 +13,6 @@ class ChatInboxList extends StatefulWidget {
     super.key,
     required this.items,
     required this.onOpenRoom,
-    this.mutedRoomIds = const {},
     this.onLeaveRoom,
     this.tab = ChatInboxTab.all,
   }) : selection = null,
@@ -27,14 +26,12 @@ class ChatInboxList extends StatefulWidget {
     required this.selection,
     required this.selectingAlerts,
     required this.onToggle,
-    required this.mutedRoomIds,
   }) : onOpenRoom = null,
        onLeaveRoom = null;
 
   final List<ChatInboxItem> items;
   final ValueChanged<String>? onOpenRoom;
   final Set<String>? selection;
-  final Set<String> mutedRoomIds;
   final bool selectingAlerts;
   final ValueChanged<String>? onToggle;
   final ValueChanged<String>? onLeaveRoom;
@@ -93,7 +90,7 @@ class _ChatInboxListState extends State<ChatInboxList> {
           name: item.name,
           subtitle: item.subtitle.isEmpty ? null : item.subtitle,
           message: item.message,
-          muted: widget.mutedRoomIds.contains(item.roomId),
+          muted: item.muted,
           time: local == null
               ? ''
               : '${local.hour < 12 ? '오전' : '오후'} $hour:$minute',

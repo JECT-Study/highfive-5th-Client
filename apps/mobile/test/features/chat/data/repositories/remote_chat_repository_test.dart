@@ -7,6 +7,7 @@ import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/features/chat/data/repositories/remote_chat_repository.dart';
 import 'package:highfive/features/chat/data/services/chat_service.dart';
 import 'package:highfive/features/chat/models/chat_inbox_item.dart';
+import 'package:highfive/features/chat/models/chat_report_reason.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/models/chat_room_summary.dart';
 import 'package:highfive/features/chat/models/inquiry_decision.dart';
@@ -1173,6 +1174,7 @@ void main() {
       ('AUTH_005', 403, ChatFailure.forbidden),
       ('CHAT_005', 400, ChatFailure.senderBandRequired),
       ('COMMON_004', 400, ChatFailure.invalidInput),
+      ('MODERATION_001', 400, ChatFailure.forbiddenWord),
       ('AUTH_001', 401, ChatFailure.sessionEnded),
       ('AUTH_003', 401, ChatFailure.sessionEnded),
     ]) {
@@ -1726,6 +1728,147 @@ void main() {
       held.complete(chatMessageJson(12));
 
       await rejected;
+    });
+  });
+
+  group('신고·차단', () {
+    const report = 'POST /api/v1/chat-rooms/3/reports';
+    const block = 'POST /api/v1/chat-rooms/3/block';
+
+    test('신고는 서버 사유 값을 보내고 기타일 때만 다듬은 내용을 보낸다', () async {
+      api
+        ..reply(report, {'reportId': 1}, status: 201)
+        ..reply(report, {'reportId': 2}, status: 201);
+
+      await repository.report(
+        '3',
+        ChatReportReason.abuseHarassment,
+        detail: '보내지 않는 내용',
+      );
+      await repository.report('3', ChatReportReason.etc, detail: '  계좌 요구  ');
+
+      expect(
+        [for (final request in api.requestsTo(report)) request.data],
+        [
+          {'reason': 'ABUSE_HARASSMENT'},
+          {'reason': 'ETC', 'detail': '계좌 요구'},
+        ],
+      );
+    });
+
+    test('기타 내용이 비면 요청 없이 막고, 서버의 REPORT_001도 같은 상태다', () async {
+      await expectLater(
+        repository.report('3', ChatReportReason.etc, detail: '   '),
+        _fails(ChatFailure.reportDetailRequired),
+      );
+      expect(api.requests, isEmpty);
+
+      api.fail(report, 400, 'REPORT_001');
+      await expectLater(
+        repository.report('3', ChatReportReason.etc, detail: '내용'),
+        _fails(ChatFailure.reportDetailRequired),
+      );
+    });
+
+    test('차단에 성공하면 메시지함을 다시 조회한다', () async {
+      api
+        ..reply(_inbox, _inboxJson([_summaryJson(3)]))
+        ..reply(block, null)
+        ..reply(_inbox, _inboxJson([]));
+      final events = StreamIterator(repository.inbox());
+      addTearDown(events.cancel);
+      expect((await next(events)).single.id, '3');
+
+      await repository.block('3');
+
+      expect(await next(events), isEmpty);
+      expect(api.requestsTo(block).single.data, isNull);
+    });
+
+    for (final (code, reason) in [
+      ('CHAT_010', ChatFailure.notBlockable),
+      ('CHAT_011', ChatFailure.notBlockable),
+      ('CHAT_012', ChatFailure.blockedByMe),
+      ('CHAT_013', ChatFailure.blockedByCounterpart),
+    ]) {
+      test('차단 오류 $code는 $reason 상태가 된다', () async {
+        api.fail(block, 400, code);
+
+        await expectLater(repository.block('3'), _fails(reason));
+      });
+    }
+
+    test('방 상세의 차단 대상을 문의방 스냅샷에 담는다', () async {
+      api
+        ..reply(_detail, {
+          ...chatDetailJson(),
+          'blockTarget': {
+            'bandId': 3,
+            'bandName': '오프비트',
+            'userId': 9,
+            'nickname': '김민수',
+          },
+        })
+        ..reply(_messages, chatPageJson([]));
+
+      final (_, room) = await enter();
+
+      expect(room.blockTarget?.bandName, '오프비트');
+      expect(room.blockTarget?.nickname, '김민수');
+    });
+
+    test('차단 대상이 없으면 차단할 수 없는 방이다', () async {
+      api
+        ..reply(_detail, chatDetailJson())
+        ..reply(_messages, chatPageJson([]));
+
+      final (_, room) = await enter();
+
+      expect(room.blockTarget, isNull);
+    });
+  });
+
+  group('방 알림 설정', () {
+    const notification = 'PATCH /api/v1/chat-rooms/3/notification';
+
+    test('방 상세에 알림 설정이 없으면 켜진 방으로 본다', () async {
+      api
+        ..reply(_detail, chatDetailJson())
+        ..reply(_messages, chatPageJson([]));
+
+      final (_, room) = await enter();
+
+      expect(room.muted, isFalse);
+    });
+
+    test('알림 설정을 서버에 저장하고 열린 방과 메시지함에 반영한다', () async {
+      api
+        ..reply(
+          _inbox,
+          _inboxJson([
+            {..._summaryJson(3), 'muted': true},
+          ]),
+        )
+        ..reply(_detail, {...chatDetailJson(), 'muted': true})
+        ..reply(_messages, chatPageJson([]))
+        ..reply(notification, null)
+        ..reply(
+          _inbox,
+          _inboxJson([
+            {..._summaryJson(3), 'muted': false},
+          ]),
+        );
+      final inbox = StreamIterator(repository.inbox());
+      addTearDown(inbox.cancel);
+      expect((await next(inbox)).single.muted, isTrue);
+      final (events, room) = await enter();
+      expect(room.muted, isTrue);
+
+      await repository.setMuted('3', false);
+
+      expect(api.requestsTo(notification).single.data, {'muted': false});
+      expect((await next(events)).muted, isFalse);
+      expect((await next(inbox)).single.muted, isFalse);
     });
   });
 }

@@ -64,6 +64,18 @@ ChatRoomDetailDto _$ChatRoomDetailDtoFromJson(Map<String, dynamic> json) =>
       concertId: (json['concertId'] as num?)?.toInt(),
       concertTitle: json['concertTitle'] as String? ?? '',
       myLastReadMessageId: _nonNegativeInt(json['myLastReadMessageId']),
+      blockTarget: json['blockTarget'] == null
+          ? null
+          : ChatBlockTargetDto.fromJson(
+              json['blockTarget'] as Map<String, dynamic>,
+            ),
+      muted: json['muted'] as bool?,
+    );
+
+ChatBlockTargetDto _$ChatBlockTargetDtoFromJson(Map<String, dynamic> json) =>
+    ChatBlockTargetDto(
+      bandName: json['bandName'] as String?,
+      nickname: json['nickname'] as String?,
     );
 
 ChatLastMessageDto _$ChatLastMessageDtoFromJson(Map<String, dynamic> json) =>
@@ -93,6 +105,7 @@ ChatRoomSummaryDto _$ChatRoomSummaryDtoFromJson(Map<String, dynamic> json) =>
             ),
       unreadCount: _nonNegativeInt(json['unreadCount']),
       canLeave: json['canLeave'] as bool?,
+      muted: json['muted'] as bool?,
     );
 
 ChatRoomPageDto _$ChatRoomPageDtoFromJson(Map<String, dynamic> json) =>

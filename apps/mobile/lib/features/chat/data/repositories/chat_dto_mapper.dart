@@ -1,5 +1,6 @@
 import '../../../../core/error/app_exception.dart';
 import '../../models/chat_room.dart';
+import '../../models/chat_report_reason.dart';
 import '../../models/chat_room_summary.dart';
 import '../../models/inquiry_decision.dart';
 import '../dto/chat_dto.dart';
@@ -18,6 +19,11 @@ ChatFailure? chatFailureOf(AppException error) => switch (error) {
     'CHAT_007' => ChatFailure.invalidReadPosition,
     'CHAT_008' => ChatFailure.notAnswerable,
     'CHAT_009' => ChatFailure.concertNotEnded,
+    'CHAT_010' || 'CHAT_011' => ChatFailure.notBlockable,
+    'CHAT_012' => ChatFailure.blockedByMe,
+    'CHAT_013' => ChatFailure.blockedByCounterpart,
+    'MODERATION_001' => ChatFailure.forbiddenWord,
+    'REPORT_001' => ChatFailure.reportDetailRequired,
     'BAND_004' => ChatFailure.bandMissing,
     'RECRUIT_001' => ChatFailure.postMissing,
     'CONCERT_001' => ChatFailure.concertMissing,
@@ -44,6 +50,24 @@ ChatRoomKind chatRoomKindOf(String type) => switch (type) {
 };
 
 bool chatCanLeave(String type, bool? canLeave) => canLeave ?? type == 'INQUIRY';
+
+/// 신고 사유의 서버 값 (`ReportCreateRequest.reason`).
+String chatReportReasonCode(ChatReportReason reason) => switch (reason) {
+  ChatReportReason.spamAd => 'SPAM_AD',
+  ChatReportReason.abuseHarassment => 'ABUSE_HARASSMENT',
+  ChatReportReason.obsceneViolent => 'OBSCENE_VIOLENT',
+  ChatReportReason.impersonation => 'IMPERSONATION',
+  ChatReportReason.etc => 'ETC',
+};
+
+/// 이름이 빠진 대상도 차단은 할 수 있게 일반 이름으로 채운다.
+ChatBlockTarget? chatBlockTargetOf(ChatBlockTargetDto? dto) => switch (dto) {
+  null => null,
+  final target => ChatBlockTarget(
+    bandName: target.bandName ?? '상대 밴드',
+    nickname: target.nickname ?? '대표자',
+  ),
+};
 
 InquiryTeam _team(ChatBandDto band) =>
     InquiryTeam(id: '${band.bandId}', name: band.name ?? '이름을 알 수 없는 밴드');
@@ -172,5 +196,6 @@ ChatRoomSummary chatRoomSummaryOf(ChatRoomSummaryDto dto) {
     decision: concert ? null : inquiryDecisionOf(dto.inquiryStatus),
     unreadCount: dto.unreadCount,
     canLeave: chatCanLeave(dto.type, dto.canLeave),
+    muted: dto.muted ?? false,
   );
 }

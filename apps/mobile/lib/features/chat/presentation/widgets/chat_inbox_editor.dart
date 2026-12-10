@@ -7,9 +7,9 @@ import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/chat_inbox_item.dart';
 import '../providers/chat_providers.dart';
-import '../providers/chat_room_alerts.dart';
 import '../view_models/chat_inbox_leave_view_model.dart';
 import '../view_models/chat_inbox_view_model.dart';
+import '../view_models/chat_room_mute_view_model.dart';
 import 'chat_inbox_list.dart';
 import 'chat_inbox_menu.dart';
 import 'chat_leave_confirmation.dart';
@@ -93,13 +93,24 @@ class _ChatInboxEditorState extends ConsumerState<ChatInboxEditor> {
     if (repository == null) return;
     setState(() => _confirming = true);
     try {
-      await ref.read(chatRoomAlertsProvider.notifier).setMuted(selected, mute);
-      if (mounted && identical(repository, ref.read(chatRepositoryProvider))) {
-        widget.onDone();
+      final changed = await ref
+          .read(chatRoomMuteProvider.notifier)
+          .setMuted(selected, mute);
+      if (!mounted ||
+          changed == null ||
+          !identical(repository, ref.read(chatRepositoryProvider))) {
+        return;
       }
-    } catch (_) {
-      if (mounted && identical(repository, ref.read(chatRepositoryProvider))) {
-        setState(() => _feedback = '알림 설정을 저장하지 못했어요. 다시 시도해 주세요.');
+      if (changed.length == selected.length) {
+        widget.onDone();
+      } else {
+        setState(() {
+          _selected.removeAll(changed);
+          _feedback = changed.isEmpty
+              ? '채팅방 알림을 바꾸지 못했어요. 다시 시도해 주세요.'
+              : '${selected.length}개 중 ${changed.length}개 방의 알림을 바꿨어요. '
+                    '나머지 방은 다시 시도해 주세요.';
+        });
       }
     } finally {
       if (mounted) setState(() => _confirming = false);
@@ -111,14 +122,19 @@ class _ChatInboxEditorState extends ConsumerState<ChatInboxEditor> {
     final tab = widget.tab;
     final inbox = ref.watch(chatInboxProvider(tab));
     final alerts = widget.mode == ChatInboxAction.notifications;
-    final preferences = ref.watch(chatRoomAlertsProvider);
-    final muted = preferences.asData?.value ?? const <String>{};
-    final busy = alerts ? _confirming : ref.watch(chatInboxLeaveProvider(tab));
+    final muting = ref.watch(chatRoomMuteProvider);
+    final busy = alerts
+        ? _confirming || muting
+        : ref.watch(chatInboxLeaveProvider(tab));
     final rows = inbox.isLoading || inbox.hasError ? null : inbox.asData?.value;
     final selected = {
       for (final row in rows ?? const <ChatInboxItem>[])
         if ((alerts || row.canLeave) && _selected.contains(row.roomId))
           row.roomId,
+    };
+    final muted = {
+      for (final row in rows ?? const <ChatInboxItem>[])
+        if (row.muted) row.roomId,
     };
     final mute = selected.isEmpty || !selected.every(muted.contains);
     final restricted = rows?.any((row) => !row.canLeave) == true;
@@ -139,7 +155,6 @@ class _ChatInboxEditorState extends ConsumerState<ChatInboxEditor> {
               tab: tab,
               items: items,
               selectingAlerts: alerts,
-              mutedRoomIds: muted,
               selection: selected,
               onToggle: busy || _confirming || rows == null ? null : _toggle,
             ),
@@ -153,14 +168,8 @@ class _ChatInboxEditorState extends ConsumerState<ChatInboxEditor> {
             children: [
               if (_feedback case final message?)
                 Semantics(liveRegion: true, child: AppNotice(message: message))
-              else if (alerts && preferences.hasError)
-                AppNotice(
-                  message: '알림 설정을 불러오지 못했어요.',
-                  actionLabel: '다시 조회',
-                  onAction: () => ref.invalidate(chatRoomAlertsProvider),
-                )
               else if (alerts)
-                const AppNotice(message: '이 기기의 앱 안에서 받는 채팅 알림을 설정해요.')
+                const AppNotice(message: '고른 채팅방의 새 메시지 알림을 끄거나 켜요.')
               else if (restricted)
                 const AppNotice(message: '나갈 수 없는 채팅방은 선택할 수 없어요.'),
               AppButton(
@@ -176,14 +185,7 @@ class _ChatInboxEditorState extends ConsumerState<ChatInboxEditor> {
                     ? AppButtonVariant.fill
                     : AppButtonVariant.danger,
                 loading: busy,
-                onPressed:
-                    selected.isEmpty ||
-                        busy ||
-                        _confirming ||
-                        (alerts &&
-                            (preferences.isLoading ||
-                                !preferences.hasValue ||
-                                preferences.hasError))
+                onPressed: selected.isEmpty || busy || _confirming
                     ? null
                     : () => alerts
                           ? _changeAlerts(selected, mute)

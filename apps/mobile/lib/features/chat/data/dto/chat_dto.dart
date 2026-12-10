@@ -125,6 +125,8 @@ class ChatRoomDetailDto {
     this.concertId,
     this.concertTitle = '',
     this.myLastReadMessageId,
+    this.blockTarget,
+    this.muted,
   });
 
   factory ChatRoomDetailDto.fromJson(Map<String, dynamic> json) =>
@@ -163,6 +165,24 @@ class ChatRoomDetailDto {
   /// 내가 마지막으로 읽은 메시지 ID. 값이 없으면 null이다.
   @JsonKey(fromJson: _nonNegativeInt)
   final int? myLastReadMessageId;
+
+  /// 차단하기 대상. 공연 채팅방 등 차단할 수 없으면 null.
+  final ChatBlockTargetDto? blockTarget;
+
+  /// 내가 이 방의 알림을 껐는지. 이전 응답처럼 없으면 켜진 것으로 본다.
+  final bool? muted;
+}
+
+/// 차단하기 대상 (`BlockTargetResponse`). 상대 밴드의 지금 대표자.
+@JsonSerializable(createToJson: false)
+class ChatBlockTargetDto {
+  const ChatBlockTargetDto({this.bandName, this.nickname});
+
+  factory ChatBlockTargetDto.fromJson(Map<String, dynamic> json) =>
+      _$ChatBlockTargetDtoFromJson(json);
+
+  final String? bandName;
+  final String? nickname;
 }
 
 /// 메시지함 항목의 마지막 메시지 (`LastMessage`).
@@ -192,6 +212,7 @@ class ChatRoomSummaryDto {
     this.lastMessage,
     this.unreadCount,
     this.canLeave,
+    this.muted,
   });
 
   factory ChatRoomSummaryDto.fromJson(Map<String, dynamic> json) =>
@@ -220,6 +241,9 @@ class ChatRoomSummaryDto {
   /// 안 읽은 메시지 수. 값이 없으면 null(모름)이고 잘못된 형식은 파싱 오류다.
   @JsonKey(fromJson: _nonNegativeInt)
   final int? unreadCount;
+
+  /// 내가 이 방의 알림을 껐는지. 없으면 켜진 것으로 본다.
+  final bool? muted;
 }
 
 /// 메시지함 한 쪽 (`PageResponseChatRoomSummaryResponse`).

@@ -76,6 +76,15 @@ void main() {
     );
   });
 
+  test('메시지함의 알림 설정은 서버 값을 따르고 없으면 켜진 방이다', () {
+    for (final muted in [null, false, true]) {
+      final room = chatRoomSummaryOf(
+        ChatRoomSummaryDto.fromJson(_room({'muted': ?muted})),
+      );
+      expect(room.muted, muted == true);
+    }
+  });
+
   test('공연 대표자 변경은 대상 팀과 새 대표자 닉네임을 표시한다', () {
     final dto = ChatMessageDto.fromJson({
       ...chatMessageJson(12, systemType: 'LEADER_CHANGED'),
@@ -136,6 +145,19 @@ void main() {
       ('CHAT_007', ChatFailure.invalidReadPosition),
       ('CHAT_008', ChatFailure.notAnswerable),
       ('CHAT_009', ChatFailure.concertNotEnded),
+    ]) {
+      expect(chatFailureOf(ApiException(statusCode: 400, code: code)), failure);
+    }
+  });
+
+  test('신고·차단·금지어 오류는 원인에 맞는 실패 상태로 변환한다', () {
+    for (final (code, failure) in [
+      ('CHAT_010', ChatFailure.notBlockable),
+      ('CHAT_011', ChatFailure.notBlockable),
+      ('CHAT_012', ChatFailure.blockedByMe),
+      ('CHAT_013', ChatFailure.blockedByCounterpart),
+      ('MODERATION_001', ChatFailure.forbiddenWord),
+      ('REPORT_001', ChatFailure.reportDetailRequired),
     ]) {
       expect(chatFailureOf(ApiException(statusCode: 400, code: code)), failure);
     }

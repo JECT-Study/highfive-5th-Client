@@ -63,6 +63,7 @@ final chatInboxProvider = Provider.autoDispose
               },
               unreadCount: room.unreadCount,
               canLeave: room.canLeave,
+              muted: room.muted,
               statusLabel: room.decision == InquiryDecision.rejected
                   ? '거절됨'
                   : null,

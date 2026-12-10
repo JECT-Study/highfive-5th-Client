@@ -14,6 +14,8 @@ import '../../models/chat_room.dart';
 import '../providers/chat_providers.dart';
 import '../view_models/chat_command_view_model.dart';
 import '../view_models/chat_leave_view_model.dart';
+import '../view_models/chat_moderation_view_model.dart';
+import '../view_models/chat_room_mute_view_model.dart';
 import '../widgets/chat_leave_confirmation.dart';
 import '../widgets/chat_room_actions.dart';
 import '../widgets/chat_read_boundary.dart';
@@ -52,10 +54,20 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
   final _bubbles = <String, GlobalKey>{};
   String? _senderBandId;
 
+  /// 사용할 수 없는 단어로 거절된 글. 입력창에 그대로 남아 있는 동안 오류로 표시한다.
+  String? _rejectedText;
+
   @override
   void initState() {
     super.initState();
     _scroll.addListener(_loadOlderIfNeeded);
+    _draft.addListener(_clearRejectedText);
+  }
+
+  void _clearRejectedText() {
+    if (_rejectedText != null && _draft.text != _rejectedText) {
+      setState(() => _rejectedText = null);
+    }
   }
 
   void _loadOlderIfNeeded() {
@@ -159,6 +171,8 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
         }
         final history = ref.watch(chatHistoryProvider(room.id));
         final leave = ref.watch(chatLeaveProvider(room.id));
+        final moderation = ref.watch(chatModerationProvider(room.id));
+        final muting = ref.watch(chatRoomMuteProvider);
         void confirmLeave() => confirmChatRoomLeave(
           context,
           ref,
@@ -208,7 +222,7 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
             backTooltip: '뒤로',
             onBack: widget.onBack,
             moreTooltip: '더보기',
-            onMore: leave.isLoading
+            onMore: leave.isLoading || moderation.isLoading || muting
                 ? null
                 : () => showChatRoomActions(
                     context,
@@ -272,12 +286,25 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
                         ),
                         child: ConcertChatFooter(
                           canSend: room.access.canSend,
+                          invalid: _rejectedText != null,
                           controls: [
+                            if (_rejectedText != null)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.x5,
+                                ),
+                                child: ChatForbiddenWordNotice(
+                                  key: ValueKey('concert_chat_forbidden_word'),
+                                ),
+                              ),
                             if (command.error case final error?
-                                when !(chooseBand &&
-                                    error is ChatException &&
-                                    error.reason ==
-                                        ChatFailure.senderBandRequired))
+                                when !(error is ChatException &&
+                                    (error.reason ==
+                                            ChatFailure.forbiddenWord ||
+                                        (chooseBand &&
+                                            error.reason ==
+                                                ChatFailure
+                                                    .senderBandRequired))))
                               ChatStatus(
                                 key: const ValueKey('concert_chat_send_error'),
                                 error: error,
@@ -377,6 +404,12 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
                                         failure.reason ==
                                             ChatFailure.forbidden) {
                                       ref.invalidate(leadersProvider);
+                                    }
+                                    if (failure is ChatException &&
+                                        failure.reason ==
+                                            ChatFailure.forbiddenWord) {
+                                      // Figma 2640:33091: 글은 남기고 입력창과 바로 위 안내로 알린다.
+                                      setState(() => _rejectedText = submitted);
                                     }
                                   } else if (repository.roleRevision ==
                                           room.access.roleRevision &&
