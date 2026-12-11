@@ -115,26 +115,52 @@
   .section-head { max-width: 640px; margin-bottom: 48px; }
   .kicker { font-size: 14px; font-weight: 700; color: var(--lime); letter-spacing: .08em; }
   h2 { font-size: clamp(30px, 4vw, 44px); line-height: 1.2; letter-spacing: -.03em; font-weight: 800; margin-top: 12px; }
-  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-  .card {
-    background: linear-gradient(180deg, var(--surface) 0%, var(--bg) 100%); border: 1px solid var(--line); border-radius: 28px;
-    overflow: hidden; display: flex; flex-direction: column; transition: transform .3s, border-color .3s;
-  }
-  .card:hover { transform: translateY(-6px); border-color: rgba(196,253,94,.4); }
-  .card-body { padding: 28px 28px 0; }
   .num { font-size: 13px; font-weight: 700; color: var(--lime-ink); background: var(--lime); border-radius: 8px; padding: 3px 9px; display: inline-block; }
-  .card h3 { font-size: 22px; letter-spacing: -.02em; margin: 16px 0 8px; }
-  .card p { color: var(--text-2); font-size: 15px; }
-  .card .shot { margin-top: 28px; padding: 0 28px; }
-  .card .shot img { border-radius: 34px 34px 0 0; aspect-ratio: 590 / 700; width: 100%; object-fit: cover; object-position: top; }
 
-  /* 흐름 */
-  .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border: 1px solid var(--line); border-radius: 28px; overflow: hidden; }
-  .step { padding: 32px 28px; border-right: 1px solid var(--line); background: var(--surface); }
-  .step:last-child { border-right: 0; }
-  .step b { display: block; font-size: 40px; font-weight: 800; color: var(--lime); letter-spacing: -.04em; line-height: 1; }
-  .step h4 { font-size: 18px; margin: 18px 0 6px; }
-  .step p { color: var(--text-2); font-size: 14px; }
+  /* 불편함 → 해결 */
+  .pain { display: grid; grid-template-columns: .9fr 1.1fr; gap: 56px; align-items: center; }
+  .pain-board { position: relative; height: 440px; border-radius: 32px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
+  .bubble {
+    position: absolute; left: var(--x); top: var(--y); max-width: 250px; padding: 12px 16px; border-radius: 18px 18px 18px 6px;
+    background: #2a2a2f; color: var(--text-2); font-size: 14px; line-height: 1.45; transform: rotate(var(--r));
+    box-shadow: 0 10px 30px rgba(0,0,0,.35); transition: all .7s cubic-bezier(.2,.8,.2,1); transition-delay: var(--d);
+  }
+  .bubble small { display: block; font-size: 11px; color: var(--text-3); margin-bottom: 2px; }
+  .bubble s { text-decoration-color: transparent; transition: text-decoration-color .4s; transition-delay: calc(var(--d) + .3s); }
+  .bubble::after { content: "✓"; position: absolute; right: 14px; top: 50%; transform: translateY(-50%) scale(0); width: 26px; height: 26px; border-radius: 50%;
+    display: grid; place-items: center; background: var(--lime); color: var(--lime-ink); font-weight: 800; font-size: 14px; transition: transform .4s; transition-delay: calc(var(--d) + .4s); }
+  .bubble em { display: block; max-height: 0; opacity: 0; overflow: hidden; font-style: normal; font-weight: 600; color: var(--text); transition: all .5s; transition-delay: calc(var(--d) + .3s); }
+  .pain-board.solved .bubble em { max-height: 40px; opacity: 1; margin-top: 4px; }
+  .pain-board.solved .bubble s { font-size: 12px; }
+  .pain-board.solved .bubble { left: 24px; top: var(--sy); max-width: calc(100% - 48px); width: calc(100% - 48px); transform: none; border-radius: 16px; background: #222125; padding-right: 56px; }
+  .pain-board.solved .bubble s { text-decoration-color: var(--text-3); }
+  .pain-board.solved .bubble::after { transform: translateY(-50%) scale(1); }
+  .pain-toggle { margin-top: 28px; display: inline-flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 999px; border: 0; cursor: pointer;
+    font: inherit; font-weight: 700; font-size: 16px; background: var(--lime); color: var(--lime-ink); transition: transform .2s; }
+  .pain-toggle:hover { transform: translateY(-2px); }
+  .pain-toggle .eq i { background: var(--lime-ink); }
+
+  /* 단계별 화면 */
+  .journey { display: grid; grid-template-columns: 1fr 380px; gap: 64px; }
+  .jstep { min-height: 62vh; display: flex; flex-direction: column; justify-content: center; opacity: .35; transition: opacity .4s; cursor: pointer; }
+  .jstep.on { opacity: 1; }
+  .jstep .num { align-self: flex-start; }
+  .jstep h3 { font-size: clamp(26px, 3vw, 34px); letter-spacing: -.03em; margin: 16px 0 20px; }
+  .before, .after { display: flex; gap: 12px; padding: 16px 18px; border-radius: 16px; font-size: 16px; line-height: 1.5; }
+  .before { color: var(--text-3); background: rgba(255,255,255,.03); border: 1px dashed var(--line); }
+  .before b { color: var(--text-3); text-decoration: line-through; font-weight: 500; }
+  .after { margin-top: 10px; color: var(--text); background: rgba(196,253,94,.07); border: 1px solid rgba(196,253,94,.25); }
+  .before span, .after span { flex: none; font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 6px; height: fit-content; margin-top: 2px; }
+  .before span { background: #2a2a2f; color: var(--text-3); }
+  .after span { background: var(--lime); color: var(--lime-ink); }
+  .jshot { display: none; }
+  .stage { position: sticky; top: calc(50vh - 340px); height: 680px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .stage .device { width: 300px; animation: none; }
+  .stage .screen img { position: absolute; inset: 0; opacity: 0; transform: scale(1.04); transition: opacity .5s, transform .6s; }
+  .stage .screen img.on { opacity: 1; transform: none; }
+  .dots { display: flex; gap: 8px; margin-top: 22px; }
+  .dots button { width: 8px; height: 8px; border-radius: 99px; border: 0; padding: 0; background: var(--line); cursor: pointer; transition: all .3s; }
+  .dots button.on { width: 28px; background: var(--lime); }
 
   /* 다운로드 */
   .download {
@@ -166,18 +192,23 @@
   @media (max-width: 900px) {
     .hero { grid-template-columns: 1fr; padding-top: 56px; text-align: left; }
     .phone-stage { margin-top: 24px; }
-    .features { grid-template-columns: 1fr; }
-    .flow { grid-template-columns: 1fr 1fr; }
-    .step:nth-child(2) { border-right: 0; }
-    .step:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+    .pain { grid-template-columns: 1fr; gap: 28px; }
+    .journey { grid-template-columns: 1fr; }
+    .stage { display: none; }
+    .jstep { min-height: 0; opacity: 1; margin-bottom: 56px; cursor: default; }
+    .jshot { display: block; margin-top: 24px; width: min(280px, 78vw); align-self: center; }
     .download { grid-template-columns: 1fr; padding: 40px 28px; }
     .qr-cards { flex-wrap: wrap; }
   }
   @media (max-width: 520px) {
     .store { width: 100%; }
-    .flow { grid-template-columns: 1fr; }
-    .step { border-right: 0; border-bottom: 1px solid var(--line); }
-    .step:last-child { border-bottom: 0; }
+    .pain-board { height: 500px; }
+    .bubble { max-width: 190px; font-size: 13px; }
+    .pain-board.solved .bubble { left: 16px; width: calc(100% - 32px); max-width: none; }
+    .pain-board.solved .bubble:nth-child(1) { top: 16px; }
+    .pain-board.solved .bubble:nth-child(2) { top: 136px; }
+    .pain-board.solved .bubble:nth-child(3) { top: 256px; }
+    .pain-board.solved .bubble:nth-child(4) { top: 376px; }
     .qr { width: calc(50% - 8px); padding: 12px; }
     .nav-cta { display: none; }
   }
@@ -219,59 +250,80 @@
       <div class="device">
         <div class="screen">
           <span class="island" aria-hidden="true"></span>
-          <img src="assets/hero-screen.jpg" alt="highfive 홈 화면: 다음 공연까지 D-9와 함께 공연하는 밴드" width="720" height="1559">
+          <img src="assets/screen-01-home.jpg" alt="highfive 홈 화면: 다음 공연까지 D-9와 함께 공연하는 밴드" width="720" height="1559">
           <span class="home-bar" aria-hidden="true"></span>
         </div>
       </div>
     </div>
   </div>
 
-  <section id="features">
-    <div class="wrap">
-      <div class="section-head reveal">
-        <span class="kicker">FEATURES</span>
-        <h2>공연 준비의 흩어진 단계를<br>한 흐름으로 이었어요</h2>
+  <section id="pain">
+    <div class="wrap pain">
+      <div class="reveal">
+        <span class="kicker">PROBLEM</span>
+        <h2>합동공연 준비,<br>이렇게 흩어져 있지 않나요?</h2>
+        <p class="lead" style="margin-top:16px">단톡방 공지, 엑셀 파일, DM, 입금 내역. 공연 하나에 챙길 곳이 너무 많아요. highfive는 이걸 한 흐름으로 모았어요.</p>
+        <button class="pain-toggle" type="button" aria-pressed="false"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="label">highfive로 정리하기</span></button>
       </div>
-      <div class="features">
-        <article class="card reveal">
-          <div class="card-body">
-            <span class="num">01</span>
-            <h3>팀 모집과 문의</h3>
-            <p>공고를 올리고 관심 있는 밴드와 바로 대화하세요. 수락하면 공연 팀으로 합류해요.</p>
-          </div>
-          <div class="shot"><img src="assets/phone-01-team.jpg" alt="팀 모집 화면" loading="lazy" width="590" height="1245"></div>
-        </article>
-        <article class="card reveal">
-          <div class="card-body">
-            <span class="num">02</span>
-            <h3>라인업·셋리스트</h3>
-            <p>출연 순서와 팀별 곡 목록을 한눈에 정리하고 함께 수정해요.</p>
-          </div>
-          <div class="shot"><img src="assets/phone-02-lineup.jpg" alt="라인업과 셋리스트 화면" loading="lazy" width="590" height="1245"></div>
-        </article>
-        <article class="card reveal">
-          <div class="card-body">
-            <span class="num">03</span>
-            <h3>티켓 신청과 입장</h3>
-            <p>신청 페이지를 열고 입금을 확인하세요. 공연 당일엔 QR로 입장을 처리해요.</p>
-          </div>
-          <div class="shot"><img src="assets/phone-03-ticket.jpg" alt="티켓 신청과 조회 화면" loading="lazy" width="590" height="1245"></div>
-        </article>
+      <div class="pain-board reveal" aria-label="흩어진 공연 준비 메시지">
+          <div class="bubble" style="--x:4%;--y:8%;--r:-4deg;--d:0s;--sy:20px"><small>밴드 단톡방 (128)</small><s>공지 확인해주세요!! 공연 순서 바뀌었어요</s><em>홈에서 공연 정보와 함께하는 밴드를 바로 확인</em></div>
+          <div class="bubble" style="--x:46%;--y:22%;--r:5deg;--d:.12s;--sy:120px"><small>셋리스트_최종_진짜최종(3).xlsx</small><s>이거 최신본 맞나요…?</s><em>셋리스트는 앱 한 곳에, 모두 같은 최신본</em></div>
+          <div class="bubble" style="--x:10%;--y:44%;--r:3deg;--d:.24s;--sy:220px"><small>DM</small><s>혹시 합동공연 팀 아직 구하세요?</s><em>모집 공고에서 바로 문의 채팅</em></div>
+          <div class="bubble" style="--x:40%;--y:66%;--r:-6deg;--d:.36s;--sy:320px"><small>입금 확인</small><s>‘김민수’님 입금자명이 신청서랑 달라요</s><em>티켓 신청과 입금 확인을 앱에서 관리</em></div>
       </div>
     </div>
   </section>
 
-  <section id="flow">
+  <section id="journey">
     <div class="wrap">
       <div class="section-head reveal">
         <span class="kicker">HOW IT WORKS</span>
-        <h2>공연 하나가 완성되기까지</h2>
+        <h2>공연 하나가 완성되기까지,<br>앱 하나로</h2>
       </div>
-      <div class="flow reveal">
-        <div class="step"><b>01</b><h4>공연 만들기</h4><p>대표 밴드로 합동공연을 열어요.</p></div>
-        <div class="step"><b>02</b><h4>팀 모으기</h4><p>공고와 문의 채팅으로 함께할 팀을 찾아요.</p></div>
-        <div class="step"><b>03</b><h4>무대 맞추기</h4><p>라인업, 셋리스트, 공연 채팅으로 준비해요.</p></div>
-        <div class="step"><b>04</b><h4>관객 맞이</h4><p>티켓을 열고 당일 QR로 입장을 받아요.</p></div>
+      <div class="journey">
+        <div class="steps">
+        <article class="jstep on" data-i="0">
+          <span class="num">01</span>
+          <h3>공연을 한눈에</h3>
+          <p class="before"><span>이전엔</span><b>D-day, 참여 밴드, 초대코드가 단톡방 공지에 묻혀요</b></p>
+          <p class="after"><span>highfive</span>홈에서 다음 공연까지 남은 날, 함께하는 밴드, 초대코드를 바로 확인해요</p>
+          <div class="device jshot"><div class="screen"><img src="assets/screen-01-home.jpg" alt="highfive 홈: 다음 공연까지 D-9, 함께 공연하는 밴드, 초대코드" loading="lazy" width="720" height="1560"></div></div>
+        </article>
+        <article class="jstep" data-i="1">
+          <span class="num">02</span>
+          <h3>팀 모집과 문의</h3>
+          <p class="before"><span>이전엔</span><b>커뮤니티에 모집 글을 올리고 DM이 오기만 기다려요</b></p>
+          <p class="after"><span>highfive</span>모집 공고를 보고 바로 문의 채팅을 시작해요. 어느 공고에서 온 대화인지 함께 보여요</p>
+          <div class="device jshot"><div class="screen"><img src="assets/screen-02-chat.jpg" alt="모집 공고에서 시작한 문의 채팅 화면" loading="lazy" width="720" height="1560"></div></div>
+        </article>
+        <article class="jstep" data-i="2">
+          <span class="num">03</span>
+          <h3>라인업과 셋리스트</h3>
+          <p class="before"><span>이전엔</span><b>‘셋리스트_최종_진짜최종’ 파일이 단톡방을 떠돌아요</b></p>
+          <p class="after"><span>highfive</span>팀별 곡 목록과 출연 순서를 한 곳에서, 모두가 같은 버전으로 봐요</p>
+          <div class="device jshot"><div class="screen"><img src="assets/screen-02-lineup.jpg" alt="팀별 셋리스트 화면" loading="lazy" width="720" height="1560"></div></div>
+        </article>
+        <article class="jstep" data-i="3">
+          <span class="num">04</span>
+          <h3>티켓 신청과 입장</h3>
+          <p class="before"><span>이전엔</span><b>구글폼 신청, 입금자명 대조, 명단 체크를 손으로 해요</b></p>
+          <p class="after"><span>highfive</span>신청 페이지 링크 하나로 신청을 받고, 관객은 앱 없이 웹에서 내 티켓을 확인해요. 당일엔 QR로 입장</p>
+          <div class="device jshot"><div class="screen"><img src="assets/screen-03-ticket.jpg" alt="관객이 웹에서 내 티켓을 조회하는 화면" loading="lazy" width="720" height="1560"></div></div>
+        </article>
+        </div>
+        <div class="stage" aria-hidden="true">
+          <div class="device">
+            <div class="screen">
+              <span class="island"></span>
+            <img src="assets/screen-01-home.jpg" alt="highfive 홈: 다음 공연까지 D-9, 함께 공연하는 밴드, 초대코드" class="on" width="720" height="1560">
+            <img src="assets/screen-02-chat.jpg" alt="모집 공고에서 시작한 문의 채팅 화면" class="" width="720" height="1560" loading="lazy">
+            <img src="assets/screen-02-lineup.jpg" alt="팀별 셋리스트 화면" class="" width="720" height="1560" loading="lazy">
+            <img src="assets/screen-03-ticket.jpg" alt="관객이 웹에서 내 티켓을 조회하는 화면" class="" width="720" height="1560" loading="lazy">
+              <span class="home-bar"></span>
+            </div>
+          </div>
+          <div class="dots"><button type="button" class="on" data-i="0" aria-label="1단계 보기"></button><button type="button" class="" data-i="1" aria-label="2단계 보기"></button><button type="button" class="" data-i="2" aria-label="3단계 보기"></button><button type="button" class="" data-i="3" aria-label="4단계 보기"></button></div>
+        </div>
       </div>
     </div>
   </section>
@@ -317,6 +369,33 @@
     for (const e of entries) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
   }, { threshold: 0.15 });
   document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+
+  // 불편함 → 해결 토글 (처음 보일 때 한 번 자동 실행)
+  const board = document.querySelector('.pain-board');
+  const toggle = document.querySelector('.pain-toggle');
+  const setSolved = (on) => {
+    board.classList.toggle('solved', on);
+    toggle.setAttribute('aria-pressed', on);
+    toggle.querySelector('.label').textContent = on ? '이전으로 돌려보기' : 'highfive로 정리하기';
+  };
+  toggle.addEventListener('click', () => setSolved(!board.classList.contains('solved')));
+  const painIo = new IntersectionObserver(([e]) => {
+    if (e.isIntersecting) { setTimeout(() => setSolved(true), 900); painIo.disconnect(); }
+  }, { threshold: 0.6 });
+  painIo.observe(board);
+
+  // 단계별 화면 전환: 스크롤한 단계 또는 누른 단계의 화면을 보여준다
+  const jsteps = [...document.querySelectorAll('.jstep')];
+  const shots = [...document.querySelectorAll('.stage .screen img')];
+  const dots = [...document.querySelectorAll('.dots button')];
+  const show = (i) => [jsteps, shots, dots].forEach((list) => list.forEach((el, k) => el.classList.toggle('on', k === i)));
+  const stepIo = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) show(+e.target.dataset.i);
+  }, { rootMargin: '-45% 0px -45% 0px' });
+  jsteps.forEach((el) => stepIo.observe(el));
+  const go = (i) => jsteps[i].scrollIntoView({ behavior: 'smooth', block: 'center' });
+  jsteps.forEach((el, i) => el.addEventListener('click', () => go(i)));
+  dots.forEach((el, i) => el.addEventListener('click', () => go(i)));
 </script>
 </body>
 </html>
