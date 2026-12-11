@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>highfive · 밴드 합동공연을 한 곳에서</title>
+<meta name="description" content="팀 모집부터 라인업·셋리스트, 티켓 신청과 입장까지. 밴드 합동공연을 한 곳에서 준비하는 앱 highfive.">
+<meta name="theme-color" content="#141416">
+<meta property="og:type" content="website">
+<meta property="og:title" content="highfive · 밴드 합동공연을 한 곳에서">
+<meta property="og:description" content="팀 모집부터 라인업·셋리스트, 티켓 신청과 입장까지 한 곳에서.">
+<meta property="og:image" content="assets/og.png">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  :root {
+    /* design/colors.json concertDark */
+    --bg: #141416;
+    --surface: #1A1A1D;
+    --surface-2: #222125;
+    --line: #2C2B2F;
+    --text: #EAEAEB;
+    --text-2: #A09FA2;
+    --text-3: #747477;
+    --lime: #C4FD5E;
+    --lime-ink: #141416;
+    --purple: #A045E0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", system-ui, sans-serif;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  a { color: inherit; text-decoration: none; }
+  img { display: block; max-width: 100%; height: auto; }
+  .wrap { width: min(1120px, 100% - 48px); margin-inline: auto; }
+
+  /* 배경 조명 */
+  .glow { position: fixed; inset: 0; pointer-events: none; z-index: -1; overflow: hidden; }
+  .glow::before, .glow::after {
+    content: ""; position: absolute; border-radius: 50%; filter: blur(120px); opacity: .5;
+  }
+  .glow::before { width: 620px; height: 620px; background: var(--purple); top: -220px; right: -160px; opacity: .35; }
+  .glow::after { width: 520px; height: 520px; background: var(--lime); bottom: -300px; left: -200px; opacity: .14; }
+  .grain {
+    position: fixed; inset: 0; pointer-events: none; z-index: -1; opacity: .05;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* 헤더 */
+  header { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(14px); background: rgba(20,20,22,.7); border-bottom: 1px solid rgba(255,255,255,.05); }
+  .nav { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; letter-spacing: -.02em; }
+  .brand img { width: 32px; height: 32px; border-radius: 9px; }
+  .nav-cta { font-size: 14px; font-weight: 700; padding: 9px 16px; border-radius: 999px; background: var(--lime); color: var(--lime-ink); }
+
+  /* 히어로 */
+  .hero { display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: center; padding: 88px 0 72px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; color: var(--lime); padding: 6px 14px 6px 10px; border: 1px solid rgba(196,253,94,.3); border-radius: 999px; background: rgba(196,253,94,.06); }
+  .eq { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; }
+  .eq i { width: 3px; background: var(--lime); border-radius: 2px; animation: eq 1s ease-in-out infinite; }
+  .eq i:nth-child(1) { height: 40%; animation-delay: -.2s; }
+  .eq i:nth-child(2) { height: 100%; animation-delay: -.5s; }
+  .eq i:nth-child(3) { height: 60%; animation-delay: -.1s; }
+  .eq i:nth-child(4) { height: 80%; animation-delay: -.7s; }
+  @keyframes eq { 0%,100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+  .eq i { transform-origin: bottom; }
+  h1 { font-size: clamp(40px, 6vw, 68px); line-height: 1.12; letter-spacing: -.035em; font-weight: 800; margin: 22px 0 20px; }
+  h1 em { font-style: normal; color: var(--lime); }
+  .lead { font-size: clamp(17px, 2vw, 20px); color: var(--text-2); max-width: 30em; }
+
+  .stores { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 36px; }
+  .store {
+    display: inline-flex; align-items: center; gap: 12px; padding: 12px 20px 12px 16px; border-radius: 16px;
+    background: var(--surface-2); border: 1px solid var(--line); min-width: 210px; transition: transform .2s, border-color .2s, background .2s;
+  }
+  .store svg { width: 28px; height: 28px; flex: none; }
+  .store small { display: block; font-size: 12px; color: var(--text-2); line-height: 1.2; }
+  .store b { display: block; font-size: 17px; line-height: 1.3; }
+  a.store:hover { transform: translateY(-2px); border-color: var(--lime); background: #26252a; }
+  .store.primary { background: var(--lime); color: var(--lime-ink); border-color: var(--lime); }
+  .store.primary small { color: rgba(20,20,22,.7); }
+  a.store.primary:hover { background: #d3ff82; }
+  .store.soon { opacity: .75; cursor: default; }
+  .badge { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(160,69,224,.2); color: #d4a6f5; margin-left: 4px; }
+
+  .phone-stage { position: relative; display: flex; justify-content: center; }
+  .phone-stage::before { content: ""; position: absolute; width: 78%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(196,253,94,.25), transparent 65%); top: 12%; }
+  .phone {
+    position: relative; width: min(320px, 76vw); border-radius: 46px; overflow: hidden;
+    box-shadow: 0 40px 100px rgba(0,0,0,.6), 0 0 80px rgba(196,253,94,.12);
+    transform: rotate(-3deg); animation: float 6s ease-in-out infinite;
+  }
+  @keyframes float { 0%,100% { transform: rotate(-3deg) translateY(0); } 50% { transform: rotate(-3deg) translateY(-12px); } }
+
+  /* 기능 */
+  section { padding: 96px 0; }
+  .section-head { max-width: 640px; margin-bottom: 48px; }
+  .kicker { font-size: 14px; font-weight: 700; color: var(--lime); letter-spacing: .08em; }
+  h2 { font-size: clamp(30px, 4vw, 44px); line-height: 1.2; letter-spacing: -.03em; font-weight: 800; margin-top: 12px; }
+  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .card {
+    background: linear-gradient(180deg, var(--surface) 0%, var(--bg) 100%); border: 1px solid var(--line); border-radius: 28px;
+    overflow: hidden; display: flex; flex-direction: column; transition: transform .3s, border-color .3s;
+  }
+  .card:hover { transform: translateY(-6px); border-color: rgba(196,253,94,.4); }
+  .card-body { padding: 28px 28px 0; }
+  .num { font-size: 13px; font-weight: 700; color: var(--lime-ink); background: var(--lime); border-radius: 8px; padding: 3px 9px; display: inline-block; }
+  .card h3 { font-size: 22px; letter-spacing: -.02em; margin: 16px 0 8px; }
+  .card p { color: var(--text-2); font-size: 15px; }
+  .card .shot { margin-top: 28px; padding: 0 28px; }
+  .card .shot img { border-radius: 34px 34px 0 0; aspect-ratio: 590 / 700; width: 100%; object-fit: cover; object-position: top; }
+
+  /* 흐름 */
+  .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border: 1px solid var(--line); border-radius: 28px; overflow: hidden; }
+  .step { padding: 32px 28px; border-right: 1px solid var(--line); background: var(--surface); }
+  .step:last-child { border-right: 0; }
+  .step b { display: block; font-size: 40px; font-weight: 800; color: var(--lime); letter-spacing: -.04em; line-height: 1; }
+  .step h4 { font-size: 18px; margin: 18px 0 6px; }
+  .step p { color: var(--text-2); font-size: 14px; }
+
+  /* 다운로드 */
+  .download {
+    position: relative; overflow: hidden; border-radius: 36px; padding: 64px;
+    background: radial-gradient(120% 140% at 100% 0%, rgba(160,69,224,.45), transparent 55%), var(--surface);
+    border: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto; gap: 48px; align-items: center;
+  }
+  .download h2 { margin-top: 0; }
+  .download .lead { margin-top: 14px; }
+  .qr-cards { display: flex; gap: 16px; }
+  .qr {
+    width: 200px; background: var(--text); color: var(--lime-ink); border-radius: 24px; padding: 18px; text-align: center;
+  }
+  .qr .code { aspect-ratio: 1; border-radius: 12px; background: #fff; padding: 12px; }
+  .qr .code img { width: 100%; height: 100%; }
+  .qr b { display: block; margin-top: 12px; font-size: 15px; }
+  .qr small { font-size: 12px; color: #59595D; }
+  .qr.pending .code { display: grid; place-items: center; background: repeating-linear-gradient(45deg, #EAEAEB 0 10px, #dcdcde 10px 20px); }
+  .qr.pending .code span { font-weight: 800; font-size: 15px; color: #59595D; background: #fff; padding: 8px 12px; border-radius: 10px; }
+
+  footer { padding: 48px 0 64px; color: var(--text-3); font-size: 14px; }
+  .foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 28px; }
+  .foot a:hover { color: var(--text); }
+
+  /* 등장 */
+  .reveal { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .7s ease; }
+  .reveal.in { opacity: 1; transform: none; }
+
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: 1fr; padding-top: 56px; text-align: left; }
+    .phone-stage { margin-top: 24px; }
+    .features { grid-template-columns: 1fr; }
+    .flow { grid-template-columns: 1fr 1fr; }
+    .step:nth-child(2) { border-right: 0; }
+    .step:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+    .download { grid-template-columns: 1fr; padding: 40px 28px; }
+    .qr-cards { flex-wrap: wrap; }
+  }
+  @media (max-width: 520px) {
+    .store { width: 100%; }
+    .flow { grid-template-columns: 1fr; }
+    .step { border-right: 0; border-bottom: 1px solid var(--line); }
+    .step:last-child { border-bottom: 0; }
+    .qr { width: calc(50% - 8px); padding: 12px; }
+    .nav-cta { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .reveal { opacity: 1; transform: none; }
+  }
+</style>
+</head>
+<body>
+<div class="glow" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top"><img src="assets/icon.png" alt="">highfive</a>
+    <a class="nav-cta" href="#download">앱 다운로드</a>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap hero">
+    <div>
+      <span class="eyebrow"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>밴드 합동공연 준비 앱</span>
+      <h1>팀 모집부터 공연까지,<br><em>한 곳에서</em> 하이파이브</h1>
+      <p class="lead">함께 무대에 설 밴드를 찾고, 라인업과 셋리스트를 맞추고, 티켓 신청과 입장까지. 합동공연에 필요한 일을 하나의 앱으로 준비하세요.</p>
+      <div class="stores">
+        <a class="store primary" href="https://play.google.com/store/apps/details?id=com.ject.highfive" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.6 1.8c-.3.3-.5.8-.5 1.4v17.6c0 .6.2 1.1.5 1.4l.1.1 9.9-9.9v-.2L3.7 1.7l-.1.1zM16.9 15.7l-3.3-3.3v-.2l3.3-3.3.1.1 3.9 2.2c1.1.6 1.1 1.7 0 2.3l-3.9 2.2h-.1zM17 15.6L13.6 12.2 3.6 22.2c.4.4 1 .4 1.7.1L17 15.6M17 8.8L5.3 2.1c-.7-.4-1.3-.3-1.7.1l10 10L17 8.8z"/></svg>
+          <span><small>지금 받기</small><b>Google Play</b></span>
+        </a>
+        <span class="store soon" aria-disabled="true">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1zM13.9 5c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3-1.5z"/></svg>
+          <span><small>App Store <span class="badge">심사 중</span></small><b>곧 출시돼요</b></span>
+        </span>
+      </div>
+    </div>
+    <div class="phone-stage">
+      <img class="phone" src="assets/phone-01-team.jpg" alt="highfive 홈 화면: 다음 공연까지 D-9와 함께 공연하는 밴드" width="590" height="1245">
+    </div>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="kicker">FEATURES</span>
+        <h2>공연 준비의 흩어진 단계를<br>한 흐름으로 이었어요</h2>
+      </div>
+      <div class="features">
+        <article class="card reveal">
+          <div class="card-body">
+            <span class="num">01</span>
+            <h3>팀 모집과 문의</h3>
+            <p>공고를 올리고 관심 있는 밴드와 바로 대화하세요. 수락하면 공연 팀으로 합류해요.</p>
+          </div>
+          <div class="shot"><img src="assets/phone-01-team.jpg" alt="팀 모집 화면" loading="lazy" width="590" height="1245"></div>
+        </article>
+        <article class="card reveal">
+          <div class="card-body">
+            <span class="num">02</span>
+            <h3>라인업·셋리스트</h3>
+            <p>출연 순서와 팀별 곡 목록을 한눈에 정리하고 함께 수정해요.</p>
+          </div>
+          <div class="shot"><img src="assets/phone-02-lineup.jpg" alt="라인업과 셋리스트 화면" loading="lazy" width="590" height="1245"></div>
+        </article>
+        <article class="card reveal">
+          <div class="card-body">
+            <span class="num">03</span>
+            <h3>티켓 신청과 입장</h3>
+            <p>신청 페이지를 열고 입금을 확인하세요. 공연 당일엔 QR로 입장을 처리해요.</p>
+          </div>
+          <div class="shot"><img src="assets/phone-03-ticket.jpg" alt="티켓 신청과 조회 화면" loading="lazy" width="590" height="1245"></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="flow">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="kicker">HOW IT WORKS</span>
+        <h2>공연 하나가 완성되기까지</h2>
+      </div>
+      <div class="flow reveal">
+        <div class="step"><b>01</b><h4>공연 만들기</h4><p>대표 밴드로 합동공연을 열어요.</p></div>
+        <div class="step"><b>02</b><h4>팀 모으기</h4><p>공고와 문의 채팅으로 함께할 팀을 찾아요.</p></div>
+        <div class="step"><b>03</b><h4>무대 맞추기</h4><p>라인업, 셋리스트, 공연 채팅으로 준비해요.</p></div>
+        <div class="step"><b>04</b><h4>관객 맞이</h4><p>티켓을 열고 당일 QR로 입장을 받아요.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="download">
+    <div class="wrap">
+      <div class="download reveal">
+        <div>
+          <span class="kicker">DOWNLOAD</span>
+          <h2 style="margin-top:12px">다음 무대,<br>highfive로 준비하세요</h2>
+          <p class="lead">휴대폰 카메라로 QR을 비추면 스토어로 이동해요.</p>
+          <div class="stores">
+            <a class="store primary" href="https://play.google.com/store/apps/details?id=com.ject.highfive" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.6 1.8c-.3.3-.5.8-.5 1.4v17.6c0 .6.2 1.1.5 1.4l.1.1 9.9-9.9v-.2L3.7 1.7l-.1.1zM16.9 15.7l-3.3-3.3v-.2l3.3-3.3.1.1 3.9 2.2c1.1.6 1.1 1.7 0 2.3l-3.9 2.2h-.1zM17 15.6L13.6 12.2 3.6 22.2c.4.4 1 .4 1.7.1L17 15.6M17 8.8L5.3 2.1c-.7-.4-1.3-.3-1.7.1l10 10L17 8.8z"/></svg>
+              <span><small>지금 받기</small><b>Google Play</b></span>
+            </a>
+          </div>
+        </div>
+        <div class="qr-cards">
+          <a class="qr" href="https://play.google.com/store/apps/details?id=com.ject.highfive" target="_blank" rel="noopener">
+            <div class="code"><img src="assets/qr-play.svg" alt="Google Play highfive 페이지 QR 코드"></div>
+            <b>Google Play</b><small>Android</small>
+          </a>
+          <div class="qr pending" aria-label="App Store 심사 중">
+            <div class="code"><span>심사 중</span></div>
+            <b>App Store</b><small>iPhone · 곧 출시</small>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <span>© 2026 highfive · JECT 5기</span>
+    <a href="mailto:highfive.jjak@gmail.com">문의 highfive.jjak@gmail.com</a>
+  </div>
+</footer>
+
+<script>
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+  }, { threshold: 0.15 });
+  document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+</script>
+</body>
+</html>
