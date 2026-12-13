@@ -85,7 +85,7 @@
   .store.primary { background: var(--lime); color: var(--lime-ink); border-color: var(--lime); box-shadow: 0 10px 40px rgba(196,253,94,.25); }
   .store.primary small { color: rgba(20,20,22,.7); }
   a.store.primary:hover { transform: translateY(-2px); background: #d3ff82; box-shadow: 0 14px 50px rgba(196,253,94,.45); }
-  .store.soon { cursor: default; }
+  a.store:not(.primary):hover { transform: translateY(-2px); border-color: rgba(255,255,255,.28); background: #26252a; }
   .badge { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(160,69,224,.22); color: #d4a6f5; margin-left: 4px; }
 
   /* 기기 프레임 */
@@ -334,8 +334,6 @@
   .qr-card .code img { width: 100%; height: 100%; }
   .qr-card b { display: block; margin-top: 12px; font-size: 15px; }
   .qr-card small { font-size: 12px; color: #59595D; }
-  .qr-card.pending .code { display: grid; place-items: center; background: repeating-linear-gradient(45deg, #EAEAEB 0 10px, #dcdcde 10px 20px); }
-  .qr-card.pending .code span { font-weight: 800; font-size: 15px; color: #59595D; background: #fff; padding: 8px 12px; border-radius: 10px; }
 
   footer { padding: 48px 0 64px; color: var(--text-3); font-size: 14px; }
   .foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 28px; }
@@ -414,10 +412,10 @@
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.6 1.8c-.3.3-.5.8-.5 1.4v17.6c0 .6.2 1.1.5 1.4l.1.1 9.9-9.9v-.2L3.7 1.7l-.1.1zM16.9 15.7l-3.3-3.3v-.2l3.3-3.3.1.1 3.9 2.2c1.1.6 1.1 1.7 0 2.3l-3.9 2.2h-.1zM17 15.6L13.6 12.2 3.6 22.2c.4.4 1 .4 1.7.1L17 15.6M17 8.8L5.3 2.1c-.7-.4-1.3-.3-1.7.1l10 10L17 8.8z"/></svg>
           <span><small>지금 받기</small><b>Google Play</b></span>
         </a>
-        <span class="store soon" aria-disabled="true">
+        <a class="store" href="https://apps.apple.com/kr/app/id6827804884" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1zM13.9 5c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3-1.5z"/></svg>
-          <span><small>App Store <span class="badge">심사 중</span></small><b>곧 출시돼요</b></span>
-        </span>
+          <span><small>지금 받기</small><b>App Store</b></span>
+        </a>
       </div>
     </div>
 
@@ -609,6 +607,10 @@
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.6 1.8c-.3.3-.5.8-.5 1.4v17.6c0 .6.2 1.1.5 1.4l.1.1 9.9-9.9v-.2L3.7 1.7l-.1.1zM16.9 15.7l-3.3-3.3v-.2l3.3-3.3.1.1 3.9 2.2c1.1.6 1.1 1.7 0 2.3l-3.9 2.2h-.1zM17 15.6L13.6 12.2 3.6 22.2c.4.4 1 .4 1.7.1L17 15.6M17 8.8L5.3 2.1c-.7-.4-1.3-.3-1.7.1l10 10L17 8.8z"/></svg>
               <span><small>지금 받기</small><b>Google Play</b></span>
             </a>
+            <a class="store" href="https://apps.apple.com/kr/app/id6827804884" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1zM13.9 5c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3-1.5z"/></svg>
+              <span><small>지금 받기</small><b>App Store</b></span>
+            </a>
           </div>
         </div>
         <div class="qr-cards">
@@ -616,10 +618,10 @@
             <div class="code"><img src="assets/qr-play.svg" alt="Google Play highfive 페이지 QR 코드"></div>
             <b>Google Play</b><small>Android</small>
           </a>
-          <div class="qr-card pending" aria-label="App Store 심사 중">
-            <div class="code"><span>심사 중</span></div>
-            <b>App Store</b><small>iPhone · 곧 출시</small>
-          </div>
+          <a class="qr-card" href="https://apps.apple.com/kr/app/id6827804884" target="_blank" rel="noopener">
+            <div class="code"><img src="assets/qr-appstore.svg" alt="App Store highfive 페이지 QR 코드"></div>
+            <b>App Store</b><small>iPhone</small>
+          </a>
         </div>
       </div>
     </div>
