@@ -1,0 +1,24 @@
+.row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  font: var(--text-body1-regular);
+}
+
+.label {
+  flex: none;
+  min-width: 52px; /* 레이아웃 폭: Figma KeyValue 고정폭 라벨. 긴 라벨(취소 마감일)은 늘어난다 */
+  color: var(--color-label-neutral);
+  white-space: nowrap;
+}
+
+.value {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-label-normal);
+  overflow-wrap: anywhere;
+}
+
+.strong {
+  font: var(--text-body1-bold);
+}

@@ -1,0 +1,112 @@
+import { http } from '../../../shared/api/http';
+
+// 관객 티켓 신청 (dev Swagger 태그 `관객 티켓 신청`, 2026-12-08). 로그인 없이 신청 링크의 slug로 부른다.
+
+/** SELLING이 아니면 신청 버튼을 끈다. 공연 시작이 지나면 서버가 CLOSED로 준다 */
+export type TicketPageStatus = 'SELLING' | 'PAUSED' | 'CLOSED';
+/** 입금 시점. ONLINE = 지금(계좌이체), ONSITE = 공연 당일 현장에서 */
+export type PayType = 'ONLINE' | 'ONSITE';
+export type BookingStatus = 'PAYMENT_PENDING' | 'PAID' | 'ONSITE' | 'ENTERED' | 'CANCELED';
+
+export type Song = {
+  trackId: string;
+  songTitle: string;
+  /** 자작곡은 비어 있을 수 있다 */
+  artist: string | null;
+};
+
+export type LineupTeam = {
+  bandId: number;
+  bandName: string;
+  lineupOrder: number;
+  setlist: Song[];
+};
+
+export type TicketPage = {
+  slug: string;
+  status: TicketPageStatus;
+  /** 1장 가격. null이면 무료 */
+  price: number | null;
+  free: boolean;
+  /** 고를 수 있는 최대 수량 */
+  remainingCount: number;
+  /** `2026-10-10T23:59:00` (시간대 없음) */
+  cancelDeadline: string;
+  intro: string | null;
+  notice: string | null;
+  contact: { phone: string | null; link: string | null };
+  concert: {
+    title: string;
+    genres: string[];
+    /** `2026-10-12` */
+    performDate: string;
+    /** `19:00:00` */
+    startTime: string;
+    endTime: string | null;
+    region: string;
+    place: string;
+    address: string;
+    posterImageUrl: string | null;
+    teams: LineupTeam[];
+  };
+  /** 초대 밴드 선택지. 출연 순서대로 */
+  invitedBands: { bandId: number; name: string }[];
+};
+
+export type BookingRequest = {
+  quantity: number;
+  name: string;
+  /** 하이픈은 있어도 없어도 된다 */
+  phone: string;
+  /** 무료 공연은 서버가 무시한다 */
+  payType: PayType;
+  depositorName: string;
+  /** null = 선택 안함 */
+  invitedBandId: number | null;
+  /** 숫자 4자리. 서버가 해시로만 저장한다 */
+  password: string;
+  passwordConfirm: string;
+  /** 필수 동의 3개(수집·이용, 제3자 제공, 만 18세)를 모두 체크했을 때만 true로 보낸다 */
+  privacyAgreed: boolean;
+};
+
+export type BookingResult = {
+  bookingId: number;
+  /** PAYMENT_PENDING(온라인 유료), ONSITE(현장), PAID(무료) */
+  status: BookingStatus;
+  payType: PayType;
+  free: boolean;
+  /** 가격 x 수량. 무료는 0 */
+  amount: number;
+  depositorName: string;
+  /** 입금 대기일 때만 있다 */
+  account: { bankName: string; accountNumber: string; accountHolder: string } | null;
+  summary: {
+    concertTitle: string;
+    quantity: number;
+    invitedBandName: string | null;
+    name: string;
+    /** 숫자만 `01012345678` */
+    phone: string;
+  };
+};
+
+type ApiResponse<T> = { data: T };
+
+const ticketPagePath = (slug: string) => `/api/v1/public/ticket-pages/${encodeURIComponent(slug)}`;
+
+/** 오류: TICKET_001(없는 링크이거나 다시 만들기 전의 링크) */
+export async function fetchTicketPage(slug: string): Promise<TicketPage> {
+  const res = await http.get<ApiResponse<TicketPage>>(ticketPagePath(slug));
+  return res.data;
+}
+
+/**
+ * 오류: COMMON_004(필수값·형식·동의), BOOKING_004(비밀번호 확인 불일치), TICKET_001(페이지 없음),
+ * BOOKING_001(일시중지·마감), BOOKING_005(출연 밴드가 아님), BOOKING_003(같은 번호로 이미 신청),
+ * BOOKING_002(남은 수량 초과)
+ */
+export async function createBooking(slug: string, body: BookingRequest): Promise<BookingResult> {
+  const res = await http.post<ApiResponse<BookingResult>>(`${ticketPagePath(slug)}/bookings`, body);
+  return res.data;
+}

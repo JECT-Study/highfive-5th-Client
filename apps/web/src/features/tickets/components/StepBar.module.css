@@ -1,0 +1,41 @@
+/* Figma Stepbar (2216:136488): 위아래 10, 글자와 막대 간격 2, 막대 4 */
+.stepBar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  padding: var(--space-2-5) 0;
+}
+
+.labels {
+  display: flex;
+  gap: var(--space-3-5);
+  padding: 0 var(--space-5);
+  list-style: none;
+}
+
+.label,
+.current {
+  flex: 1;
+  font: var(--text-caption1-semibold);
+  text-align: center;
+}
+
+.label {
+  color: var(--color-label-neutral);
+}
+
+.current {
+  color: var(--color-label-normal);
+}
+
+.track {
+  height: var(--space-1);
+  border-radius: var(--radius-xxl);
+  background: var(--color-fill-strong);
+}
+
+.fill {
+  height: 100%;
+  border-radius: var(--radius-xxl);
+  background: var(--color-accent-strong);
+}

@@ -1,0 +1,71 @@
+/* Figma 2614:35295 */
+.depositor,
+.bands {
+  gap: var(--space-3);
+}
+
+.depositorHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Figma ConsentCard: 안쪽 16, 항목 간격 12. 체크박스 누르는 영역(44)이 Figma 간격을 대신한다 */
+.consentCard {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-4) var(--space-4) var(--space-4) 0;
+  border-radius: var(--radius-lg);
+}
+
+.all {
+  font: var(--text-title2-semibold);
+}
+
+.divider {
+  height: 1px; /* 1px 선 두께는 토큰이 아니다 */
+  margin: var(--space-1) 0 var(--space-1) var(--space-4);
+  border: none;
+  background: var(--color-line-normal);
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+}
+
+.itemHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.itemLabel {
+  font: var(--text-body1-semibold);
+}
+
+.view {
+  flex: none;
+  min-height: var(--selection-touch-size);
+  padding: 0;
+  border: none;
+  background: none;
+  font: var(--text-caption1-regular);
+  color: var(--color-weak-action-foreground);
+  cursor: pointer;
+}
+
+/* 체크박스 누르는 영역(44) 아래 글자 시작에 맞춘다 */
+.summary {
+  margin-top: calc(-1 * var(--space-2));
+  padding: 0 0 0 var(--selection-touch-size);
+  font: var(--text-caption1-regular);
+  color: var(--color-weak-action-foreground);
+  list-style: none;
+}
+
+.hint {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+  text-align: center;
+}

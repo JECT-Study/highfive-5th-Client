@@ -1,0 +1,177 @@
+/* Figma 입금안내-신청완료 온라인 2216:136680, 현장 2216:136720 */
+.page {
+  display: flex;
+  flex-direction: column;
+  max-width: 480px; /* 레이아웃 폭은 토큰이 아니다 (web-architecture.md 4절) */
+  min-height: 100dvh;
+  margin: 0 auto;
+  background: var(--color-background-normal);
+}
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-4) var(--space-5);
+  text-align: center;
+}
+
+/* Figma Icon60Check: 60 칸 안에 55 원 (사방 2.5 여백 → space-0-5) */
+.check {
+  margin: var(--space-0-5);
+}
+
+.title {
+  font: var(--text-title1-bold);
+  color: var(--color-label-normal);
+}
+
+.description {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+}
+
+/* Figma InfoTable: 행 14/16, 구분선 1 */
+.table {
+  margin: 0 var(--space-5) var(--space-4);
+  border-radius: var(--radius-lg);
+}
+
+.tableRow {
+  display: flex;
+  gap: var(--space-2-5);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3-5) var(--space-4);
+  font: var(--text-body1-medium);
+}
+
+.tableRow + .tableRow {
+  border-top: 1px solid var(--color-line-normal);
+}
+
+.tableLabel {
+  flex: none;
+  font: var(--text-body1-regular);
+  color: var(--color-label-neutral);
+}
+
+.tableValue {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2-5);
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  color: var(--color-label-normal);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.amount {
+  font: var(--text-body1-bold);
+  color: var(--color-accent-strong);
+}
+
+.onsiteAmount {
+  font: var(--text-title2-bold);
+  color: var(--color-accent-strong);
+}
+
+.onsiteNotice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  margin: 0 var(--space-5) var(--space-4);
+  padding: var(--space-3) var(--space-3-5);
+  border-radius: var(--radius-sm);
+  background: var(--color-fill-strong);
+}
+
+.onsiteNoticeTitle {
+  font: var(--text-caption1-semibold);
+  color: var(--color-label-normal);
+}
+
+.onsiteNoticeText {
+  font: var(--text-caption1-regular);
+  color: var(--color-weak-action-foreground);
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-5) var(--space-4);
+}
+
+.historyTitle {
+  font: var(--text-title2-bold);
+  color: var(--color-label-normal);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-1);
+}
+
+.row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rowLabel {
+  flex: none;
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+}
+
+.rowValue {
+  font: var(--text-body1-medium);
+  color: var(--color-label-normal);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* Figma TagSquare 라임 (상태) */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-xs);
+  background: var(--color-accent-strong);
+  font: var(--text-tag1);
+  color: var(--color-on-emphasis);
+  white-space: nowrap;
+}
+
+.notice {
+  padding: 0 var(--space-5) var(--space-4);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding: var(--space-3) var(--space-5) calc(var(--space-8) + var(--space-0-5));
+  padding-bottom: calc(var(--space-8) + var(--space-0-5) + env(safe-area-inset-bottom));
+}
+
+.actions > * {
+  width: 100%;
+}
+
+.toast {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-8);
+  left: var(--space-5);
+  max-width: 440px; /* 본문 480 - 좌우 20 */
+  margin: 0 auto;
+}

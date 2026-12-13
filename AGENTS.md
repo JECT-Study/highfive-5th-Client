@@ -10,7 +10,7 @@
 | 웹 폴더 구조·의존성·bridge·환경 | [docs/web-architecture.md](./docs/web-architecture.md) |
 | 색·간격·글자 크기 값과 바꾸는 절차 | [docs/design-tokens.md](./docs/design-tokens.md) |
 | PR 올리기 전·리뷰할 때 무엇을 왜 보나 | [docs/pr-checklist.md](./docs/pr-checklist.md) |
-| 배포(TestFlight·Play)·Shorebird patch·서명 secret | [docs/ci-cd.md](./docs/ci-cd.md) |
+| 배포(TestFlight·Play·웹 Cloudflare)·Shorebird patch·서명 secret | [docs/ci-cd.md](./docs/ci-cd.md) |
 
 ## 저장소와 명령
 
@@ -56,5 +56,5 @@ Flutter 버전은 `apps/mobile/.fvmrc`, Node는 `apps/web/.nvmrc`·`packageManag
 
 - Shorebird, Fastlane, 스토어 배포, 실기기 서명
 - "다른 기기에서 로그인했어요" 안내, WebView bridge
-- 웹 서버 데이터 라이브러리(TanStack Query) 도입 여부, 웹 호스팅
+- 웹 서버 데이터 라이브러리(TanStack Query) 도입 여부, 웹 prod 배포·정식 주소 (dev는 Cloudflare Pages)
 - `develop` 브랜치, `docs/releases.md`
