@@ -104,7 +104,7 @@ main.tsx ─► app ─► features ─► shared
 - 환경값은 `shared/config/env.ts`로만 읽는다. `import.meta.env`를 다른 파일에서 직접 쓰지 않는다. `shared`에 두는 이유: `shared/api`가 쓰는데 `shared`는 `app`을 import할 수 없기 때문이다.
 - 잘못된 값은 두 번 걸린다: `vite.config.ts`가 빌드·dev 서버 시작 때 검사해 실패시키고(잘못된 산출물이 배포되지 않게), `env.ts`가 실행 시작 때 한 번 더 검사한다.
 - dev 배포는 `pnpm build:dev`(mode `dev`, NODE_ENV는 production). `--mode development`로 배포 빌드를 만들지 않는다(React 개발 빌드가 들어간다). `develop`에 push하면 Cloudflare Pages가 이 명령으로 빌드해 배포한다. 주소와 설정은 [ci-cd.md 웹 배포](./ci-cd.md#웹-배포-cloudflare-pages).
-- `pnpm dev`는 API를 같은 출처의 `/api`로 부르고 vite 프록시가 `VITE_API_BASE_URL`로 넘긴다(dev API가 CORS 헤더를 주지 않는다). 빌드 결과는 `VITE_API_BASE_URL`을 그대로 부르므로 배포 전에 서버가 웹 주소를 허용해야 한다.
+- `pnpm dev`는 API를 같은 출처의 `/api`로 부르고 vite 프록시가 `VITE_API_BASE_URL`로 넘긴다(dev API의 CORS가 `localhost`를 허용하지 않는다). 빌드 결과는 `VITE_API_BASE_URL`을 그대로 부르므로 새 웹 주소는 배포 전에 서버 CORS에 추가해야 한다.
 - `tools/devMockApi.ts`는 `pnpm dev`에서만 켜지는 API 목업이다(`/t/dev-mock*`, [audience-ticket-apply.md](./api/audience-ticket-apply.md)). 빌드에는 들어가지 않는다.
 
 ## 7. 도구 버전

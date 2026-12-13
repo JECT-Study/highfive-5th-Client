@@ -35,7 +35,7 @@ develop push → 웹 dev 자동 배포 (Cloudflare Pages)
 
 ## 웹 배포 (Cloudflare Pages)
 
-2026-12-10에 dev만 연결했다. prod 배포와 정식 주소는 아직 없다.
+2026-12-10에 dev를 연결하고 2026-12-14에 dev 주소 `dev-ticket.highfive-app.link`와 CORS를 마쳤다. prod 배포는 아직 없다.
 
 - 계정: 팀 대표 메일로 만든 Cloudflare 계정. 개인 계정은 Members로 초대해서 쓰고, 개인 메일로 계정을 따로 만들지 않는다.
 - 배포 방식: Cloudflare Pages의 GitHub 연동. GitHub Actions·Secrets는 쓰지 않는다. 빌드 로그는 Cloudflare 대시보드 → Workers & Pages → `highfive-5th-client` → Deployments에 있다.
@@ -51,12 +51,12 @@ develop push → 웹 dev 자동 배포 (Cloudflare Pages)
 | Build command | `pnpm build:dev` (`.env`의 dev API를 쓴다) |
 | Build output directory | `dist` (앞뒤 공백 없이) |
 | 환경 변수 | `NODE_VERSION=24`, `PNPM_VERSION=12.16.1` (`.nvmrc`·`packageManager`와 같게) |
-| dev 주소 | `https://highfive-5th-client.pages.dev` |
+| dev 주소 | `https://dev-ticket.highfive-app.link` (관객에게 주는 주소), `https://highfive-5th-client.pages.dev` (같은 배포) |
 | 미리보기 주소 | 배포마다 `https://<해시>.highfive-5th-client.pages.dev`, 브랜치마다 `https://<브랜치>.highfive-5th-client.pages.dev` |
 
-**CORS.** 빌드 결과는 `VITE_API_BASE_URL`을 브라우저에서 바로 부른다. BE가 dev 주소와 미리보기 주소(`https://*.highfive-5th-client.pages.dev`)를 허용해야 화면에 데이터가 나온다.
+**CORS.** 빌드 결과는 `VITE_API_BASE_URL`을 브라우저에서 바로 부른다. 2026-12-14 dev API가 `https://dev-ticket.highfive-app.link`, `https://highfive-5th-client.pages.dev`, 미리보기 주소(`https://*.highfive-5th-client.pages.dev`)를 허용한다. `localhost`는 허용하지 않으므로 로컬은 `pnpm dev`의 vite 프록시로 부른다. 웹 주소를 새로 만들면 BE에 CORS 추가를 요청한다.
 
-**정식 주소 (미정).** BE와 이름을 정한 뒤 프로젝트 → Custom domains → Set up a custom domain에 주소(예: `dev-ticket.highfive-app.link`)를 넣는다. Cloudflare가 보여 주는 CNAME(`dev-ticket` → `highfive-5th-client.pages.dev`)을 BE가 Route 53에 추가하면 연결된다. 이 주소도 CORS에 넣어야 한다.
+**dev 주소 연결.** 프로젝트 → Custom domains에 `dev-ticket.highfive-app.link`를 넣고, BE가 Route 53에 CNAME(`dev-ticket` → `highfive-5th-client.pages.dev`)을 추가했다. prod 주소도 같은 방법으로 붙이고 CORS에 넣는다.
 
 **prod를 만들 때.** Pages 프로젝트를 하나 더 만들고 Production branch는 `main`, Build command는 `pnpm build`(`.env.production`)로 한다. 그 전에 `.env.production`의 임시 API 주소(`api.highfive.example`)를 실제 prod API 주소로 바꾼다.
 
