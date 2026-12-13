@@ -98,9 +98,18 @@
   }
   h1 { font-size: clamp(46px, 8.2vw, 116px); line-height: 1.04; letter-spacing: -.055em; font-weight: 800; }
   h1 span { display: block; }
-  .hero .pill { margin-top: 44px; }
+  .hero .sub { margin-top: 22px; font-size: clamp(17px, 1.8vw, 21px); color: var(--text-2); text-shadow: 0 2px 16px #09090A; }
+  .hero .pill { margin-top: 36px; }
   .hero .glow { margin-top: 84px; }
   .hero .phone { --w: clamp(250px, 24vw, 310px); }
+
+  /* 1-1. 무엇을 대신하는지 */
+  .why { padding: clamp(110px, 16vh, 170px) 0 clamp(40px, 6vh, 70px); text-align: center; }
+  .tools { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; list-style: none; }
+  .tools li { padding: 11px 20px; border-radius: 999px; border: 1px solid var(--line-2); font-size: clamp(16px, 1.6vw, 19px); font-weight: 700; color: var(--text-3);
+    text-decoration: line-through; text-decoration-color: rgba(196, 253, 94, .8); text-decoration-thickness: 2px; }
+  .why h2 { margin-top: 30px; font-size: clamp(40px, 6vw, 86px); line-height: 1.08; letter-spacing: -.055em; font-weight: 800; }
+  .why em { font-style: normal; color: var(--lime); }
 
   /* 2. 기능: 한 화면에 하나 */
   .ch { padding: clamp(90px, 13vh, 150px) 0; }
@@ -110,6 +119,8 @@
   .ch-no { font-size: 15px; font-weight: 800; letter-spacing: .12em; color: var(--lime); font-variant-numeric: tabular-nums; }
   .ch h2 { margin-top: 10px; font-size: clamp(76px, 11.5vw, 172px); line-height: 1; letter-spacing: -.065em; font-weight: 800; }
   .ch p { margin-top: 24px; font-size: clamp(18px, 1.7vw, 23px); color: var(--text-2); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; list-style: none; }
+  .chips li { padding: 8px 14px; border-radius: 999px; background: rgba(255, 255, 255, .05); border: 1px solid var(--line-2); font-size: 14px; font-weight: 600; }
   .ch .phone { --w: clamp(250px, 23vw, 316px); }
 
   /* 3. 공연 사진 한 줄 */
@@ -151,6 +162,7 @@
     .ch-grid { grid-template-columns: 1fr; gap: 44px; text-align: center; }
     .ch.flip .ch-text { order: 0; }
     .ch-text { padding-left: 0; }
+    .chips { justify-content: center; }
     .ch .phone { --w: min(270px, 70vw); }
     .stores .pill { width: 100%; }
   }
@@ -178,6 +190,7 @@
     <div class="hero-veil" aria-hidden="true"></div>
     <div class="wrap">
       <h1 class="rv"><span>밴드 합동공연,</span><span>앱 하나로.</span></h1>
+      <p class="sub rv" style="--d: .06s">팀 모집부터 셋리스트, 티켓, QR 입장까지.</p>
       <a class="pill pill-lime pill-lg rv" style="--d: .12s" href="#download" data-cta>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v15M5 12l7 7 7-7"/></svg>
         <span>앱 다운로드</span>
@@ -188,6 +201,14 @@
     </div>
   </section>
 
+  <!-- 1-1. 무엇을 대신하는지 -->
+  <section class="why" aria-labelledby="why">
+    <div class="wrap">
+      <ul class="tools rv" aria-label="이제 쓰지 않아도 되는 것"><li>단톡방</li><li>엑셀</li><li>구글폼</li></ul>
+      <h2 id="why" class="rv" style="--d: .1s">흩어진 공연 준비,<br><em>한 곳</em>에 모아요.</h2>
+    </div>
+  </section>
+
   <!-- 2. 무엇을 하는지: 한 화면에 하나 -->
   <section class="ch" aria-labelledby="ch1">
     <div class="wrap ch-grid">
@@ -195,6 +216,7 @@
         <span class="ch-no">01</span>
         <h2 id="ch1">모집</h2>
         <p>공고로 찾고, 채팅으로 바로 연락해요.</p>
+        <ul class="chips"><li>지역·장르 필터</li><li>공고에서 바로 채팅</li><li>초대코드로 팀 합류</li></ul>
       </div>
       <div class="glow rv" style="--d: .1s">
         <figure class="phone"><div class="screen"><img src="../assets/app/recruit.webp" alt="팀 모집: 지역·장르·연주 기간으로 모집 중인 공연 찾기" width="720" height="1559" loading="lazy"></div></figure>
@@ -208,6 +230,7 @@
         <span class="ch-no">02</span>
         <h2 id="ch2">준비</h2>
         <p>팀별 셋리스트를 한곳에서 맞춰요.</p>
+        <ul class="chips"><li>출연 순서</li><li>곡·연주 시간</li><li>모두 같은 최신본</li></ul>
       </div>
       <div class="glow rv" style="--d: .1s">
         <figure class="phone"><div class="screen"><img src="../assets/app/setlist.webp" alt="셋리스트: 공연할 곡 목록과 연주 시간" width="720" height="1560" loading="lazy"></div></figure>
@@ -221,6 +244,7 @@
         <span class="ch-no">03</span>
         <h2 id="ch3">판매</h2>
         <p>링크로 예매받고, 입금은 자동으로 정리돼요.</p>
+        <ul class="chips"><li>신청 링크·QR 공유</li><li>입금자명 검색</li><li>밴드별 자동 집계</li></ul>
       </div>
       <div class="glow rv" style="--d: .1s">
         <figure class="phone"><div class="screen"><img src="../assets/app/deposit.webp" alt="티켓 관리: 입금 확인 375,000원과 신청자 목록" width="720" height="1945" loading="lazy"></div></figure>
@@ -234,6 +258,7 @@
         <span class="ch-no">04</span>
         <h2 id="ch4">입장</h2>
         <p>관객은 앱 없이, QR로 바로 입장해요.</p>
+        <ul class="chips"><li>휴대폰 번호로 티켓 조회</li><li>QR 스캔 입장</li><li>이름으로도 찾기</li></ul>
       </div>
       <div class="glow rv" style="--d: .1s">
         <figure class="phone web"><div class="screen"><img src="../assets/app/myticket.webp" alt="관객 웹의 내 티켓: 입장용 QR 코드" width="720" height="1559" loading="lazy"></div></figure>

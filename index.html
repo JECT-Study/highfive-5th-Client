@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>highfive · 밴드 합동공연을 한 곳에서</title>
-<meta name="description" content="밴드 찾고, 티켓까지 한 번에. 팀 모집과 셋리스트, 티켓 판매와 입금 집계, QR 입장까지 밴드 합동공연을 한 곳에서 준비하는 앱 highfive.">
+<meta name="description" content="밴드 찾고, 티켓까지 한 번에. 팀 모집과 셋리스트, 티켓 판매와 밴드별 입금 집계, QR 입장까지 밴드 합동공연을 한 곳에서 준비하는 앱 highfive.">
 <meta name="theme-color" content="#141416">
 <meta property="og:type" content="website">
 <meta property="og:title" content="highfive · 밴드 합동공연을 한 곳에서">
-<meta property="og:description" content="밴드 찾고, 티켓까지 한 번에.">
+<meta property="og:description" content="밴드 찾고, 티켓까지 한 번에. 팀 모집부터 셋리스트, 티켓, QR 입장까지.">
 <meta property="og:url" content="https://ject-study.github.io/highfive-5th-Client/">
 <meta property="og:image" content="https://ject-study.github.io/highfive-5th-Client/assets/og.png">
 <link rel="icon" type="image/png" href="assets/favicon.png">
@@ -41,7 +41,7 @@
   img { display: block; max-width: 100%; height: auto; }
   :focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; border-radius: 10px; }
   .wrap { width: min(1120px, 100% - 48px); margin-inline: auto; }
-  main { overflow-x: clip; }
+  main { overflow-x: clip; } /* 기울인 띠가 가로 스크롤을 만들지 않게 */
   .grain {
     position: fixed; inset: 0; pointer-events: none; z-index: 50; opacity: .045; mix-blend-mode: overlay;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -64,8 +64,9 @@
   .eq i:nth-child(4) { animation-delay: -.7s; }
   @keyframes eq { 0%,100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
   .kicker { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; color: var(--lime); letter-spacing: .12em; }
-  h2 { font-size: clamp(36px, 5.4vw, 68px); line-height: 1.12; letter-spacing: -.04em; font-weight: 800; margin-top: 16px; }
+  h2 { font-size: clamp(34px, 5vw, 64px); line-height: 1.14; letter-spacing: -.04em; font-weight: 800; margin-top: 16px; }
   h1 em, h2 em { font-style: normal; color: var(--lime); text-shadow: 0 0 40px rgba(196,253,94,.35); }
+  .lead { font-size: clamp(17px, 1.8vw, 20px); color: var(--text-2); }
   .reveal { opacity: 0; transform: translateY(28px); transition: opacity .8s ease, transform .8s cubic-bezier(.2,.8,.2,1); }
   .reveal.in { opacity: 1; transform: none; }
 
@@ -77,7 +78,6 @@
   .store svg { width: 26px; height: 26px; flex: none; }
   .store.primary { background: var(--lime); color: var(--lime-ink); border-color: var(--lime); box-shadow: 0 10px 40px rgba(196,253,94,.25); }
   a.store.primary:hover { transform: translateY(-2px); background: #d3ff82; box-shadow: 0 14px 50px rgba(196,253,94,.45); }
-  a.store:not(.primary):hover { transform: translateY(-2px); border-color: rgba(255,255,255,.28); background: #26252a; }
 
   /* 기기 프레임 */
   .device {
@@ -93,8 +93,8 @@
   .island { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 30%; height: 24px; border-radius: 999px; background: #000; z-index: 2; }
   .home-bar { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: 34%; height: 4px; border-radius: 999px; background: rgba(234,234,235,.7); z-index: 2; }
 
-  /* 히어로: 무대 조명 + 한 문장 + 버튼 하나 + 휴대폰 하나 */
-  .hero { position: relative; padding: 96px 0 0; text-align: center; overflow: hidden; isolation: isolate; }
+  /* 히어로: 무대 조명 */
+  .hero { position: relative; padding: 92px 0 0; text-align: center; overflow: hidden; isolation: isolate; }
   .stage-lights { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
   /* 위 한 점에서 아래로 퍼지는 원뿔 조명. 가장자리는 conic 그라데이션으로, 끝은 mask로 흐리게 */
   .beam {
@@ -111,24 +111,45 @@
   .haze { position: absolute; left: 50%; bottom: -10%; width: 1100px; height: 520px; transform: translateX(-50%); border-radius: 50%;
     background: radial-gradient(closest-side, rgba(196,253,94,.22), rgba(160,69,224,.16) 50%, transparent); filter: blur(20px); }
   .eyebrow { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; color: var(--lime); padding: 7px 15px 7px 12px; border: 1px solid rgba(196,253,94,.3); border-radius: 999px; background: rgba(20,20,22,.5); backdrop-filter: blur(8px); }
-  h1 { font-size: clamp(46px, 7.6vw, 104px); line-height: 1.06; letter-spacing: -.05em; font-weight: 800; margin: 26px auto 0; }
-  .hero .store { margin-top: 40px; }
-  .showcase { position: relative; height: 560px; margin-top: 72px;
+  h1 { font-size: clamp(46px, 7.4vw, 100px); line-height: 1.06; letter-spacing: -.05em; font-weight: 800; margin: 26px auto 0; }
+  .hero .lead { margin-top: 22px; text-shadow: 0 2px 18px rgba(20,20,22,.9); }
+  .hero .store { margin-top: 36px; }
+  .showcase { position: relative; height: 580px; margin-top: 68px;
     -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
-  .showcase .device { position: absolute; left: 50%; top: 0; width: 310px; margin-left: -155px;
-    box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.14), 0 40px 120px rgba(0,0,0,.8), 0 0 120px rgba(196,253,94,.22);
-    animation: rise 1.2s cubic-bezier(.2,.8,.2,1) both; }
+  .showcase .device { position: absolute; left: 50%; top: 0; }
+  .showcase .d-main { width: 310px; margin-left: -155px; z-index: 3; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.14), 0 40px 120px rgba(0,0,0,.8), 0 0 120px rgba(196,253,94,.22); animation: rise 1.2s cubic-bezier(.2,.8,.2,1) both; }
+  .showcase .d-left, .showcase .d-right { width: 262px; top: 70px; z-index: 2; filter: brightness(.72) saturate(.9); }
+  .showcase .d-left { margin-left: -420px; --rot: -9deg; animation: riseL 1.3s .15s cubic-bezier(.2,.8,.2,1) both; }
+  .showcase .d-right { margin-left: 158px; --rot: 9deg; animation: riseL 1.3s .25s cubic-bezier(.2,.8,.2,1) both; }
   @keyframes rise { from { opacity: 0; transform: translateY(120px); } }
+  @keyframes riseL { from { opacity: 0; transform: translateY(160px) rotate(0); } to { transform: rotate(var(--rot)); } }
+
+  /* 기능 띠 한 줄 */
+  .marquee-zone { position: relative; height: 130px; margin-top: -36px; z-index: 5; }
+  .ribbon { position: absolute; top: 34px; left: -5%; width: 110%; overflow: hidden; display: flex; padding: 18px 0;
+    background: var(--lime); color: var(--lime-ink); transform: rotate(-2.5deg); box-shadow: 0 20px 60px rgba(196,253,94,.25); }
+  .track { display: flex; flex: none; gap: 40px; padding-right: 40px; white-space: nowrap; font-size: clamp(22px, 3vw, 32px); font-weight: 800; letter-spacing: -.02em; animation: slide 30s linear infinite; }
+  .track span::after { content: "✦"; margin-left: 40px; }
+  @keyframes slide { to { transform: translateX(-100%); } }
+
+  /* 무엇을 대신하는지 */
+  .why { padding: 120px 0 30px; text-align: center; }
+  .tools { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; list-style: none; }
+  .tools li { padding: 10px 20px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: clamp(16px, 1.6vw, 18px); font-weight: 700; color: var(--text-3);
+    text-decoration: line-through; text-decoration-color: rgba(196,253,94,.85); text-decoration-thickness: 2px; }
 
   /* 기능: 한 화면에 하나 */
-  .ch { position: relative; padding: clamp(100px, 15vh, 150px) 0; text-align: center; isolation: isolate; }
+  .ch { position: relative; padding: clamp(96px, 14vh, 140px) 0; text-align: center; isolation: isolate; }
   .ch::before { /* 무대 바닥에 고이는 조명 */
     content: ""; position: absolute; z-index: -1; left: 50%; bottom: 8%; width: min(900px, 120%); height: 420px; transform: translateX(-50%); border-radius: 50%;
     background: radial-gradient(closest-side, var(--glow, rgba(196,253,94,.13)), transparent); filter: blur(10px);
   }
   .ch.p { --glow: rgba(160,69,224,.2); }
+  .was { margin-top: 18px; font-size: 15px; color: var(--text-3); }
+  .was s { text-decoration-color: rgba(116,116,119,.7); }
+  .was b { font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 6px; background: #2a2a2f; color: var(--text-2); margin-right: 8px; }
   .mock {
-    width: min(420px, 100%); margin: 56px auto 0; padding: 26px; border-radius: 30px; text-align: left;
+    width: min(420px, 100%); margin: 52px auto 0; padding: 26px; border-radius: 30px; text-align: left;
     background: var(--surface); border: 1px solid var(--line); box-shadow: 0 40px 100px rgba(0,0,0,.45);
   }
   .tags { display: flex; gap: 6px; }
@@ -160,7 +181,40 @@
   .lineup li.on { border-color: rgba(196,253,94,.6); background: #26301a; }
   .lineup li.on .n { color: var(--lime); }
 
-  /* 03 판매 */
+  /* 03 판매: 관객은 링크로 */
+  .web-wrap { position: relative; width: min(330px, 100%); margin: 52px auto 0; padding-bottom: 40px; }
+  .web { border-radius: 30px; padding: 0 0 18px; background: var(--bg); border: 1px solid #333238; box-shadow: 0 30px 80px rgba(0,0,0,.5); overflow: hidden; text-align: left; }
+  .url { display: flex; align-items: center; gap: 8px; margin: 12px; padding: 8px 12px; border-radius: 12px; background: #232227; font-size: 12px; color: var(--text-2); }
+  .url::before { content: ""; width: 10px; height: 12px; border-radius: 2px 2px 3px 3px; border: 1.5px solid var(--text-3); border-top-width: 4px; }
+  .web-body { padding: 6px 18px 0; }
+  .concert-row { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 16px; background: var(--surface-2); margin-bottom: 4px; }
+  .poster { width: 40px; height: 48px; border-radius: 8px; flex: none; background: linear-gradient(160deg, #ff8a3d 0%, #2a4bd0 100%); }
+  .concert-row b { display: block; font-size: 14px; }
+  .concert-row small { font-size: 11px; color: var(--text-3); }
+  .field-label { font-size: 12px; font-weight: 700; color: var(--text-2); margin: 14px 0 6px; }
+  .field { padding: 11px 14px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
+  .pins { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .pins i { aspect-ratio: 1 / .9; border-radius: 12px; background: var(--surface-2); border: 1.5px solid transparent; display: grid; place-items: center; transition: border-color .2s; }
+  .pins i::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--text); transform: scale(0); transition: transform .25s cubic-bezier(.3,1.6,.5,1); }
+  .pins i.focus { border-color: var(--lime); }
+  .pins i.fill::after { transform: scale(1); }
+  .web .cta { margin-top: 16px; padding: 13px; border-radius: 12px; text-align: center; font-size: 15px; font-weight: 800; background: #302F34; color: var(--text-3); transition: all .3s; }
+  .web .cta.ready { background: var(--lime); color: var(--lime-ink); }
+  .web .cta.press { transform: scale(.96); }
+  .ticket {
+    position: absolute; left: 50%; bottom: 0; width: min(280px, 92%); translate: -50% 0; padding: 18px; border-radius: 22px; text-align: left;
+    background: var(--text); color: var(--lime-ink); box-shadow: 0 30px 80px rgba(0,0,0,.6);
+    opacity: 0; transform: translateY(40px) rotate(-4deg) scale(.9); transition: all .6s cubic-bezier(.2,1.2,.3,1);
+  }
+  .ticket.show { opacity: 1; transform: rotate(-3deg); }
+  .ticket .tags { margin-bottom: 8px; }
+  .ticket .tag { background: #d9d9db; color: #3a3a3d; }
+  .ticket b { display: block; font-size: 16px; }
+  .ticket small { color: #59595D; font-size: 12px; }
+  .ticket .qr-mini { position: absolute; right: 16px; top: 16px; width: 54px; height: 54px; border-radius: 8px; background:
+    conic-gradient(from 90deg at 30% 30%, #141416 25%, transparent 0) 0 0 / 12px 12px, #fff; border: 4px solid #fff; outline: 1px solid #d0d0d3; }
+
+  /* 04 정산 */
   .money-total { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 22px; }
   .money-total small { font-size: 14px; color: var(--text-3); font-weight: 600; }
   .money-total b { font-size: 40px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
@@ -172,7 +226,7 @@
   .bar.p i { background: var(--purple); }
   .pre .bar i { transform: scaleX(0); }
 
-  /* 04 입장 */
+  /* 05 입장 */
   .entry { display: grid; grid-template-columns: 150px 1fr; gap: 22px; align-items: center; }
   .scan { position: relative; aspect-ratio: 1; border-radius: 20px; background: #0d0d0f; overflow: hidden; transition: box-shadow .3s; }
   .scan .qr { position: absolute; inset: 22%; border-radius: 4px; background:
@@ -207,14 +261,16 @@
     animation: spin 18s linear infinite; filter: blur(40px); }
   @keyframes spin { to { transform: rotate(360deg); } }
   .download h2 { margin-top: 14px; }
-  .stores { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 36px; }
+  .download .lead { margin-top: 14px; }
+  .stores { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
   .qr-cards { display: none; gap: 16px; }
   .qr-card { width: 180px; background: var(--text); color: var(--lime-ink); border-radius: 24px; padding: 16px 16px 14px; text-align: center; transition: transform .25s; }
   .qr-card:hover { transform: translateY(-4px) rotate(-1.5deg); }
   .qr-card .code { aspect-ratio: 1; border-radius: 12px; background: #fff; padding: 12px; }
   .qr-card .code img { width: 100%; height: 100%; }
   .qr-card b { display: block; margin-top: 12px; font-size: 15px; }
-  @media (min-width: 901px) and (hover: hover) { .qr-cards { display: flex; } } /* QR은 PC에서만: 휴대폰 화면은 스스로 찍을 수 없다 */
+  .qr-hint { display: none; }
+  @media (min-width: 901px) and (hover: hover) { .qr-cards { display: flex; } .qr-hint { display: block; } } /* QR은 PC에서만: 휴대폰 화면은 스스로 찍을 수 없다 */
 
   footer { padding: 0 0 64px; color: var(--text-3); font-size: 14px; }
   .foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 28px; }
@@ -225,11 +281,17 @@
     .stores { justify-content: center; }
   }
   @media (max-width: 720px) {
-    .hero { padding-top: 64px; }
+    .hero { padding-top: 60px; }
     .hero .store { width: 100%; max-width: 340px; }
-    .showcase { height: 480px; margin-top: 56px; }
-    .showcase .device { width: 260px; margin-left: -130px; }
-    .mock { padding: 22px 20px; border-radius: 26px; margin-top: 44px; }
+    .showcase { height: 500px; margin-top: 52px; }
+    .showcase .d-main { width: 250px; margin-left: -125px; }
+    .showcase .d-left, .showcase .d-right { width: 210px; top: 60px; }
+    .showcase .d-left { margin-left: -240px; }
+    .showcase .d-right { margin-left: 30px; }
+    .marquee-zone { height: 110px; margin-top: -30px; }
+    .why { padding-top: 90px; }
+    .mock { padding: 22px 20px; border-radius: 26px; margin-top: 40px; }
+    .web-wrap { margin-top: 40px; }
     .slots i { width: 56px; height: 56px; }
     .money-total b, .entry-stat b { font-size: 34px; }
     .entry { grid-template-columns: 116px 1fr; gap: 16px; }
@@ -256,21 +318,37 @@
 </header>
 
 <main id="top">
-  <!-- 무엇인지: 한 문장 -->
+  <!-- 무엇인지 -->
   <div class="hero">
     <div class="stage-lights" aria-hidden="true"><span class="beam b1"></span><span class="beam b2"></span><span class="beam b3"></span><span class="haze"></span></div>
     <div class="wrap">
       <span class="eyebrow"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>밴드 합동공연 앱</span>
       <h1>밴드 찾고,<br>티켓까지 <em>한 번에</em></h1>
+      <p class="lead">팀 모집부터 셋리스트, 티켓, QR 입장까지.</p>
       <a class="store primary" href="#download" data-cta>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v15M5 12l7 7 7-7"/></svg>
         <span>앱 다운로드</span>
       </a>
     </div>
-    <div class="showcase">
-      <div class="device"><div class="screen"><span class="island" aria-hidden="true"></span><img src="assets/screen-01-home.jpg" alt="highfive 홈 화면: 다음 공연까지 D-9와 함께 공연하는 밴드" width="720" height="1559"><span class="home-bar" aria-hidden="true"></span></div></div>
+    <div class="showcase" aria-label="highfive 실제 앱 화면">
+      <div class="device d-left"><div class="screen"><span class="island" aria-hidden="true"></span><img src="assets/screen-02-lineup.jpg" alt="팀별 셋리스트 화면" width="720" height="1559"></div></div>
+      <div class="device d-right"><div class="screen"><img src="assets/screen-03-ticket.jpg" alt="관객이 웹에서 내 티켓을 조회하는 화면" width="720" height="1559"></div></div>
+      <div class="device d-main"><div class="screen"><span class="island" aria-hidden="true"></span><img src="assets/screen-01-home.jpg" alt="highfive 홈 화면: 다음 공연까지 D-9와 함께 공연하는 밴드" width="720" height="1559"><span class="home-bar" aria-hidden="true"></span></div></div>
     </div>
   </div>
+
+  <!-- 할 수 있는 일, 한 줄로 흐르게 -->
+  <div class="marquee-zone" aria-hidden="true">
+    <div class="ribbon"><div class="track"><span>팀 모집</span><span>문의 채팅</span><span>셋리스트</span><span>티켓 신청 링크</span><span>입금 확인</span><span>밴드별 집계</span><span>QR 입장</span></div><div class="track"><span>팀 모집</span><span>문의 채팅</span><span>셋리스트</span><span>티켓 신청 링크</span><span>입금 확인</span><span>밴드별 집계</span><span>QR 입장</span></div></div>
+  </div>
+
+  <!-- 무엇을 대신하는지 -->
+  <section class="why" aria-labelledby="why">
+    <div class="wrap reveal">
+      <ul class="tools" aria-label="이제 쓰지 않아도 되는 것"><li>단톡방</li><li>엑셀</li><li>구글폼</li></ul>
+      <h2 id="why">흩어진 공연 준비,<br><em>highfive 하나로</em></h2>
+    </div>
+  </section>
 
   <!-- 무엇을 하는지: 한 화면에 하나 -->
   <section class="ch" aria-labelledby="ch1">
@@ -278,6 +356,7 @@
       <div class="reveal">
         <span class="kicker">01 · 모집</span>
         <h2 id="ch1">함께할 밴드는 <em>공고</em>로</h2>
+        <p class="was"><b>이전엔</b><s>커뮤니티에 글 올리고 DM 기다리기</s></p>
       </div>
       <div class="mock reveal" aria-hidden="true" data-demo="recruit">
         <div class="r-head"><span class="av p"></span><div><b>겨울밤 합동공연</b></div><div class="tags" style="margin-left:auto"><span class="tag purple r-tag">모집 중</span></div></div>
@@ -292,6 +371,7 @@
       <div class="reveal">
         <span class="kicker">02 · 준비</span>
         <h2 id="ch2">셋리스트는 늘 <em>최신본</em></h2>
+        <p class="was"><b>이전엔</b><s>셋리스트_최종_진짜최종(3).xlsx</s></p>
       </div>
       <ol class="mock lineup reveal" aria-hidden="true" data-demo="lineup">
         <li class="on"><span class="n">1</span><span class="av l"></span><b>소음공장</b><small>4곡</small></li>
@@ -305,7 +385,37 @@
     <div class="wrap">
       <div class="reveal">
         <span class="kicker">03 · 판매</span>
-        <h2 id="ch3">입금은 <em>자동</em>으로 정리</h2>
+        <h2 id="ch3">관객은 앱 없이, <em>링크</em> 하나로</h2>
+        <p class="was"><b>이전엔</b><s>구글폼으로 신청받고 계좌 따로 안내</s></p>
+      </div>
+      <div class="web-wrap reveal" aria-hidden="true" data-demo="link">
+        <div class="web">
+          <div class="url">app.link/t/8Kq2Zp/my</div>
+          <div class="web-body">
+            <div class="concert-row"><span class="poster"></span><div><b>소음공장 합동공연</b><small>10.12 (월) 19:00 · 홍대 놀이터</small></div></div>
+            <div class="field-label">휴대폰 번호</div>
+            <div class="field">010-1234-5678</div>
+            <div class="field-label">비밀번호 4자리</div>
+            <div class="pins"><i></i><i></i><i></i><i></i></div>
+            <div class="cta">내 티켓 보기</div>
+          </div>
+        </div>
+        <div class="ticket">
+          <span class="qr-mini"></span>
+          <div class="tags"><span class="tag">입금 확인</span><span class="tag">2매</span></div>
+          <b>소음공장 합동공연</b>
+          <small>10.12 (월) 19:00 · 홍대 놀이터</small>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ch p" aria-labelledby="ch4">
+    <div class="wrap">
+      <div class="reveal">
+        <span class="kicker">04 · 정산</span>
+        <h2 id="ch4">입금은 밴드별로 <em>자동</em> 집계</h2>
+        <p class="was"><b>이전엔</b><s>통장 내역과 신청자 명단을 한 줄씩 대조</s></p>
       </div>
       <div class="mock ledger pre reveal" aria-hidden="true">
         <div class="money-total"><small>입금 확인</small><b data-count="375000" data-suffix="원">0원</b></div>
@@ -317,11 +427,12 @@
     </div>
   </section>
 
-  <section class="ch p" aria-labelledby="ch4">
+  <section class="ch" aria-labelledby="ch5">
     <div class="wrap">
       <div class="reveal">
-        <span class="kicker">04 · 입장</span>
-        <h2 id="ch4">입장은 <em>QR</em> 한 번</h2>
+        <span class="kicker">05 · 입장</span>
+        <h2 id="ch5">입장은 <em>QR</em> 한 번</h2>
+        <p class="was"><b>이전엔</b><s>출력한 명단에 펜으로 체크</s></p>
       </div>
       <div class="mock entry reveal" aria-hidden="true" data-demo="entry">
         <div class="scan"><span class="qr"></span><span class="corner"></span><span class="corner"></span><span class="corner"></span><span class="corner"></span><span class="laser"></span></div>
@@ -341,6 +452,7 @@
         <div>
           <span class="kicker"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>DOWNLOAD</span>
           <h2>다음 무대,<br><em>highfive</em>로</h2>
+          <p class="lead qr-hint">휴대폰 카메라로 QR을 비춰 보세요.</p>
           <div class="stores">
             <a class="store primary" href="https://play.google.com/store/apps/details?id=com.ject.highfive" target="_blank" rel="noopener">
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.6 1.8c-.3.3-.5.8-.5 1.4v17.6c0 .6.2 1.1.5 1.4l.1.1 9.9-9.9v-.2L3.7 1.7l-.1.1zM16.9 15.7l-3.3-3.3v-.2l3.3-3.3.1.1 3.9 2.2c1.1.6 1.1 1.7 0 2.3l-3.9 2.2h-.1zM17 15.6L13.6 12.2 3.6 22.2c.4.4 1 .4 1.7.1L17 15.6M17 8.8L5.3 2.1c-.7-.4-1.3-.3-1.7.1l10 10L17 8.8z"/></svg>
@@ -434,7 +546,25 @@
     }, 1400);
   }
 
-  // 03 판매: 금액 카운트업 + 막대 채우기 (처음 보일 때 한 번)
+  // 03 판매: 비밀번호 4자리 → 내 티켓
+  {
+    const wrap = document.querySelector('[data-demo="link"]');
+    const pins = [...wrap.querySelectorAll('.pins i')];
+    const cta = wrap.querySelector('.cta');
+    const ticket = wrap.querySelector('.ticket');
+    let f = 0;
+    const frames = 13; // 0: 비움, 1~4: 입력, 5: 버튼 활성, 6: 누름, 7~12: 티켓
+    loop(wrap, (still) => {
+      f = still ? 7 : (f + 1) % frames;
+      const filled = Math.min(f, 4);
+      pins.forEach((p, k) => { p.classList.toggle('fill', k < filled); p.classList.toggle('focus', k === filled && f < 4); });
+      cta.classList.toggle('ready', f >= 4);
+      cta.classList.toggle('press', f === 6);
+      ticket.classList.toggle('show', f >= 7);
+    }, 520);
+  }
+
+  // 04 정산: 금액 카운트업 + 막대 채우기 (처음 보일 때 한 번)
   {
     const box = document.querySelector('.ledger');
     const countUp = (el) => {
@@ -456,7 +586,7 @@
     ob.observe(box);
   }
 
-  // 04 입장: QR을 찍을 때마다 한 명씩 들어온다
+  // 05 입장: QR을 찍을 때마다 한 명씩 들어온다
   {
     const box = document.querySelector('[data-demo="entry"]');
     const scan = box.querySelector('.scan');
