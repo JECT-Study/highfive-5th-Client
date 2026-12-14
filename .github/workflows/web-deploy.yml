@@ -37,9 +37,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:dev
 
+      # 프로젝트 이름은 `highfive` (주소 highfive-5th-client.pages.dev와 다르다).
       # --branch를 Pages의 Production branch(develop)와 같게 해야 dev 주소에 반영된다
       - name: Cloudflare Pages에 배포
-        run: pnpm dlx wrangler@4 pages deploy dist --project-name=highfive-5th-client --branch=develop
+        run: pnpm dlx wrangler@4 pages deploy dist --project-name=highfive --branch=develop
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}

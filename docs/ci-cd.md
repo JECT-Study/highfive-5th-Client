@@ -39,14 +39,14 @@ develop push → 웹 dev 자동 배포 (Cloudflare Pages)
 2026-12-10에 dev를 연결하고 2026-12-14에 dev 주소 `dev-ticket.highfive-app.link`와 CORS를 마쳤다. prod 배포는 아직 없다.
 
 - 계정: 팀 대표 메일로 만든 Cloudflare 계정. 개인 계정은 Members로 초대해서 쓰고, 개인 메일로 계정을 따로 만들지 않는다.
-- 배포 방식: GitHub Actions `web-deploy.yml`이 `pnpm build:dev` 결과(`dist`)를 `wrangler pages deploy --branch=develop`으로 올린다. 처음에는 Cloudflare Pages의 GitHub 연동을 썼지만 2026-12-14 `develop` push가 Cloudflare에 전달되지 않아 바꿨다. 빌드 로그는 Actions의 **web deploy** 실행에, 배포 목록은 Cloudflare 대시보드 → Workers & Pages → `highfive-5th-client` → Deployments에 있다.
+- 배포 방식: GitHub Actions `web-deploy.yml`이 `pnpm build:dev` 결과(`dist`)를 `wrangler pages deploy --branch=develop`으로 올린다. 처음에는 Cloudflare Pages의 GitHub 연동을 썼지만 2026-12-14 `develop` push가 Cloudflare에 전달되지 않아 바꿨다. 빌드 로그는 Actions의 **web deploy** 실행에, 배포 목록은 Cloudflare 대시보드 → Workers & Pages → `highfive` → Deployments에 있다. 이 Pages 프로젝트는 GitHub 연결이 끊겨 있어(대시보드 `This project is disconnected from your Git account`) Cloudflare가 스스로 배포하지 않는다.
 - Cloudflare 쪽 자동 배포(Settings → Builds → Branch control)는 끈다. 켜 두면 GitHub 연동이 살아났을 때 같은 커밋이 두 번 배포된다.
 - 저장소에 Cloudflare 설정 파일이 없다. `dist`에 `404.html`이 없으면 Pages가 모르는 경로에 `index.html`을 준다. 2026-12-10에 `/t/...` 같은 깊은 경로가 열리는 것을 확인했다.
 - Workers가 아니라 Pages를 쓰는 이유: Workers에 도메인을 붙이려면 도메인 DNS가 Cloudflare에 있어야 한다. `highfive-app.link`의 DNS는 AWS Route 53(BE 관리)에 있고, Pages는 Route 53의 CNAME 하나로 연결된다.
 
 | 항목 | 값 |
 | --- | --- |
-| 프로젝트 이름 | `highfive-5th-client` (이름은 바꿀 수 없다. 바꾸려면 지우고 다시 만든다) |
+| 프로젝트 이름 | `highfive` (`web-deploy.yml`의 `--project-name`. 주소의 `highfive-5th-client`와 다르다. 이름은 바꿀 수 없다) |
 | Production branch | `develop` |
 | Framework preset | None |
 | Root directory | `apps/web` |
