@@ -1,0 +1,130 @@
+/* Figma 비번찾기-주최자문의 시트 (2222:139057): 간격 16 */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.title {
+  font: var(--text-title1-bold);
+  color: var(--color-label-normal);
+}
+
+.concert {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+}
+
+/* Figma Channels: 안쪽 14, 간격 14 */
+.channels {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3-5);
+  padding: var(--space-3-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-background-alternative);
+}
+
+.caption {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+}
+
+.row {
+  display: flex;
+  gap: var(--space-2-5);
+  align-items: center;
+}
+
+/* Figma Chip: 높이 32, 좌우 8, 모서리 8 */
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: var(--space-8);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-fill-strong);
+  font: var(--text-caption1-semibold);
+  color: var(--color-label-normal);
+}
+
+.square {
+  width: var(--space-8);
+  padding: 0;
+  font: var(--text-body1-bold);
+}
+
+.phone {
+  flex: 1;
+  min-width: 0;
+  font: var(--text-title2-bold);
+  color: var(--color-label-normal);
+}
+
+.linkText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.linkName {
+  font: var(--text-caption1-semibold);
+  color: var(--color-label-normal);
+}
+
+.linkUrl {
+  overflow: hidden;
+  font: var(--text-tag2);
+  color: var(--color-label-neutral);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Figma 작은 버튼: 높이 26, 좌우 8, 아이콘 16 + 간격 4 */
+.action {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
+  height: 26px; /* Figma 문의 채널 버튼 높이 26 */
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--color-fill-strong);
+  font: var(--text-body1-medium);
+  color: var(--color-label-neutral);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* Figma 아이콘은 16 칸 가운데에 그려져 있다 (13.5) */
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.close {
+  width: 100%;
+}
+
+.toast {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-8);
+  left: var(--space-5);
+  max-width: 440px; /* 본문 480 - 좌우 20 */
+  margin: 0 auto;
+}

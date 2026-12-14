@@ -14,9 +14,11 @@ import type { Plugin } from 'vite';
 //   6666 입금 완료·취소 마감 지남 · 7777 취소·환불 처리 중 · 8888 취소·환불 완료
 //   0000 번호·비밀번호 불일치(BOOKING_007) · 9999 5번 틀려 잠김(BOOKING_022)
 // 취소(/my-ticket/cancel)는 저장하지 않고 고른 상태를 취소한 결과만 돌려준다. 다시 조회하면 처음 상태로 보인다.
+// 비밀번호 찾기: 번호 010-0000-0000은 신청 내역 없음, 010-9999-9999는 3번 틀려 잠김.
+//   인증번호는 아무 6자리나 맞다. 000000은 불일치, 999999는 3번 틀려 잠김. 새 비밀번호는 저장하지 않는다.
 
 const pathPattern =
-  /^\/api\/v1\/public\/ticket-pages\/(dev-mock(?:-[a-z]+)?)(\/bookings|\/my-ticket(?:\/cancel)?)?$/;
+  /^\/api\/v1\/public\/ticket-pages\/(dev-mock(?:-[a-z]+)?)(\/bookings|\/my-ticket(?:\/cancel)?|\/password-reset\/(?:code|verify|password))?$/;
 
 function ticketPage(slug: string) {
   const variant = slug.replace(/^dev-mock-?/, '');
@@ -180,6 +182,24 @@ function myTicket(slug: string, password: string) {
   return refund ? canceled(baseTicket(slug, '2222'), refund) : baseTicket(slug, password);
 }
 
+type ResetBody = { phone?: string; code?: string; resetToken?: string };
+
+function resetResponse(sub: string, body: ResetBody): { status: number; body: unknown } {
+  const phone = body.phone?.replace(/\D/g, '');
+  const error = (status: number, code: string) => ({ status, body: { status, code } });
+  if (sub === '/password-reset/code') {
+    if (phone === '01000000000') return error(404, 'BOOKING_014');
+    if (phone === '01099999999') return error(429, 'BOOKING_017');
+    return { status: 200, body: { status: 200, data: { expiresAt: '2026-10-05T14:23:00' } } };
+  }
+  if (sub === '/password-reset/verify') {
+    if (body.code === '000000') return error(400, 'BOOKING_016');
+    if (body.code === '999999') return error(429, 'BOOKING_017');
+    return { status: 200, body: { status: 200, data: { resetToken: 'dev-mock-reset-token' } } };
+  }
+  return { status: 200, body: { status: 200, data: {} } };
+}
+
 function send(res: ServerResponse, status: number, body: unknown) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json');
@@ -201,6 +221,19 @@ export function devMockApi(): Plugin {
         const match = pathPattern.exec(req.url ?? '');
         if (!match) return next();
         const [, slug, sub] = match;
+        if (
+          sub?.startsWith('/password-reset/') &&
+          (req.method === 'POST' || req.method === 'PUT')
+        ) {
+          readJson<ResetBody>(req).then(
+            (body) => {
+              const result = resetResponse(sub, body);
+              setTimeout(() => send(res, result.status, result.body), 400);
+            },
+            () => send(res, 400, { status: 400, code: 'COMMON_004' }),
+          );
+          return;
+        }
         if (sub?.startsWith('/my-ticket') && req.method === 'POST') {
           const cancel = sub === '/my-ticket/cancel';
           readJson<MyTicketBody>(req).then(

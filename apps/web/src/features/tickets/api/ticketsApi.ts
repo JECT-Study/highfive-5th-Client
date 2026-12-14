@@ -175,3 +175,40 @@ export async function cancelMyTicket(slug: string, body: MyTicketRequest): Promi
   );
   return res.data;
 }
+
+// 비밀번호 찾기 (spec 39): 문자 인증번호 → 확인 → 새 비밀번호. 로그인 없이 신청 링크의 slug로 부른다.
+
+/**
+ * 신청한 번호로 6자리 인증번호를 보낸다. 3분 동안 유효하고, 다시 받으면 이전 번호는 못 쓴다.
+ * 오류: COMMON_004(번호 형식), TICKET_001, BOOKING_014(이 번호로 신청한 내역 없음), BOOKING_017(3번 틀려 잠김),
+ * BOOKING_020(1분 안 재요청), BOOKING_021(하루 5번 초과), BOOKING_019(문자 발송 실패)
+ */
+export async function requestResetCode(slug: string, phone: string): Promise<void> {
+  await http.post<ApiResponse<{ expiresAt: string }>>(
+    `${ticketPagePath(slug)}/password-reset/code`,
+    { phone },
+  );
+}
+
+/**
+ * 인증번호가 맞으면 새 비밀번호 설정에 쓸 `resetToken`(10분 안에 한 번)을 준다. 3번 틀리면 5분 잠긴다.
+ * 오류: COMMON_004, TICKET_001, BOOKING_015(만료), BOOKING_016(불일치), BOOKING_017(잠김)
+ */
+export async function verifyResetCode(slug: string, phone: string, code: string): Promise<string> {
+  const res = await http.post<ApiResponse<{ resetToken: string }>>(
+    `${ticketPagePath(slug)}/password-reset/verify`,
+    { phone, code },
+  );
+  return res.data.resetToken;
+}
+
+/**
+ * 새 비밀번호를 정한다. 바꾸면 이전 비밀번호로는 조회할 수 없다.
+ * 오류: COMMON_004(4자리 숫자가 아님), BOOKING_004(확인 불일치), TICKET_001, BOOKING_018(인증 만료·이미 사용)
+ */
+export async function resetPassword(
+  slug: string,
+  body: { resetToken: string; password: string; passwordConfirm: string },
+): Promise<void> {
+  await http.put<ApiResponse<unknown>>(`${ticketPagePath(slug)}/password-reset/password`, body);
+}

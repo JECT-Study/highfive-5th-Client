@@ -3,14 +3,17 @@ import { generatePath, useLocation, useNavigate, useParams } from 'react-router'
 import { routes } from '../../../app/routes';
 import { Button } from '../../../shared/ui/Button';
 import { Dialog } from '../../../shared/ui/Dialog';
+import { Notice } from '../../../shared/ui/Notice';
 import { TextField } from '../../../shared/ui/TextField';
 import { formatShortDate, formatTime } from '../../../shared/utils/formatDate';
 import { formatPhone, isMobilePhone } from '../../../shared/utils/phone';
 import type { MyTicket, TicketPage } from '../api/ticketsApi';
+import info from '../assets/infoCircle24.svg';
 import { CancelResultSheet } from '../components/CancelResultSheet';
 import { ConcertSummaryCard } from '../components/ConcertSummaryCard';
 import { MyTicketView, NoRecordView } from '../components/MyTicketView';
 import { PageStatus } from '../components/PageStatus';
+import { PasswordResetFlow } from '../components/PasswordResetFlow';
 import { PinField } from '../components/PinField';
 import { TopBar } from '../components/TopBar';
 import { useMyTicket, type MyTicketFailure } from '../hooks/useMyTicket';
@@ -23,7 +26,9 @@ type View =
   /** BOOKING_006 */
   | { kind: 'noRecord' }
   /** TICKET_001 */
-  | { kind: 'notFound' };
+  | { kind: 'notFound' }
+  /** 비밀번호를 잊으셨나요? */
+  | { kind: 'reset' };
 
 type FormFailure = 'mismatch' | 'locked' | 'invalid' | 'network';
 type CancelFailure = 'notCancelable' | 'deadlinePassed' | 'invalid' | 'network';
@@ -83,6 +88,8 @@ function MyTicketFlow({ page }: { page: TicketPage }) {
   const [cancelFailure, setCancelFailure] = useState<CancelFailure | null>(null);
   /** 방금 취소한 결과. 결과 시트를 닫으면 null */
   const [canceled, setCanceled] = useState<MyTicket | null>(null);
+  /** 비밀번호를 바꾸고 돌아왔을 때 안내 (Figma 2678:34268). 다시 조회하면 지운다 */
+  const [passwordChanged, setPasswordChanged] = useState(false);
   const concertPath = generatePath(routes.ticketPage, { slug: page.slug });
 
   const mismatch = failure === 'mismatch';
@@ -126,10 +133,19 @@ function MyTicketFlow({ page }: { page: TicketPage }) {
       return;
     }
     setFailure(null);
+    setPasswordChanged(false);
     const outcome = await lookup({ phone, password: pin });
     if (!outcome) return;
     if (outcome.ok) setView({ kind: 'ticket', ticket: outcome.ticket });
     else showFailure(outcome.failure);
+  };
+
+  const finishReset = (resetPhone: string) => {
+    setPhone(resetPhone);
+    setPin('');
+    setFailure(null);
+    setPasswordChanged(true);
+    setView({ kind: 'form' });
   };
 
   const sendCancel = async () => {
@@ -209,6 +225,16 @@ function MyTicketFlow({ page }: { page: TicketPage }) {
       </>
     );
   }
+  if (view.kind === 'reset') {
+    return (
+      <PasswordResetFlow
+        page={page}
+        initialPhone={phone}
+        onBack={backToForm}
+        onDone={finishReset}
+      />
+    );
+  }
   if (view.kind === 'noRecord') {
     return (
       <>
@@ -269,8 +295,26 @@ function MyTicketFlow({ page }: { page: TicketPage }) {
               {failureText[failure]}
             </p>
           )}
+          <button
+            type="button"
+            className={styles.forgot}
+            onClick={() => {
+              setFailure(null);
+              setPasswordChanged(false);
+              setView({ kind: 'reset' });
+            }}
+          >
+            비밀번호를 잊으셨나요?
+          </button>
         </div>
         <div className={styles.bottom}>
+          {passwordChanged && (
+            <div role="status">
+              <Notice type="success" icon={<img src={info} alt="" width={24} height={24} />}>
+                비밀번호를 바꿨어요. 새 비밀번호로 조회해 주세요.
+              </Notice>
+            </div>
+          )}
           <Button type="submit" disabled={!canSubmit} loading={pending}>
             {mismatch ? '다시 시도' : '내 티켓 보기'}
           </Button>
