@@ -4,7 +4,8 @@ import { Checkbox } from '../../../shared/ui/SelectionControl';
 import { TextField } from '../../../shared/ui/TextField';
 import type { TicketPage } from '../api/ticketsApi';
 import { allAgreed, isFree, type ApplyForm } from '../applyForm';
-import { consentDocument, consentSummary, type ConsentKind } from '../consentText';
+import { privacyConsentUrl } from '../audienceLinks';
+import { consentSummary, thirdPartyDocument } from '../consentText';
 import { ConsentDetailSheet } from './ConsentDetailSheet';
 import stepStyles from './ApplyStep.module.css';
 import styles from './ConsentStep.module.css';
@@ -21,7 +22,7 @@ export function ConsentStep({
 }) {
   const depositorId = useId();
   const bandHeadingId = useId();
-  const [openDocument, setOpenDocument] = useState<ConsentKind | null>(null);
+  const [thirdPartyOpen, setThirdPartyOpen] = useState(false);
   const everyAgreed = allAgreed(form);
 
   return (
@@ -98,14 +99,14 @@ export function ConsentStep({
             checked={form.agreePrivacy}
             onCheck={(agreePrivacy) => onChange({ agreePrivacy })}
             summary={consentSummary.privacy}
-            onView={() => setOpenDocument('privacy')}
+            viewHref={privacyConsentUrl}
           />
           <ConsentItem
             label="[필수] 개인정보 제3자 제공 동의"
             checked={form.agreeThirdParty}
             onCheck={(agreeThirdParty) => onChange({ agreeThirdParty })}
             summary={consentSummary.thirdParty}
-            onView={() => setOpenDocument('thirdParty')}
+            onView={() => setThirdPartyOpen(true)}
           />
           {/* 만 18세 미만은 신청할 수 없다. 체크만 있고 전문은 없다 */}
           <ConsentItem
@@ -117,10 +118,10 @@ export function ConsentStep({
         <p className={styles.hint}>필수 항목에 모두 동의하면 다음으로 넘어갈 수 있어요.</p>
       </section>
 
-      {openDocument && (
+      {thirdPartyOpen && (
         <ConsentDetailSheet
-          document={consentDocument(openDocument, page)}
-          onClose={() => setOpenDocument(null)}
+          document={thirdPartyDocument(page)}
+          onClose={() => setThirdPartyOpen(false)}
         />
       )}
     </>
@@ -133,12 +134,16 @@ function ConsentItem({
   onCheck,
   summary,
   onView,
+  viewHref,
 }: {
   label: string;
   checked: boolean;
   onCheck: (checked: boolean) => void;
   summary?: string[];
+  /** 전문을 이 화면 위 시트로 연다 */
   onView?: () => void;
+  /** 전문이 있는 웹 페이지를 새 창으로 연다 */
+  viewHref?: string;
 }) {
   return (
     <div className={styles.item}>
@@ -150,6 +155,17 @@ function ConsentItem({
         >
           {label}
         </Checkbox>
+        {viewHref && (
+          <a
+            className={styles.view}
+            href={viewHref}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={`${label} 전문 보기`}
+          >
+            보기
+          </a>
+        )}
         {onView && (
           <button
             type="button"

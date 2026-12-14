@@ -6,6 +6,7 @@ import { HttpError } from '../../../shared/api/http';
 import * as ticketsApi from '../api/ticketsApi';
 import { bookingResultFixture, ticketPageFixture } from '../api/ticketsFixtures';
 import { readCompletion } from '../applyCompletion';
+import { privacyConsentUrl } from '../audienceLinks';
 import { TicketApplyPage } from './TicketApplyPage';
 
 afterEach(() => {
@@ -141,6 +142,17 @@ describe('TicketApplyPage', () => {
     expect(within(sheet).getByText(/소음공장, 새벽세시, 오프비트/)).toBeDefined();
     fireEvent.click(within(sheet).getByRole('button', { name: '뒤로' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+    router.dispose();
+  });
+
+  it('수집·이용 동의 "보기"는 전문 웹 페이지를 새 창으로 연다', async () => {
+    const router = renderApply();
+    await fillInfoStep();
+    fireEvent.click(nextButton());
+
+    const link = screen.getByRole('link', { name: /수집 및 이용 동의 전문 보기/ });
+    expect(link.getAttribute('href')).toBe(privacyConsentUrl);
+    expect(link.getAttribute('target')).toBe('_blank');
     router.dispose();
   });
 

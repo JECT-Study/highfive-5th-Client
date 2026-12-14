@@ -45,13 +45,16 @@
 }
 
 .view {
+  display: inline-flex;
   flex: none;
+  align-items: center;
   min-height: var(--selection-touch-size);
   padding: 0;
   border: none;
   background: none;
   font: var(--text-caption1-regular);
   color: var(--color-weak-action-foreground);
+  text-decoration: none;
   cursor: pointer;
 }
 
