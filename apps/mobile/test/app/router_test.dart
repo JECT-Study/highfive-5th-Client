@@ -840,6 +840,24 @@ void main() {
     expect(find.byType(LoginView), findsOneWidget);
   });
 
+  // iOS가 가끔 `/`로 열고, 쌓인 화면을 모두 닫아도 `/`가 된다. 없는 화면 대신 세션에 맞는 첫 화면을 연다.
+  for (final (name, stored, view) in [
+    ('로그인했으면 홈', {SecureStore.accessTokenKey: 'a'}, HomeView),
+    ('로그인 전이면 로그인', <String, String>{}, LoginView),
+  ]) {
+    testWidgets('`/`로 열면 $name으로 간다', (tester) async {
+      await _start(tester, stored);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HighfiveApp)),
+      );
+
+      container.read(routerProvider).go(AppRoutes.root);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(view), findsOneWidget);
+    });
+  }
+
   testWidgets('라인업에서 로그아웃을 시작하면 저장소 삭제 중에도 떠나고 다음 계정은 홈으로 간다', (tester) async {
     final store = SecureStore(const FlutterSecureStorage());
     await _start(tester, {SecureStore.accessTokenKey: 'a'}, store: store);

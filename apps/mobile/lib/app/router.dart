@@ -1094,6 +1094,8 @@ final routerProvider = Provider<GoRouter>(
               },
             ),
           ),
+        // 세션 redirect가 먼저 돈다. 로그인 전이면 로그인, 읽는 중이면 스플래시로 간다.
+        GoRoute(path: AppRoutes.root, redirect: (_, _) => AppRoutes.home),
         GoRoute(
           path: AppRoutes.splash,
           builder: (context, state) => const SplashView(),
