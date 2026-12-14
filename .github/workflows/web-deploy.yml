@@ -1,0 +1,45 @@
+name: web deploy
+
+# develop에 웹 변경이 머지되면 dev 웹을 Cloudflare Pages에 올린다.
+# Cloudflare Git 연동이 push를 받지 못해 Actions에서 직접 올린다 (docs/ci-cd.md 웹 배포).
+on:
+  push:
+    branches: [develop]
+    paths:
+      - "apps/web/**"
+      - "design/colors.json"
+      - ".github/workflows/web-deploy.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: web-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/web/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: apps/web/.nvmrc
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:dev
+
+      # --branch를 Pages의 Production branch(develop)와 같게 해야 dev 주소에 반영된다
+      - name: Cloudflare Pages에 배포
+        run: pnpm dlx wrangler@4 pages deploy dist --project-name=highfive-5th-client --branch=develop
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
