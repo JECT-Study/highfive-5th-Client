@@ -45,4 +45,7 @@ export const http = {
   post<T>(path: string, body: unknown): Promise<T> {
     return request<T>(path, { method: 'POST', body: JSON.stringify(body) });
   },
+  put<T>(path: string, body: unknown): Promise<T> {
+    return request<T>(path, { method: 'PUT', body: JSON.stringify(body) });
+  },
 };

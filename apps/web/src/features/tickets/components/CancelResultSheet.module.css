@@ -1,0 +1,29 @@
+/* Figma 티켓취소-취소완료 시트 (2222:139136): 위 4 여백, 간격 12, 버튼 위 4 여백 */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: center;
+  padding-top: var(--space-1);
+  text-align: center;
+}
+
+/* Figma Icon60Check: 60 칸 안에 55 원 (사방 2.5 여백 → space-0-5) */
+.icon {
+  margin: var(--space-0-5);
+}
+
+.title {
+  font: var(--text-title1-bold);
+  color: var(--color-label-normal);
+}
+
+.text {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+}
+
+.confirm {
+  width: 100%;
+  margin-top: var(--space-1);
+}

@@ -29,3 +29,9 @@
   color: var(--color-status-destructive);
   font: var(--text-title2-semibold);
 }
+
+.success {
+  background: var(--color-primary-tint-surface);
+  color: var(--color-accent-text);
+  font: var(--text-body1-regular);
+}

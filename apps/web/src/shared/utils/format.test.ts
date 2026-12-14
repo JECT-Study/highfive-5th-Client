@@ -3,6 +3,7 @@ import {
   formatDate,
   formatDateTime,
   formatMeridiemTime,
+  formatMonthDayTime,
   formatShortDate,
   formatTime,
 } from './formatDate';
@@ -17,6 +18,7 @@ describe('formatDate', () => {
 
   it('시간대 없는 날짜·시각을 기기 시간대와 무관하게 읽는다', () => {
     expect(formatDateTime('2026-10-10T23:59:00')).toBe('2026.10.10 (토) 23:59');
+    expect(formatMonthDayTime('2026-10-12T18:42:00')).toBe('10.12 18:42');
   });
 
   it('시각을 24시간·오전오후로 바꾼다', () => {

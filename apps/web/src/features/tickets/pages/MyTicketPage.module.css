@@ -1,0 +1,96 @@
+/* Figma 내티켓-조회 로그인 2222:138836, 조회 오류 2222:138859 */
+.page {
+  display: flex;
+  flex-direction: column;
+  max-width: 480px; /* 레이아웃 폭은 토큰이 아니다 (web-architecture.md 4절) */
+  min-height: 100dvh;
+  margin: 0 auto;
+  background: var(--color-background-normal);
+}
+
+.form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-3) var(--space-5) 0;
+}
+
+.headline {
+  font: var(--text-title1-bold);
+  color: var(--color-label-normal);
+}
+
+/* Figma Field: 라벨과 입력칸 간격 8 */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.label {
+  font: var(--text-body1-bold);
+  color: var(--color-label-normal);
+}
+
+.field .label + div {
+  margin-top: var(--space-3);
+}
+
+.error {
+  margin-top: var(--space-2);
+  font: var(--text-caption1-regular);
+  color: var(--color-status-destructive);
+  text-align: center;
+}
+
+/* Figma ForgotRow: 위 16 */
+.forgot {
+  align-self: center;
+  min-height: var(--selection-touch-size);
+  margin-top: var(--space-1);
+  padding: 0;
+  border: none;
+  background: none;
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Figma Bottom: 위 12, 아래 8 + 홈 인디케이터 34, 안내와 버튼 간격 10 */
+.bottom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  margin-top: auto;
+  padding: var(--space-3) 0 calc(var(--space-2) + var(--space-8) + var(--space-0-5));
+  padding-bottom: calc(
+    var(--space-2) + var(--space-8) + var(--space-0-5) + env(safe-area-inset-bottom)
+  );
+}
+
+.bottom > * {
+  width: 100%;
+}
+
+/* Figma 취소 확인 팝업 InfoBox: 안쪽 14, 간격 6 */
+.cancelSummary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-3-5);
+  border-radius: var(--radius-md);
+  background: var(--color-background-alternative);
+  text-align: left;
+}
+
+.cancelSummaryTitle {
+  font: var(--text-body1-semibold);
+  color: var(--color-label-normal);
+}
+
+.cancelSummaryText {
+  font: var(--text-body1-medium);
+  color: var(--color-label-normal);
+}

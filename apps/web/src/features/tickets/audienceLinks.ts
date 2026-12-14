@@ -6,3 +6,7 @@ export const operatorEmail = 'highfive.jjak@gmail.com';
  * 정해지면 여기만 바꾼다. null이면 링크를 숨긴다.
  */
 export const privacyPolicyUrl: string | null = null;
+
+/** 관객 신청 `[필수] 개인정보 수집 및 이용 동의` 전문 (Notion 공개 페이지, 2026-12-14 PM 공유) */
+export const privacyConsentUrl =
+  'https://fierce-appendix-ef7.notion.site/4318eb158ab880949ecaf4afa7af9d65';

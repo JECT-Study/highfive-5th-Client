@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import styles from './PasswordStep.module.css';
 
 const length = 4;
@@ -12,10 +12,18 @@ const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'back'] as c
 export function PasswordStep({
   submitting,
   onComplete,
+  title = '티켓 조회용 비밀번호를 정해주세요',
+  description = '숫자 4자리예요. 내 티켓을 재조회할 때 필요해요.',
+  banner,
 }: {
-  /** 신청 요청 중에는 입력을 막는다 */
+  /** 요청 중에는 입력을 막는다 */
   submitting: boolean;
   onComplete: (password: string) => void;
+  /** 처음 입력할 때 제목. 확인 입력은 `비밀번호를 한 번 더 입력해 주세요` */
+  title?: string;
+  description?: string;
+  /** 제목 위 안내 (비밀번호 찾기의 `본인 인증이 완료됐어요`) */
+  banner?: ReactNode;
 }) {
   const [first, setFirst] = useState('');
   const [second, setSecond] = useState('');
@@ -59,11 +67,10 @@ export function PasswordStep({
 
   return (
     <div className={styles.step}>
+      {banner && <div className={styles.banner}>{banner}</div>}
       <div className={styles.intro}>
-        <h2 className={styles.title}>
-          {confirming ? '비밀번호를 한 번 더 입력해 주세요' : '티켓 조회용 비밀번호를 정해주세요'}
-        </h2>
-        <p className={styles.description}>숫자 4자리예요. 내 티켓을 재조회할 때 필요해요.</p>
+        <h2 className={styles.title}>{confirming ? '비밀번호를 한 번 더 입력해 주세요' : title}</h2>
+        <p className={styles.description}>{description}</p>
       </div>
 
       <div className={styles.pin}>

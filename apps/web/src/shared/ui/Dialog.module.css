@@ -32,6 +32,10 @@
   text-align: center;
 }
 
+.slot {
+  width: 100%;
+}
+
 .actions {
   display: flex;
   gap: var(--dialog-button-gap);

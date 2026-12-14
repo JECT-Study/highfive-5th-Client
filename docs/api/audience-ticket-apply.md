@@ -2,7 +2,7 @@
 
 - dev 서버: `https://dev-api.highfive-app.link` (Swagger `/swagger-ui/index.html`, 태그 `관객 티켓 신청`). 2026-12-08 Swagger 기준. 로그인 없이 신청 링크의 `slug`로 부른다.
 - 기능명세서 35·36 (JECT-197): 관객이 모바일 웹 링크로 들어와 공연 정보를 보고, 신청 정보를 입력하고, 숫자 4자리 비밀번호를 정해 신청한다.
-- 주최 측 판매 관리(페이지 생성·일시중지·마감)는 [ticket-page.md](./ticket-page.md). 내 티켓 조회(#38)는 아직 없다.
+- 주최 측 판매 관리(페이지 생성·일시중지·마감)는 [ticket-page.md](./ticket-page.md). 내 티켓 조회(#38)는 [audience-my-ticket.md](./audience-my-ticket.md).
 
 ## 웹 흐름 (Figma `와이어프레임 New/컴포넌트` 페이지)
 
@@ -13,7 +13,7 @@
 | `/t/:slug/apply?step=2` | 2단계 신청 정보 (입금자명·초대 밴드·필수 동의 3개) | 2614:35295 |
 | `/t/:slug/apply?step=3` | 3단계 비밀번호 (입력 → 확인 → 불일치/일치) | 2216:136527 · 136578 · 136629 |
 | `/t/:slug/complete` | 신청 완료. 온라인·현장·무료 | 2216:136680 · 2216:136720 |
-| `/t/:slug/my` | 내 티켓 조회 (#38, 아직 없음) | 2222:138836 등 |
+| `/t/:slug/my` | 내 티켓 조회 (#38, [audience-my-ticket.md](./audience-my-ticket.md)) | 2222:138836 등 |
 
 - 입력값은 신청 화면 메모리에만 둔다. URL에는 단계 번호만 들어가고, 새로고침으로 입력을 잃으면 1단계로 돌아간다.
 - 완료 화면 값은 router location state로 넘긴다. 완료 화면은 신청 단계를 대체(replace)하므로 뒤로 가도 비밀번호 단계로 돌아가지 않는다.
@@ -52,7 +52,7 @@
 ## 서버·Figma와 다른 점 (PR에서 확인 요청)
 
 1. **동의 필드가 하나다.** spec의 필수 동의는 3개(수집·이용, 제3자 제공, 만 18세)인데 서버는 `privacyAgreed` 하나다. 웹은 3개를 모두 체크해야 다음으로 넘어가고 `true`를 보낸다. 동의 항목별 기록이 필요하면 BE 필드가 필요하다.
-2. **동의 전문이 없다.** API·Figma 어디에도 "보기" 전문이 없어 spec 요약으로 초안을 만들었다 (`features/tickets/consentText.ts`). PM 확정 문구가 필요하다.
+2. **동의 전문.** 수집·이용 동의 "보기"는 PM이 공유한 Notion 전문을 새 창으로 연다 (2026-12-14, `features/tickets/audienceLinks.ts`). 제3자 제공 동의는 받은 문서가 없어 spec 요약으로 만든 초안이다 (`features/tickets/consentText.ts`). 제3자 제공 전문도 필요하다.
 3. **주최 밴드 구분이 없다.** spec은 제3자 제공 전문에 공연명·주최 밴드·참여 밴드를 채우라고 하지만 응답 `teams`에 주최 표시가 없어 참여 밴드 전체를 적는다.
 4. **개인정보처리방침 주소가 없다.** 약관 API(`GET /terms`)는 로그인이 필요하고 앱 가입 약관만 준다. 공개 주소가 정해질 때까지 하단 링크를 숨긴다 (`features/tickets/audienceLinks.ts`).
 5. **만 14세 → 만 18세.** Figma 2단계는 `만 14세 이상`이지만 spec(만 18세)을 따랐다.
