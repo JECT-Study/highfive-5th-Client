@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '../../../shared/api/http';
-import { createBooking, fetchTicketPage, type BookingRequest } from './ticketsApi';
-import { bookingResultFixture, ticketPageFixture } from './ticketsFixtures';
+import { createBooking, fetchMyTicket, fetchTicketPage, type BookingRequest } from './ticketsApi';
+import { bookingResultFixture, myTicketFixture, ticketPageFixture } from './ticketsFixtures';
 
 function respond(status: number, body: unknown) {
   const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }));
@@ -43,6 +43,20 @@ describe('ticketsApi', () => {
     expect(url).toBe('/api/v1/public/ticket-pages/8Kq2Zp/bookings');
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body)).toEqual(request);
+  });
+
+  it('내 티켓은 번호·비밀번호를 URL이 아닌 POST 본문으로 보낸다', async () => {
+    const ticket = myTicketFixture();
+    const fetchMock = respond(200, { status: 200, code: 'COMMON_000', data: ticket });
+
+    await expect(
+      fetchMyTicket('8Kq2Zp', { phone: '010-1234-5678', password: '1234' }),
+    ).resolves.toEqual(ticket);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/v1/public/ticket-pages/8Kq2Zp/my-ticket');
+    expect(url).not.toContain('1234');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toEqual({ phone: '010-1234-5678', password: '1234' });
   });
 
   it('서버 오류는 code를 가진 HttpError로 던진다', async () => {

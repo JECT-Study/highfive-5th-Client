@@ -9,8 +9,12 @@ import type { Plugin } from 'vite';
 //   /t/dev-mock-closed   마감
 //   /t/dev-mock-soldout  남은 수량 0
 // 신청할 때 연락처를 010-0000-0000 으로 쓰면 "이미 신청한 번호"(BOOKING_003) 오류를 돌려준다.
+// 내 티켓 조회(/t/dev-mock/my)는 비밀번호로 상태를 고른다. 번호가 010-0000-0000이면 예매 기록 없음.
+//   1111 입금 대기 · 2222 입금 완료 · 3333 1명 입장 · 4444 모두 입장 · 5555 현장 결제
+//   0000 번호·비밀번호 불일치(BOOKING_007) · 9999 5번 틀려 잠김(BOOKING_022)
 
-const pathPattern = /^\/api\/v1\/public\/ticket-pages\/(dev-mock(?:-[a-z]+)?)(\/bookings)?$/;
+const pathPattern =
+  /^\/api\/v1\/public\/ticket-pages\/(dev-mock(?:-[a-z]+)?)(\/bookings|\/my-ticket)?$/;
 
 function ticketPage(slug: string) {
   const variant = slug.replace(/^dev-mock-?/, '');
@@ -100,16 +104,69 @@ function bookingResult(slug: string, body: BookingBody) {
   };
 }
 
+type MyTicketBody = { phone: string; password: string };
+
+const myTicketErrors: Record<string, { status: number; code: string }> = {
+  '0000': { status: 401, code: 'BOOKING_007' },
+  '9999': { status: 429, code: 'BOOKING_022' },
+};
+
+function myTicket(slug: string, password: string) {
+  const page = ticketPage(slug);
+  const quantity = 2;
+  const pending = password === '1111';
+  const onsite = password === '5555';
+  const entered = password === '4444' ? 2 : password === '3333' ? 1 : 0;
+  return {
+    bookingId: 10,
+    status: pending
+      ? 'PAYMENT_PENDING'
+      : onsite
+        ? 'ONSITE'
+        : entered === quantity
+          ? 'ENTERED'
+          : 'PAID',
+    payType: onsite ? 'ONSITE' : 'ONLINE',
+    free: page.free,
+    quantity,
+    amount: (page.price ?? 0) * quantity,
+    depositorName: '김민수',
+    account: pending
+      ? { bankName: '국민은행', accountNumber: '123456-78-901234', accountHolder: '조하은' }
+      : null,
+    concert: {
+      title: page.concert.title,
+      performDate: page.concert.performDate,
+      startTime: page.concert.startTime,
+      place: page.concert.place,
+    },
+    tickets: pending
+      ? []
+      : Array.from({ length: quantity }, (_, index) => ({
+          qrToken: `dev-mock-qr-${index + 1}`,
+          entered: index < entered,
+          enteredAt: index < entered ? `2026-10-12T18:4${index + 2}:00` : null,
+        })),
+    enteredCount: entered,
+    cancelDeadline: page.cancelDeadline,
+    cancelAction: entered > 0 ? 'NONE' : pending || page.free ? 'CANCEL' : 'REFUND',
+    cancelDeadlinePassed: false,
+    canceledAt: null,
+    refund: null,
+    contact: page.contact,
+  };
+}
+
 function send(res: ServerResponse, status: number, body: unknown) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json');
   res.end(JSON.stringify(body));
 }
 
-async function readJson(req: IncomingMessage): Promise<BookingBody> {
+async function readJson<T>(req: IncomingMessage): Promise<T> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(chunk as Buffer);
-  return JSON.parse(Buffer.concat(chunks).toString('utf8')) as BookingBody;
+  return JSON.parse(Buffer.concat(chunks).toString('utf8')) as T;
 }
 
 export function devMockApi(): Plugin {
@@ -120,13 +177,32 @@ export function devMockApi(): Plugin {
       server.middlewares.use((req, res, next) => {
         const match = pathPattern.exec(req.url ?? '');
         if (!match) return next();
-        const [, slug, bookings] = match;
-        if (!bookings && req.method === 'GET') {
+        const [, slug, sub] = match;
+        if (sub === '/my-ticket' && req.method === 'POST') {
+          readJson<MyTicketBody>(req).then(
+            (body) => {
+              const error = myTicketErrors[body.password];
+              setTimeout(() => {
+                if (body.phone.replace(/\D/g, '') === '01000000000') {
+                  send(res, 404, { status: 404, code: 'BOOKING_006', message: '예매 기록 없음' });
+                } else if (error) {
+                  send(res, error.status, { status: error.status, code: error.code });
+                } else {
+                  send(res, 200, { status: 200, data: myTicket(slug, body.password) });
+                }
+              }, 400);
+            },
+            () => send(res, 400, { status: 400, code: 'COMMON_004' }),
+          );
+          return;
+        }
+        const bookings = sub === '/bookings';
+        if (!sub && req.method === 'GET') {
           send(res, 200, { status: 200, code: 'COMMON_000', data: ticketPage(slug) });
           return;
         }
         if (bookings && req.method === 'POST') {
-          readJson(req).then(
+          readJson<BookingBody>(req).then(
             (body) => {
               if (body.phone.replace(/\D/g, '') === '01000000000') {
                 send(res, 409, { status: 409, code: 'BOOKING_003', message: '이미 신청한 번호' });

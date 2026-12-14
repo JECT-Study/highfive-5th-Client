@@ -1,4 +1,4 @@
-import type { BookingResult, TicketPage } from './ticketsApi';
+import type { BookingResult, MyTicket, TicketPage } from './ticketsApi';
 
 // 테스트용 응답. 값은 Figma 관객웹-공연페이지(2222:138765) 예시를 따른다.
 
@@ -67,6 +67,38 @@ export function bookingResultFixture(overrides: Partial<BookingResult> = {}): Bo
       name: '김민수',
       phone: '01012345678',
     },
+    ...overrides,
+  };
+}
+
+/** 기본값은 입금 완료 2매, 아무도 입장 전 (Figma 내티켓재조회_입금완료_QR 2222:138914) */
+export function myTicketFixture(overrides: Partial<MyTicket> = {}): MyTicket {
+  return {
+    bookingId: 10,
+    status: 'PAID',
+    payType: 'ONLINE',
+    free: false,
+    quantity: 2,
+    amount: 30000,
+    depositorName: '김민수',
+    account: null,
+    concert: {
+      title: '소음공장 합동공연',
+      performDate: '2026-10-12',
+      startTime: '19:00:00',
+      place: '홍대 놀이터',
+    },
+    tickets: [
+      { qrToken: 'qr-token-1', entered: false, enteredAt: null },
+      { qrToken: 'qr-token-2', entered: false, enteredAt: null },
+    ],
+    enteredCount: 0,
+    cancelDeadline: '2026-10-10T23:59:00',
+    cancelAction: 'REFUND',
+    cancelDeadlinePassed: false,
+    canceledAt: null,
+    refund: null,
+    contact: { phone: '010-1234-5678', link: 'https://open.kakao.com/o/soeum' },
     ...overrides,
   };
 }
