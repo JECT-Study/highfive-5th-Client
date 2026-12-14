@@ -18,7 +18,7 @@
 apps/mobile/   Flutter 앱. 명령은 이 폴더에서 `fvm flutter ...`
 apps/web/      React + TypeScript + Vite. 명령은 이 폴더에서 `pnpm ...`
 docs/          규칙 문서. BE API 명세는 docs/api/ 에 둔다
-.github/       PR 템플릿, CI (mobile.yml · web.yml — 앱·웹 파일이 바뀐 PR마다 아래 검증을 돌린다)
+.github/       PR 템플릿, CI (mobile.yml · web.yml — 앱·웹 파일이 바뀐 PR마다 아래 검증을 돌린다), 웹 dev 배포 (web-deploy.yml)
 ```
 
 | | 앱 (`apps/mobile`) | 웹 (`apps/web`) |
