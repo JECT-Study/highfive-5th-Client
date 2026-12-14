@@ -46,3 +46,9 @@ export function formatMeridiemTime(value: string): string {
 export function formatDateTime(value: string): string {
   return `${formatDate(value)} ${formatTime(value)}`;
 }
+
+/** `2026-10-12T18:42:00` → `10.12 18:42` (요일 없이) */
+export function formatMonthDayTime(value: string): string {
+  const { month, day } = dateParts(value);
+  return `${month}.${day} ${formatTime(value)}`;
+}

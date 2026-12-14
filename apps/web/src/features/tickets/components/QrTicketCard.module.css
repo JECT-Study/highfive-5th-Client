@@ -1,0 +1,148 @@
+/* Figma QRTicket (2188:25010): 위 14, 아래 18, 좌우 16, 간격 12, 모서리 14 */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3-5) var(--space-4) var(--space-4-5);
+  border-radius: 14px; /* Figma QRTicket 모서리 14는 토큰이 아니다 */
+  background: var(--color-background-alternative);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px; /* Figma TagBox 높이 */
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-fill-strong);
+  font: var(--text-tag1);
+  color: var(--color-label-neutral);
+}
+
+.count {
+  font: var(--text-body1-bold);
+  color: var(--color-label-normal);
+}
+
+/* 손가락으로 옆으로 밀 때 페이지가 가로로 움직이지 않게 세로 스크롤만 브라우저에 맡긴다 */
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  touch-action: pan-y;
+}
+
+.row:has(> :only-child) {
+  justify-content: center;
+}
+
+/* Figma Prev·Next: 지름 32 */
+.nav {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-8);
+  height: var(--space-8);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-xl);
+  background: var(--color-background-normal);
+  cursor: pointer;
+}
+
+.nav:disabled {
+  cursor: default;
+}
+
+/* Figma 화살표는 왼쪽 방향만 있어 다음 버튼은 뒤집어 쓴다 */
+.next img {
+  transform: scaleX(-1);
+}
+
+/* Figma QRBox: 흰 바탕, 안쪽 8, 선 2, 모서리 12, QR 140 */
+.qrBox {
+  position: relative;
+  padding: var(--space-2);
+  border: 2px solid var(--color-static-black); /* 선 두께는 토큰이 아니다 */
+  border-radius: var(--radius-lg);
+  background: var(--color-static-white);
+}
+
+.qr {
+  display: block;
+  width: 140px; /* Figma QR 140 */
+  height: 140px;
+  fill: var(--color-static-black);
+}
+
+.entered {
+  opacity: 0.2;
+}
+
+.enteredLabel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: var(--text-title2-bold);
+  color: var(--color-static-black);
+}
+
+/* Figma Pager: 현재 12 × 4, 나머지 4 × 4, 간격 4 */
+.pager {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.dot {
+  width: var(--space-1);
+  height: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-fill-emphasis);
+}
+
+.dotActive {
+  width: var(--space-3);
+  background: var(--color-label-normal);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  align-items: center;
+  text-align: center;
+}
+
+.title {
+  font: var(--text-body1-bold);
+  color: var(--color-label-normal);
+}
+
+.sub {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-disable);
+}
+
+.footer {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+  text-align: center;
+}
+
+.error {
+  font: var(--text-caption1-regular);
+  color: var(--color-status-destructive);
+  text-align: center;
+}

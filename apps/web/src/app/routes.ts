@@ -6,7 +6,7 @@ export const routes = {
   /** 신청 3단계. 단계는 `?step=1|2|3` */
   ticketApply: '/t/:slug/apply',
   ticketComplete: '/t/:slug/complete',
-  /** 내 티켓 조회 (#38). 페이지는 아직 없다 */
+  /** 내 티켓 조회 (#38) */
   myTicket: '/t/:slug/my',
   notFound: '*',
 } as const;

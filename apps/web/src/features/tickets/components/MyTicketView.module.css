@@ -1,0 +1,194 @@
+/* Figma 내 티켓: 입금대기 2222:138889, 입금완료 QR 2222:138914, 예매 기록 미확인 2222:138879 */
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) calc(var(--space-8) + var(--space-0-5));
+  padding-bottom: calc(var(--space-8) + var(--space-0-5) + env(safe-area-inset-bottom));
+}
+
+/* Figma TicketSummary: 안쪽 14, 간격 12, 포스터 52 × 68 */
+.summary {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-background-alternative);
+}
+
+.poster {
+  flex: none;
+  width: 52px; /* Figma 포스터 썸네일 52 × 68 */
+  height: 68px;
+  border-radius: var(--radius-xs);
+  background: var(--color-fill-strong);
+  object-fit: cover;
+}
+
+.summaryText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px; /* Figma Info 간격 3은 토큰이 아니다 */
+  min-width: 0;
+}
+
+.summaryTitle {
+  overflow: hidden;
+  font: var(--text-title2-bold);
+  color: var(--color-label-normal);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summarySchedule {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-normal);
+}
+
+.summaryDetail {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+}
+
+/* Figma StatusBadge (2188:24937): 높이 20, 좌우 8 */
+.badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 20px; /* Figma 배지 높이 */
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-xs);
+  font: var(--text-tag1);
+  white-space: nowrap;
+}
+
+.caution {
+  background: var(--color-status-cautionary);
+  color: var(--color-on-emphasis);
+}
+
+.strong {
+  background: var(--color-label-normal);
+  color: var(--color-on-emphasis);
+}
+
+.neutral {
+  background: var(--color-fill-strong);
+  color: var(--color-label-neutral);
+}
+
+/* Figma StateCard (2188:24961): 위아래 22, 아이콘 32, 간격 6 */
+.stateCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  align-items: center;
+  padding: 22px var(--space-5); /* Figma 위아래 22는 토큰이 아니다 */
+  border-radius: var(--radius-lg);
+  background: var(--color-background-alternative);
+  text-align: center;
+}
+
+.stateCardPlain {
+  padding-block: 40px; /* Figma 아이콘 없는 StateCard 위아래 40 */
+}
+
+.stateIcon {
+  margin-bottom: var(--space-1-5);
+}
+
+.stateTitle {
+  font: var(--text-title2-bold);
+  color: var(--color-label-normal);
+}
+
+.stateText {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+}
+
+.stateSub {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-disable);
+}
+
+/* Figma 입금 정보: 제목 위 4, 제목과 상자 간격 8 */
+.payment {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+
+.sectionTitle {
+  font: var(--text-body1-bold);
+  color: var(--color-label-normal);
+}
+
+/* Figma InfoBox: 좌우 14, 위아래 4, 행 사이 구분선 */
+.infoBox {
+  padding: var(--space-1) var(--space-3-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-background-alternative);
+}
+
+.infoBox .infoRow {
+  padding: var(--space-2-5) 0;
+}
+
+.infoBox .infoRow + .infoRow {
+  border-top: 1px solid var(--color-line-strong);
+}
+
+.infoRow {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.infoLabel {
+  flex: none;
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+}
+
+.infoValue {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.strongValue {
+  font: var(--text-body1-bold);
+  color: var(--color-label-normal);
+}
+
+.amount {
+  font: var(--text-title2-bold);
+  color: var(--color-status-destructive);
+}
+
+/* Figma TicketInfo: 위 4, 행 위아래 5 */
+.ticketInfo {
+  padding-top: var(--space-1);
+}
+
+.ticketInfo .infoRow {
+  padding: 5px 0; /* Figma 행 위아래 5는 토큰이 아니다 */
+}
+
+.toast {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-8);
+  left: var(--space-5);
+  max-width: 440px; /* 본문 480 - 좌우 20 */
+  margin: 0 auto;
+}
