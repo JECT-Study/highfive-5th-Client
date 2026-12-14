@@ -568,6 +568,55 @@ void main() {
 
       expect(_path(container), AppRoutes.home);
     });
+
+    // 꺼진 앱은 첫 화면을 만들기 전에 푸시를 받는다. 홈 위에 쌓아야 뒤로 가기가 앱을 닫지 않는다.
+    for (final (name, data, path) in [
+      ('알림 화면', <String, String>{}, AppRoutes.notifications),
+      ('대상 화면', {'targetType': 'CONCERT', 'targetId': '12'}, '/shows/12'),
+    ]) {
+      testWidgets('꺼진 앱을 연 푸시는 $name을 홈 위에 열고, 시스템 뒤로 가기로 홈에 돌아간다', (
+        tester,
+      ) async {
+        final container = await _open(
+          tester,
+          push: _FakePushService(
+            initial: PushMessage(body: '새 공지', data: data),
+          ),
+          notifications: FakeNotificationRepository(),
+        );
+        final router = container.read(routerProvider);
+        expect(_path(container), path);
+        expect(router.canPop(), isTrue);
+
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
+
+        expect(_path(container), AppRoutes.home);
+      });
+    }
+
+    testWidgets('로그인 전에 누른 푸시도 홈 위에 열어 뒤로 가기로 홈에 돌아간다', (tester) async {
+      final push = _FakePushService();
+      final container = await _open(
+        tester,
+        push: push,
+        signedIn: false,
+        notifications: FakeNotificationRepository(),
+      );
+      push.opened.add(_inquiry);
+      await tester.pumpAndSettle();
+
+      await container
+          .read(sessionProvider.notifier)
+          .signIn(const Session(accessToken: 'new-token'));
+      await tester.pumpAndSettle();
+      expect(_path(container), AppRoutes.notifications);
+
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+
+      expect(_path(container), AppRoutes.home);
+    });
   });
 
   testWidgets('홈 종 점은 안 읽은 알림이 있을 때 보이고, 모두 읽고 돌아오면 사라진다', (tester) async {
