@@ -79,6 +79,16 @@
   color: var(--color-label-neutral);
 }
 
+.danger {
+  background: var(--color-status-destructive);
+  color: var(--color-static-white);
+}
+
+.muted {
+  background: var(--color-line-strong);
+  color: var(--color-static-white);
+}
+
 /* Figma StateCard (2188:24961): 위아래 22, 아이콘 32, 간격 6 */
 .stateCard {
   display: flex;
@@ -182,6 +192,39 @@
 
 .ticketInfo .infoRow {
   padding: 5px 0; /* Figma 행 위아래 5는 토큰이 아니다 */
+}
+
+/* Figma 환불 문의·환불을 받지 못했나요?: 위 6, 제목과 설명 간격 2 */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  padding-top: var(--space-1-5);
+}
+
+/* Figma CancelBlock: 버튼과 안내 간격 10 */
+.cancel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  align-items: center;
+  padding-top: var(--space-3);
+  text-align: center;
+}
+
+.cancel > button {
+  width: 100%;
+}
+
+.cancelNotice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.cancelError {
+  font: var(--text-caption1-regular);
+  color: var(--color-status-destructive);
 }
 
 .toast {

@@ -162,3 +162,16 @@ export async function fetchMyTicket(slug: string, body: MyTicketRequest): Promis
   const res = await http.post<ApiResponse<MyTicket>>(`${ticketPagePath(slug)}/my-ticket`, body);
   return res.data;
 }
+
+/**
+ * 신청 전체를 취소하고 바뀐 티켓을 돌려준다. 입금 대기는 환불 없이, 입금 완료는 `refund: IN_PROGRESS`로 바뀐다.
+ * 오류: TICKET_001, BOOKING_006, BOOKING_007, BOOKING_022,
+ * BOOKING_008(입장했거나 이미 취소함), BOOKING_009(취소 마감 지남)
+ */
+export async function cancelMyTicket(slug: string, body: MyTicketRequest): Promise<MyTicket> {
+  const res = await http.post<ApiResponse<MyTicket>>(
+    `${ticketPagePath(slug)}/my-ticket/cancel`,
+    body,
+  );
+  return res.data;
+}

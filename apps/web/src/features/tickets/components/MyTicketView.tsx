@@ -1,15 +1,23 @@
 import type { ReactNode } from 'react';
 import { Button } from '../../../shared/ui/Button';
 import { Notice } from '../../../shared/ui/Notice';
-import { formatDate, formatShortDate, formatTime } from '../../../shared/utils/formatDate';
+import {
+  formatDate,
+  formatMonthDayTime,
+  formatShortDate,
+  formatTime,
+} from '../../../shared/utils/formatDate';
 import { formatMoney } from '../../../shared/utils/formatMoney';
 import type { MyTicket, TicketPage } from '../api/ticketsApi';
+import circleCheck from '../assets/circleCheck32.svg';
 import clock from '../assets/clock32.svg';
+import xCircle from '../assets/xCircle32.svg';
 import { useCopy } from '../hooks/useCopy';
+import { ContactCard } from './ContactCard';
 import styles from './MyTicketView.module.css';
 import { QrTicketCard } from './QrTicketCard';
 
-type BadgeTone = 'caution' | 'strong' | 'neutral';
+type BadgeTone = 'caution' | 'strong' | 'neutral' | 'danger' | 'muted';
 
 /** 상단 배지. 보라(Figma purple-200/900)는 토큰이 없어 공통 Tag `filled`와 같은 색을 쓴다 */
 function badgeOf(ticket: MyTicket): { label: string; tone: BadgeTone } {
@@ -23,7 +31,9 @@ function badgeOf(ticket: MyTicket): { label: string; tone: BadgeTone } {
     case 'ENTERED':
       return { label: '입장 완료', tone: 'neutral' };
     case 'CANCELED':
-      return { label: '신청 취소', tone: 'neutral' };
+      if (ticket.refund === 'IN_PROGRESS') return { label: '환불 처리중', tone: 'danger' };
+      if (ticket.refund === 'DONE') return { label: '환불 완료', tone: 'muted' };
+      return { label: '취소 완료', tone: 'danger' };
   }
 }
 
@@ -163,21 +173,136 @@ function TicketInfo({ ticket }: { ticket: MyTicket }) {
         >{`${ticket.enteredCount} / ${ticket.quantity}명`}</span>
       </InfoRow>
       <InfoRow label="취소 마감일">
-        <span className={styles.strongValue}>
-          {`${formatShortDate(ticket.cancelDeadline)} ${formatTime(ticket.cancelDeadline)}`}
-        </span>
+        <span className={styles.strongValue}>{deadlineText(ticket)}</span>
       </InfoRow>
     </dl>
   );
 }
 
-/** 조회한 내 티켓. 입금 대기는 입금 안내, 입금 완료·현장·입장은 1매당 QR을 보여 준다 */
+/** 취소 마감 `10.10 (토) 23:59` */
+function deadlineText(ticket: MyTicket): string {
+  return `${formatShortDate(ticket.cancelDeadline)} ${formatTime(ticket.cancelDeadline)}`;
+}
+
+/**
+ * 하단 취소 버튼. 종류는 서버의 `cancelAction`을 따른다 (REFUND 취소/환불하기, CANCEL 취소하기, NONE 숨김).
+ * 입장한 티켓은 버튼을 끄고(Figma 2222:138931), 취소 마감이 지나면 끄고 주최 측 연락처를 보여 준다 (2222:139247).
+ */
+function CancelBlock({
+  ticket,
+  pending,
+  onCancel,
+}: {
+  ticket: MyTicket;
+  pending: boolean;
+  onCancel: () => void;
+}) {
+  if (ticket.status === 'CANCELED') return null;
+  if (ticket.cancelAction === 'NONE') {
+    if (ticket.enteredCount === 0) return null;
+    return (
+      <div className={styles.cancel}>
+        <Button disabled>입장한 티켓이 있어 취소할 수 없어요</Button>
+      </div>
+    );
+  }
+  const label = ticket.cancelAction === 'REFUND' ? '취소/환불하기' : '취소하기';
+  if (ticket.cancelDeadlinePassed) {
+    return (
+      <div className={styles.cancel}>
+        <Button disabled>{label}</Button>
+        <div className={styles.cancelNotice}>
+          <p className={styles.cancelError}>
+            {`취소 마감(${formatMonthDayTime(ticket.cancelDeadline)})이 지나 앱에서 취소할 수 없어요.`}
+          </p>
+          <p className={styles.stateText}>필요하면 주최 측에 직접 문의해 주세요.</p>
+        </div>
+        <ContactCard contact={ticket.contact} />
+      </div>
+    );
+  }
+  return (
+    <div className={styles.cancel}>
+      <Button variant="weak" loading={pending} onClick={onCancel}>
+        {label}
+      </Button>
+      {ticket.status === 'PAYMENT_PENDING' && (
+        <p className={styles.stateSub}>입금 전 취소는 환불할 금액이 없어요.</p>
+      )}
+    </div>
+  );
+}
+
+/** 취소한 신청 (Figma 취소된 티켓 2222:139182·139201, 환불 완료 2222:139220) */
+function CanceledDetails({ ticket }: { ticket: MyTicket }) {
+  if (ticket.refund === 'DONE') {
+    return (
+      <>
+        <StateCard icon={circleCheck} title="환불이 완료됐어요">
+          <p className={styles.stateText}>취소된 티켓이라 QR은 더 이상 표시되지 않아요.</p>
+        </StateCard>
+        <section className={styles.payment}>
+          <h2 className={styles.sectionTitle}>환불 내역</h2>
+          <dl className={styles.infoBox}>
+            <InfoRow label="환불 금액">
+              <span className={styles.strongValue}>
+                {`${formatMoney(ticket.amount)} (${ticket.quantity}매)`}
+              </span>
+            </InfoRow>
+            {ticket.canceledAt && (
+              <InfoRow label="취소 요청">
+                <span className={styles.strongValue}>{formatMonthDayTime(ticket.canceledAt)}</span>
+              </InfoRow>
+            )}
+            <InfoRow label="환불 방법">
+              <span className={styles.strongValue}>주최 측 계좌이체</span>
+            </InfoRow>
+          </dl>
+        </section>
+        <section className={styles.section}>
+          <h2 className={styles.sectionTitle}>환불을 받지 못했나요?</h2>
+          <p className={styles.stateText}>입금 내역을 확인한 뒤 주최 측에 문의해 주세요.</p>
+        </section>
+        <ContactCard contact={ticket.contact} />
+      </>
+    );
+  }
+  return (
+    <>
+      <StateCard icon={xCircle} title="취소된 티켓이에요">
+        <p className={styles.stateText}>QR은 더 이상 사용할 수 없어요.</p>
+        {ticket.canceledAt && (
+          <p className={styles.stateText}>{`${formatMonthDayTime(ticket.canceledAt)} 취소`}</p>
+        )}
+      </StateCard>
+      {ticket.refund === 'IN_PROGRESS' && (
+        <>
+          <section className={styles.section}>
+            <h2 className={styles.sectionTitle}>환불 문의</h2>
+            <p className={styles.stateText}>
+              환불은 주최 측이 직접 송금해요. 시간이 걸릴 수 있어요.
+            </p>
+          </section>
+          <ContactCard contact={ticket.contact} />
+        </>
+      )}
+    </>
+  );
+}
+
+/** 조회한 내 티켓. 입금 대기는 입금 안내, 입금 완료·현장·입장은 1매당 QR, 취소는 취소·환불 상태를 보여 준다 */
 export function MyTicketView({
   ticket,
   posterImageUrl,
+  cancelling,
+  onCancel,
 }: {
   ticket: MyTicket;
   posterImageUrl: string | null;
+  /** 취소 요청 중 */
+  cancelling: boolean;
+  /** 취소 확인 팝업을 연다 */
+  onCancel: () => void;
 }) {
   const { concert } = ticket;
   return (
@@ -190,22 +315,14 @@ export function MyTicketView({
         badge={badgeOf(ticket)}
       />
       {ticket.status === 'PAYMENT_PENDING' && <PendingPayment ticket={ticket} />}
-      {/* 취소 화면은 취소 기능과 함께 만든다. 지금은 취소된 신청을 조회했을 때 상태만 알린다 */}
-      {ticket.status === 'CANCELED' && (
-        <StateCard title="취소된 신청이에요">
-          {ticket.refund && (
-            <p className={styles.stateText}>
-              {ticket.refund === 'DONE' ? '환불이 완료됐어요.' : '환불은 주최 측에서 진행해요.'}
-            </p>
-          )}
-        </StateCard>
-      )}
+      {ticket.status === 'CANCELED' && <CanceledDetails ticket={ticket} />}
       {ticket.tickets.length > 0 && ticket.status !== 'CANCELED' && (
         <>
           <QrTicketCard tickets={ticket.tickets} concertTitle={concert.title} />
           <TicketInfo ticket={ticket} />
         </>
       )}
+      <CancelBlock ticket={ticket} pending={cancelling} onCancel={onCancel} />
     </div>
   );
 }

@@ -198,4 +198,137 @@ describe('MyTicketPage', () => {
     expect(pinInput().value).toBe('');
     expect((submitButton() as HTMLButtonElement).disabled).toBe(true);
   });
+
+  describe('취소', () => {
+    async function openTicket(ticket: ticketsApi.MyTicket) {
+      const fetchMyTicket = vi.spyOn(ticketsApi, 'fetchMyTicket').mockResolvedValue(ticket);
+      renderMyTicket();
+      await fillForm();
+      fireEvent.click(submitButton());
+      return fetchMyTicket;
+    }
+
+    it('입금 완료 티켓을 취소하면 같은 번호·비밀번호로 취소하고 환불 문의 연락처를 보여 준다', async () => {
+      const cancelMyTicket = vi.spyOn(ticketsApi, 'cancelMyTicket').mockResolvedValue(
+        myTicketFixture({
+          status: 'CANCELED',
+          tickets: [],
+          cancelAction: 'NONE',
+          canceledAt: '2026-10-05T14:20:00',
+          refund: 'IN_PROGRESS',
+        }),
+      );
+      await openTicket(myTicketFixture());
+
+      fireEvent.click(await screen.findByRole('button', { name: '취소/환불하기' }));
+      expect(screen.getByRole('dialog', { name: '정말 취소하시겠습니까?' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+      expect(await screen.findByRole('dialog', { name: '티켓이 취소되었어요' })).toBeTruthy();
+      expect(cancelMyTicket).toHaveBeenCalledWith('8Kq2Zp', {
+        phone: '010-1234-5678',
+        password: '1234',
+      });
+      expect(screen.getAllByRole('region', { name: '주최 측 연락처' }).length).toBeGreaterThan(0);
+
+      fireEvent.click(screen.getByRole('button', { name: '확인' }));
+      expect(screen.getByText('취소된 티켓이에요')).toBeTruthy();
+      expect(screen.getByText('환불 처리중')).toBeTruthy();
+      expect(screen.getByText('10.05 14:20 취소')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: '취소/환불하기' })).toBeNull();
+    });
+
+    it('입금 대기 취소는 환불할 금액이 없다고 알린다', async () => {
+      vi.spyOn(ticketsApi, 'cancelMyTicket').mockResolvedValue(
+        myTicketFixture({ status: 'CANCELED', tickets: [], cancelAction: 'NONE', refund: null }),
+      );
+      await openTicket(
+        myTicketFixture({ status: 'PAYMENT_PENDING', tickets: [], cancelAction: 'CANCEL' }),
+      );
+
+      fireEvent.click(await screen.findByRole('button', { name: '취소하기' }));
+      fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+      expect(await screen.findByRole('dialog', { name: '신청이 취소되었어요' })).toBeTruthy();
+      expect(screen.getByText('환불할 금액이 없어요.')).toBeTruthy();
+    });
+
+    it('확인 팝업에서 아니요를 누르면 취소하지 않는다', async () => {
+      const cancelMyTicket = vi.spyOn(ticketsApi, 'cancelMyTicket');
+      await openTicket(myTicketFixture());
+
+      fireEvent.click(await screen.findByRole('button', { name: '취소/환불하기' }));
+      fireEvent.click(screen.getByRole('button', { name: '아니요' }));
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(cancelMyTicket).not.toHaveBeenCalled();
+    });
+
+    it('취소 마감이 지나면 버튼을 끄고 주최 측 연락처를 보여 준다', async () => {
+      await openTicket(myTicketFixture({ cancelDeadlinePassed: true }));
+
+      const button = (await screen.findByRole('button', {
+        name: '취소/환불하기',
+      })) as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      expect(screen.getByText(/10\.10 23:59/)).toBeTruthy();
+      expect(screen.getByRole('region', { name: '주최 측 연락처' })).toBeTruthy();
+    });
+
+    it('입장한 티켓이 있으면 취소할 수 없다고 보여 준다', async () => {
+      await openTicket(
+        myTicketFixture({
+          tickets: [
+            { qrToken: 'qr-token-1', entered: true, enteredAt: '2026-10-12T18:42:00' },
+            { qrToken: 'qr-token-2', entered: false, enteredAt: null },
+          ],
+          enteredCount: 1,
+          cancelAction: 'NONE',
+        }),
+      );
+
+      const button = (await screen.findByRole('button', {
+        name: '입장한 티켓이 있어 취소할 수 없어요',
+      })) as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+    });
+
+    it('다른 기기에서 먼저 바뀌어 취소할 수 없으면 같은 취소를 다시 보내지 않고 티켓을 다시 읽는다', async () => {
+      const cancelMyTicket = vi
+        .spyOn(ticketsApi, 'cancelMyTicket')
+        .mockRejectedValue(new HttpError(409, { code: 'BOOKING_008' }));
+      const fetchMyTicket = await openTicket(myTicketFixture());
+      await screen.findByText('티켓 1 / 2');
+      fetchMyTicket.mockClear();
+      fetchMyTicket.mockResolvedValue(
+        myTicketFixture({ status: 'ENTERED', enteredCount: 2, cancelAction: 'NONE' }),
+      );
+
+      fireEvent.click(await screen.findByRole('button', { name: '취소/환불하기' }));
+      fireEvent.click(screen.getByRole('button', { name: '취소' }));
+      expect(await screen.findByRole('dialog', { name: '취소할 수 없어요' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: '확인' }));
+
+      expect(await screen.findByText('입장 완료')).toBeTruthy();
+      expect(cancelMyTicket).toHaveBeenCalledTimes(1);
+      expect(fetchMyTicket).toHaveBeenCalledTimes(1);
+    });
+
+    it('환불이 끝난 신청은 환불 내역과 문의처를 보여 준다', async () => {
+      await openTicket(
+        myTicketFixture({
+          status: 'CANCELED',
+          tickets: [],
+          cancelAction: 'NONE',
+          canceledAt: '2026-10-05T14:20:00',
+          refund: 'DONE',
+        }),
+      );
+
+      expect(await screen.findByText('환불이 완료됐어요')).toBeTruthy();
+      expect(screen.getByText('30,000원 (2매)')).toBeTruthy();
+      expect(screen.getByText('10.05 14:20')).toBeTruthy();
+      expect(screen.getByRole('region', { name: '주최 측 연락처' })).toBeTruthy();
+    });
+  });
 });

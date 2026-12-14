@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { HttpError } from '../../../shared/api/http';
-import { fetchMyTicket, type MyTicket, type MyTicketRequest } from '../api/ticketsApi';
+import {
+  cancelMyTicket,
+  fetchMyTicket,
+  type MyTicket,
+  type MyTicketRequest,
+} from '../api/ticketsApi';
 
-/** 화면이 안내를 고르는 조회 실패 종류 */
+/** 화면이 안내를 고르는 조회·취소 실패 종류 */
 export type MyTicketFailure =
   /** BOOKING_006: 이 번호로 신청한 기록이 없음 */
   | 'noRecord'
@@ -12,6 +17,10 @@ export type MyTicketFailure =
   | 'locked'
   /** TICKET_001: 페이지 없음 */
   | 'notFound'
+  /** BOOKING_008: 이미 입장했거나 취소함 (다른 기기에서 먼저 바뀜) */
+  | 'notCancelable'
+  /** BOOKING_009: 취소 마감 지남 */
+  | 'deadlinePassed'
   /** COMMON_004 등 입력 오류 */
   | 'invalid'
   /** 응답을 받지 못함 */
@@ -25,13 +34,16 @@ const failureByCode: Record<string, MyTicketFailure> = {
   BOOKING_007: 'mismatch',
   BOOKING_022: 'locked',
   TICKET_001: 'notFound',
+  BOOKING_008: 'notCancelable',
+  BOOKING_009: 'deadlinePassed',
 };
 
 /**
- * 내 티켓 조회 명령. 요청 중에는 다시 보내지 않고(`null`), 화면을 떠난 뒤 도착한 응답도 `null`로 버린다.
- * 번호·비밀번호는 요청 본문으로만 보내고 저장하지 않는다.
+ * 내 티켓 조회·취소 명령. 둘 중 하나라도 요청 중이면 다시 보내지 않고(`null`),
+ * 화면을 떠난 뒤 도착한 응답도 `null`로 버린다. 번호·비밀번호는 요청 본문으로만 보내고 저장하지 않는다.
+ * 취소가 됐는지 알 수 없으면(네트워크) 같은 취소를 다시 보내지 않고 화면이 조회로 실제 상태를 확인한다.
  */
-export function useMyTicketLookup(slug: string) {
+export function useMyTicket(slug: string) {
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
   const mounted = useRef(true);
@@ -43,14 +55,17 @@ export function useMyTicketLookup(slug: string) {
     };
   }, []);
 
-  const lookup = useCallback(
-    async (request: MyTicketRequest): Promise<MyTicketOutcome | null> => {
+  const send = useCallback(
+    async (
+      call: typeof fetchMyTicket,
+      request: MyTicketRequest,
+    ): Promise<MyTicketOutcome | null> => {
       if (inFlight.current) return null;
       inFlight.current = true;
       setPending(true);
       let outcome: MyTicketOutcome;
       try {
-        outcome = { ok: true, ticket: await fetchMyTicket(slug, request) };
+        outcome = { ok: true, ticket: await call(slug, request) };
       } catch (error) {
         const failure =
           error instanceof HttpError ? (failureByCode[error.code ?? ''] ?? 'invalid') : 'network';
@@ -64,5 +79,8 @@ export function useMyTicketLookup(slug: string) {
     [slug],
   );
 
-  return { lookup, pending };
+  const lookup = useCallback((request: MyTicketRequest) => send(fetchMyTicket, request), [send]);
+  const cancel = useCallback((request: MyTicketRequest) => send(cancelMyTicket, request), [send]);
+
+  return { lookup, cancel, pending };
 }

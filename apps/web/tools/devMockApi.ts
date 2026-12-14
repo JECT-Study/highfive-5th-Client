@@ -11,10 +11,12 @@ import type { Plugin } from 'vite';
 // 신청할 때 연락처를 010-0000-0000 으로 쓰면 "이미 신청한 번호"(BOOKING_003) 오류를 돌려준다.
 // 내 티켓 조회(/t/dev-mock/my)는 비밀번호로 상태를 고른다. 번호가 010-0000-0000이면 예매 기록 없음.
 //   1111 입금 대기 · 2222 입금 완료 · 3333 1명 입장 · 4444 모두 입장 · 5555 현장 결제
+//   6666 입금 완료·취소 마감 지남 · 7777 취소·환불 처리 중 · 8888 취소·환불 완료
 //   0000 번호·비밀번호 불일치(BOOKING_007) · 9999 5번 틀려 잠김(BOOKING_022)
+// 취소(/my-ticket/cancel)는 저장하지 않고 고른 상태를 취소한 결과만 돌려준다. 다시 조회하면 처음 상태로 보인다.
 
 const pathPattern =
-  /^\/api\/v1\/public\/ticket-pages\/(dev-mock(?:-[a-z]+)?)(\/bookings|\/my-ticket)?$/;
+  /^\/api\/v1\/public\/ticket-pages\/(dev-mock(?:-[a-z]+)?)(\/bookings|\/my-ticket(?:\/cancel)?)?$/;
 
 function ticketPage(slug: string) {
   const variant = slug.replace(/^dev-mock-?/, '');
@@ -111,7 +113,7 @@ const myTicketErrors: Record<string, { status: number; code: string }> = {
   '9999': { status: 429, code: 'BOOKING_022' },
 };
 
-function myTicket(slug: string, password: string) {
+function baseTicket(slug: string, password: string) {
   const page = ticketPage(slug);
   const quantity = 2;
   const pending = password === '1111';
@@ -150,11 +152,32 @@ function myTicket(slug: string, password: string) {
     enteredCount: entered,
     cancelDeadline: page.cancelDeadline,
     cancelAction: entered > 0 ? 'NONE' : pending || page.free ? 'CANCEL' : 'REFUND',
-    cancelDeadlinePassed: false,
-    canceledAt: null,
-    refund: null,
+    cancelDeadlinePassed: password === '6666',
+    canceledAt: null as string | null,
+    refund: null as Refund,
     contact: page.contact,
   };
+}
+
+type Refund = 'IN_PROGRESS' | 'DONE' | null;
+
+/** 취소 결과. 입금 완료(유료 온라인)만 환불이 필요하다 */
+function canceled(ticket: ReturnType<typeof baseTicket>, refund?: Refund) {
+  return {
+    ...ticket,
+    status: 'CANCELED',
+    account: null,
+    tickets: [],
+    cancelAction: 'NONE',
+    canceledAt: '2026-10-05T14:20:00',
+    refund: refund ?? (ticket.status === 'PAID' && !ticket.free ? 'IN_PROGRESS' : null),
+  };
+}
+
+/** 7777·8888은 이미 취소한 신청을 준다 (서버는 진행 중인 신청이 없으면 최근 취소 건을 준다) */
+function myTicket(slug: string, password: string) {
+  const refund: Refund = password === '7777' ? 'IN_PROGRESS' : password === '8888' ? 'DONE' : null;
+  return refund ? canceled(baseTicket(slug, '2222'), refund) : baseTicket(slug, password);
 }
 
 function send(res: ServerResponse, status: number, body: unknown) {
@@ -178,17 +201,26 @@ export function devMockApi(): Plugin {
         const match = pathPattern.exec(req.url ?? '');
         if (!match) return next();
         const [, slug, sub] = match;
-        if (sub === '/my-ticket' && req.method === 'POST') {
+        if (sub?.startsWith('/my-ticket') && req.method === 'POST') {
+          const cancel = sub === '/my-ticket/cancel';
           readJson<MyTicketBody>(req).then(
             (body) => {
               const error = myTicketErrors[body.password];
+              const ticket = myTicket(slug, body.password);
               setTimeout(() => {
                 if (body.phone.replace(/\D/g, '') === '01000000000') {
                   send(res, 404, { status: 404, code: 'BOOKING_006', message: '예매 기록 없음' });
                 } else if (error) {
                   send(res, error.status, { status: error.status, code: error.code });
+                } else if (cancel && (ticket.enteredCount > 0 || ticket.status === 'CANCELED')) {
+                  send(res, 409, { status: 409, code: 'BOOKING_008' });
+                } else if (cancel && ticket.cancelDeadlinePassed) {
+                  send(res, 409, { status: 409, code: 'BOOKING_009' });
                 } else {
-                  send(res, 200, { status: 200, data: myTicket(slug, body.password) });
+                  send(res, 200, {
+                    status: 200,
+                    data: cancel && ticket.status !== 'CANCELED' ? canceled(ticket) : ticket,
+                  });
                 }
               }, 400);
             },

@@ -56,3 +56,24 @@
 .bottom > * {
   width: 100%;
 }
+
+/* Figma 취소 확인 팝업 InfoBox: 안쪽 14, 간격 6 */
+.cancelSummary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-3-5);
+  border-radius: var(--radius-md);
+  background: var(--color-background-alternative);
+  text-align: left;
+}
+
+.cancelSummaryTitle {
+  font: var(--text-body1-semibold);
+  color: var(--color-label-normal);
+}
+
+.cancelSummaryText {
+  font: var(--text-body1-medium);
+  color: var(--color-label-normal);
+}
