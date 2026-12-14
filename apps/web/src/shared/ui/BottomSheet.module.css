@@ -1,0 +1,43 @@
+/* Figma `BottomSheet` (티켓취소-취소완료 2222:139134): 위 모서리 20, 손잡이 36 × 4, 내용 위 12·좌우 20·아래 8 */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--color-material-dimmer);
+}
+
+.sheet {
+  width: 100%;
+  max-width: 480px; /* 레이아웃 폭은 토큰이 아니다 (web-architecture.md 4절) */
+  max-height: 90dvh;
+  overflow-y: auto;
+  border-radius: var(--radius-xxl) var(--radius-xxl) 0 0;
+  background: var(--color-background-normal);
+}
+
+.handle {
+  width: 36px; /* Figma 손잡이 36 × 4 */
+  height: var(--space-1);
+  margin: var(--space-2-5) auto;
+  border-radius: var(--radius-full);
+  background: var(--color-fill-emphasis);
+}
+
+/* 아래는 홈 인디케이터 34를 비운다 */
+.content {
+  padding: var(--space-3) var(--space-5) calc(var(--space-2) + var(--space-8) + var(--space-0-5));
+  padding-bottom: calc(
+    var(--space-2) + var(--space-8) + var(--space-0-5) + env(safe-area-inset-bottom)
+  );
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
