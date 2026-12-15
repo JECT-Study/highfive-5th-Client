@@ -12,12 +12,14 @@ import '../../../../shared/widgets/show/show_progress_card.dart';
 import '../../models/concert_access.dart';
 import '../../models/concert_detail.dart';
 import '../../models/concert_status.dart';
+import '../../models/concert_venue.dart';
 import '../../models/recruitment_status.dart';
 import '../providers/concert_participants_providers.dart';
+import 'concert_delete_button.dart';
 import 'concert_participants_preview.dart';
 import 'concert_recruitment_overview.dart';
 import 'concert_section.dart';
-import 'concert_delete_button.dart';
+import 'concert_venue_map.dart';
 
 /// 합동공연 페이지의 정보 탭 (Figma `정보탭_*`, 2217:122814·2217:123232).
 /// 모집 요약·공연 정보·참여 밴드를 보인다. 순서 변경·셋리스트는 라인업 기능이 다룬다.
@@ -25,6 +27,7 @@ class ConcertInfoTab extends StatelessWidget {
   const ConcertInfoTab({
     super.key,
     required this.detail,
+    this.nativeAppKey,
     this.onBandTap,
     this.onViewLineup,
     this.teamDurationBuilder,
@@ -35,6 +38,7 @@ class ConcertInfoTab extends StatelessWidget {
   });
 
   final ConcertDetail detail;
+  final String? nativeAppKey;
   final ValueChanged<int>? onBandTap;
 
   /// 정보 탭에서 선택한 팀의 전체 셋리스트 길이를 읽는다.
@@ -57,11 +61,16 @@ class ConcertInfoTab extends StatelessWidget {
   // Figma: 정보 줄의 이름 칸 40 + 간격 12. 주소도 오른쪽 값과 같은 곳에서 시작한다.
   static const _valueInset = 40.0 + AppSpacing.x3;
 
+  // Figma 2217:123259에서 지정한 공연장 지도 미리보기 높이.
+  static const _venueMapHeight = 120.0;
+
   @override
   Widget build(BuildContext context) {
     final date = formatLocalDate(detail.performDate);
     final time = _timeRange(detail.startTime, detail.endTime);
     final place = detail.place;
+    final coordinates = detail.coordinates;
+    final mapKey = nativeAppKey;
     final ended = detail.status == ConcertStatus.ended;
     final canManage = ConcertAccess(detail).canManage;
     final onStartRecruitPost = this.onStartRecruitPost;
@@ -121,21 +130,54 @@ class ConcertInfoTab extends StatelessWidget {
                 value: time ?? _undecided,
                 pending: time == null,
               ),
-              ShowHeaderInfoRow(
-                label: '장소',
-                value: place ?? _undecided,
-                pending: place == null,
-              ),
-              if (detail.address case final address?)
-                Padding(
-                  padding: const EdgeInsets.only(left: _valueInset),
-                  child: Text(
-                    address,
-                    style: context.textStyles.caption1Regular.copyWith(
-                      color: context.colors.labelAlternative,
-                    ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: AppSpacing.x1,
+                children: [
+                  ShowHeaderInfoRow(
+                    label: '장소',
+                    value: place ?? _undecided,
+                    pending: place == null,
                   ),
-                ),
+                  if (detail.address case final address?
+                      when address.trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(left: _valueInset),
+                      child: Text(
+                        address,
+                        style: context.textStyles.caption1Medium.copyWith(
+                          color: context.colors.labelNeutral,
+                        ),
+                      ),
+                    ),
+                  if (coordinates != null && place != null && mapKey != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: _valueInset),
+                      // Figma 2217:123259 — 주소와 정렬한 지도 미리보기.
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        child: ColoredBox(
+                          color: context.colors.raisedSurface,
+                          child: SizedBox(
+                            height: _venueMapHeight,
+                            child: Semantics(
+                              label: '$place 위치 지도',
+                              child: ConcertVenueMap(
+                                nativeAppKey: mapKey,
+                                venue: ConcertVenue(
+                                  name: place,
+                                  address: detail.address ?? '',
+                                  latitude: coordinates.latitude,
+                                  longitude: coordinates.longitude,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
               if (detail.rentalFee case final fee?) ...[
                 ShowHeaderInfoRow(label: '대관비', value: _won(fee)),
                 if (detail.recruitTeamCount >= 0)

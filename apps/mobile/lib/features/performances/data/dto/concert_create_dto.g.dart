@@ -17,6 +17,9 @@ Map<String, dynamic> _$ConcertCreateRequestDtoToJson(
   'performDate': instance.performDate,
   'place': ?instance.place,
   'address': ?instance.address,
+  'region': ?instance.region,
+  'latitude': ?instance.latitude,
+  'longitude': ?instance.longitude,
   'rentalFee': instance.rentalFee,
   'posterImageUrl': ?instance.posterImageUrl,
 };

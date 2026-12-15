@@ -186,12 +186,13 @@ void main() {
     });
   });
 
-  test('위치 확인에서 확정한 상세 주소를 기본 주소와 합쳐 보내고 좌표는 생략한다', () async {
+  test('위치 확인에서 확정한 주소·지역과 위경도를 함께 보낸다', () async {
     const venue = ConcertVenue(
       name: ' 롤링홀 ',
       address: ' 서울 마포구 어울마당로 35 ',
       latitude: 37.5484,
       longitude: 126.9201,
+      region: 'SEOUL',
     );
     final service = _FakeService();
     await _remote(service)
@@ -207,7 +208,36 @@ void main() {
       'rentalFee': null,
       'place': '롤링홀',
       'address': '서울 마포구 어울마당로 35 지하 1층',
+      'region': 'SEOUL',
+      'latitude': 37.5484,
+      'longitude': 126.9201,
     });
+  });
+
+  test('한쪽 좌표가 없거나 범위를 벗어나면 두 좌표 모두 보내지 않는다', () async {
+    for (final (lat, lng) in <(double?, double?)>[
+      (37, null),
+      (null, 127),
+      (91, 126),
+      (37, -181),
+      (double.nan, 126),
+    ]) {
+      final service = _FakeService();
+      await _remote(service).create(
+        _band,
+        _draft(
+          venue: ConcertVenue(
+            name: '공연장',
+            address: '',
+            latitude: lat,
+            longitude: lng,
+          ),
+        ),
+      );
+      final body = service.request!.toJson();
+      expect(body.keys, isNot(contains('latitude')));
+      expect(body.keys, isNot(contains('longitude')));
+    }
   });
 
   test('장소명만 있는 결과는 빈 주소를 보내지 않는다', () async {

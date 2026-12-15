@@ -2,12 +2,13 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'concert_detail.dart';
 import 'concert_genre.dart';
+import 'concert_venue.dart';
 
 part 'concert_update.freezed.dart';
 
 /// `PUT /api/v1/concerts/{concertId}`로 보내는 전체 교체 값.
 ///
-/// 전체 교체 시 누락된 값은 미정(null)이 된다. 지역과 교체하지 않은 포스터는 상세 값을 보존한다.
+/// 전체 교체 시 누락된 값은 미정(null)이 된다. 변경하지 않은 장소 정보와 포스터는 상세 값을 보존한다.
 /// [version]은 수정 화면을 열 때 받은 상세의 값이다.
 /// 날짜·시간은 상세와 같은 시간대 없는 문자열(`2026-12-20`, `19:00:00`)이다.
 @freezed
@@ -25,6 +26,7 @@ abstract class ConcertUpdate with _$ConcertUpdate {
     required String? place,
     required String? address,
     required String? region,
+    VenueCoordinates? coordinates,
     required int? rentalFee,
     required String? posterImageUrl,
     required int version,
@@ -42,6 +44,7 @@ abstract class ConcertUpdate with _$ConcertUpdate {
     place: detail.place,
     address: detail.address,
     region: detail.region,
+    coordinates: detail.coordinates,
     rentalFee: detail.rentalFee,
     posterImageUrl: detail.posterImageUrl,
     version: detail.version,
@@ -64,6 +67,7 @@ abstract class ConcertUpdate with _$ConcertUpdate {
       place == other.place &&
       address == other.address &&
       region == other.region &&
+      sameVenueCoordinates(coordinates, other.coordinates) &&
       rentalFee == other.rentalFee &&
       posterImageUrl == other.posterImageUrl;
 }

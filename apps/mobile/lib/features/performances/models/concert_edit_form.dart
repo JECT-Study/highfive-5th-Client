@@ -4,6 +4,7 @@ import '../../bands/models/band_rules.dart' show isValidCustomName;
 import 'concert_detail.dart';
 import 'concert_genre.dart';
 import 'concert_update.dart';
+import 'concert_venue.dart';
 import 'recruitment_status.dart';
 
 /// 수정 화면의 입력칸. 오류를 어느 칸 아래에 보일지 정한다.
@@ -113,6 +114,43 @@ class ConcertEditForm {
   bool placeUndecided;
   String place;
   String address;
+  ConcertVenue? _selection;
+
+  void selectVenue(ConcertVenue venue) {
+    _selection = venue;
+    placeUndecided = false;
+    place = venue.name;
+    address = venue.address;
+  }
+
+  // 수동 입력으로 장소가 달라지면 이전 위치를 재사용하지 않는다.
+  bool get _matchesSource =>
+      place.trim() == (source.place?.trim() ?? '') &&
+      address.trim() == (source.address?.trim() ?? '');
+
+  ConcertVenue? get _matchingSelection {
+    final venue = _selection;
+    return venue != null &&
+            place.trim() == venue.name.trim() &&
+            address.trim() == venue.address.trim()
+        ? venue
+        : null;
+  }
+
+  VenueCoordinates? get _coordinates {
+    if (placeUndecided || place.trim().isEmpty) return null;
+    final selected = _matchingSelection;
+    if (selected != null) return selected.coordinates;
+    return _matchesSource ? source.coordinates : null;
+  }
+
+  String? get _region {
+    if (placeUndecided && _placeChanged) return null;
+    return _matchingSelection?.region ??
+        (address.trim() == (source.address?.trim() ?? '')
+            ? source.region
+            : null);
+  }
 
   bool rentalFeeUndecided;
 
@@ -152,6 +190,8 @@ class ConcertEditForm {
       _timeChanged ||
       _placeChanged ||
       _addressChanged ||
+      !sameVenueCoordinates(_coordinates, source.coordinates) ||
+      _region != source.region ||
       _rentalFeeChanged ||
       _recruitTeamCountChanged;
 
@@ -244,6 +284,8 @@ class ConcertEditForm {
       address: _addressChanged
           ? (placeUndecided || address.trim().isEmpty ? null : address.trim())
           : original.address,
+      coordinates: _coordinates,
+      region: _region,
       rentalFee: _rentalFeeChanged
           ? (rentalFeeUndecided ? null : int.parse(rentalFee))
           : original.rentalFee,
@@ -264,7 +306,11 @@ class ConcertEditForm {
       if (!sameConcertTime(after.startTime, before.startTime) ||
           !sameConcertTime(after.endTime, before.endTime))
         ConcertEditField.time,
-      if (after.place != before.place) ConcertEditField.place,
+      if (after.place != before.place ||
+          (after.address == before.address &&
+              (!sameVenueCoordinates(after.coordinates, before.coordinates) ||
+                  after.region != before.region)))
+        ConcertEditField.place,
       if (after.address != before.address) ConcertEditField.address,
       if (after.rentalFee != before.rentalFee) ConcertEditField.rentalFee,
       if (after.recruitTeamCount != before.recruitTeamCount)

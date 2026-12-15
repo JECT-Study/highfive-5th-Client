@@ -207,7 +207,12 @@ Future<void> _saveTitle(
 void main() {
   testWidgets('장소 검색을 취소하면 기존 값이 유지되고 선택하면 이름과 전체 주소가 함께 바뀐다', (tester) async {
     ConcertVenue? result;
-    await _open(tester, searchVenue: () async => result);
+    final repository = FakeConcertEditRepository();
+    await _open(
+      tester,
+      repository: repository,
+      searchVenue: () async => result,
+    );
     final search = find.byKey(const ValueKey('concertEdit_venueSearch'));
     final originalName = _text(tester, 'place').controller!.text;
     final originalAddress = _text(tester, 'address').controller!.text;
@@ -216,12 +221,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(_text(tester, 'place').controller!.text, originalName);
     expect(_text(tester, 'address').controller!.text, originalAddress);
-    result = const ConcertVenue(name: '선택한 공연장', address: '테스트로 7 2층');
+    result = const ConcertVenue(
+      name: '선택한 공연장',
+      address: '테스트로 7 2층',
+      latitude: 35.11,
+      longitude: 129.03,
+      region: 'BUSAN',
+    );
     await tester.tap(search);
     await tester.pumpAndSettle();
     expect(_text(tester, 'place').controller!.text, result.name);
     expect(_text(tester, 'address').controller!.text, result.address);
     expect(_save(tester).onPressed, isNotNull);
+    await tester.tap(find.byKey(const ValueKey('concertEdit_save')));
+    await tester.pumpAndSettle();
+    await tester.tap(_popupButtons().last);
+    await tester.pumpAndSettle();
+    final saved = await repository.fetchDetail(12);
+    expect(saved.coordinates, result.coordinates);
+    expect(saved.region, result.region);
   });
 
   testWidgets('포스터만 교체해도 나가기 확인을 거치며 저장을 확정한 뒤 새 URL을 보낸다', (tester) async {

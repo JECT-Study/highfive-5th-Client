@@ -4,7 +4,7 @@ part 'concert_create_dto.g.dart';
 
 /// `POST /api/v1/concerts` 요청 본문 (docs/api/concert-create.md, Swagger `ConcertCreateRequest`).
 ///
-/// 선택한 장소명과 주소만 보낸다. 장소가 미정이면 두 필드를 생략한다.
+/// 장소가 미정이면 위치 필드를 생략한다. 좌표는 쌍으로 보낸다.
 @JsonSerializable(createFactory: false)
 class ConcertCreateRequestDto {
   const ConcertCreateRequestDto({
@@ -16,6 +16,9 @@ class ConcertCreateRequestDto {
     required this.performDate,
     this.place,
     this.address,
+    this.region,
+    this.latitude,
+    this.longitude,
     required this.rentalFee,
     this.posterImageUrl,
   });
@@ -41,6 +44,15 @@ class ConcertCreateRequestDto {
 
   @JsonKey(includeIfNull: false)
   final String? address;
+
+  @JsonKey(includeIfNull: false)
+  final String? region;
+
+  @JsonKey(includeIfNull: false)
+  final double? latitude;
+
+  @JsonKey(includeIfNull: false)
+  final double? longitude;
 
   /// 전체 대관비(원). 미정이면 null을 보낸다.
   final int? rentalFee;

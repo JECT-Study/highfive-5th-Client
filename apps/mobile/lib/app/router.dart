@@ -70,6 +70,7 @@ import '../features/performances/presentation/views/concert_venue_map_preview.da
 import '../features/performances/presentation/views/concert_venue_confirmation_view.dart';
 import '../features/performances/presentation/views/concert_venue_search_view.dart';
 import '../features/performances/presentation/views/my_concerts_section.dart';
+import '../features/recruitments/presentation/providers/recruit_post_providers.dart';
 import '../features/recruitments/presentation/views/recruit_post_create_view.dart';
 import '../features/recruitments/presentation/views/recruit_post_edit_view.dart';
 import '../features/recruitments/presentation/views/recruit_search_view.dart';
@@ -234,6 +235,7 @@ final _ticketPreviewBandsLoaderProvider = Provider.autoDispose
 /// 정보 수정은 수정 화면(`AppRoutes.showEdit`)이 같은 라우트 표에 있을 때만 그 화면으로 push한다.
 /// 스택에 이전 화면이 없으면(`go`로 바로 연 경우 등) 상단 버튼과 시스템 뒤로 가기 모두 홈으로 간다.
 GoRoute concertShowRoute({
+  String? nativeAppKey,
   bool usesConcertMock = false,
   bool usesChatFake = false,
 }) => GoRoute(
@@ -260,6 +262,7 @@ GoRoute concertShowRoute({
       onBackButtonPressed: back,
       child: ConcertDetailView(
         concertId: concertId,
+        nativeAppKey: nativeAppKey,
         initialTab: state.extra == ConcertPageTab.tickets.name && !isMockConcert
             ? ConcertPageTab.tickets
             : ConcertPageTab.info,
@@ -896,6 +899,17 @@ void _finishConcertCreation(BuildContext context, int id) {
   }
 }
 
+Future<Map<String, String>> _venueRegionNames(Ref ref) async {
+  try {
+    final regions = await ref
+        .read(recruitPostListRepositoryProvider)
+        .fetchRegions();
+    return {for (final region in regions) region.code: region.name};
+  } on Exception {
+    return const {};
+  }
+}
+
 /// 세션 상태는 `ref.listen`으로 구독해 `refreshListenable`에 연결한다.
 /// `ref.watch`로 GoRouter를 다시 만들면 내비게이션 스택이 초기화되므로 쓰지 않는다.
 final routerProvider = Provider<GoRouter>(
@@ -907,10 +921,16 @@ final routerProvider = Provider<GoRouter>(
           path: AppRoutes.venueSearchSegment,
           builder: (context, state) => ConcertVenueSearchView(
             javascriptAppKey: env.kakaoMapJavascriptKey,
-            onConfirmVenue: (venue) => context.push<ConcertVenue>(
-              AppRoutes.venueConfirmOf(searchPath(state)),
-              extra: venue,
-            ),
+            onConfirmVenue: (venue) async {
+              // 위치 확인 중 기존 지역 목록을 미리 읽는다. 목록 오류로 장소 선택을 막지 않는다.
+              final regions = _venueRegionNames(ref);
+              final selected = await context.push<ConcertVenue>(
+                AppRoutes.venueConfirmOf(searchPath(state)),
+                extra: venue,
+              );
+              if (selected == null) return null;
+              return selected.withRegionFrom(await regions);
+            },
           ),
           routes: [
             GoRoute(
@@ -1671,6 +1691,7 @@ final routerProvider = Provider<GoRouter>(
         ),
         concertEntryRoute(usesConcertMock: env.usesConcertMock),
         concertShowRoute(
+          nativeAppKey: env.kakaoNativeAppKey,
           usesConcertMock: env.usesConcertMock,
           usesChatFake: env.isDev && env.chatFakeEnabled,
         ),
@@ -1712,6 +1733,7 @@ final routerProvider = Provider<GoRouter>(
     myConcertsRepositoryProvider,
     myConcertsViewModelProvider,
     concertCreationRepositoryProvider,
+    recruitPostListRepositoryProvider,
     notificationPermissionViewModelProvider,
   ],
 );
