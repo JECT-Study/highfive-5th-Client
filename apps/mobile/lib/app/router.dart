@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../features/account/presentation/views/withdrawal_row.dart';
 import '../features/auth/models/next_step.dart';
 import '../features/auth/models/session.dart';
+import '../features/auth/presentation/providers/profile_providers.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
 import '../features/auth/presentation/views/login_view.dart';
 import '../features/auth/presentation/views/profile_info_view.dart';
@@ -12,6 +13,7 @@ import '../features/auth/presentation/views/profile_photo_view.dart';
 import '../features/auth/presentation/views/splash_view.dart';
 import '../features/auth/presentation/views/term_document_view.dart';
 import '../features/auth/presentation/views/terms_detail_view.dart';
+import '../features/auth/presentation/widgets/my_profile_section.dart';
 import '../features/bands/presentation/providers/band_profile_providers.dart';
 import '../features/bands/presentation/views/band_basics_view.dart';
 import '../features/bands/presentation/views/band_details_view.dart';
@@ -1019,6 +1021,7 @@ final routerProvider = Provider<GoRouter>(
         // 목록과 프로필의 내 밴드 여부·멤버 정보는 현재 계정의 응답만 쓴다.
         ref.invalidate(myBandsProvider);
         ref.invalidate(bandProfileProvider);
+        ref.invalidate(myProfileProvider);
       }
       session.value = next;
       if (previousToken != null && nextToken == null) {
@@ -1576,6 +1579,7 @@ final routerProvider = Provider<GoRouter>(
                 GoRoute(
                   path: AppRoutes.my,
                   builder: (context, state) => MyPageView(
+                    profile: const MyProfileSection(),
                     initialTab:
                         state.uri.queryParameters[AppRoutes.myTabQuery] ==
                             AppRoutes.mySavedPostsTab
