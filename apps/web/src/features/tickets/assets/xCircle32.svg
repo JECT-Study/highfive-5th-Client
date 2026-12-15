@@ -1,0 +1,11 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Icon/XCircle32" clip-path="url(#clip0_0_109)">
+<path id="Vector" d="M30.8 16C30.8 24.1738 24.1738 30.8 16 30.8C7.82619 30.8 1.2 24.1738 1.2 16C1.2 7.82619 7.82619 1.2 16 1.2C24.1738 1.2 30.8 7.82619 30.8 16Z" stroke-width="2" stroke="#FF5A5F"/>
+<path id="Vector_2" d="M10.8 10.8L21.2 21.2M21.2 10.8L10.8 21.2" stroke-width="2" stroke-linecap="round" stroke="#FF5A5F"/>
+</g>
+<defs>
+<clipPath id="clip0_0_109">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>

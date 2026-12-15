@@ -1,0 +1,21 @@
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+  min-height: 100dvh;
+  padding: var(--space-5);
+  text-align: center;
+}
+
+.title {
+  font: var(--text-title1-bold);
+  color: var(--color-label-normal);
+}
+
+.description {
+  margin-bottom: var(--space-2);
+  font: var(--text-body1-regular);
+  color: var(--color-label-neutral);
+}

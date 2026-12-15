@@ -1,0 +1,49 @@
+/* Figma PinInput (2222:138851): 칸 62 × 70, 간격 12, 선택 칸은 라임 2px, 오류는 빨강 */
+.field {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.boxes {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 62px; /* Figma PinInput 칸 62 × 70 */
+  height: 70px;
+  border: 2px solid transparent; /* 선 두께는 토큰이 아니다 */
+  border-radius: var(--radius-lg);
+  background: var(--color-background-alternative);
+}
+
+.active {
+  border-color: var(--color-accent-strong);
+}
+
+.error {
+  border-color: var(--color-status-destructive);
+}
+
+.dot {
+  width: var(--space-3-5);
+  height: var(--space-3-5);
+  border-radius: var(--radius-full);
+  background: var(--color-label-normal);
+}
+
+/* 칸 전체를 덮는 투명 입력창. 누르면 키보드가 열리고 글자와 커서는 보이지 않는다 */
+.input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  opacity: 0;
+}

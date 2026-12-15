@@ -93,10 +93,22 @@ void main() {
       'place': '홍대 롤링홀',
       'address': '서울 마포구 어울마당로 35',
       'region': 'SEOUL',
+      'latitude': null,
+      'longitude': null,
       'rentalFee': 500000,
       'posterImageUrl': null,
       'version': 3,
     });
+  });
+
+  test('장소를 바꾸면 선택한 두 좌표를 숫자로 보낸다', () async {
+    await _repository(server).update(
+      12,
+      _update.copyWith(coordinates: (latitude: 37.5484, longitude: 126.9201)),
+    );
+    final body = server.requests.single.body! as Map<String, dynamic>;
+    expect(body['latitude'], 37.5484);
+    expect(body['longitude'], 126.9201);
   });
 
   test('선택 항목을 비워도 직렬화에서 키를 빼지 않는다', () async {
@@ -116,7 +128,7 @@ void main() {
     );
 
     final body = server.requests.single.body! as Map<String, dynamic>;
-    expect(body, hasLength(13));
+    expect(body, hasLength(15));
     for (final field in [
       'genreCustomName',
       'performDate',
@@ -125,6 +137,8 @@ void main() {
       'place',
       'address',
       'region',
+      'latitude',
+      'longitude',
       'rentalFee',
       'posterImageUrl',
     ]) {

@@ -13,6 +13,7 @@ import 'package:highfive/features/performances/presentation/providers/concert_pa
 import 'package:highfive/features/performances/presentation/widgets/concert_info_tab.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_participants_preview.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_section.dart';
+import 'package:highfive/features/performances/presentation/widgets/concert_venue_map.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/show/show_header.dart';
@@ -49,6 +50,7 @@ Future<void> _pump(
           body: SingleChildScrollView(
             child: ConcertInfoTab(
               detail: detail,
+              nativeAppKey: 'test',
               onStartRecruitPost: onStartRecruitPost,
               onManageRecruitPost: onManageRecruitPost,
               onViewRecruitPost: onViewRecruitPost,
@@ -98,6 +100,27 @@ void main() {
           .where((avatar) => avatar.recruiting),
       isEmpty,
     );
+  });
+
+  testWidgets('주소 아래에 저장한 위치의 지도를 그리고 좌표가 없는 공연에는 빈 칸을 남기지 않는다', (
+    tester,
+  ) async {
+    const sample = FakeConcertRepository.sample;
+    final located = sample.copyWith(
+      coordinates: (latitude: 37.5484, longitude: 126.9201),
+    );
+    await _pump(tester, located);
+    final map = find.byType(ConcertVenueMap);
+    final address = find.text(sample.address!);
+    final widget = tester.widget<ConcertVenueMap>(map);
+    expect(widget.venue!.coordinates, located.coordinates);
+    expect(widget.nativeAppKey, 'test');
+    expect(tester.getSize(map).height, 120);
+    expect(tester.getTopLeft(map).dx, tester.getTopLeft(address).dx);
+    expect(tester.getTopLeft(map).dy - tester.getBottomLeft(address).dy, 4);
+    await _pump(tester, sample);
+    expect(map, findsNothing);
+    expect(address, findsOneWidget);
   });
 
   testWidgets('정해진 날짜·시작과 종료 시각·장소를 화면 값으로 옮긴다', (tester) async {

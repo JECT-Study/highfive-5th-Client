@@ -47,6 +47,11 @@ void main() {
       if (hiddenFieldsAreNull) {
         data['region'] = null;
         data['posterImageUrl'] = null;
+      } else {
+        data['place'] = '롤링홀';
+        data['address'] = '서울 마포구';
+        data['latitude'] = 37.5484321;
+        data['longitude'] = 126.9201568;
       }
       var reads = 0;
       adapter = ConcertHttpAdapter((request) {
@@ -79,9 +84,11 @@ void main() {
         'performDate': null,
         'startTime': null,
         'endTime': null,
-        'place': null,
-        'address': null,
+        'place': hiddenFieldsAreNull ? null : '롤링홀',
+        'address': hiddenFieldsAreNull ? null : '서울 마포구',
         'region': hiddenFieldsAreNull ? null : 'SEOUL',
+        'latitude': hiddenFieldsAreNull ? null : 37.5484321,
+        'longitude': hiddenFieldsAreNull ? null : 126.9201568,
         'rentalFee': null,
         'posterImageUrl': hiddenFieldsAreNull
             ? null
@@ -89,6 +96,7 @@ void main() {
         'version': 17,
       });
       expect(refreshed.title, '수정 공연');
+      expect(refreshed.coordinates, source.coordinates);
       expect(refreshed.version, 18);
       expect(ConcertUpdate.fromDetail(refreshed).version, 18);
     });
@@ -141,6 +149,8 @@ void main() {
       'place': '공연장',
       'address': '서울 마포구',
       'region': 'SEOUL',
+      'latitude': null,
+      'longitude': null,
       'rentalFee': 0,
       'posterImageUrl': 'https://images.example/poster.png',
       'version': 17,

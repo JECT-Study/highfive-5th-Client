@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/features/performances/models/concert_edit_form.dart';
 import 'package:highfive/features/performances/models/concert_update.dart';
+import 'package:highfive/features/performances/models/concert_venue.dart';
 import 'package:highfive/features/performances/models/recruitment_status.dart';
 
 // 명세 예시 공연 12: 장르 ROCK·INDIE, 날짜 2026-12-20, 시간 미정, 대관비 500,000원,
@@ -10,6 +11,73 @@ const _sample = FakeConcertRepository.sample;
 final _today = DateTime(2026, 11, 28);
 
 void main() {
+  const pin = (latitude: 37.548432173, longitude: 126.920156782);
+  final saved = _sample.copyWith(coordinates: pin);
+  test('장소 그대로면 핀 보존, 직접 변경하거나 미정으로 두면 이전 핀을 보내지 않는다', () {
+    final form = ConcertEditForm(saved)..title = '새 공연';
+    expect(form.toUpdate().coordinates, pin);
+    expect(form.toUpdate().region, saved.region);
+    form.placeUndecided = true;
+    expect(form.toUpdate().coordinates, isNull);
+    expect(form.toUpdate().region, isNull);
+    form.placeUndecided = false;
+    expect(form.toUpdate().coordinates, pin);
+    form.place = '다른 공연장';
+    expect(form.toUpdate().coordinates, isNull);
+    form.address = '다른 주소';
+    expect(form.toUpdate().region, isNull);
+  });
+
+  test('같은 이름·주소를 재선택해도 좌표가 추가되면 저장할 수 있다', () {
+    final form = ConcertEditForm(_sample)
+      ..selectVenue(
+        ConcertVenue(
+          name: _sample.place!,
+          address: _sample.address!,
+          region: _sample.region,
+          latitude: pin.latitude,
+          longitude: pin.longitude,
+        ),
+      );
+    expect(form.isDirty, isTrue);
+    expect(form.changedFields(), [ConcertEditField.place]);
+    expect(form.toUpdate().coordinates, pin);
+    form.address = '다른 주소';
+    expect(form.toUpdate().coordinates, isNull);
+  });
+
+  test('다른 지역의 공연장으로 변경하면 지역과 핀이 함께 교체된다', () {
+    final form = ConcertEditForm(saved)
+      ..selectVenue(
+        const ConcertVenue(
+          name: '새 홀',
+          address: '부산 중구',
+          region: 'BUSAN',
+          latitude: 35.1,
+          longitude: 129.03,
+        ),
+      );
+    expect(form.toUpdate().coordinates, (latitude: 35.1, longitude: 129.03));
+    expect(form.toUpdate().region, 'BUSAN');
+  });
+
+  test('저장 결과 재확인은 소수 7자리로 반올림한 서버 좌표만 같은 위치로 본다', () {
+    final sent = ConcertUpdate.fromDetail(saved);
+    final received = sent.copyWith(
+      coordinates: (latitude: 37.5484322, longitude: 126.9201568),
+    );
+    expect(received.sameContentAs(sent), isTrue);
+    expect(
+      sent.sameContentAs(
+        received.copyWith(
+          coordinates: (latitude: 37.5484323, longitude: 126.9201568),
+        ),
+      ),
+      isFalse,
+    );
+    expect(sent.sameContentAs(received.copyWith(coordinates: null)), isFalse);
+  });
+
   test('손대지 않으면 상세 값을 그대로 보내고 바뀐 항목이 없다', () {
     final form = ConcertEditForm(_sample);
 

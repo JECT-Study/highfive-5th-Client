@@ -7,6 +7,8 @@ type DialogProps = {
   title: string;
   message?: ReactNode;
   icon?: ReactNode;
+  /** 문구 아래 추가 내용 (Figma Dialog Slot, 예: 취소할 티켓 요약 상자) */
+  children?: ReactNode;
   confirmLabel: string;
   /** 없으면 확인 버튼 하나만 보인다 */
   cancelLabel?: string;
@@ -26,6 +28,7 @@ export function Dialog({
   title,
   message,
   icon,
+  children,
   confirmLabel,
   cancelLabel,
   destructive = false,
@@ -59,6 +62,7 @@ export function Dialog({
           {title}
         </h2>
         {message && <p className={styles.message}>{message}</p>}
+        {children && <div className={styles.slot}>{children}</div>}
         <div className={styles.actions}>
           {cancelLabel && (
             <Button variant="weak" onClick={onCancel}>

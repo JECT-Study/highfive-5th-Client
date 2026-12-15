@@ -41,6 +41,26 @@ describe('Dialog', () => {
     expect(onCancel).toHaveBeenCalledTimes(3);
   });
 
+  it('children은 문구 아래, 버튼 위에 그린다', () => {
+    render(
+      <Dialog
+        open
+        title="제목"
+        message="문구"
+        confirmLabel="확인"
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      >
+        <p>요약 상자</p>
+      </Dialog>,
+    );
+
+    const dialog = screen.getByRole('dialog');
+    const text = dialog.textContent ?? '';
+    expect(text.indexOf('문구')).toBeLessThan(text.indexOf('요약 상자'));
+    expect(text.indexOf('요약 상자')).toBeLessThan(text.indexOf('확인'));
+  });
+
   it('open이 false면 그리지 않는다', () => {
     render(
       <Dialog

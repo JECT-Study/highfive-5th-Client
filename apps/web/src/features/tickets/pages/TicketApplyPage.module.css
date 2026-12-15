@@ -1,0 +1,30 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  max-width: 480px; /* 레이아웃 폭은 토큰이 아니다 (web-architecture.md 4절) */
+  min-height: 100dvh;
+  margin: 0 auto;
+  background: var(--color-background-normal);
+}
+
+.unavailable {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5);
+  text-align: center;
+}
+
+.unavailableTitle {
+  font: var(--text-title1-bold);
+  color: var(--color-label-normal);
+}
+
+.unavailableText {
+  margin-bottom: var(--space-2);
+  font: var(--text-body1-regular);
+  color: var(--color-label-neutral);
+}

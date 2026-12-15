@@ -3,6 +3,7 @@
 ```
 feature 브랜치 → PR 검사 → develop 머지 → 필요할 때 수동 dev 배포
 develop → main 머지 → 모바일 변경이 있으면 자동 prod 빌드·업로드
+develop push → 웹 dev 자동 배포 (Cloudflare Pages)
 ```
 
 | 대상 | 트리거 | 동작 |
@@ -11,6 +12,7 @@ develop → main 머지 → 모바일 변경이 있으면 자동 prod 빌드·�
 | dev 앱 release | Actions → **App Release** → **Run workflow** → 브랜치 `develop` 선택 | Shorebird dev 빌드 → Fastlane 업로드 → TestFlight · Play 내부 테스트 |
 | prod 앱 release | 기존과 같이 `main` push (`apps/mobile/**` 변경 시) 자동 실행 또는 수동 실행 | Shorebird prod 빌드 → Fastlane 업로드 → TestFlight · Play 내부 테스트 |
 | 긴급 patch | Actions 탭에서 수동 실행 | Shorebird patch (Dart 코드만) → staging → 검증 후 수동 게시 |
+| 웹 dev 배포 | `develop` push (웹 파일 변경 시) 또는 Actions → **web deploy** → **Run workflow** | `pnpm build:dev` → `wrangler pages deploy`로 Pages 배포. [웹 배포](#웹-배포-cloudflare-pages) |
 
 - `develop` → **dev** flavor (`com.ject.highfive.dev`), `main` → **prod** flavor (`com.ject.highfive`). flavor가 달라서 두 앱 동시 설치 가능.
 - TestFlight만 배포할 때는 수동 실행에서 **iOS TestFlight만 업로드**를 선택한다. PR을 기기에서 확인할 때는 해당 브랜치를 선택하면 dev 앱으로 올라간다. 빌드 번호는 App Release 실행 번호를 사용한다.
@@ -31,6 +33,36 @@ develop → main 머지 → 모바일 변경이 있으면 자동 prod 빌드·�
 - Android release 서명: CI가 `android/key.properties`를 만들면 그 키로, 없으면(로컬) debug 키로 서명 (`android/app/build.gradle.kts`)
 - iOS `Release-dev`, `Release-prod`: manual signing, Team `Q4E6NKD9VN`, 프로파일 `Highfive Dev AppStore` / `Highfive AppStore`. Debug·Profile은 그대로
 - iOS capability: Push Notifications, Sign in with Apple (`Runner/*.entitlements`). capability를 더하면 Apple Developer의 App ID(dev·prod)에서도 켜고 두 release 프로파일을 다시 만들어 `IOS_PROFILE_*_BASE64` secret을 바꾼다. 안 바꾸면 release 빌드가 서명 단계에서 실패한다
+
+## 웹 배포 (Cloudflare Pages)
+
+2026-12-10에 dev를 연결하고 2026-12-14에 dev 주소 `dev-ticket.highfive-app.link`와 CORS를 마쳤다. prod 배포는 아직 없다.
+
+- 계정: 팀 대표 메일로 만든 Cloudflare 계정. 개인 계정은 Members로 초대해서 쓰고, 개인 메일로 계정을 따로 만들지 않는다.
+- 배포 방식: GitHub Actions `web-deploy.yml`이 `pnpm build:dev` 결과(`dist`)를 `wrangler pages deploy --branch=develop`으로 올린다. 처음에는 Cloudflare Pages의 GitHub 연동을 썼지만 2026-12-14 `develop` push가 Cloudflare에 전달되지 않아 바꿨다. 빌드 로그는 Actions의 **web deploy** 실행에, 배포 목록은 Cloudflare 대시보드 → Workers & Pages → `highfive` → Deployments에 있다. 이 Pages 프로젝트는 GitHub 연결이 끊겨 있어(대시보드 `This project is disconnected from your Git account`) Cloudflare가 스스로 배포하지 않는다.
+- Cloudflare 쪽 자동 배포(Settings → Builds → Branch control)는 끈다. 켜 두면 GitHub 연동이 살아났을 때 같은 커밋이 두 번 배포된다.
+- 저장소에 Cloudflare 설정 파일이 없다. `dist`에 `404.html`이 없으면 Pages가 모르는 경로에 `index.html`을 준다. 2026-12-10에 `/t/...` 같은 깊은 경로가 열리는 것을 확인했다.
+- Workers가 아니라 Pages를 쓰는 이유: Workers에 도메인을 붙이려면 도메인 DNS가 Cloudflare에 있어야 한다. `highfive-app.link`의 DNS는 AWS Route 53(BE 관리)에 있고, Pages는 Route 53의 CNAME 하나로 연결된다.
+
+| 항목 | 값 |
+| --- | --- |
+| 프로젝트 이름 | `highfive` (`web-deploy.yml`의 `--project-name`. 주소의 `highfive-5th-client`와 다르다. 이름은 바꿀 수 없다) |
+| Production branch | `develop` |
+| Framework preset | None |
+| Root directory | `apps/web` |
+| Build command | `pnpm build:dev` (`.env`의 dev API를 쓴다) |
+| Build output directory | `dist` (앞뒤 공백 없이) |
+| 환경 변수 | `NODE_VERSION=24`, `PNPM_VERSION=12.16.1` (`.nvmrc`·`packageManager`와 같게) |
+| dev 주소 | `https://dev-ticket.highfive-app.link` (관객에게 주는 주소), `https://highfive-5th-client.pages.dev` (같은 배포) |
+| 미리보기 주소 | 배포마다 `https://<해시>.highfive-5th-client.pages.dev`. Actions는 `develop`만 올리므로 PR 브랜치 미리보기는 없다 |
+
+표의 Framework preset·Build command·Build output·환경 변수는 Cloudflare Git 연동이 쓰는 설정이다. Actions 배포는 `apps/web/.nvmrc`·`packageManager`로 같은 명령을 돌린다.
+
+**CORS.** 빌드 결과는 `VITE_API_BASE_URL`을 브라우저에서 바로 부른다. 2026-12-14 dev API가 `https://dev-ticket.highfive-app.link`, `https://highfive-5th-client.pages.dev`, 미리보기 주소(`https://*.highfive-5th-client.pages.dev`)를 허용한다. `localhost`는 허용하지 않으므로 로컬은 `pnpm dev`의 vite 프록시로 부른다. 웹 주소를 새로 만들면 BE에 CORS 추가를 요청한다.
+
+**dev 주소 연결.** 프로젝트 → Custom domains에 `dev-ticket.highfive-app.link`를 넣고, BE가 Route 53에 CNAME(`dev-ticket` → `highfive-5th-client.pages.dev`)을 추가했다. prod 주소도 같은 방법으로 붙이고 CORS에 넣는다.
+
+**prod를 만들 때.** Pages 프로젝트를 하나 더 만들고 Production branch는 `main`, Build command는 `pnpm build`(`.env.production`)로 한다. 그 전에 `.env.production`의 임시 API 주소(`api.highfive.example`)를 실제 prod API 주소로 바꾼다.
 
 ## GitHub 설정
 
@@ -53,6 +85,8 @@ Settings → Secrets and variables → Actions → New repository secret. 파일
 | `ANDROID_KEY_ALIAS` | `highfive-upload` |
 | `PLAY_SERVICE_ACCOUNT_JSON` | `highfive-play-ci.json` (원문) |
 | `SHOREBIRD_TOKEN` | Shorebird 콘솔(console.shorebird.dev)에서 발급한 API 키 |
+| `CLOUDFLARE_ID` | Cloudflare Account ID (대시보드 → Workers & Pages 오른쪽) |
+| `CLOUDFLARE_TOKEN` | Cloudflare API 토큰. My Profile → API Tokens → Create Custom Token, 권한 Account · **Cloudflare Pages · Edit** |
 
 Apple Team ID(`Q4E6NKD9VN`)는 비밀이 아니라서 workflow에 직접 적었다.
 

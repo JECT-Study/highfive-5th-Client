@@ -15,6 +15,26 @@ Map<String, dynamic> _data() {
 }
 
 void main() {
+  test('상세 좌표는 숫자 쌍만 채택하고 예전 응답과 잘못된 위치도 읽는다', () {
+    ConcertDetail parse(Object? lat, Object? lng, {String? place = '홀'}) =>
+        ConcertDetailDto.fromJson(
+          _data()
+            ..['place'] = place
+            ..['latitude'] = lat
+            ..['longitude'] = lng,
+        ).toModel();
+    expect(parse(37, 126.9201).coordinates, (
+      latitude: 37.0,
+      longitude: 126.9201,
+    ));
+    expect(ConcertDetailDto.fromJson(_data()).toModel().coordinates, isNull);
+    expect(parse(37, null).coordinates, isNull);
+    expect(parse(-91, 127).coordinates, isNull);
+    expect(parse(37, '잘못된 값').coordinates, isNull);
+    expect(parse(37, 127, place: null).coordinates, isNull);
+    expect(parse(37, 127, place: ' ').coordinates, isNull);
+  });
+
   test('상세 응답의 기타 장르 이름을 공연에 보존한다', () {
     final data = _data()
       ..['genres'] = ['ETC', 'ROCK']

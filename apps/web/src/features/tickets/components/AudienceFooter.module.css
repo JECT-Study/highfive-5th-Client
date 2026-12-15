@@ -1,0 +1,22 @@
+/* Figma 2222:138828 운영자 문의 */
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-5) calc(var(--space-6) + var(--space-1));
+}
+
+.title {
+  font: var(--text-title2-bold);
+  color: var(--color-label-normal);
+}
+
+.links {
+  font: var(--text-body1-bold);
+  color: var(--color-label-normal);
+}
+
+.link {
+  color: inherit;
+  text-decoration: underline;
+}

@@ -19,6 +19,8 @@ class ConcertUpdateRequestDto {
     required this.place,
     required this.address,
     required this.region,
+    required this.latitude,
+    required this.longitude,
     required this.rentalFee,
     required this.posterImageUrl,
     required this.version,
@@ -36,6 +38,8 @@ class ConcertUpdateRequestDto {
         place: update.place,
         address: update.address,
         region: update.region,
+        latitude: update.coordinates?.latitude,
+        longitude: update.coordinates?.longitude,
         rentalFee: update.rentalFee,
         posterImageUrl: update.posterImageUrl,
         version: update.version,
@@ -51,6 +55,8 @@ class ConcertUpdateRequestDto {
   final String? place;
   final String? address;
   final String? region;
+  final double? latitude;
+  final double? longitude;
   final int? rentalFee;
   final String? posterImageUrl;
   final int version;

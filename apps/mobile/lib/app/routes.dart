@@ -7,6 +7,9 @@ abstract final class AppRoutes {
   // 앱 시작: 저장된 세션을 읽는 동안만 보인다
   static const splash = '/splash';
 
+  /// 화면이 없는 주소. iOS가 가끔 `/`로 열고, 쌓인 화면을 모두 닫아도 `/`가 된다. 홈으로 보낸다.
+  static const root = '/';
+
   // 인증·온보딩 (로그인 전)
   static const login = '/login';
   static const terms = '/terms';

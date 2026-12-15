@@ -566,9 +566,9 @@ class _EditFormState extends ConsumerState<_EditForm> {
         return;
       }
       _edit(ConcertEditField.place, () {
-        _form.placeUndecided = false;
-        _place.text = _form.place = venue.name;
-        _address.text = _form.address = venue.address;
+        _form.selectVenue(venue);
+        _place.text = _form.place;
+        _address.text = _form.address;
         _issues.remove(ConcertEditField.address);
         _serverReasons.remove(ConcertEditField.address);
       });
@@ -1100,7 +1100,9 @@ QrListCardRow _changeRow(
     ),
     ConcertEditField.place => (
       label: '공연 장소',
-      value: change((update) => update.place),
+      value: before.place == after.place
+          ? '공연장 위치 정보 변경'
+          : change((update) => update.place),
     ),
     ConcertEditField.address => (
       label: '공연 주소',

@@ -22,6 +22,8 @@ ConcertDetailDto _$ConcertDetailDtoFromJson(
   place: json['place'] as String?,
   address: json['address'] as String?,
   region: json['region'] as String?,
+  latitude: ConcertDetailDto._coordinate(json['latitude']),
+  longitude: ConcertDetailDto._coordinate(json['longitude']),
   rentalFee: _$JsonConverterFromJson<Object, int>(
     json['rentalFee'],
     const _IntegerConverter().fromJson,

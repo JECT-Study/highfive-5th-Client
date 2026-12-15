@@ -26,7 +26,8 @@
 | performDate | LocalDate | - | 오늘보다 이전이면 거절, null = 미정 | 생성 시안에서 필수 정보라 꼭 고르게 한다 |
 | startTime · endTime | LocalTime | - | 함께 보내거나 함께 null | 생성 시안에 없어 보내지 않는다 |
 | place · address | String | - | 100자 · 200자 | 위치 확인에서 확정한 장소명과 주소. 상세 주소가 있으면 기본 주소 뒤에 공백 한 칸을 두고 붙인다. 미정이면 두 필드를 생략한다 |
-| region | String | - | 시·도 코드 (예: `SEOUL`) | 생성 폼에 시·도 선택이 없어 생략한다 |
+| region | String | - | 시·도 코드 (예: `SEOUL`) | 카카오 주소의 시·도를 서버 지역 목록과 대조해 찾은 코드만 보낸다 |
+| latitude · longitude | Number | - | 위도 −90~90, 경도 −180~180 | 장소를 확정하고 두 좌표가 유효할 때만 함께 보낸다 |
 | rentalFee | Integer | - | 0 이상, null = 미정 | "아직 미정이에요"면 null |
 | posterImageUrl | String | - | 업로드한 포스터의 HTTP(S) `fileUrl`, 최대 500자 | 포스터를 고르면 업로드에 성공한 주소를 보내고, 고르지 않으면 생략한다 |
 
@@ -40,6 +41,9 @@
   "performDate": "2026-12-20",
   "place": "예시 공연장",
   "address": "서울 마포구 예시로 10",
+  "region": "SEOUL",
+  "latitude": 37.5484,
+  "longitude": 126.9201,
   "rentalFee": null
 }
 ```
@@ -52,7 +56,7 @@
 
 ## 공연장 지도와 좌표
 
-홈이나 내 공연에서 **합동 공연 만들기 → 공연 장소**를 열어 이름을 입력한다. 검색 결과를 누르면 위치 확인 화면에 해당 장소의 지도 핀, 이름, 주소가 표시된다. 도로명 주소가 비어 있으면 지번 주소를 사용한다. 층·호수 등 상세 주소는 선택 입력이다. **이 장소로 선택**을 누르면 생성 폼에 반영되고, **다시 검색** 또는 뒤로 가기를 누르면 이전 검색 결과로 돌아간다. 공연을 만들 때 확정한 장소명과 주소를 전송한다. [피그마 위치 확인](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2217-123503)
+홈이나 내 공연에서 **합동 공연 만들기 → 공연 장소**를 열어 이름을 입력한다. 검색 결과를 누르면 위치 확인 화면에 해당 장소의 지도 핀, 이름, 주소가 표시된다. 도로명 주소가 비어 있으면 지번 주소를 사용한다. 층·호수 등 상세 주소는 선택 입력이다. **이 장소로 선택**을 누르면 생성 폼에 반영되고, **다시 검색** 또는 뒤로 가기를 누르면 이전 검색 결과로 돌아간다. 공연을 만들 때 확정한 장소명·주소와 사용 가능한 좌표·지역 코드를 전송한다. [피그마 위치 확인](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2217-123503)
 
 검색은 등록된 `http://localhost` 출처에서 카카오맵 JavaScript SDK의 `Places.keywordSearch`를 호출한다. 앱 설정에는 JavaScript 앱 키를 사용한다. 검색 오류가 계속되면 네트워크, 카카오맵 사용 설정, JavaScript 키의 등록 도메인을 확인한다. [카카오 장소 키워드 검색](https://apis.map.kakao.com/web/documentation/#services_Places_keywordSearch)
 
@@ -60,7 +64,9 @@ Android와 iOS의 dev 빌드에서 왼쪽 위 **DEV 띠를 길게 누른 뒤 →
 
 Android는 ARM 기기나 ARM64 에뮬레이터에서 확인한다. 인증 오류가 나면 사용한 flavor의 네이티브 앱 키에 Android 패키지명과 **설치된 APK의 서명 키 해시**가 함께 등록되어 있는지 확인한다. 로컬 디버그와 Play 배포 앱은 서명이 다를 수 있다. [Android 키 해시](https://developers.kakao.com/docs/latest/ko/android/getting-started#before-you-begin-add-key-hash)
 
-검색 응답의 `place_name`은 장소명, `y`는 위도, `x`는 경도다. 2026-12-09 기준 하이파이브 공연 생성·수정 요청과 상세 응답에서 지원하는 위치 필드는 `place`, `address`, `region`이다. 선택한 좌표를 저장하고 다시 조회하려면 서버 계약에 위·경도를 추가해야 한다. [개발 서버 명세](https://dev-api.highfive-app.link/v3/api-docs)
+[카카오 검색 응답](https://developers.kakao.com/docs/latest/ko/local/dev-guide#search-by-keyword)의 `place_name`은 장소명, `y`는 위도, `x`는 경도다. 서버는 좌표를 소수점 아래 7자리로 반올림해 저장하고 공연 상세에 반환한다. 장소명이 없으면 좌표도 없어야 한다. [서버 PR #109](https://github.com/JECT-Study/highfive-5th-Server/pull/109) · [개발 서버 명세](https://dev-api.highfive-app.link/v3/api-docs)
+
+위치 확인 화면을 열 때 기존 `GET /api/v1/codes?types=REGION` 목록을 재사용한다. 주소 첫 단어와 서버 지역 이름을 같은 약칭으로 맞춰 비교한다. 지역 목록을 읽지 못하거나 일치하는 지역이 없어도 장소와 좌표는 저장할 수 있다.
 
 ## 응답 (201)
 

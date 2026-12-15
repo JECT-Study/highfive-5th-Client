@@ -1,0 +1,79 @@
+/* Figma SetlistCard (2014:20814). 모서리 14는 단계에 없어 radius-lg(12) */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-background-alternative);
+}
+
+.row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.order {
+  font: var(--text-body1-regular);
+  color: var(--color-label-neutral);
+}
+
+.avatar {
+  flex: none;
+  width: 30px; /* Figma 밴드 원 30 (일러스트 크기) */
+  height: 30px;
+  border-radius: var(--radius-full);
+  background: var(--color-fill-strong);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--text-body1-bold);
+  color: var(--color-label-normal);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toggle {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding: 0;
+  border: none;
+  background: none;
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+  cursor: pointer;
+}
+
+/* 원본 화살표는 왼쪽(<)을 본다. 닫힘은 아래, 열림은 위 */
+.chevron {
+  transform: rotate(-90deg);
+}
+
+.chevronOpen {
+  transform: rotate(90deg);
+}
+
+.empty {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-disable);
+}
+
+.songs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 0 0 var(--space-1-5);
+  list-style: none;
+}
+
+.song {
+  display: flex;
+  gap: var(--space-2);
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+}

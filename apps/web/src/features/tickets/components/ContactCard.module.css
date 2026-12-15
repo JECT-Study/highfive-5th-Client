@@ -1,0 +1,86 @@
+/* Figma ContactCard (2188:25065): 안쪽 14, 행 간격 10, 라벨 폭 56 */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  width: 100%;
+  padding: var(--space-3-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-background-alternative);
+  text-align: left;
+}
+
+.title {
+  font: var(--text-caption1-semibold);
+  color: var(--color-label-normal);
+}
+
+.row {
+  display: flex;
+  gap: var(--space-1-5);
+  align-items: center;
+}
+
+.label {
+  flex: none;
+  width: 56px; /* Figma 라벨 폭 56 */
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+}
+
+.phone {
+  flex: 1;
+  min-width: 0;
+  font: var(--text-body1-bold);
+  color: var(--color-label-normal);
+}
+
+/* Figma 작은 버튼: 높이 26, 좌우 8, 아이콘 16 + 간격 4 */
+.action {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
+  height: 26px; /* Figma 연락처 버튼 높이 26 */
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--color-fill-strong);
+  font: var(--text-body1-medium);
+  color: var(--color-label-neutral);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* Figma 아이콘은 16 칸 가운데에 그려져 있다 (전화 14.6, 복사 13.3) */
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.link {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: var(--text-caption1-semibold);
+  color: var(--color-label-normal);
+  text-decoration: underline;
+}
+
+.footnote {
+  font: var(--text-tag2);
+  color: var(--color-label-disable);
+}
+
+.toast {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-8);
+  left: var(--space-5);
+  z-index: 1;
+  max-width: 440px; /* 본문 480 - 좌우 20 */
+  margin: 0 auto;
+}

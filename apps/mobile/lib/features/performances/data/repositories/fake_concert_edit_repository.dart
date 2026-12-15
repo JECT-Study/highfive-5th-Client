@@ -71,6 +71,7 @@ class FakeConcertEditRepository extends FakeConcertRepository
       place: update.place,
       address: update.address,
       region: update.region,
+      coordinates: update.coordinates,
       rentalFee: update.rentalFee,
       posterImageUrl: update.posterImageUrl,
       // 명세: 공연 정보 수정은 모집 공고에도 반영된다.

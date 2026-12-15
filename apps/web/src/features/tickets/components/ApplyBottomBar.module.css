@@ -1,0 +1,33 @@
+/* Figma BottomBar (2216:136521): 위 12, 좌우 20, 아래 30, 간격 16 */
+.bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  margin-top: auto;
+  padding: var(--space-3) var(--space-5) calc(var(--space-6) + var(--space-1-5));
+  padding-bottom: calc(var(--space-6) + var(--space-1-5) + env(safe-area-inset-bottom));
+  background: var(--color-background-alternative);
+}
+
+.total {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  white-space: nowrap;
+}
+
+.count {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-neutral);
+}
+
+.amount {
+  font: var(--text-title2-bold);
+  color: var(--color-label-normal);
+}
+
+.next {
+  flex: 1;
+}

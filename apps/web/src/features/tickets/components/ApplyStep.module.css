@@ -1,0 +1,44 @@
+/* 신청 1·2단계 공통 (Figma 2216:136480, 2614:35295): 구역마다 20 여백 */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-5);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-5);
+}
+
+.heading {
+  font: var(--text-body1-bold);
+  color: var(--color-label-normal);
+}
+
+.label {
+  font: var(--text-body1-semibold);
+  color: var(--color-label-normal);
+}
+
+.spaced {
+  margin-top: var(--space-2);
+}
+
+.caption {
+  font: var(--text-caption1-regular);
+  color: var(--color-label-normal);
+}
+
+.error {
+  font: var(--text-caption1-regular);
+  color: var(--color-status-destructive);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

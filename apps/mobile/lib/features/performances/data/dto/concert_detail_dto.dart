@@ -2,6 +2,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import '../../models/concert_detail.dart';
 import '../../models/concert_status.dart';
+import '../../models/concert_venue.dart';
 import '../../models/recruitment_status.dart';
 
 part 'concert_detail_dto.g.dart';
@@ -21,6 +22,8 @@ class ConcertDetailDto {
     required this.place,
     required this.address,
     required this.region,
+    this.latitude,
+    this.longitude,
     required this.rentalFee,
     required this.posterImageUrl,
     required this.status,
@@ -46,6 +49,11 @@ class ConcertDetailDto {
   final String? place;
   final String? address;
   final String? region;
+  @JsonKey(fromJson: _coordinate)
+  final double? latitude;
+  @JsonKey(fromJson: _coordinate)
+  final double? longitude;
+
   final int? rentalFee;
   final String? posterImageUrl;
   @JsonKey(unknownEnumValue: ConcertStatus.unknown)
@@ -56,6 +64,9 @@ class ConcertDetailDto {
   final ConcertRecruitmentDto? recruitment;
   final int version;
   final String updatedAt;
+
+  static double? _coordinate(Object? value) =>
+      value is num ? value.toDouble() : null;
 
   ConcertDetail toModel() => ConcertDetail(
     concertId: concertId,
@@ -69,6 +80,9 @@ class ConcertDetailDto {
     place: place,
     address: address,
     region: region,
+    coordinates: place?.trim().isNotEmpty == true
+        ? venueCoordinates(latitude, longitude)
+        : null,
     rentalFee: rentalFee,
     posterImageUrl: posterImageUrl,
     status: status,

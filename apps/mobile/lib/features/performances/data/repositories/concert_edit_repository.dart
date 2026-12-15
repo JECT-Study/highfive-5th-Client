@@ -112,17 +112,18 @@ class RemoteConcertEditRepository implements ConcertEditRepository {
   }
 
   /// `genres[0]`처럼 원소 위치가 붙은 이름도 앞부분으로 찾는다.
-  static ConcertEditField? _fieldOf(String name) =>
-      switch (name.split(RegExp(r'[.\[]')).first) {
-        'title' => ConcertEditField.title,
-        'genres' => ConcertEditField.genres,
-        'genreCustomName' => ConcertEditField.genreCustomName,
-        'performDate' => ConcertEditField.performDate,
-        'startTime' || 'endTime' => ConcertEditField.time,
-        'place' => ConcertEditField.place,
-        'address' => ConcertEditField.address,
-        'rentalFee' => ConcertEditField.rentalFee,
-        'recruitTeamCount' => ConcertEditField.recruitTeamCount,
-        _ => null,
-      };
+  static ConcertEditField? _fieldOf(String name) => switch (name
+      .split(RegExp(r'[.\[]'))
+      .first) {
+    'title' => ConcertEditField.title,
+    'genres' => ConcertEditField.genres,
+    'genreCustomName' => ConcertEditField.genreCustomName,
+    'performDate' => ConcertEditField.performDate,
+    'startTime' || 'endTime' => ConcertEditField.time,
+    'place' || 'latitude' || 'longitude' || 'region' => ConcertEditField.place,
+    'address' => ConcertEditField.address,
+    'rentalFee' => ConcertEditField.rentalFee,
+    'recruitTeamCount' => ConcertEditField.recruitTeamCount,
+    _ => null,
+  };
 }

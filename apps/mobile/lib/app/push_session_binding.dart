@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../core/push/push_service.dart';
 import '../features/auth/models/next_step.dart';
@@ -23,6 +24,7 @@ import 'routes.dart';
 ///   늦게 끝난 등록이 있어도 이전 계정의 푸시가 이 기기로 오지 않게 한다.
 /// - 앱을 켜 둔 동안 푸시를 받으면 제목을 토스트로 안내한다. 받거나 앱으로 돌아오면 서버 알림 목록·안 읽은 수를 다시 읽는다.
 /// - 푸시를 누르면 그 알림을 읽음으로 바꾸고 대상 화면(없으면 알림 화면)을 연다. 로그인 전에 눌렀으면 로그인이 끝난 뒤 연다.
+///   꺼진 앱을 푸시로 열었으면 홈 같은 첫 화면이 자리 잡은 뒤 그 위에 쌓아, 뒤로 가기가 앱을 닫지 않게 한다.
 class PushSessionBinding extends ConsumerStatefulWidget {
   const PushSessionBinding({super.key, required this.child});
 
@@ -47,6 +49,7 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding>
   bool? _permitted;
   var _generation = 0;
   PushMessage? _pendingOpen;
+  late final GoRouter _router;
 
   PushService get _push => ref.read(pushServiceProvider);
 
@@ -55,6 +58,15 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding>
     return !session.isLoading &&
         !session.hasError &&
         session.value?.nextStep == NextStep.home;
+  }
+
+  /// 라우터가 로그인한 사람의 화면(홈 등)에 자리 잡았는지.
+  /// 꺼진 앱을 푸시로 열면 첫 화면을 만들기 전이나 스플래시·로그인 화면에서 푸시를 받는다.
+  /// 그때 쌓으면 대상 화면만 남아 뒤로 가기가 앱을 닫는다.
+  bool get _routerSettled {
+    final matches = _router.routerDelegate.currentConfiguration;
+    return matches.isNotEmpty &&
+        sessionRedirect(ref.read(sessionProvider), matches.uri.path) == null;
   }
 
   bool get _signedOut {
@@ -66,6 +78,8 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _router = ref.read(routerProvider)
+      ..routerDelegate.addListener(_onRouteChanged);
     _subscriptions
       ..add(_push.foregroundMessages.listen(_receiveForeground))
       ..add(_push.openedMessages.listen(_open));
@@ -85,10 +99,7 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding>
         _started = true;
         unawaited(_syncToken());
       }
-      if (_pendingOpen case final message?) {
-        _pendingOpen = null;
-        _open(message);
-      }
+      _openPending();
     } else if (_signedOut && _started) {
       _started = false;
       unawaited(_forgetToken());
@@ -198,10 +209,26 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding>
     }
   }
 
+  /// 화면이 바뀌었다. 기다리던 푸시가 있으면 이번 이동이 끝난 다음 프레임에 연다.
+  void _onRouteChanged() {
+    if (_pendingOpen == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openPending();
+    });
+  }
+
+  void _openPending() {
+    if (_pendingOpen case final message?) {
+      _pendingOpen = null;
+      _open(message);
+    }
+  }
+
   /// 푸시를 눌렀다 (BE 가이드 3-3). 그 알림을 읽음으로 바꾸고 대상 화면을 연다.
   /// 대상이 없거나 열 화면이 없으면 알림 화면을 연다.
+  /// 로그인 전이거나 첫 화면이 자리 잡기 전이면 기다렸다가 연다.
   void _open(PushMessage message) {
-    if (!_signedIn) {
+    if (!_signedIn || !_routerSettled) {
       _pendingOpen = message;
       return;
     }
@@ -212,7 +239,7 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding>
       final target? => notificationTargetPath(target),
       null => null,
     };
-    ref.read(routerProvider).push(path ?? AppRoutes.notifications);
+    _router.push(path ?? AppRoutes.notifications);
   }
 
   /// 읽음 처리가 실패해도 화면 이동은 막지 않는다. 알림 화면에서 다시 누를 수 있다.
@@ -229,6 +256,7 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _router.routerDelegate.removeListener(_onRouteChanged);
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
     }
