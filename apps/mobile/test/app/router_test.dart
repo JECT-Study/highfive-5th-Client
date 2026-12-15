@@ -670,6 +670,7 @@ void main() {
     await tester.tap(find.byKey(BandStartView.backButtonKey));
     await tester.pumpAndSettle();
     expect(find.byType(ProfileInfoView), findsOneWidget);
+    expect(find.byKey(ProfileInfoView.greetingKey), findsOneWidget);
     expect(find.text('두현'), findsOneWidget);
 
     await tester.ensureVisible(find.byKey(ProfileInfoView.nextButtonKey));
@@ -1027,6 +1028,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ProfileInfoView), findsOneWidget);
       expect(find.byType(AppStepProgress), findsNothing);
+      expect(find.byKey(ProfileInfoView.greetingKey), findsNothing);
       expect(
         tester
             .widget<AppTextField>(find.byKey(ProfileInfoView.nicknameFieldKey))

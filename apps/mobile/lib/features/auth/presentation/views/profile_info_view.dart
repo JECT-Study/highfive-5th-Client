@@ -31,7 +31,7 @@ import '../view_models/profile_view_model.dart';
 /// 밴드 시작에서 "이전"으로 돌아왔으면 저장된 프로필을 읽어 입력칸을 채운다.
 ///
 /// 마이페이지 "수정하기"도 이 화면을 [editing]으로 연다 (수정 시안이 없어 온보딩 화면을 쓴다).
-/// 단계 표시가 없고, "이전"은 묻지 않고 [onLeave]로 닫는다.
+/// 단계 표시·인사 문구가 없고, "이전"은 묻지 않고 [onLeave]로 닫는다.
 class ProfileInfoView extends ConsumerStatefulWidget {
   const ProfileInfoView({
     super.key,
@@ -59,6 +59,7 @@ class ProfileInfoView extends ConsumerStatefulWidget {
   static const nextButtonKey = ValueKey('profile_next');
   static const leaveButtonKey = ValueKey('profile_leave');
   static const loadRetryKey = ValueKey('profile_load_retry');
+  static const greetingKey = ValueKey('profile_greeting');
 
   /// 서버 결과·입력 규칙별 안내 (docs/api/profile.md "화면 문구").
   static String _nicknameMessage(NicknameCheckResult result) =>
@@ -156,26 +157,33 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
                     onAction: viewModel.retryLoad,
                   ),
                   _ => SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: AppSpacing.x8 + AppSpacing.x4,
+                    // 수정은 단계 표시·인사 문구 없이 닉네임부터 보인다.
+                    padding: EdgeInsets.only(
+                      top: widget.editing
+                          ? AppSpacing.x5
+                          : AppSpacing.x8 + AppSpacing.x4,
+                      bottom: AppSpacing.x8 + AppSpacing.x4,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          '반가워요,\n나를 소개해 주세요!',
-                          style: textStyles.head.copyWith(
-                            color: colors.labelNormal,
+                        if (!widget.editing) ...[
+                          Text(
+                            '반가워요,\n나를 소개해 주세요!',
+                            key: ProfileInfoView.greetingKey,
+                            style: textStyles.head.copyWith(
+                              color: colors.labelNormal,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.x3),
-                        Text(
-                          '밴드 활동에 필요한 프로필 정보를 입력해 주세요.',
-                          style: textStyles.body1Medium.copyWith(
-                            color: colors.labelAlternative,
+                          const SizedBox(height: AppSpacing.x3),
+                          Text(
+                            '밴드 활동에 필요한 프로필 정보를 입력해 주세요.',
+                            style: textStyles.body1Medium.copyWith(
+                              color: colors.labelAlternative,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.x8 + AppSpacing.x6),
+                          const SizedBox(height: AppSpacing.x8 + AppSpacing.x6),
+                        ],
                         AppFormSection(
                           title: '닉네임',
                           required: true,
