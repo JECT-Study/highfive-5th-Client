@@ -2,6 +2,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'concert_genre_label.dart';
 import 'concert_status.dart';
+import 'concert_venue.dart';
 import 'recruitment_status.dart';
 
 part 'concert_detail.freezed.dart';
@@ -24,6 +25,7 @@ abstract class ConcertDetail with _$ConcertDetail {
     required String? place,
     required String? address,
     required String? region,
+    VenueCoordinates? coordinates,
     required int? rentalFee,
     required String? posterImageUrl,
     required ConcertStatus status,

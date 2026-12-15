@@ -11,7 +11,7 @@ import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/concert_venue.dart';
 
-/// 검색에서 받은 위치에 네이티브 지도 핀을 고정한다. 기기 위치 권한은 쓰지 않는다.
+/// 공연장 위치에 네이티브 지도 핀을 고정한다. 기기 위치 권한은 쓰지 않는다.
 class ConcertVenueMap extends StatelessWidget {
   const ConcertVenueMap({
     super.key,
@@ -36,14 +36,8 @@ class ConcertVenueMap extends StatelessWidget {
         showPin: false,
       );
     }
-    final lat = venue.latitude;
-    final lng = venue.longitude;
-    if (lat == null ||
-        !lat.isFinite ||
-        lat.abs() > 90 ||
-        lng == null ||
-        !lng.isFinite ||
-        lng.abs() > 180) {
+    final coordinates = venue.coordinates;
+    if (coordinates == null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.x5),
@@ -57,7 +51,7 @@ class ConcertVenueMap extends StatelessWidget {
         ),
       );
     }
-    final position = LatLng(lat, lng);
+    final position = LatLng(coordinates.latitude, coordinates.longitude);
     return _NativeMap(
       key: ValueKey(position),
       nativeAppKey: nativeAppKey,

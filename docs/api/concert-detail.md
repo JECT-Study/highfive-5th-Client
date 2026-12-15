@@ -33,10 +33,13 @@ DTO는 envelope가 아닌 `data`를 받는다.
 | recruitTeamCount | int | 불가 |
 | performDate, startTime, endTime | String? | 미정이면 null |
 | place, address, region, posterImageUrl | String? | 가능 |
+| latitude, longitude | DTO의 double? 두 값, 모델의 `VenueCoordinates?` | 누락·null 허용 |
 | rentalFee | int? | 가능 (0원과 다름) |
 | status | ConcertStatus | 불가 |
 | myPermissions | ConcertPermissions | 불가 |
 | recruitment | ConcertRecruitment? | 공고 없으면 null |
+
+[공연 정보 탭](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2217-123254)은 장소명과 유효한 좌표 쌍이 있으면 주소 아래에 높이 120의 카카오 지도와 핀을 표시한다. 주소로 위치를 재검색하지 않는다. 좌표가 없거나 일부만 있거나 범위 밖이면 지도 공간 없이 텍스트를 유지한다. [생성·수정 시 좌표 규칙](./concert-create.md#공연장-지도와-좌표)
 
 공연 상세 헤더는 `data.genres`의 `ETC` 자리에 `data.genreCustomName`의 앞뒤 공백을 뺀 이름을 표시한다. 이름이 누락되거나 null·공백이면 `기타`로 표시한다.
 
@@ -57,8 +60,7 @@ deadline(String), joinedTeamCount(int), recruitTeamCount(int), newInquiryCount(i
 
 - LocalDate·LocalTime·LocalDateTime은 시간대 없는 문자열로 보존한다.
   UTC 변환이나 임의 날짜 결합 없이 수정 요청에 version과 원래 값을 전달할 수 있다.
-- 장르·지역은 문자열을 보존한다. 지역 코드 목록은 아직 없으며, GET 초안에 없는
-  코드 목록·역할 enum·추가 권한·상태 전이·티켓 필드를 만들지 않았다.
+- 장르·지역은 서버의 문자열을 보존한다. 장소를 새로 고를 때만 지역 목록과 대조한다.
 - 레거시 상태 값은 새 응답에서 나오지 않는다고 가정하지 않고 계속 파싱한다.
 - nullable 필드는 누락도 null로 읽는다. 필수 비nullable 필드는 누락을 기본값으로 숨기지 않는다.
 - 정수 converter는 JSON 정수만 받는다. 기본 생성기의 `num.toInt()`로 소수 ID·버전·금액·개수를

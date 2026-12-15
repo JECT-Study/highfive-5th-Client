@@ -67,6 +67,7 @@ import 'package:highfive/features/recruitments/data/repositories/recruit_post_re
 import 'package:highfive/features/recruitments/models/recruit_post_detail.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_draft.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_editable.dart';
+import 'package:highfive/features/recruitments/models/recruit_post_filter.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_summary.dart';
 import 'package:highfive/features/lineup/data/repositories/fake_lineup_repository.dart';
 import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
@@ -364,6 +365,7 @@ Future<void> _start(
   FakeRecruitPostListRepository? homePosts,
   RecruitPostRepository? recruitPosts,
   KakaoVenueSearchService Function(String)? venueSearch,
+  List<RecruitRegion> regions = const [],
   AppEnv env = _prodEnv,
 }) async {
   usePhoneSize(tester);
@@ -438,7 +440,7 @@ Future<void> _start(
         ),
         // 팀 모집 탭이 공고 목록을 바로 읽는다. 네트워크 없는 저장소로 바꿔 끼운다.
         recruitPostListRepositoryProvider.overrideWithValue(
-          FakeRecruitPostListRepository(),
+          FakeRecruitPostListRepository(regions: regions),
         ),
         accountRepositoryProvider.overrideWithValue(
           account ?? _FakeAccountRepository(),
@@ -1495,7 +1497,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('위치 확인에서 돌아가 검색 결과를 다시 보고 최종 확인한 주소를 폼에 반영한다', (tester) async {
+  testWidgets('위치 확인을 취소하면 목록을 유지하고 최종 선택한 주소와 서버 지역 코드를 반영한다', (tester) async {
+    final local = LocalConcertCreationRepository();
     await _start(
       tester,
       {SecureStore.accessTokenKey: 'a'},
@@ -1503,6 +1506,8 @@ void main() {
         bands: [FakeHostBandRepository.devBands.first],
       ),
       venueSearch: _VenueSearch.new,
+      local: local,
+      regions: const [RecruitRegion(code: 'SEOUL', name: '서울특별시')],
     );
     await tester.tap(find.byKey(HomeView.createConcertKey));
     await tester.pumpAndSettle();
@@ -1553,6 +1558,13 @@ void main() {
     final chosen = tester.widget<AppTextField>(venueField);
     expect(chosen.controller!.text, query);
     expect(chosen.subtext, '$selectedAddress 지하 1층');
+    final formScroll = Scrollable.of(tester.element(venueField));
+    formScroll.position.jumpTo(formScroll.position.minScrollExtent);
+    await tester.pumpAndSettle();
+    await _submitConcert(tester, '지역 코드 확인');
+    final saved = local.concerts.values.single.draft.venue!;
+    expect(saved.region, 'SEOUL');
+    expect(saved.address, chosen.subtext);
   });
 
   testWidgets('장소 없이 위치 확인 경로에 들어오면 검색 화면으로 돌아간다', (tester) async {

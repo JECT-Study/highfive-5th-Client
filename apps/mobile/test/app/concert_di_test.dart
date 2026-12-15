@@ -79,6 +79,8 @@ void main() {
         'place': null,
         'address': null,
         'region': 'SEOUL',
+        'latitude': null,
+        'longitude': null,
         'rentalFee': null,
         'posterImageUrl': 'https://images.example/poster.png',
         'version': 17,

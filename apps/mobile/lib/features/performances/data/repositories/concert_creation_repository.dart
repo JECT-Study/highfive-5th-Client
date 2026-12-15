@@ -67,6 +67,7 @@ class ConcertCreationRepository {
     }
     if (band.isFixture) return _local!.create(band, draft);
     final address = draft.venue?.address.trim();
+    final coordinates = draft.venue?.coordinates;
     final request = ConcertCreateRequestDto(
       bandId: band.id,
       title: draft.title.trim(),
@@ -79,6 +80,9 @@ class ConcertCreationRepository {
       performDate: _isoDate(draft.performDate!),
       place: draft.venue?.name.trim(),
       address: address == null || address.isEmpty ? null : address,
+      region: draft.venue?.region,
+      latitude: coordinates?.latitude,
+      longitude: coordinates?.longitude,
       rentalFee: draft.rentalFee,
       posterImageUrl: posterImageUrl,
     );

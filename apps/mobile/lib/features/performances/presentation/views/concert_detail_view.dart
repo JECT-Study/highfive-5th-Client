@@ -44,6 +44,7 @@ class ConcertDetailView extends ConsumerStatefulWidget {
   const ConcertDetailView({
     super.key,
     required this.concertId,
+    this.nativeAppKey,
     required this.onBack,
     required this.onEdit,
     this.onDeleted,
@@ -66,6 +67,7 @@ class ConcertDetailView extends ConsumerStatefulWidget {
 
   /// 주소의 공연 ID. null이면 주소가 잘못된 것으로 보고 요청 없이 없는 공연 안내를 보인다.
   final int? concertId;
+  final String? nativeAppKey;
   final VoidCallback onBack;
   final VoidCallback? onDeleted;
 
@@ -373,6 +375,7 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
             sliver: SliverToBoxAdapter(
               child: ConcertInfoTab(
                 detail: concert,
+                nativeAppKey: widget.nativeAppKey,
                 onBandTap: widget.onBandTap,
                 teamDurationBuilder: widget.teamDurationBuilder,
                 onOpenReceivedInquiries: widget.onOpenReceivedInquiries,
