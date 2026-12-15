@@ -1,4 +1,5 @@
 import '../../../../core/error/app_exception.dart';
+import '../../models/my_profile.dart';
 import '../../models/next_step.dart';
 import '../../models/nickname_check_result.dart';
 import '../../models/profile_draft.dart';
@@ -46,6 +47,30 @@ class ProfileRepository {
     }
   }
 
+  /// 마이페이지 위쪽의 내 프로필. 장르·포지션 코드를 선택지 이름으로 바꾼다.
+  /// 아직 프로필을 만들지 않았으면 null.
+  Future<MyProfile?> fetchMyProfile() async {
+    final saved = await fetchSavedProfile();
+    if (saved == null) return null;
+    final options = await fetchOptions();
+    return MyProfile(
+      nickname: saved.nickname,
+      profileImageUrl: saved.profileImageUrl,
+      genres: _labels(
+        saved.genreCodes,
+        options.genres,
+        ProfileDraft.genreCustomCode,
+        saved.genreCustomName,
+      ),
+      positions: _labels(
+        saved.positionCodes,
+        options.positions,
+        ProfileDraft.positionCustomCode,
+        saved.positionCustomName,
+      ),
+    );
+  }
+
   /// 돌려주는 값은 서버가 정한 다음 화면 (밴드 기능 전까지는 `bandStart`).
   Future<NextStep> saveProfile(ProfileDraft draft) async {
     final request = ProfileRequestDto(
@@ -78,6 +103,21 @@ class ProfileRepository {
     String customCode,
     String? name,
   ) => codes.contains(customCode) ? name?.trim() : null;
+
+  /// 코드 → 보일 이름. 직접입력 코드는 사용자가 쓴 값(비었으면 선택지 이름)을 쓴다.
+  /// 앱이 모르는 코드(서버에 새로 생긴 값)는 뺀다. 코드 글자를 그대로 보이지 않는다.
+  static List<String> _labels(
+    List<String> codes,
+    List<ProfileOption> options,
+    String customCode,
+    String? customName,
+  ) => [
+    for (final code in codes)
+      if (code == customCode && (customName?.trim() ?? '').isNotEmpty)
+        customName!.trim()
+      else
+        ?options.where((option) => option.code == code).firstOrNull?.label,
+  ];
 
   /// 서버 오류 코드 → 실패 이유 (docs/api/profile.md "에러").
   static ProfileFailureReason _reasonOf(AppException error) => switch (error) {

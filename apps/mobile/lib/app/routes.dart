@@ -64,7 +64,10 @@ abstract final class AppRoutes {
       '/chat/${Uri.encodeComponent(roomId)}/members';
 
   // 마이·설정·알림
+  // 마이페이지 "수정하기": 온보딩 프로필 정보 → 사진 화면을 수정용으로 연다.
   static const myProfileEdit = '/my/profile/edit';
+  static const myProfileEditPhoto = '/my/profile/edit/photo';
+  static const myProfileEditPhotoSegment = 'photo';
   static const settings = '/settings';
   // 설정 > 이용약관·개인정보 처리방침. :code는 약관 종류 (SERVICE·PRIVACY).
   static const settingsTerm = '/settings/terms/:code';

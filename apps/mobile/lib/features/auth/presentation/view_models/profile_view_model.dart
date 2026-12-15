@@ -39,6 +39,10 @@ abstract class ProfileState with _$ProfileState {
     /// 저장된 프로필을 읽지 못한 이유. 화면은 "다시 시도"를 보인다.
     ProfileFailureReason? loadFailure,
 
+    /// 읽어 온 저장된 프로필. 고치는 중이 아니거나 아직 못 읽었으면 null.
+    /// [hasChanges]가 지금 입력과 비교한다.
+    ProfileDraft? original,
+
     @Default('') String nickname,
 
     /// [nickname]의 확인 결과. 형식 오류는 입력이 멈추면 검사기가,
@@ -99,6 +103,26 @@ abstract class ProfileState with _$ProfileState {
   bool get positionCustomSelected =>
       positionCodes.contains(ProfileDraft.positionCustomCode);
 
+  /// 읽어 온 저장된 프로필([original])에서 바뀐 것이 있다. 수정 화면을 닫을 때 물어볼지 정한다.
+  /// 고른 순서만 바뀐 것과, 고르지 않은 직접입력 칸에 남은 글자는 바뀐 것으로 보지 않는다.
+  bool get hasChanges {
+    final original = this.original;
+    if (original == null) return false;
+    return nickname != original.nickname ||
+        !_sameCodes(genreCodes, original.genreCodes) ||
+        !_sameCodes(positionCodes, original.positionCodes) ||
+        (genreCustomSelected &&
+            genreCustomName.trim() !=
+                (original.genreCustomName ?? '').trim()) ||
+        (positionCustomSelected &&
+            positionCustomName.trim() !=
+                (original.positionCustomName ?? '').trim()) ||
+        photo != null;
+  }
+
+  static bool _sameCodes(List<String> a, List<String> b) =>
+      a.length == b.length && a.toSet().containsAll(b);
+
   /// 정보 화면의 "다음". 닉네임 확인 통과, 장르·포지션 1개 이상,
   /// 직접입력을 골랐으면 그 값도 규칙에 맞아야 한다.
   bool get canProceed =>
@@ -158,6 +182,7 @@ class ProfileViewModel extends Notifier<ProfileState> {
       null => state.copyWith(loadingSaved: false, loadFailure: failure),
       final saved => state.copyWith(
         loadingSaved: false,
+        original: saved,
         nickname: saved.nickname,
         nicknameCheck: NicknameCheckResult.available,
         genreCodes: saved.genreCodes,

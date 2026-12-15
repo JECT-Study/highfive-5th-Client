@@ -42,6 +42,7 @@ import 'package:highfive/features/auth/models/profile_options.dart';
 import 'package:highfive/features/auth/presentation/providers/profile_providers.dart';
 import 'package:highfive/features/auth/presentation/views/profile_photo_view.dart';
 import 'package:highfive/features/auth/presentation/views/terms_agreement_sheet.dart';
+import 'package:highfive/features/auth/presentation/widgets/my_profile_section.dart';
 import 'package:highfive/features/bands/data/repositories/band_repository.dart';
 import 'package:highfive/features/bands/data/repositories/fake_band_profile_repository.dart';
 import 'package:highfive/features/bands/data/repositories/band_join_repository.dart';
@@ -93,6 +94,7 @@ import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_text_field.dart';
 import 'package:highfive/shared/widgets/error_view.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
+import 'package:highfive/shared/widgets/app_progress_bar.dart';
 import 'package:highfive/features/performances/data/repositories/host_band_repository.dart';
 import 'package:highfive/features/performances/data/services/host_band_service.dart';
 import 'package:highfive/features/performances/data/services/concert_creation_service.dart';
@@ -158,11 +160,15 @@ class _CountingHostBands extends RemoteHostBandRepository {
 
 /// 탈퇴 API 대신 바로 성공한다. 확인 결과는 [check] (기본: 대표자인 밴드 없음).
 /// 저장된 개인 프로필(사진 있음)을 돌려주고 저장 요청을 기록한다.
+/// 저장하면 그 값을 저장된 프로필로 돌려준다. 저장 응답은 [nextStep]
+/// (온보딩은 밴드 시작, 밴드가 있는 회원의 마이페이지 수정은 홈).
 class _FakeProfileRepository extends ProfileRepository {
-  _FakeProfileRepository() : super(ProfileService(Dio()));
+  _FakeProfileRepository({this.nextStep = NextStep.bandStart})
+    : super(ProfileService(Dio()));
 
   static const savedImageUrl = 'https://cdn.test/users/12/profile/old.jpg';
 
+  final NextStep nextStep;
   final saved = <ProfileDraft>[];
 
   @override
@@ -172,12 +178,14 @@ class _FakeProfileRepository extends ProfileRepository {
   );
 
   @override
-  Future<ProfileDraft?> fetchSavedProfile() async => const ProfileDraft(
-    nickname: '두현',
-    genreCodes: ['ROCK'],
-    positionCodes: ['VOCAL'],
-    profileImageUrl: savedImageUrl,
-  );
+  Future<ProfileDraft?> fetchSavedProfile() async =>
+      saved.lastOrNull ??
+      const ProfileDraft(
+        nickname: '두현',
+        genreCodes: ['ROCK'],
+        positionCodes: ['VOCAL'],
+        profileImageUrl: savedImageUrl,
+      );
 
   @override
   Future<NicknameCheckResult> checkNickname(String nickname) async =>
@@ -186,7 +194,7 @@ class _FakeProfileRepository extends ProfileRepository {
   @override
   Future<NextStep> saveProfile(ProfileDraft draft) async {
     saved.add(draft);
-    return NextStep.bandStart;
+    return nextStep;
   }
 }
 
@@ -662,6 +670,7 @@ void main() {
     await tester.tap(find.byKey(BandStartView.backButtonKey));
     await tester.pumpAndSettle();
     expect(find.byType(ProfileInfoView), findsOneWidget);
+    expect(find.byKey(ProfileInfoView.greetingKey), findsOneWidget);
     expect(find.text('두현'), findsOneWidget);
 
     await tester.ensureVisible(find.byKey(ProfileInfoView.nextButtonKey));
@@ -1004,6 +1013,153 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await _start(tester, stored);
     expect(find.byType(LoginView), findsOneWidget);
+  });
+
+  testWidgets(
+    '마이페이지 수정하기는 단계 표시 없는 프로필 화면을 저장된 값으로 열고, 저장하면 마이페이지에 바뀐 프로필을 보인다',
+    (tester) async {
+      final profile = _FakeProfileRepository(nextStep: NextStep.home);
+      await _start(tester, {SecureStore.accessTokenKey: 'a'}, profile: profile);
+      await tester.tap(find.text('마이페이지').last);
+      await tester.pumpAndSettle();
+      expect(find.text('두현'), findsOneWidget);
+
+      await tester.tap(find.byKey(MyProfileSection.editButtonKey));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfileInfoView), findsOneWidget);
+      expect(find.byType(AppStepProgress), findsNothing);
+      expect(find.byKey(ProfileInfoView.greetingKey), findsNothing);
+      expect(
+        tester
+            .widget<AppTextField>(find.byKey(ProfileInfoView.nicknameFieldKey))
+            .controller
+            ?.text,
+        '두현',
+      );
+
+      await tester.enterText(
+        find.byKey(ProfileInfoView.nicknameFieldKey),
+        '하은',
+      );
+      await tester.pump(ProfileViewModel.nicknameValidationDelay);
+      await tester.tap(find.byKey(ProfileInfoView.checkButtonKey));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(ProfileInfoView.nextButtonKey));
+      await tester.tap(find.byKey(ProfileInfoView.nextButtonKey));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfilePhotoView), findsOneWidget);
+      expect(find.byType(AppStepProgress), findsNothing);
+
+      await tester.tap(find.byKey(ProfilePhotoView.submitButtonKey));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ProfilePhotoView), findsNothing);
+      expect(find.byType(ProfileInfoView), findsNothing);
+      expect(find.byType(MyPageView), findsOneWidget);
+      expect(find.text('하은'), findsOneWidget);
+      expect(profile.saved.single.nickname, '하은');
+      expect(
+        profile.saved.single.profileImageUrl,
+        _FakeProfileRepository.savedImageUrl,
+      );
+    },
+  );
+
+  /// 마이페이지에서 "수정하기"로 프로필 수정(정보 화면)을 연다.
+  Future<_FakeProfileRepository> openProfileEdit(WidgetTester tester) async {
+    final profile = _FakeProfileRepository(nextStep: NextStep.home);
+    await _start(tester, {SecureStore.accessTokenKey: 'a'}, profile: profile);
+    await tester.tap(find.text('마이페이지').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(MyProfileSection.editButtonKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileInfoView), findsOneWidget);
+    return profile;
+  }
+
+  Finder dialogButtons() => find.descendant(
+    of: find.byType(AppDialog),
+    matching: find.byType(AppButton),
+  );
+
+  testWidgets('프로필 수정에서 바뀐 것이 없으면 상단 뒤로 가기·이전 모두 묻지 않고 마이페이지로 닫는다', (
+    tester,
+  ) async {
+    final profile = await openProfileEdit(tester);
+
+    await tester.tap(find.byKey(ProfileInfoView.topBackKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsNothing);
+    expect(find.byType(ProfileInfoView), findsNothing);
+    expect(find.byType(MyPageView), findsOneWidget);
+
+    await tester.tap(find.byKey(MyProfileSection.editButtonKey));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(ProfileInfoView.leaveButtonKey));
+    await tester.tap(find.byKey(ProfileInfoView.leaveButtonKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsNothing);
+    expect(find.byType(MyPageView), findsOneWidget);
+    expect(profile.saved, isEmpty);
+  });
+
+  testWidgets('프로필 수정에서 고친 뒤 상단 뒤로 가기는 묻고, 계속하기면 남고 그만두기면 저장 없이 닫는다', (
+    tester,
+  ) async {
+    final profile = await openProfileEdit(tester);
+    await tester.enterText(find.byKey(ProfileInfoView.nicknameFieldKey), '하은');
+    await tester.pump();
+
+    await tester.tap(find.byKey(ProfileInfoView.topBackKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsOneWidget);
+    await tester.tap(dialogButtons().first);
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsNothing);
+    expect(find.byType(ProfileInfoView), findsOneWidget);
+    expect(find.text('하은'), findsOneWidget);
+
+    await tester.tap(find.byKey(ProfileInfoView.topBackKey));
+    await tester.pumpAndSettle();
+    await tester.tap(dialogButtons().last);
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileInfoView), findsNothing);
+    expect(find.byType(MyPageView), findsOneWidget);
+    expect(find.text('두현'), findsOneWidget);
+    expect(profile.saved, isEmpty);
+  });
+
+  testWidgets('프로필 수정에서 고친 뒤 이전·시스템 뒤로 가기도 묻는다', (tester) async {
+    await openProfileEdit(tester);
+    await tester.enterText(find.byKey(ProfileInfoView.nicknameFieldKey), '하은');
+    await tester.pump();
+
+    await tester.ensureVisible(find.byKey(ProfileInfoView.leaveButtonKey));
+    await tester.tap(find.byKey(ProfileInfoView.leaveButtonKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsOneWidget);
+    await tester.tap(dialogButtons().first);
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsOneWidget);
+    expect(find.byType(ProfileInfoView), findsOneWidget);
+  });
+
+  testWidgets('프로필 수정 사진 화면의 상단 뒤로 가기는 고친 값 그대로 정보 화면에 돌아온다', (tester) async {
+    await openProfileEdit(tester);
+    await tester.ensureVisible(find.byKey(ProfileInfoView.nextButtonKey));
+    await tester.tap(find.byKey(ProfileInfoView.nextButtonKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfilePhotoView), findsOneWidget);
+
+    await tester.tap(find.byKey(ProfilePhotoView.topBackKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AppDialog), findsNothing);
+    expect(find.byType(ProfilePhotoView), findsNothing);
+    expect(find.byType(ProfileInfoView), findsOneWidget);
   });
 
   testWidgets('대표자 위임·내보내기 뒤에는 공연 만들기의 주최 밴드 목록을 다시 받는다', (tester) async {
