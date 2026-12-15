@@ -777,6 +777,73 @@ void main() {
       );
     });
 
+    group('바뀐 것 (수정 화면을 닫을 때 물을지)', () {
+      Future<ProviderContainer> loaded([_FakePhotoPicker? picker]) async {
+        final repository = _FakeProfileRepository()
+          ..savedProfile = savedProfile;
+        final container = await editing(repository, picker);
+        await pumpEventQueue();
+        return container;
+      }
+
+      test('읽기 전과 읽은 직후에는 바뀐 것이 없다', () async {
+        final load = Completer<ProfileDraft?>();
+        final container = await editing(_FakeProfileRepository()..load = load);
+        expect(_state(container).hasChanges, isFalse);
+
+        load.complete(savedProfile);
+        await pumpEventQueue();
+
+        expect(_state(container).hasChanges, isFalse);
+      });
+
+      test('닉네임을 고치면 바뀐 것이고, 원래대로 되돌리면 아니다', () async {
+        final container = await loaded();
+
+        _viewModel(container).changeNickname('하은');
+        expect(_state(container).hasChanges, isTrue);
+
+        _viewModel(container).changeNickname('두현');
+        expect(_state(container).hasChanges, isFalse);
+      });
+
+      test('장르·포지션을 더하거나 빼면 바뀐 것이고, 고른 순서만 바뀐 것은 아니다', () async {
+        final container = await loaded();
+
+        _viewModel(container).togglePosition('BASS');
+        expect(_state(container).hasChanges, isTrue);
+        _viewModel(container).togglePosition('BASS');
+        expect(_state(container).hasChanges, isFalse);
+
+        // ROCK을 뺐다가 다시 고르면 ETC 뒤로 간다.
+        _viewModel(container)
+          ..toggleGenre('ROCK')
+          ..toggleGenre('ROCK');
+        expect(_state(container).genreCodes, ['ETC', 'ROCK']);
+        expect(_state(container).hasChanges, isFalse);
+      });
+
+      test('고른 직접입력 값을 고치면 바뀐 것이고, 고르지 않은 칸의 글자는 아니다', () async {
+        final container = await loaded();
+
+        _viewModel(container).changeGenreCustomName('재즈');
+        expect(_state(container).hasChanges, isTrue);
+        _viewModel(container).changeGenreCustomName(' 시티팝 ');
+        expect(_state(container).hasChanges, isFalse);
+
+        _viewModel(container).changePositionCustomName('카혼');
+        expect(_state(container).hasChanges, isFalse);
+      });
+
+      test('새 사진을 고르면 바뀐 것이다', () async {
+        final container = await loaded(_FakePhotoPicker()..result = _photo());
+
+        await _viewModel(container).pickPhoto(PhotoSource.album);
+
+        expect(_state(container).hasChanges, isTrue);
+      });
+    });
+
     test('읽지 못하면 이유를 담고, 다시 시도하면 채운다', () async {
       final repository = _FakeProfileRepository()
         ..loadError = const ProfileFailure(ProfileFailureReason.network);

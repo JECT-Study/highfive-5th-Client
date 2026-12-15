@@ -14,6 +14,7 @@ import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_list_row.dart';
 import '../../../../shared/widgets/app_progress_bar.dart';
+import '../../../../shared/widgets/app_top_bar.dart';
 import '../../models/photo_pick_problem.dart';
 import '../../models/profile_failure.dart';
 import '../view_models/profile_view_model.dart';
@@ -31,7 +32,8 @@ const _cameraButtonOverhang = 5.0;
 /// 정보 화면 위에 쌓여 같은 [profileViewModelProvider]를 본다.
 /// 사진 없이 "건너뛰기"하면 기본 이미지로 저장하고, 성공하면 [onSaved]로 밴드 시작에 간다.
 /// 저장된 프로필을 고치는 중이면 새 사진을 고르기 전까지 저장된 사진을 보인다.
-/// 마이페이지 "수정하기"는 [editing]으로 연다: 단계 표시가 없고 저장 버튼은 "수정 완료"다.
+/// 마이페이지 "수정하기"는 [editing]으로 연다: 단계 표시 대신 상단 바가 있고 저장 버튼은 "수정 완료"다.
+/// 상단 뒤로 가기는 "이전"과 같이 정보 화면으로 돌아간다 (고친 값은 그대로라 묻지 않는다).
 /// 색은 공통 토큰·위젯을 그대로 쓴다 (시안은 다크 팔레트).
 class ProfilePhotoView extends ConsumerWidget {
   const ProfilePhotoView({
@@ -54,6 +56,7 @@ class ProfilePhotoView extends ConsumerWidget {
   static const albumKey = ValueKey('profile_photo_album');
   static const cameraKey = ValueKey('profile_photo_camera');
   static const submitButtonKey = ValueKey('profile_photo_submit');
+  static const topBackKey = ValueKey('profile_photo_top_back');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -90,14 +93,25 @@ class ProfilePhotoView extends ConsumerWidget {
       // 저장 중에는 뒤로 가지 않는다 (결과가 정보 화면에 늦게 도착하지 않게).
       canPop: !state.saving,
       child: Scaffold(
+        appBar: editing
+            ? AppTopBar(
+                title: '프로필 수정',
+                leading: AppIconButton(
+                  key: topBackKey,
+                  icon: const AppIcon(AppIcons.arrowBack),
+                  tooltip: '뒤로',
+                  onPressed: state.saving ? null : onBack,
+                ),
+              )
+            : null,
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: AppSpacing.x5),
                 if (!editing) ...[
+                  const SizedBox(height: AppSpacing.x5),
                   const AppStepProgress(current: 1, total: 3),
                   Text(
                     '1 / 3 단계',
@@ -106,7 +120,11 @@ class ProfilePhotoView extends ConsumerWidget {
                     ),
                   ),
                 ],
-                const SizedBox(height: AppSpacing.x8 + AppSpacing.x4),
+                SizedBox(
+                  height: editing
+                      ? AppSpacing.x5
+                      : AppSpacing.x8 + AppSpacing.x4,
+                ),
                 Text(
                   '프로필 사진을 선택해주세요!',
                   style: textStyles.head.copyWith(color: colors.labelNormal),

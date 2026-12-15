@@ -1065,22 +1065,101 @@ void main() {
     },
   );
 
-  testWidgets('마이페이지 프로필 수정의 이전은 가입 그만두기를 묻지 않고 마이페이지로 닫는다', (tester) async {
+  /// 마이페이지에서 "수정하기"로 프로필 수정(정보 화면)을 연다.
+  Future<_FakeProfileRepository> openProfileEdit(WidgetTester tester) async {
     final profile = _FakeProfileRepository(nextStep: NextStep.home);
     await _start(tester, {SecureStore.accessTokenKey: 'a'}, profile: profile);
     await tester.tap(find.text('마이페이지').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(MyProfileSection.editButtonKey));
     await tester.pumpAndSettle();
+    expect(find.byType(ProfileInfoView), findsOneWidget);
+    return profile;
+  }
+
+  Finder dialogButtons() => find.descendant(
+    of: find.byType(AppDialog),
+    matching: find.byType(AppButton),
+  );
+
+  testWidgets('프로필 수정에서 바뀐 것이 없으면 상단 뒤로 가기·이전 모두 묻지 않고 마이페이지로 닫는다', (
+    tester,
+  ) async {
+    final profile = await openProfileEdit(tester);
+
+    await tester.tap(find.byKey(ProfileInfoView.topBackKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsNothing);
+    expect(find.byType(ProfileInfoView), findsNothing);
+    expect(find.byType(MyPageView), findsOneWidget);
+
+    await tester.tap(find.byKey(MyProfileSection.editButtonKey));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(ProfileInfoView.leaveButtonKey));
+    await tester.tap(find.byKey(ProfileInfoView.leaveButtonKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsNothing);
+    expect(find.byType(MyPageView), findsOneWidget);
+    expect(profile.saved, isEmpty);
+  });
+
+  testWidgets('프로필 수정에서 고친 뒤 상단 뒤로 가기는 묻고, 계속하기면 남고 그만두기면 저장 없이 닫는다', (
+    tester,
+  ) async {
+    final profile = await openProfileEdit(tester);
+    await tester.enterText(find.byKey(ProfileInfoView.nicknameFieldKey), '하은');
+    await tester.pump();
+
+    await tester.tap(find.byKey(ProfileInfoView.topBackKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsOneWidget);
+    await tester.tap(dialogButtons().first);
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsNothing);
+    expect(find.byType(ProfileInfoView), findsOneWidget);
+    expect(find.text('하은'), findsOneWidget);
+
+    await tester.tap(find.byKey(ProfileInfoView.topBackKey));
+    await tester.pumpAndSettle();
+    await tester.tap(dialogButtons().last);
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileInfoView), findsNothing);
+    expect(find.byType(MyPageView), findsOneWidget);
+    expect(find.text('두현'), findsOneWidget);
+    expect(profile.saved, isEmpty);
+  });
+
+  testWidgets('프로필 수정에서 고친 뒤 이전·시스템 뒤로 가기도 묻는다', (tester) async {
+    await openProfileEdit(tester);
+    await tester.enterText(find.byKey(ProfileInfoView.nicknameFieldKey), '하은');
+    await tester.pump();
 
     await tester.ensureVisible(find.byKey(ProfileInfoView.leaveButtonKey));
     await tester.tap(find.byKey(ProfileInfoView.leaveButtonKey));
     await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsOneWidget);
+    await tester.tap(dialogButtons().first);
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsOneWidget);
+    expect(find.byType(ProfileInfoView), findsOneWidget);
+  });
+
+  testWidgets('프로필 수정 사진 화면의 상단 뒤로 가기는 고친 값 그대로 정보 화면에 돌아온다', (tester) async {
+    await openProfileEdit(tester);
+    await tester.ensureVisible(find.byKey(ProfileInfoView.nextButtonKey));
+    await tester.tap(find.byKey(ProfileInfoView.nextButtonKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfilePhotoView), findsOneWidget);
+
+    await tester.tap(find.byKey(ProfilePhotoView.topBackKey));
+    await tester.pumpAndSettle();
 
     expect(find.byType(AppDialog), findsNothing);
-    expect(find.byType(ProfileInfoView), findsNothing);
-    expect(find.byType(MyPageView), findsOneWidget);
-    expect(profile.saved, isEmpty);
+    expect(find.byType(ProfilePhotoView), findsNothing);
+    expect(find.byType(ProfileInfoView), findsOneWidget);
   });
 
   testWidgets('대표자 위임·내보내기 뒤에는 공연 만들기의 주최 밴드 목록을 다시 받는다', (tester) async {
