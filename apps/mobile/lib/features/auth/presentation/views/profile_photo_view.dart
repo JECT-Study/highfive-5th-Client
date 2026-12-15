@@ -31,19 +31,24 @@ const _cameraButtonOverhang = 5.0;
 /// 정보 화면 위에 쌓여 같은 [profileViewModelProvider]를 본다.
 /// 사진 없이 "건너뛰기"하면 기본 이미지로 저장하고, 성공하면 [onSaved]로 밴드 시작에 간다.
 /// 저장된 프로필을 고치는 중이면 새 사진을 고르기 전까지 저장된 사진을 보인다.
+/// 마이페이지 "수정하기"는 [editing]으로 연다: 단계 표시가 없고 저장 버튼은 "수정 완료"다.
 /// 색은 공통 토큰·위젯을 그대로 쓴다 (시안은 다크 팔레트).
 class ProfilePhotoView extends ConsumerWidget {
   const ProfilePhotoView({
     super.key,
     required this.onBack,
     required this.onSaved,
+    this.editing = false,
   });
 
   /// 정보 화면으로 돌아간다. 저장 때 닉네임이 겹치면 이것으로 돌려보낸다.
   final VoidCallback onBack;
 
-  /// 프로필을 저장했다. 라우터가 밴드 시작으로 보낸다.
+  /// 프로필을 저장했다. 온보딩은 라우터가 밴드 시작으로, 수정은 마이페이지로 보낸다.
   final VoidCallback onSaved;
+
+  /// 마이페이지에서 저장된 프로필을 고친다. 가입 중이 아니다.
+  final bool editing;
 
   static const pickButtonKey = ValueKey('profile_pick_photo');
   static const albumKey = ValueKey('profile_photo_album');
@@ -92,13 +97,15 @@ class ProfilePhotoView extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: AppSpacing.x5),
-                const AppStepProgress(current: 1, total: 3),
-                Text(
-                  '1 / 3 단계',
-                  style: textStyles.caption1Regular.copyWith(
-                    color: colors.labelAlternative,
+                if (!editing) ...[
+                  const AppStepProgress(current: 1, total: 3),
+                  Text(
+                    '1 / 3 단계',
+                    style: textStyles.caption1Regular.copyWith(
+                      color: colors.labelAlternative,
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: AppSpacing.x8 + AppSpacing.x4),
                 Text(
                   '프로필 사진을 선택해주세요!',
@@ -159,7 +166,11 @@ class ProfilePhotoView extends ConsumerWidget {
                       Expanded(
                         child: AppButton(
                           key: submitButtonKey,
-                          label: state.hasPhoto ? '다음' : '건너뛰기',
+                          label: editing
+                              ? '수정 완료'
+                              : state.hasPhoto
+                              ? '다음'
+                              : '건너뛰기',
                           loading: state.saving,
                           onPressed: viewModel.save,
                         ),

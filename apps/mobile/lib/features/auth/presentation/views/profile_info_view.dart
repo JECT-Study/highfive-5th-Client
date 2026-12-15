@@ -29,18 +29,26 @@ import '../view_models/profile_view_model.dart';
 /// "이전"은 가입을 그만두는 것이다 (약관 동의는 이미 저장되어 되돌릴 화면이 없다).
 /// 확인 팝업(Figma `2901:36007`)에서 "그만두기"를 골라야 그만둔다.
 /// 밴드 시작에서 "이전"으로 돌아왔으면 저장된 프로필을 읽어 입력칸을 채운다.
+///
+/// 마이페이지 "수정하기"도 이 화면을 [editing]으로 연다 (수정 시안이 없어 온보딩 화면을 쓴다).
+/// 단계 표시가 없고, "이전"은 묻지 않고 [onLeave]로 닫는다.
 class ProfileInfoView extends ConsumerStatefulWidget {
   const ProfileInfoView({
     super.key,
     required this.onNext,
     required this.onLeave,
+    this.editing = false,
   });
 
   /// 정보를 다 채웠다. 라우터가 사진 화면을 위에 쌓는다.
   final VoidCallback onNext;
 
-  /// 확인 팝업에서 "그만두기"를 골랐다. 라우터가 로그아웃하고 로그인 화면으로 보낸다.
+  /// 온보딩: 확인 팝업에서 "그만두기"를 골랐다. 라우터가 로그아웃하고 로그인 화면으로 보낸다.
+  /// 수정([editing]): "이전"을 눌렀다. 라우터가 마이페이지로 닫는다.
   final VoidCallback onLeave;
+
+  /// 마이페이지에서 저장된 프로필을 고친다. 가입 중이 아니다.
+  final bool editing;
 
   static const nicknameFieldKey = ValueKey('profile_nickname');
   static const checkButtonKey = ValueKey('profile_check_nickname');
@@ -79,7 +87,9 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
   final _positionCustomName = TextEditingController();
 
   /// "이전": 가입을 그만둘지 묻고, "그만두기"면 [ProfileInfoView.onLeave].
+  /// 수정 중이면 묻지 않고 닫는다.
   Future<void> _confirmLeave() async {
+    if (widget.editing) return widget.onLeave();
     final leave = await showAppDialog(
       context,
       title: '가입을 그만둘까요?',
@@ -125,13 +135,15 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: AppSpacing.x5),
-              const AppStepProgress(current: 1, total: 3),
-              Text(
-                '1 / 3 단계',
-                style: textStyles.caption1Regular.copyWith(
-                  color: colors.labelAlternative,
+              if (!widget.editing) ...[
+                const AppStepProgress(current: 1, total: 3),
+                Text(
+                  '1 / 3 단계',
+                  style: textStyles.caption1Regular.copyWith(
+                    color: colors.labelAlternative,
+                  ),
                 ),
-              ),
+              ],
               Expanded(
                 child: switch (state) {
                   ProfileState(loadingSaved: true) => const LoadingView(),
@@ -256,7 +268,7 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
                 child: Row(
                   spacing: AppSpacing.x2_5,
                   children: [
-                    // 그만둘지 물은 뒤 로그인 화면으로.
+                    // 온보딩은 그만둘지 물은 뒤 로그인 화면으로, 수정은 바로 닫는다.
                     Expanded(
                       child: AppButton(
                         key: ProfileInfoView.leaveButtonKey,

@@ -1264,6 +1264,30 @@ final routerProvider = Provider<GoRouter>(
                 : context.go(AppRoutes.home),
           ),
         ),
+        // 마이페이지 "수정하기". 수정 시안이 없어 온보딩 프로필 두 화면을 수정용으로 쓴다.
+        // 하단 탭 없이 전체 화면이고, 사진 화면은 정보 화면 위에 쌓여 같은 입력을 본다.
+        GoRoute(
+          path: AppRoutes.myProfileEdit,
+          builder: (context, state) => ProfileInfoView(
+            editing: true,
+            onNext: () => context.push(AppRoutes.myProfileEditPhoto),
+            onLeave: () => _leave(context),
+          ),
+          routes: [
+            GoRoute(
+              path: AppRoutes.myProfileEditPhotoSegment,
+              builder: (context, state) => ProfilePhotoView(
+                editing: true,
+                onBack: () => context.pop(),
+                // 정보·사진 두 화면을 함께 닫고 마이페이지 위쪽 프로필을 다시 읽는다.
+                onSaved: () {
+                  ref.invalidate(myProfileProvider);
+                  context.go(AppRoutes.my);
+                },
+              ),
+            ),
+          ],
+        ),
         // 홈 상단 톱니가 여는 설정. 하단 탭 없이 전체 화면이다.
         GoRoute(
           path: AppRoutes.settings,
@@ -1579,7 +1603,9 @@ final routerProvider = Provider<GoRouter>(
                 GoRoute(
                   path: AppRoutes.my,
                   builder: (context, state) => MyPageView(
-                    profile: const MyProfileSection(),
+                    profile: MyProfileSection(
+                      onEdit: () => context.push(AppRoutes.myProfileEdit),
+                    ),
                     initialTab:
                         state.uri.queryParameters[AppRoutes.myTabQuery] ==
                             AppRoutes.mySavedPostsTab
