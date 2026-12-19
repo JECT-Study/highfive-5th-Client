@@ -31,8 +31,11 @@ import 'package:highfive/features/performances/presentation/views/concert_detail
 import 'package:highfive/features/performances/presentation/view_models/concert_management_view_model.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/features/ticketing/presentation/providers/live_ticket_page_providers.dart';
 import 'package:highfive/shared/widgets/show/show_confirm_popup.dart';
 import 'package:highfive/shared/widgets/show/show_team_avatar.dart';
+
+import '../../../../helpers/fake_public_ticket_page_repository.dart';
 
 final _host = FakeConcertRepository.sample.copyWith(
   myPermissions: const ConcertPermissions(
@@ -157,6 +160,9 @@ Future<GoRouter> _pump(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        liveTicketPageRepositoryProvider.overrideWithValue(
+          const FakePublicTicketPageRepository(),
+        ),
         sessionProvider.overrideWith(_Session.new),
         if (!sessionScoped)
           sessionConcertRepositoryProvider.overrideWithValue(store),

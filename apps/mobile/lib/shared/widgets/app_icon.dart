@@ -31,6 +31,7 @@ enum AppIcons {
   prohibition('assets/icons/prohibition.svg'),
   arrowBack('assets/icons/arrow_back.svg'), // arrow
   ticket('assets/icons/ticket.svg'), // ticket
+  noTicket('assets/icons/no_ticket.svg'), // noticket (24)
   add('assets/icons/add.svg'), // add24
   share('assets/icons/share.svg'), // share
   play('assets/icons/play.svg'), // play (Weight=Fill, 영상 썸네일)

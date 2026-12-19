@@ -70,6 +70,7 @@ class _ConcertPageHeaderState extends State<ConcertPageHeader> {
     return ShowHeader.compact(
       title: detail.title,
       statusLabel: _statusLabel(detail.status),
+      highlightStatus: detail.status == ConcertStatus.selling,
       // Figma `D - 30`. 공연 당일·지난 공연의 표기는 시안에 없어 보이지 않는다.
       dDayLabel: daysLeft != null && daysLeft > 0 ? 'D - $daysLeft' : null,
       genres: detail.genreLabels,

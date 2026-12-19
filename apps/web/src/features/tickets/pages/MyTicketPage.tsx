@@ -4,13 +4,13 @@ import { routes } from '../../../app/routes';
 import { Button } from '../../../shared/ui/Button';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { Notice } from '../../../shared/ui/Notice';
-import { TextField } from '../../../shared/ui/TextField';
 import { formatShortDate, formatTime } from '../../../shared/utils/formatDate';
-import { formatPhone, isMobilePhone } from '../../../shared/utils/phone';
+import { isMobilePhone } from '../../../shared/utils/phone';
 import type { MyTicket, TicketPage } from '../api/ticketsApi';
 import info from '../assets/infoCircle24.svg';
 import { CancelResultSheet } from '../components/CancelResultSheet';
 import { ConcertSummaryCard } from '../components/ConcertSummaryCard';
+import { MobilePhoneField } from '../components/MobilePhoneField';
 import { MyTicketView, NoRecordView } from '../components/MyTicketView';
 import { PageStatus } from '../components/PageStatus';
 import { PasswordResetFlow } from '../components/PasswordResetFlow';
@@ -261,16 +261,12 @@ function MyTicketFlow({ page }: { page: TicketPage }) {
         </h2>
         <label className={styles.field}>
           <span className={styles.label}>휴대폰 번호</span>
-          <TextField
-            type="tel"
-            inputMode="numeric"
-            autoComplete="tel"
-            placeholder="010-0000-0000"
+          <MobilePhoneField
             value={phone}
             invalid={mismatch}
             disabled={pending}
-            onChange={(event) => {
-              setPhone(formatPhone(event.target.value));
+            onChange={(number) => {
+              setPhone(number);
               setFailure(null);
             }}
           />

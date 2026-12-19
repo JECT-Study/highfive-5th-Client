@@ -13,7 +13,13 @@ import 'ticket_price_format.dart';
 /// 관객 개인정보를 조회하지 않고 티켓 관리 탭에 전체·밴드별 정산 금액을 표시한다.
 /// Figma `PaymentStatus` (2216:135004): 입금 확인 합계를 크게 보이고 취소분을 아래에 적는다.
 class LiveBookingSummaryCard extends ConsumerWidget {
-  const LiveBookingSummaryCard({super.key, required this.concertId});
+  const LiveBookingSummaryCard({
+    super.key,
+    required this.concertId,
+    this.compact = false,
+  });
+
+  final bool compact;
 
   final int concertId;
 
@@ -38,7 +44,14 @@ class LiveBookingSummaryCard extends ConsumerWidget {
           ),
           data: (summary) => Padding(
             key: const ValueKey('live_booking_summary'),
-            padding: const EdgeInsets.all(AppSpacing.x4),
+            padding: compact
+                ? const EdgeInsets.fromLTRB(
+                    AppSpacing.x4,
+                    0,
+                    AppSpacing.x4,
+                    AppSpacing.x3,
+                  )
+                : const EdgeInsets.all(AppSpacing.x4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: AppSpacing.x2_5,
@@ -79,35 +92,37 @@ class LiveBookingSummaryCard extends ConsumerWidget {
                       color: colors.labelAlternative,
                     ),
                   ),
-                Divider(color: colors.lineNeutral),
-                for (final (label, value) in [
-                  for (final band in summary.bands)
-                    (band.bandName, band.amount),
-                  ('초대 밴드 없음', summary.none),
-                ])
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: AppSpacing.x1,
-                    children: [
-                      Row(
-                        spacing: AppSpacing.x2,
-                        children: [
-                          Expanded(child: Text(label, style: secondary)),
-                          Text(
-                            formatTicketPrice(value.amount),
-                            style: text.body1SemiBold,
-                          ),
-                        ],
-                      ),
-                      if (_canceledNote(value) case final note?)
-                        Text(
-                          note,
-                          style: text.caption1Regular.copyWith(
-                            color: colors.labelAlternative,
-                          ),
+                if (!compact) ...[
+                  Divider(color: colors.lineNeutral),
+                  for (final (label, value) in [
+                    for (final band in summary.bands)
+                      (band.bandName, band.amount),
+                    ('초대 밴드 없음', summary.none),
+                  ])
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: AppSpacing.x1,
+                      children: [
+                        Row(
+                          spacing: AppSpacing.x2,
+                          children: [
+                            Expanded(child: Text(label, style: secondary)),
+                            Text(
+                              formatTicketPrice(value.amount),
+                              style: text.body1SemiBold,
+                            ),
+                          ],
                         ),
-                    ],
-                  ),
+                        if (_canceledNote(value) case final note?)
+                          Text(
+                            note,
+                            style: text.caption1Regular.copyWith(
+                              color: colors.labelAlternative,
+                            ),
+                          ),
+                      ],
+                    ),
+                ],
               ],
             ),
           ),

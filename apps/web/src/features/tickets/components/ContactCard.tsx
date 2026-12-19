@@ -1,5 +1,5 @@
 import { Notice } from '../../../shared/ui/Notice';
-import { formatPhone } from '../../../shared/utils/phone';
+import { formatContactPhone } from '../../../shared/utils/phone';
 import type { MyTicket } from '../api/ticketsApi';
 import call from '../assets/call16.svg';
 import copyIcon from '../assets/copy16.svg';
@@ -35,7 +35,7 @@ export function ContactCard({ contact }: { contact: MyTicket['contact'] }) {
       {phone && (
         <div className={styles.row}>
           <span className={styles.label}>전화</span>
-          <span className={styles.phone}>{formatPhone(phone)}</span>
+          <span className={styles.phone}>{formatContactPhone(phone)}</span>
           <a className={styles.action} href={`tel:${phone}`}>
             <span className={styles.icon}>
               <img src={call} alt="" />
@@ -45,7 +45,7 @@ export function ContactCard({ contact }: { contact: MyTicket['contact'] }) {
           <button
             type="button"
             className={styles.action}
-            onClick={() => copy(formatPhone(phone), '전화번호를 복사했어요.')}
+            onClick={() => copy(formatContactPhone(phone), '전화번호를 복사했어요.')}
           >
             <span className={styles.icon}>
               <img src={copyIcon} alt="" />

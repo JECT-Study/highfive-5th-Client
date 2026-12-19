@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/app/env.dart';
 import 'package:highfive/app/routes.dart';
 
 /// `:name` 자리를 값으로 바꾼다. GoRoute가 경로를 맞추는 방식과 같다.
@@ -6,6 +7,38 @@ String fill(String pattern, Map<String, String> params) =>
     pattern.replaceAllMapped(RegExp(r':(\w+)'), (m) => params[m[1]]!);
 
 void main() {
+  test('티켓 링크는 웹 신청 페이지와 같은 경로를 쓰고 공연별 slug만 바뀐다', () {
+    for (final flavor in Flavor.values) {
+      final env = AppEnv.forFlavorName(flavor.name);
+      Uri? link(String slug) =>
+          AppRoutes.ticketApplicationUri(env.ticketWebHost, slug);
+      for (final slug in [
+        'show-1',
+        'another_show',
+        '0123456789abcdef0123456789abcdef',
+      ]) {
+        expect(
+          link(slug).toString(),
+          'https://dev-ticket.highfive-app.link/t/$slug',
+        );
+      }
+      for (final slug in [
+        '',
+        ' ',
+        '.',
+        '..',
+        'a/b',
+        '/foo',
+        '%2F',
+        '?q=1',
+        '#f',
+        'https://other.test',
+      ]) {
+        expect(link(slug), isNull);
+      }
+    }
+  });
+
   const ids = {
     'postId': 'p1',
     'roomId': 'r1',

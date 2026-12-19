@@ -3,11 +3,12 @@ import { Button } from '../../../shared/ui/Button';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { Notice } from '../../../shared/ui/Notice';
 import { TextField } from '../../../shared/ui/TextField';
-import { formatPhone, isMobilePhone } from '../../../shared/utils/phone';
+import { isMobilePhone } from '../../../shared/utils/phone';
 import type { TicketPage } from '../api/ticketsApi';
 import info from '../assets/infoCircle24.svg';
 import { usePasswordReset, type ResetFailure } from '../hooks/usePasswordReset';
 import { HostContactSheet } from './HostContactSheet';
+import { MobilePhoneField } from './MobilePhoneField';
 import { PasswordStep } from './PasswordStep';
 import styles from './PasswordResetFlow.module.css';
 import { TopBar } from './TopBar';
@@ -188,17 +189,13 @@ export function PasswordResetFlow({
             휴대폰 번호
           </label>
           <div className={styles.phoneRow}>
-            <TextField
+            <MobilePhoneField
               id="reset-phone"
-              type="tel"
-              inputMode="numeric"
-              autoComplete="tel"
-              placeholder="010-0000-0000"
               value={phone}
               invalid={phoneError?.field ?? false}
               disabled={sent || pending}
-              onChange={(event) => {
-                setPhone(formatPhone(event.target.value));
+              onChange={(number) => {
+                setPhone(number);
                 setPhoneError(null);
               }}
             />

@@ -335,7 +335,9 @@ export function NoRecordView({ page }: { page: TicketPage }) {
       <TicketSummary
         title={concert.title}
         schedule={`${formatDate(concert.performDate)} ${formatTime(concert.startTime)}`}
-        detail={concert.place}
+        detail={
+          concert.place?.trim() || concert.address?.trim() || concert.region?.trim() || '장소 미정'
+        }
         posterImageUrl={concert.posterImageUrl}
         badge={{ label: '미확인', tone: 'neutral' }}
       />

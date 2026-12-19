@@ -389,6 +389,12 @@ void main() {
       await tester.pumpAndSettle();
       await _tap(tester, 'ticketSettings_performanceStartsAt');
       expect(find.byType(DatePickerDialog), findsOneWidget);
+      expect(
+        tester
+            .widget<DatePickerDialog>(find.byType(DatePickerDialog))
+            .initialEntryMode,
+        DatePickerEntryMode.calendarOnly,
+      );
       if (time) {
         final label = MaterialLocalizations.of(
           tester.element(find.byType(DatePickerDialog)),
@@ -396,6 +402,12 @@ void main() {
         await tester.tap(find.widgetWithText(TextButton, label));
         await tester.pumpAndSettle();
         expect(find.byType(TimePickerDialog), findsOneWidget);
+        expect(
+          tester
+              .widget<TimePickerDialog>(find.byType(TimePickerDialog))
+              .initialEntryMode,
+          TimePickerEntryMode.dialOnly,
+        );
       }
       actor.value = _member;
       await tester.pumpAndSettle();
