@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -57,6 +58,18 @@ void main() {
         ? AppColors.concertDark
         : AppColors.light;
     expect(theme.extension<AppColors>(), same(palette));
+    final system = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+      find
+          .ancestor(
+            of: find.byType(LoginView),
+            matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+          )
+          .first,
+    );
+    expect(
+      system.value.statusBarIconBrightness,
+      theme.brightness == Brightness.dark ? Brightness.light : Brightness.dark,
+    );
   });
 
   testWidgets('dev 환경에서만 DEV 배너를 보여준다', (tester) async {

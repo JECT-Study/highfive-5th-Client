@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../models/live_entry.dart';
+import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/widgets/error_view.dart';
 import 'live_entry_scan_surface.dart';
 
@@ -140,17 +141,20 @@ class _LiveEntryScannerState extends State<LiveEntryScanner>
     next();
   }
 
-  Widget _error(bool denied) => ErrorView(
-    message: denied
-        ? '기기 설정에서 카메라 접근을 허용한 뒤 다시 시도해 주세요.'
-        : '카메라를 사용할 수 없어요. 다시 시도하거나 스캔 화면을 닫아 주세요.',
-    actionLabel: '다시 시도',
-    actionKey: const ValueKey('entry_camera_retry'),
-    onAction: () => setState(() {
-      _releaseCamera();
-      _failed = false;
-      _syncCamera();
-    }),
+  Widget _error(bool denied) => ColoredBox(
+    color: AppColors.light.backgroundAlternative,
+    child: ErrorView(
+      message: denied
+          ? '기기 설정에서 카메라 접근을 허용한 뒤 다시 시도해 주세요.'
+          : '카메라를 사용할 수 없어요. 다시 시도하거나 스캔 화면을 닫아 주세요.',
+      actionLabel: '다시 시도',
+      actionKey: const ValueKey('entry_camera_retry'),
+      onAction: () => setState(() {
+        _releaseCamera();
+        _failed = false;
+        _syncCamera();
+      }),
+    ),
   );
 
   @override

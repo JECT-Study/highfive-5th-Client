@@ -11,6 +11,7 @@ import 'package:highfive/features/entry/data/repositories/live_entry_repository.
 import 'package:highfive/features/entry/data/services/live_entry_service.dart';
 import 'package:highfive/features/entry/presentation/providers/live_entry_providers.dart';
 import 'package:highfive/features/entry/presentation/views/live_concert_entry_view.dart';
+import 'package:highfive/features/entry/presentation/widgets/live_entry_scanner.dart';
 import 'package:highfive/features/lineup/data/repositories/fake_lineup_repository.dart';
 import 'package:highfive/features/lineup/models/lineup.dart';
 import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
@@ -456,7 +457,7 @@ void main() {
     await tester.tap(open.hitTestable());
     await tester.pumpAndSettle();
     expect(find.byType(LiveConcertEntryView), findsOneWidget);
-    expect(find.byKey(const ValueKey('live_entry_scan')), findsNothing);
+    expect(find.byType(LiveEntryScanner), findsNothing);
     expect(
       http.requests.where((r) => r.path.endsWith('/entry/status')),
       hasLength(1),

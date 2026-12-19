@@ -545,9 +545,6 @@ GoRoute feedPostDetailRoute() => GoRoute(
   },
 );
 
-// 홈에서 사용자가 직접 QR 스캔을 선택한 경우에만 카메라를 열도록 전달한다.
-const _entryScannerShortcut = 'entryScanner';
-
 GoRoute concertEntryRoute({bool usesConcertMock = false}) => GoRoute(
   path: AppRoutes.showEntry,
   redirect: (_, state) {
@@ -572,7 +569,7 @@ GoRoute concertEntryRoute({bool usesConcertMock = false}) => GoRoute(
     return BackButtonListener(
       onBackButtonPressed: () async {
         if (ModalRoute.of(context)?.isCurrent != true) return false;
-        // 스캐너가 먼저 닫히도록 하고, 입장 관리가 첫 화면일 때만 공연으로 돌아간다.
+        // 열려 있는 확인 시트·검색을 먼저 닫고, 직접 진입한 경우에는 공연으로 돌아간다.
         final handled = await Navigator.of(context).maybePop();
         if (!handled && context.mounted) close();
         return true;
@@ -580,7 +577,6 @@ GoRoute concertEntryRoute({bool usesConcertMock = false}) => GoRoute(
       child: LiveConcertEntryView(
         key: ValueKey(showId),
         concertId: concertId,
-        startWithScanner: state.extra == _entryScannerShortcut,
         concertInfo: Consumer(
           builder: (context, ref, _) {
             final detail = ref
@@ -1438,10 +1434,8 @@ final routerProvider = Provider<GoRouter>(
                               AppRoutes.showOf('$id'),
                               extra: ConcertPageTab.tickets.name,
                             ),
-                            onOpenEntry: (id) => open(
-                              AppRoutes.showEntryOf('$id'),
-                              extra: _entryScannerShortcut,
-                            ),
+                            onOpenEntry: (id) =>
+                                open(AppRoutes.showEntryOf('$id')),
                           ),
                         ),
                       );

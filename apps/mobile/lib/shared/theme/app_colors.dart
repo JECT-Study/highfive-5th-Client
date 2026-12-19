@@ -10,6 +10,8 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.fillEmphasis,
     required this.primaryTintSurface,
     required this.secondaryTintSurface,
+    required this.entryAvailableSurface,
+    required this.entryAvailableLabel,
     required this.inputSurface,
     required this.inputBorder,
     required this.inputPlaceholder,
@@ -90,6 +92,8 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color fillEmphasis;
   final Color primaryTintSurface;
   final Color secondaryTintSurface;
+  final Color entryAvailableSurface;
+  final Color entryAvailableLabel;
   final Color inputSurface;
   final Color inputBorder;
   final Color inputPlaceholder;
@@ -169,6 +173,8 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? fillEmphasis,
     Color? primaryTintSurface,
     Color? secondaryTintSurface,
+    Color? entryAvailableSurface,
+    Color? entryAvailableLabel,
     Color? inputSurface,
     Color? inputBorder,
     Color? inputPlaceholder,
@@ -246,6 +252,9 @@ class AppColors extends ThemeExtension<AppColors> {
       fillEmphasis: fillEmphasis ?? this.fillEmphasis,
       primaryTintSurface: primaryTintSurface ?? this.primaryTintSurface,
       secondaryTintSurface: secondaryTintSurface ?? this.secondaryTintSurface,
+      entryAvailableSurface:
+          entryAvailableSurface ?? this.entryAvailableSurface,
+      entryAvailableLabel: entryAvailableLabel ?? this.entryAvailableLabel,
       inputSurface: inputSurface ?? this.inputSurface,
       inputBorder: inputBorder ?? this.inputBorder,
       inputPlaceholder: inputPlaceholder ?? this.inputPlaceholder,
@@ -337,6 +346,16 @@ class AppColors extends ThemeExtension<AppColors> {
       secondaryTintSurface: Color.lerp(
         secondaryTintSurface,
         other.secondaryTintSurface,
+        t,
+      )!,
+      entryAvailableSurface: Color.lerp(
+        entryAvailableSurface,
+        other.entryAvailableSurface,
+        t,
+      )!,
+      entryAvailableLabel: Color.lerp(
+        entryAvailableLabel,
+        other.entryAvailableLabel,
         t,
       )!,
       inputSurface: Color.lerp(inputSurface, other.inputSurface, t)!,

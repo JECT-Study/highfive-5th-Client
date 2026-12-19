@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/models/next_step.dart';
@@ -32,7 +33,13 @@ class HighfiveApp extends ConsumerWidget {
       builder: (context, child) {
         // 기기의 글자 크기 설정을 따르지 않는다. 디자인 토큰 크기 그대로 보인다 (docs/design-tokens.md 글자).
         child = ConcertSessionScope(
-          child: MediaQuery.withNoTextScaling(child: child!),
+          // 밝은 QR 스캐너를 닫으면 검색과 이전 화면의 상태바도 앱 테마로 돌아온다.
+          child: AnnotatedRegion<SystemUiOverlayStyle>(
+            value: Theme.of(context).brightness == Brightness.dark
+                ? SystemUiOverlayStyle.light
+                : SystemUiOverlayStyle.dark,
+            child: MediaQuery.withNoTextScaling(child: child!),
+          ),
         );
         if (pushAvailable) child = PushSessionBinding(child: child);
         child = ProviderScope(
