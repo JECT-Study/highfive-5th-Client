@@ -6,6 +6,7 @@ import 'package:highfive/core/sdk/share_sheet.dart';
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
 import 'package:highfive/features/bands/presentation/widgets/band_created_dialog.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_button.dart';
 
 const _band = (id: 12, name: '소음공장', inviteCode: 'A7K2');
 
@@ -43,6 +44,23 @@ Future<List<String>> _pump(WidgetTester tester, _FakeShareSheet share) async {
 }
 
 void main() {
+  testWidgets('작은 화면에서 방 코드 팝업의 마지막 버튼이 3버튼 탐색 위에 보인다', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(320, 568)
+      ..viewPadding = const FakeViewPadding(top: 24, bottom: 48)
+      ..padding = const FakeViewPadding(top: 24, bottom: 48);
+    addTearDown(tester.view.reset);
+    final closed = await _pump(tester, _FakeShareSheet());
+    final next = find.byType(AppButton).last;
+    await tester.ensureVisible(next);
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(next).dy, lessThanOrEqualTo(568 - 48));
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(closed, hasLength(1));
+  });
+
   testWidgets('생성 결과에는 밴드 이름과 방 코드가 보이고 팀원 수는 없다', (tester) async {
     await _pump(tester, _FakeShareSheet());
 

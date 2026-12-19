@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/performances/models/concert_venue.dart';
 import 'package:highfive/features/performances/presentation/views/concert_venue_confirmation_view.dart';
+import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 
@@ -53,6 +54,18 @@ AppButton _confirmButton(WidgetTester tester) => tester.widget<AppButton>(
 );
 
 void main() {
+  testWidgets('위치 확인에서 3버튼 탐색 여백을 한 번만 적용한다', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(360, 800)
+      ..viewPadding = const FakeViewPadding(bottom: 48)
+      ..padding = const FakeViewPadding(bottom: 48);
+    addTearDown(tester.view.reset);
+    await _open(tester, (_) {});
+    final button = find.byKey(ConcertVenueConfirmationView.confirmKey);
+    expect(tester.getBottomLeft(button).dy, 800 - 48 - AppSpacing.x2);
+  });
+
   testWidgets('상세 주소를 비워도 장소와 주소를 확인한 뒤 선택할 수 있다', (tester) async {
     final results = <ConcertVenue?>[];
     await _open(tester, results.add);

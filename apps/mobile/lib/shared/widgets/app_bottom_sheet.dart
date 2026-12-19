@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_component_tokens.dart';
+import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 
 /// Figma `BottomSheet`를 띄운다. [builder]가 만든 내용이 손잡이 아래에 들어간다.
@@ -58,6 +61,14 @@ class AppBottomSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // 모달의 useSafeArea는 하단을 제외한다. Android 탐색 버튼과는 터치 여백도 둔다.
+    final clearance = Theme.of(context).platform == TargetPlatform.android
+        ? AppSpacing.x2
+        : 0.0;
+    final bottom = math.max(
+      AppBottomSheetTokens.paddingBottom,
+      MediaQuery.paddingOf(context).bottom + clearance,
+    );
     return DecoratedBox(
       decoration: BoxDecoration(
         color: backgroundColor ?? colors.backgroundNormal,
@@ -70,7 +81,7 @@ class AppBottomSheet extends StatelessWidget {
           horizontalPadding,
           AppBottomSheetTokens.paddingTop,
           horizontalPadding,
-          AppBottomSheetTokens.paddingBottom,
+          bottom,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
