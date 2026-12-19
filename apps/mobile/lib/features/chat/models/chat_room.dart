@@ -204,10 +204,19 @@ class ConcertTeamJoin {
 /// 문의방 차단 확인 팝업의 대상 ("OO밴드의 OO님을 차단할까요?").
 /// 서버는 지금 상대 밴드의 대표자를 알려 준다.
 class ChatBlockTarget {
-  const ChatBlockTarget({required this.bandName, required this.nickname});
+  const ChatBlockTarget({
+    required this.bandName,
+    required this.nickname,
+    this.userId,
+    this.bandId,
+  });
 
   final String bandName;
   final String nickname;
+  final int? userId;
+  final int? bandId;
+
+  bool get hasValidIdentity => (userId ?? 0) > 0 && (bandId ?? 0) > 0;
 }
 
 class ChatRoom {

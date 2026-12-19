@@ -186,13 +186,29 @@ class ChatRoomDetailDto {
 /// 차단하기 대상 (`BlockTargetResponse`). 상대 밴드의 지금 대표자.
 @JsonSerializable(createToJson: false)
 class ChatBlockTargetDto {
-  const ChatBlockTargetDto({this.bandName, this.nickname});
+  const ChatBlockTargetDto({
+    this.bandName,
+    this.nickname,
+    this.userId,
+    this.bandId,
+  });
 
   factory ChatBlockTargetDto.fromJson(Map<String, dynamic> json) =>
       _$ChatBlockTargetDtoFromJson(json);
 
   final String? bandName;
   final String? nickname;
+
+  @JsonKey(fromJson: _identity)
+  final int? userId;
+  @JsonKey(fromJson: _identity)
+  final int? bandId;
+
+  // 차단은 현재 대표자를 대상으로 하므로 불명확한 ID로 확인을 이어가지 않는다.
+  static int? _identity(Object? value) => switch (value) {
+    final int id when id > 0 => id,
+    _ => null,
+  };
 }
 
 /// 메시지함 항목의 마지막 메시지 (`LastMessage`).

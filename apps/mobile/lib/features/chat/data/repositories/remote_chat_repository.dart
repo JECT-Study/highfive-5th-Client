@@ -505,15 +505,15 @@ class RemoteChatRepository
   }) async {
     _ensureActive();
     final serverId = _serverIdOf(roomId);
-    final text = detail?.trim() ?? '';
-    if (reason == ChatReportReason.etc && text.isEmpty) {
-      throw const ChatException(ChatFailure.reportDetailRequired);
+    final prepared = reason.prepareDetail(detail);
+    if (prepared.failure case final failure?) {
+      throw ChatException(failure);
     }
     await _guard(
       () => _service.report(
         serverId,
         reason: chatReportReasonCode(reason),
-        detail: reason == ChatReportReason.etc ? text : null,
+        detail: prepared.detail,
       ),
     );
   }
@@ -522,6 +522,10 @@ class RemoteChatRepository
   Future<void> block(String roomId) async {
     _ensureActive();
     final serverId = _serverIdOf(roomId);
+    final room = _rooms[roomId];
+    if (room != null && room.blockTarget == null) {
+      throw const ChatException(ChatFailure.notBlockable);
+    }
     await _guard(() => _service.block(serverId));
     _refreshInbox();
   }
@@ -557,6 +561,7 @@ class RemoteChatRepository
         ..messages.clear()
         ..latest = null
         ..detail = null
+        ..blockTarget = null
         ..grant = null;
     }
     _rooms.clear();
@@ -633,6 +638,7 @@ class RemoteChatRepository
         ..accessLost = true
         ..unsubscribe = null
         ..detail = null
+        ..blockTarget = null
         ..latest = null
         ..grant = null
         ..messages.clear();
@@ -812,6 +818,8 @@ class RemoteChatRepository
         .toList();
     room.merge(incoming);
     if (handovers.isEmpty) return;
+    // 상대 팀의 대표가 바뀌면 내 발신 권한은 유지해도 이전 차단 대상은 즉시 폐기한다.
+    room.blockTarget = null;
     final myBands = room.detail?.myBandIds;
     if (room.latest == null) {
       room.permissionsPending = true;
@@ -1012,6 +1020,7 @@ class _OpenRoom {
   final messages = SplayTreeMap<int, ChatMessageDto>();
   final read = _RoomReadProgress();
   ChatRoomDetailDto? detail;
+  ChatBlockTarget? blockTarget;
   InquiryDecision decision = InquiryDecision.pending;
   ConcertMembershipGrant? grant;
   ChatRoom? latest;
@@ -1048,6 +1057,9 @@ class _OpenRoom {
 
   void setDetail(ChatRoomDetailDto value) {
     detail = value;
+    blockTarget = chatRoomKindOf(value.type) == ChatRoomKind.inquiry
+        ? chatBlockTargetOf(value.blockTarget)
+        : null;
     muted = value.muted ?? false;
     read.confirm(value.myLastReadMessageId ?? 0);
     _decide(inquiryDecisionOf(value.inquiryStatus));
@@ -1121,9 +1133,7 @@ class _OpenRoom {
         userId: viewerUserId,
       ),
       hasOlder: hasOlder,
-      blockTarget: kind == ChatRoomKind.inquiry
-          ? chatBlockTargetOf(detail.blockTarget)
-          : null,
+      blockTarget: blockTarget,
       muted: muted,
       counterpartLeft:
           kind == ChatRoomKind.inquiry && (detail.counterpartLeft ?? false),

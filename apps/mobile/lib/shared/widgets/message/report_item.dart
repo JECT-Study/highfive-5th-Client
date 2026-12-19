@@ -18,6 +18,7 @@ class ReportItem extends StatelessWidget {
     this.reasonController,
     this.reasonHintText,
     this.reasonMaxLength,
+    this.reasonLength,
   });
 
   final String label;
@@ -32,6 +33,9 @@ class ReportItem extends StatelessWidget {
 
   /// 입력칸 오른쪽 아래에 `글자 수/최대`로 보이는 최대 글자 수.
   final int? reasonMaxLength;
+
+  /// 제출 기준이 기본 글자 수와 다르면 입력을 자르지 않고 이 기준으로 초과를 표시한다.
+  final int Function(String)? reasonLength;
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +82,7 @@ class ReportItem extends StatelessWidget {
             controller: controller,
             hintText: reasonHintText,
             maxLength: reasonMaxLength,
+            countLength: reasonLength,
           ),
       ],
     );
@@ -90,6 +95,7 @@ class _ReasonField extends StatelessWidget {
     required this.controller,
     required this.hintText,
     required this.maxLength,
+    required this.countLength,
   });
 
   static const _height = 91.0; // Figma: 사유 입력칸 높이
@@ -98,6 +104,7 @@ class _ReasonField extends StatelessWidget {
   final TextEditingController controller;
   final String? hintText;
   final int? maxLength;
+  final int Function(String)? countLength;
 
   @override
   Widget build(BuildContext context) {
@@ -116,7 +123,7 @@ class _ReasonField extends StatelessWidget {
           Positioned.fill(
             child: TextField(
               controller: controller,
-              maxLength: max,
+              maxLength: countLength == null ? max : null,
               expands: true,
               maxLines: null,
               textAlignVertical: TextAlignVertical.top,
@@ -153,12 +160,23 @@ class _ReasonField extends StatelessWidget {
               bottom: AppSpacing.x2_5,
               child: ValueListenableBuilder(
                 valueListenable: controller,
-                builder: (context, value, _) => Text(
-                  '${value.text.characters.length}/$max',
-                  style: textStyles.caption1Regular.copyWith(
-                    color: colors.labelAlternative,
-                  ),
-                ),
+                builder: (context, value, _) {
+                  final length =
+                      countLength?.call(value.text) ??
+                      value.text.characters.length;
+                  final over = length > max;
+                  return Semantics(
+                    liveRegion: over,
+                    child: Text(
+                      '$length/$max',
+                      style: textStyles.caption1Regular.copyWith(
+                        color: over
+                            ? colors.statusDestructive
+                            : colors.labelAlternative,
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
         ],
