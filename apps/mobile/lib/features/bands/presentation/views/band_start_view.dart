@@ -7,6 +7,7 @@ import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_progress_bar.dart';
 import '../../../../shared/widgets/app_text_field.dart';
+import '../../../../shared/widgets/keyboard_layout.dart';
 import '../../../../shared/widgets/onboarding/onboarding_option_card.dart';
 import '../../models/band_failure.dart';
 import '../view_models/band_join_view_model.dart';
@@ -132,14 +133,16 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: AppSpacing.x5),
-              const AppStepProgress(current: 2, total: 3),
-              Text(
-                '2 / 3 단계',
-                style: textStyles.caption1Regular.copyWith(
-                  color: colors.labelAlternative,
+              if (!hasCompactKeyboardLayout(context)) ...[
+                const SizedBox(height: AppSpacing.x5),
+                const AppStepProgress(current: 2, total: 3),
+                Text(
+                  '2 / 3 단계',
+                  style: textStyles.caption1Regular.copyWith(
+                    color: colors.labelAlternative,
+                  ),
                 ),
-              ),
+              ],
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(

@@ -46,34 +46,38 @@ class RecruitPostEditView extends ConsumerWidget {
           onPressed: onClose,
         ),
       ),
-      body: recruitPostId == null
-          ? _unavailable(_missing)
-          : switch (ref.watch(recruitPostEditableProvider(recruitPostId))) {
-              AsyncValue(
-                error: RecruitPostFailure(
-                  reason: RecruitPostFailureReason.postMissing,
+      body: SafeArea(
+        top: false,
+        child: recruitPostId == null
+            ? _unavailable(_missing)
+            : switch (ref.watch(recruitPostEditableProvider(recruitPostId))) {
+                AsyncValue(
+                  error: RecruitPostFailure(
+                    reason: RecruitPostFailureReason.postMissing,
+                  ),
+                ) =>
+                  _unavailable(_missing),
+                AsyncValue(hasError: true, isLoading: false) => ErrorView(
+                  message: '공고를 불러오지 못했어요. 다시 시도해 주세요.',
+                  actionLabel: '다시 시도',
+                  onAction: () => ref.invalidate(
+                    recruitPostEditableProvider(recruitPostId),
+                  ),
                 ),
-              ) =>
-                _unavailable(_missing),
-              AsyncValue(hasError: true, isLoading: false) => ErrorView(
-                message: '공고를 불러오지 못했어요. 다시 시도해 주세요.',
-                actionLabel: '다시 시도',
-                onAction: () =>
-                    ref.invalidate(recruitPostEditableProvider(recruitPostId)),
-              ),
-              AsyncValue(value: final post?, isLoading: false) =>
-                post.closed
-                    ? _unavailable('마감된 공고는 수정할 수 없어요.')
-                    : RecruitPostForm(
-                        key: formKey,
-                        provider: recruitPostEditProvider(recruitPostId),
-                        performDate: post.performDate,
-                        submitLabel: '수정 완료',
-                        onClose: onClose,
-                        onSaved: (_) => onSaved(),
-                      ),
-              _ => const LoadingView(),
-            },
+                AsyncValue(value: final post?, isLoading: false) =>
+                  post.closed
+                      ? _unavailable('마감된 공고는 수정할 수 없어요.')
+                      : RecruitPostForm(
+                          key: formKey,
+                          provider: recruitPostEditProvider(recruitPostId),
+                          performDate: post.performDate,
+                          submitLabel: '수정 완료',
+                          onClose: onClose,
+                          onSaved: (_) => onSaved(),
+                        ),
+                _ => const LoadingView(),
+              },
+      ),
     );
   }
 

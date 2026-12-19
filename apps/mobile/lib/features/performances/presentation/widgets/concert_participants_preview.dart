@@ -128,28 +128,20 @@ class _ConcertParticipantsPreviewState
             Stack(
               clipBehavior: Clip.none,
               children: [
-                Padding(
-                  padding: canManage
-                      ? const EdgeInsets.only(
-                          top: AppSpacing.x3,
-                          right: AppSpacing.x3,
-                        )
-                      : EdgeInsets.zero,
-                  child: Semantics(
-                    button: onBandTap != null,
-                    label: '${team.name} 밴드 프로필',
-                    child: InkWell(
-                      onTap: onBandTap == null
-                          ? null
-                          : () => onBandTap(team.bandId),
-                      child: ShowTeamAvatar(
-                        name: team.name,
-                        hostLabel: team.isHost ? '주최' : null,
-                        image: switch (team.profileImageUrl) {
-                          final url? => NetworkImage(url),
-                          null => null,
-                        },
-                      ),
+                Semantics(
+                  button: onBandTap != null,
+                  label: '${team.name} 밴드 프로필',
+                  child: InkWell(
+                    onTap: onBandTap == null
+                        ? null
+                        : () => onBandTap(team.bandId),
+                    child: ShowTeamAvatar(
+                      name: team.name,
+                      hostLabel: team.isHost ? '주최' : null,
+                      image: switch (team.profileImageUrl) {
+                        final url? => NetworkImage(url),
+                        null => null,
+                      },
                     ),
                   ),
                 ),

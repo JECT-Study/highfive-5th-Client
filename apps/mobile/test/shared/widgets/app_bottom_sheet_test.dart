@@ -60,6 +60,72 @@ Future<void> _showSheet(
 }
 
 void main() {
+  for (final scrollable in [false, true]) {
+    testWidgets('시트의 가로 안전 영역과 키보드 높이를 한 번만 반영한다 (스크롤 $scrollable)', (
+      tester,
+    ) async {
+      const size = Size(466, 678);
+      const right = 84.0;
+      const bottom = 34.0;
+      const keyboard = 300.0;
+      const safe = FakeViewPadding(right: right, bottom: bottom);
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size
+        ..viewPadding = safe
+        ..padding = safe;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.appDefault.copyWith(platform: TargetPlatform.iOS),
+          home: const Scaffold(body: SizedBox.shrink()),
+        ),
+      );
+      final result = showAppBottomSheet<bool>(
+        tester.element(find.byType(Scaffold)),
+        scrollable: scrollable,
+        builder: (context) {
+          final button = AppButton(
+            key: _action,
+            label: '확인',
+            onPressed: () => Navigator.pop(context, true),
+          );
+          return scrollable
+              ? SafeArea(top: false, child: button)
+              : Flexible(child: button);
+        },
+      );
+      await tester.pumpAndSettle();
+      final action = find.byKey(_action);
+      final original = tester.getRect(action);
+      expect(original.left, AppBottomSheetTokens.paddingX);
+      expect(
+        original.right,
+        size.width - right - AppBottomSheetTokens.paddingX,
+      );
+      expect(original.bottom, size.height - bottom);
+
+      tester.view
+        ..padding = const FakeViewPadding(right: right)
+        ..viewInsets = const FakeViewPadding(bottom: keyboard);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(action).bottom,
+        size.height - keyboard - AppBottomSheetTokens.paddingBottom,
+      );
+      expect(MediaQuery.viewInsetsOf(tester.element(action)).bottom, isZero);
+
+      tester.view
+        ..viewInsets = FakeViewPadding.zero
+        ..padding = safe;
+      await tester.pumpAndSettle();
+      expect(tester.getRect(action), original);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(await result, isTrue);
+    });
+  }
+
   testWidgets('3버튼 탐색 영역 위에 하단 버튼 전체가 보인다', (tester) async {
     await _showSheet(tester, bottom: 48, expectedGap: 48 + AppSpacing.x2);
   });

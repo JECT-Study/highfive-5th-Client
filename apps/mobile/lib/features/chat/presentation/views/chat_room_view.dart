@@ -178,16 +178,21 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
     final history = ref.watch(chatHistoryProvider(widget.roomId));
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final page = roomState.when(
-      loading: () =>
-          Scaffold(appBar: _fallbackTopBar(), body: const LoadingView()),
+      loading: () => Scaffold(
+        appBar: _fallbackTopBar(),
+        body: const SafeArea(top: false, child: LoadingView()),
+      ),
       error: (error, _) => Scaffold(
         appBar: _fallbackTopBar(),
-        body: Center(
-          child: ChatStatus(
-            error: error,
-            onRetry: repository == null
-                ? null
-                : () => ref.invalidate(chatRoomProvider(widget.roomId)),
+        body: SafeArea(
+          top: false,
+          child: Center(
+            child: ChatStatus(
+              error: error,
+              onRetry: repository == null
+                  ? null
+                  : () => ref.invalidate(chatRoomProvider(widget.roomId)),
+            ),
           ),
         ),
       ),
@@ -256,111 +261,120 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                     widget.decisionBuilder != null)
                   widget.decisionBuilder!(context, room),
                 Expanded(
-                  child: ChatReadBoundary(
-                    roomId: room.id,
-                    observedRows: _messageRows,
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: ListView(
-                        key: const ValueKey('chat_messages'),
-                        controller: _scroll,
-                        reverse: true,
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.all(AppSpacing.x5),
-                        children: [
-                          for (final message in room.messages.reversed) ...[
-                            if (widget.resultBuilder != null &&
-                                message.id == room.decisionAfterMessageId)
+                  child: _Conversation(
+                    notices: [
+                      if (commandError != null &&
+                          !(commandError is ChatException &&
+                              (commandError.reason ==
+                                      ChatFailure.forbiddenWord ||
+                                  (room.counterpartLeft &&
+                                      commandError.reason ==
+                                          ChatFailure.counterpartLeft))))
+                        ChatStatus(
+                          error: commandError,
+                          fallbackMessage: '메시지 전송을 확인하지 못했어요. 대화를 확인해 주세요.',
+                        ),
+                      if (leave.hasError)
+                        ChatStatus(
+                          error: leave.error!,
+                          fallbackMessage: '채팅방에서 나가지 못했어요. 다시 시도해 주세요.',
+                          onRetry: canLeave ? confirmLeave : null,
+                        ),
+                      if (widget.commandStatus != null) widget.commandStatus!,
+                      if (_rejectedText != null)
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            AppSpacing.x5,
+                            AppSpacing.x2,
+                            AppSpacing.x5,
+                            0,
+                          ),
+                          child: ChatForbiddenWordNotice(
+                            key: ValueKey('chat_forbidden_word'),
+                          ),
+                        ),
+                    ],
+                    child: ChatReadBoundary(
+                      roomId: room.id,
+                      observedRows: _messageRows,
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: ListView(
+                          key: const ValueKey('chat_messages'),
+                          controller: _scroll,
+                          reverse: true,
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.all(AppSpacing.x5),
+                          children: [
+                            for (final message in room.messages.reversed) ...[
+                              if (widget.resultBuilder != null &&
+                                  message.id == room.decisionAfterMessageId)
+                                if (message.kind == ChatMessageKind.rejection)
+                                  _observedRow(
+                                    message,
+                                    widget.resultBuilder!(context, room),
+                                  )
+                                else
+                                  widget.resultBuilder!(context, room),
+                              // 거절 SYSTEM 메시지는 위의 결과 카드가 대신한다.
                               if (message.kind == ChatMessageKind.rejection)
+                                const SizedBox.shrink()
+                              else if (message.kind != ChatMessageKind.text)
                                 _observedRow(
                                   message,
-                                  widget.resultBuilder!(context, room),
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: AppSpacing.x5,
+                                    ),
+                                    child: SystemMessage(
+                                      key: ValueKey(message.id),
+                                      message: message.text,
+                                    ),
+                                  ),
                                 )
                               else
+                                _observedRow(
+                                  message,
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: AppSpacing.x5,
+                                    ),
+                                    child: _textMessage(room, message),
+                                  ),
+                                ),
+                            ],
+                            // 더 오래된 메시지가 남아 있으면 여기는 대화의 시작이 아니다.
+                            if (!room.hasOlder) ...[
+                              if (widget.resultBuilder != null &&
+                                  room.decisionAfterMessageId == null)
                                 widget.resultBuilder!(context, room),
-                            // 거절 SYSTEM 메시지는 위의 결과 카드가 대신한다.
-                            if (message.kind == ChatMessageKind.rejection)
-                              const SizedBox.shrink()
-                            else if (message.kind != ChatMessageKind.text)
-                              _observedRow(
-                                message,
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: AppSpacing.x5,
-                                  ),
-                                  child: SystemMessage(
-                                    key: ValueKey(message.id),
-                                    message: message.text,
-                                  ),
-                                ),
-                              )
-                            else
-                              _observedRow(
-                                message,
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: AppSpacing.x5,
-                                  ),
-                                  child: _textMessage(room, message),
-                                ),
+                              SystemMessage(
+                                message: room.decision == null
+                                    ? '밴드 프로필에서 문의를 시작했어요.'
+                                    : '${room.target.title}에 문의를 시작했어요.',
+                              ),
+                            ] else if (history.hasError)
+                              ChatStatus(
+                                key: const ValueKey('chat_older_error'),
+                                error: history.error!,
+                                onRetry: () => ref
+                                    .read(
+                                      chatHistoryProvider(widget.roomId)
+                                          .notifier,
+                                    )
+                                    .loadOlder(),
                               ),
                           ],
-                          // 더 오래된 메시지가 남아 있으면 여기는 대화의 시작이 아니다.
-                          if (!room.hasOlder) ...[
-                            if (widget.resultBuilder != null &&
-                                room.decisionAfterMessageId == null)
-                              widget.resultBuilder!(context, room),
-                            SystemMessage(
-                              message: room.decision == null
-                                  ? '밴드 프로필에서 문의를 시작했어요.'
-                                  : '${room.target.title}에 문의를 시작했어요.',
-                            ),
-                          ] else if (history.hasError)
-                            ChatStatus(
-                              key: const ValueKey('chat_older_error'),
-                              error: history.error!,
-                              onRetry: () => ref
-                                  .read(
-                                    chatHistoryProvider(widget.roomId).notifier,
-                                  )
-                                  .loadOlder(),
-                            ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-                if (commandError != null &&
-                    !(commandError is ChatException &&
-                        (commandError.reason == ChatFailure.forbiddenWord ||
-                            (room.counterpartLeft &&
-                                commandError.reason ==
-                                    ChatFailure.counterpartLeft))))
-                  ChatStatus(
-                    error: commandError,
-                    fallbackMessage: '메시지 전송을 확인하지 못했어요. 대화를 확인해 주세요.',
-                  ),
-                if (leave.hasError)
-                  ChatStatus(
-                    error: leave.error!,
-                    fallbackMessage: '채팅방에서 나가지 못했어요. 다시 시도해 주세요.',
-                    onRetry: canLeave ? confirmLeave : null,
-                  ),
-                if (widget.commandStatus != null) widget.commandStatus!,
-                if (_rejectedText != null)
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      AppSpacing.x5,
-                      AppSpacing.x2,
-                      AppSpacing.x5,
-                      0,
-                    ),
-                    child: ChatForbiddenWordNotice(
-                      key: ValueKey('chat_forbidden_word'),
-                    ),
-                  ),
                 Padding(
-                  padding: const EdgeInsets.all(AppSpacing.x5),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: AppSpacing.x5,
+                    vertical: keyboardOpen ? AppSpacing.x1_5 : AppSpacing.x5,
+                  ),
                   child: room.counterpartLeft
                       // Figma 1190:10520: 전송 버튼 없는 비활성 입력창. 남은 초안 대신 안내 문구를 보인다.
                       ? MessageInputBar(
@@ -521,4 +535,33 @@ String _koreanTime(DateTime sentAt) {
   final hour = local.hour % 12;
   return '${local.hour < 12 ? '오전' : '오후'}'
       '${hour == 0 ? 12 : hour}:${local.minute.toString().padLeft(2, '0')}';
+}
+
+/// 입력창에 필요한 높이를 먼저 확보하고, 긴 오류 안내는 남은 공간 안에서만 스크롤한다.
+class _Conversation extends StatelessWidget {
+  const _Conversation({required this.notices, required this.child});
+
+  final List<Widget> notices;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, available) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: child),
+        if (notices.isNotEmpty)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: available.maxHeight * .75),
+            child: SingleChildScrollView(
+              primary: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: notices,
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }

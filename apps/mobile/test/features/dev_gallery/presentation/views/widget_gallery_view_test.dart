@@ -13,6 +13,7 @@ import 'package:highfive/features/dev_gallery/presentation/views/sections/qr_gal
 import 'package:highfive/features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_chip.dart';
+import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/error_view.dart';
 import 'package:kakao_map_sdk/kakao_map_sdk.dart';
 
@@ -100,6 +101,41 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(WidgetGalleryView), findsOneWidget);
+  });
+
+  testWidgets('DEV 입구는 안전 영역을 따라가고 짧은 탭은 아래 앱바로 전달한다', (tester) async {
+    tester.view
+      ..physicalSize = const Size(466, 678)
+      ..devicePixelRatio = 1
+      ..padding = const FakeViewPadding(left: 84, top: 34);
+    addTearDown(tester.view.reset);
+    await _pumpApp(tester, Flavor.dev);
+    final entry = find.byKey(const ValueKey('app_devGalleryEntry'));
+    expect(tester.getTopLeft(entry), const Offset(84, 34));
+    expect(find.byType(Banner), findsOneWidget);
+    await tester.longPress(entry);
+    await tester.pumpAndSettle();
+    final gallery = find.byType(WidgetGalleryView);
+    expect(gallery, findsOneWidget);
+    final list = find
+        .descendant(of: gallery, matching: find.byType(ListView))
+        .first;
+    expect(tester.getRect(list).left, 84);
+    expect(tester.getRect(list).right, 466);
+
+    tester.view.padding = const FakeViewPadding(right: 84, bottom: 34);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(entry), Offset.zero);
+    expect(tester.getRect(list).left, 0);
+    expect(tester.getRect(list).right, 382);
+    expect(tester.getRect(list).bottom, 644);
+    final back = find
+        .descendant(of: gallery, matching: find.byType(AppIconButton))
+        .first;
+    expect(tester.getRect(entry).contains(tester.getCenter(back)), isTrue);
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    expect(gallery, findsNothing);
   });
 
   testWidgets('prod에는 위젯 모음 입구가 없다', (tester) async {

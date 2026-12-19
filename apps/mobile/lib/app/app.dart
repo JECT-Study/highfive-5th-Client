@@ -7,7 +7,10 @@ import '../features/auth/presentation/view_models/session_view_model.dart';
 import '../features/bands/presentation/providers/band_providers.dart';
 import '../features/notifications/presentation/providers/notification_providers.dart';
 import '../features/performances/presentation/providers/concert_creation_providers.dart';
+import '../shared/theme/app_colors.dart';
+import '../shared/theme/app_spacing.dart';
 import '../shared/theme/app_theme.dart';
+import '../shared/theme/app_typography.dart';
 import 'chat_composition.dart';
 import 'concert_session_scope.dart';
 import 'providers.dart';
@@ -29,6 +32,7 @@ class HighfiveApp extends ConsumerWidget {
     final pushAvailable = ref.watch(pushAvailableProvider);
     return MaterialApp.router(
       title: 'highfive',
+      debugShowCheckedModeBanner: false,
       theme: AppTheme.appDefault,
       routerConfig: router,
       builder: (context, child) {
@@ -61,30 +65,59 @@ class HighfiveApp extends ConsumerWidget {
           child: child,
         );
         if (!env.isDev) return StartupSplash(child: child);
-        // dev 빌드는 release 모드로도 배포하므로 DEBUG 배너와 별개로 표시한다.
-        // DEV 띠를 길게 누르면 공통 위젯 모음을 연다.
+        // DEV 띠만 안전 영역을 따르고 라우터의 배경과 모달은 화면 전체를 채운다.
         child = Stack(
+          fit: StackFit.expand,
           children: [
-            Banner(
-              message: 'DEV',
-              location: BannerLocation.topStart,
-              child: child,
-            ),
-            Positioned(
-              top: 0,
-              left: 0,
-              width: _devBannerHitSize,
-              height: _devBannerHitSize,
-              child: GestureDetector(
-                key: const ValueKey('app_devGalleryEntry'),
-                behavior: HitTestBehavior.translucent,
-                onLongPress: () => router.push(AppRoutes.devWidgets),
+            child,
+            SafeArea(
+              child: Align(
+                alignment: AlignmentDirectional.topStart,
+                child: _DevBanner(
+                  onLongPress: () => router.push(AppRoutes.devWidgets),
+                ),
               ),
             ),
           ],
         );
         return StartupSplash(child: child);
       },
+    );
+  }
+}
+
+class _DevBanner extends StatelessWidget {
+  const _DevBanner({required this.onLongPress});
+
+  final VoidCallback onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    // 띠는 앱바의 뒤로 아이콘과 겹치지 않게 모서리로 당긴다.
+    // 일반 탭은 아래 버튼으로 보내고 긴 누르기 영역은 그대로 둔다.
+    final ltr = Directionality.of(context) == TextDirection.ltr;
+    return SizedBox.square(
+      dimension: _devBannerHitSize,
+      child: GestureDetector(
+        key: const ValueKey('app_devGalleryEntry'),
+        behavior: HitTestBehavior.translucent,
+        onLongPress: onLongPress,
+        child: ClipRect(
+          child: Transform.translate(
+            offset: Offset(
+              ltr ? -AppSpacing.x3 : AppSpacing.x3,
+              -AppSpacing.x3,
+            ),
+            child: Banner(
+              message: 'DEV',
+              textStyle: context.textStyles.tag1.copyWith(
+                color: context.colors.staticWhite,
+              ),
+              location: BannerLocation.topStart,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

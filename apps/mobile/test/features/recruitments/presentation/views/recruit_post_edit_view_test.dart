@@ -10,6 +10,7 @@ import 'package:highfive/features/recruitments/models/recruit_post_options.dart'
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
 import 'package:highfive/features/recruitments/presentation/views/recruit_post_edit_view.dart';
 import 'package:highfive/features/recruitments/presentation/widgets/recruit_post_form.dart';
+import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_chip.dart';
 import 'package:highfive/shared/widgets/error_view.dart';
@@ -90,6 +91,38 @@ bool _selected(WidgetTester tester, Key key) =>
     tester.widget<AppChip>(find.byKey(key)).selected;
 
 void main() {
+  testWidgets('수정 중 키보드가 올라오면 왼쪽 시스템 영역과 키보드만 피한다', (tester) async {
+    const insets = FakeViewPadding(left: 84, bottom: 34);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(466, 678)
+      ..viewPadding = insets
+      ..padding = insets;
+    addTearDown(tester.view.reset);
+    await _pump(tester, _Posts(_post()));
+
+    final input = find.descendant(
+      of: find.byKey(RecruitPostForm.descriptionKey),
+      matching: find.byType(EditableText),
+    );
+    await tester.ensureVisible(input);
+    await tester.showKeyboard(input);
+    const keyboard = 280.0;
+    tester.view
+      ..viewInsets = const FakeViewPadding(bottom: keyboard)
+      ..padding = const FakeViewPadding(left: 84);
+    await tester.pumpAndSettle();
+    await tester.enterText(input, '함께할 팀을 모집합니다.');
+    await tester.pumpAndSettle();
+    expect(tester.widget<EditableText>(input).focusNode.hasFocus, isTrue);
+    final field = tester.getRect(find.byKey(RecruitPostForm.descriptionKey));
+    final submit = tester.getRect(find.byKey(RecruitPostForm.submitKey));
+    expect(field.left, insets.left + AppSpacing.x5);
+    expect(field.left, submit.left);
+    expect(tester.getBottomRight(input).dy, lessThanOrEqualTo(submit.top));
+    expect(submit.bottom, 678 - keyboard - AppSpacing.x5);
+  });
+
   testWidgets('읽은 공고 값으로 폼을 채운다', (tester) async {
     await _pump(tester, _Posts(_post()));
 

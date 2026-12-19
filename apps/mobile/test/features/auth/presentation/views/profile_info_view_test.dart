@@ -21,6 +21,8 @@ import 'package:highfive/features/auth/presentation/views/profile_info_view.dart
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 
+import '../../../../helpers/keyboard_layout.dart';
+
 const ProfileOptions _options = (
   genres: [(code: 'ROCK', label: '록'), (code: 'ETC', label: '기타')],
   positions: [(code: 'VOCAL', label: '보컬'), (code: 'CUSTOM', label: '직접입력')],
@@ -123,6 +125,17 @@ AppButton _checkButton(WidgetTester tester) =>
     tester.widget<AppButton>(find.byKey(ProfileInfoView.checkButtonKey));
 
 void main() {
+  testWidgets('좁은 화면에서 키보드를 열어도 입력 중인 글자와 하단 버튼이 보인다', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.text(_options.positions.last.label));
+    await checkKeyboardLayout(
+      tester,
+      fieldKey: ProfileInfoView.positionCustomFieldKey,
+      actionKey: ProfileInfoView.nextButtonKey,
+      input: '하모니카',
+    );
+  });
+
   testWidgets('서버가 준 장르·포지션을 칩으로 보이고, 처음에는 다음을 누를 수 없다', (tester) async {
     await _pump(tester);
 

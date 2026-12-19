@@ -32,6 +32,24 @@ Future<ValueNotifier<RecruitPostLoadChoice?>> _open(
 }
 
 void main() {
+  testWidgets('공연 정보가 길어도 낮은 화면에서 마지막 버튼까지 스크롤할 수 있다', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(620, 360)
+      ..padding = const FakeViewPadding(right: 84, bottom: 34);
+    addTearDown(tester.view.reset);
+    final result = await _open(tester, FakeConcertRepository.sample);
+    final action = find.byKey(RecruitPostLoadSheet.loadKey);
+    await tester.ensureVisible(action);
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(action);
+    expect(rect.right, lessThanOrEqualTo(536));
+    expect(rect.bottom, lessThanOrEqualTo(326));
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(result.value, RecruitPostLoadChoice.load);
+  });
+
   testWidgets('공연 상세의 제목·날짜·장르·장소·대관비를 보인다', (tester) async {
     await _open(tester, FakeConcertRepository.sample);
 

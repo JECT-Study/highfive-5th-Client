@@ -35,36 +35,39 @@ class ChatConcertParticipantView extends ConsumerWidget {
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
-      body: room.when(
-        loading: () => const LoadingView(),
-        error: (error, stack) => Center(child: ChatStatus(error: error)),
-        data: (room) {
-          if (!identical(room.membershipGrant, grant)) {
-            return const Center(
-              child: ChatStatus(error: ChatException(ChatFailure.forbidden)),
+      body: SafeArea(
+        top: false,
+        child: room.when(
+          loading: () => const LoadingView(),
+          error: (error, stack) => Center(child: ChatStatus(error: error)),
+          data: (room) {
+            if (!identical(room.membershipGrant, grant)) {
+              return const Center(
+                child: ChatStatus(error: ChatException(ChatFailure.forbidden)),
+              );
+            }
+            return ListView(
+              key: const ValueKey('demo_concert_participants'),
+              padding: const EdgeInsets.all(AppSpacing.x5),
+              children: [
+                Text(room.target.title, style: context.textStyles.title1Bold),
+                const SizedBox(height: AppSpacing.x4),
+                const Text('데모 세션의 참여 밴드예요. 실제 공연이나 서버 권한에는 반영되지 않아요.'),
+                const SizedBox(height: AppSpacing.x6),
+                ListTile(
+                  key: ValueKey(grant.hostTeamId),
+                  title: Text(room.target.host.name),
+                  subtitle: const Text('주최 밴드'),
+                ),
+                ListTile(
+                  key: ValueKey(grant.applicantTeamId),
+                  title: Text(room.target.applicant.name),
+                  subtitle: const Text('참여 밴드'),
+                ),
+              ],
             );
-          }
-          return ListView(
-            key: const ValueKey('demo_concert_participants'),
-            padding: const EdgeInsets.all(AppSpacing.x5),
-            children: [
-              Text(room.target.title, style: context.textStyles.title1Bold),
-              const SizedBox(height: AppSpacing.x4),
-              const Text('데모 세션의 참여 밴드예요. 실제 공연이나 서버 권한에는 반영되지 않아요.'),
-              const SizedBox(height: AppSpacing.x6),
-              ListTile(
-                key: ValueKey(grant.hostTeamId),
-                title: Text(room.target.host.name),
-                subtitle: const Text('주최 밴드'),
-              ),
-              ListTile(
-                key: ValueKey(grant.applicantTeamId),
-                title: Text(room.target.applicant.name),
-                subtitle: const Text('참여 밴드'),
-              ),
-            ],
-          );
-        },
+          },
+        ),
       ),
     );
   }

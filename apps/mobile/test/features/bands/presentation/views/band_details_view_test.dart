@@ -14,6 +14,8 @@ import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dropdown.dart';
 
+import '../../../../helpers/keyboard_layout.dart';
+
 const BandOptions _options = (
   genres: [(code: 'ROCK', label: '록')],
   positions: [(code: 'VOCAL', label: '보컬'), (code: 'CUSTOM', label: '직접입력')],
@@ -111,6 +113,16 @@ Future<void> _fillPositionAndIntroduction(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('좁은 화면에서 키보드를 열어도 입력 중인 글자와 하단 버튼이 보인다', (tester) async {
+    await _pump(tester);
+    await checkKeyboardLayout(
+      tester,
+      fieldKey: BandDetailsView.introductionFieldKey,
+      actionKey: BandDetailsView.nextButtonKey,
+      input: '첫 줄\n둘째 줄\n셋째 줄\n넷째 줄\n다섯째 줄\n여섯째 줄\n마지막',
+    );
+  });
+
   testWidgets('서버가 준 포지션을 칩으로 보이고, 처음에는 다음을 누를 수 없다', (tester) async {
     await _pump(tester);
 

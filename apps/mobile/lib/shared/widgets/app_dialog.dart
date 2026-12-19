@@ -80,7 +80,7 @@ class AppDialog extends StatelessWidget {
   final bool destructive;
   final bool raisedSurface;
 
-  /// 확대 글꼴에서도 선택지를 읽도록 버튼의 좌우 여백을 줄이고 본문만 스크롤한다.
+  /// 확대 글꼴에서도 선택지를 읽도록 버튼의 좌우 여백을 줄인다.
   final bool adaptiveLayout;
 
   @override
@@ -153,18 +153,16 @@ class AppDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: AppDialogTokens.gap,
             children: [
-              if (adaptiveLayout)
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: AppDialogTokens.gap,
-                      children: content,
-                    ),
+              // 키보드가 열리거나 내용이 길어도 버튼은 화면 안에 유지한다.
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: AppDialogTokens.gap,
+                    children: content,
                   ),
-                )
-              else
-                ...content,
+                ),
+              ),
               Row(
                 spacing: AppDialogTokens.buttonGap,
                 children: [

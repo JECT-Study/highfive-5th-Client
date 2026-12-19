@@ -40,19 +40,22 @@ class ConcertParticipantRemoveButton extends ConsumerWidget {
         .usesLocalManagement(concertId);
     return AppIconButton(
       key: ValueKey('concert_remove_${participant.bandId}'),
-      // Figma: 빨간 원 안의 흰 빼기. 폰트 아이콘에 의존하지 않는 두 도형이다.
-      icon: Container(
-        width: AppSpacing.x5,
-        height: AppSpacing.x5,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: context.colors.statusDestructive,
-        ),
-        alignment: Alignment.center,
-        child: SizedBox(
-          width: AppSpacing.x2,
-          height: AppSpacing.x0_5,
-          child: ColoredBox(color: context.colors.staticWhite),
+      // 터치 영역은 프로필 안에 두고 빼기 표시만 오른쪽 위에 맞춘다.
+      icon: Align(
+        alignment: Alignment.topRight,
+        child: Container(
+          width: AppSpacing.x5,
+          height: AppSpacing.x5,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: context.colors.statusDestructive,
+          ),
+          alignment: Alignment.center,
+          child: SizedBox(
+            width: AppSpacing.x2,
+            height: AppSpacing.x0_5,
+            child: ColoredBox(color: context.colors.staticWhite),
+          ),
         ),
       ),
       tooltip: '${participant.name} 빼기',

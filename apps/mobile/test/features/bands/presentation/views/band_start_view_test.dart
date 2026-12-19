@@ -17,6 +17,8 @@ import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
 
+import '../../../../helpers/keyboard_layout.dart';
+
 /// 화면을 띄우고 "새 밴드 만들기"·합류 완료·밴드 프로필 열기·"이전"이 알려진 기록을 돌려받는다.
 /// 저장소를 주지 않으면 [_CodeRepository]를 쓴다.
 Future<List<String>> _pump(
@@ -124,6 +126,16 @@ String _fieldText(WidgetTester tester) => tester
     .text;
 
 void main() {
+  testWidgets('좁은 화면에서 키보드를 열어도 입력 중인 글자와 하단 버튼이 보인다', (tester) async {
+    await _pump(tester);
+    await checkKeyboardLayout(
+      tester,
+      fieldKey: BandStartView.codeFieldKey,
+      actionKey: BandStartView.nextButtonKey,
+      input: 'K7QX',
+    );
+  });
+
   testWidgets('새 밴드 만들기를 누르면 알린다', (tester) async {
     final calls = await _pump(tester);
 

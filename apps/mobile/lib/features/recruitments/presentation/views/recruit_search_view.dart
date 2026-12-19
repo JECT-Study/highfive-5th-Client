@@ -108,15 +108,18 @@ class _RecruitSearchViewState extends ConsumerState<RecruitSearchView> {
                 ),
         ),
       ),
-      body: status == RecruitPostListStatus.idle
-          ? _RecentSearches(onSelected: _search)
-          : RecruitResultsPane(
-              mode: RecruitPostListMode.search,
-              onSearchAgain: _searchAgain,
-              onOpenPost: widget.onOpenPost,
-              bandInquiryAction: widget.bandInquiryAction,
-              onOpenBand: widget.onOpenBand,
-            ),
+      body: SafeArea(
+        top: false,
+        child: status == RecruitPostListStatus.idle
+            ? _RecentSearches(onSelected: _search)
+            : RecruitResultsPane(
+                mode: RecruitPostListMode.search,
+                onSearchAgain: _searchAgain,
+                onOpenPost: widget.onOpenPost,
+                bandInquiryAction: widget.bandInquiryAction,
+                onOpenBand: widget.onOpenBand,
+              ),
+      ),
     );
   }
 }
@@ -259,10 +262,14 @@ class _RecentChip extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: AppSpacing.x0_5,
             children: [
-              Text(
-                keyword,
-                style: context.textStyles.body1Regular.copyWith(
-                  color: colors.labelNormal,
+              Flexible(
+                child: Text(
+                  keyword,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.textStyles.body1Regular.copyWith(
+                    color: colors.labelNormal,
+                  ),
                 ),
               ),
               Semantics(

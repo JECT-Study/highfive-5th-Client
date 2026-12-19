@@ -77,7 +77,7 @@ class _ScheduleDetailViewState extends ConsumerState<ScheduleDetailView> {
           onPressed: widget.onBack,
         ),
       ),
-      body: key == null ? _missing() : _body(key),
+      body: SafeArea(top: false, child: key == null ? _missing() : _body(key)),
     );
   }
 
@@ -246,50 +246,47 @@ class _ScheduleDetailViewState extends ConsumerState<ScheduleDetailView> {
             ),
           ),
         ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.x5,
-              AppSpacing.x2_5,
-              AppSpacing.x5,
-              AppSpacing.x5,
-            ),
-            child: schedule.isMine
-                ? Row(
-                    spacing: AppSpacing.x2,
-                    children: [
-                      Expanded(
-                        child: AppButton(
-                          key: ScheduleDetailView.deleteKey,
-                          label: '삭제하기',
-                          variant: AppButtonVariant.weak,
-                          loading: deleting,
-                          onPressed: deleting
-                              ? null
-                              : () => _delete(key, schedule),
-                        ),
-                      ),
-                      Expanded(
-                        child: AppButton(
-                          key: ScheduleDetailView.editKey,
-                          label: '수정하기',
-                          onPressed: deleting || widget.onEdit == null
-                              ? null
-                              : () => _edit(schedule.scheduleId),
-                        ),
-                      ),
-                    ],
-                  )
-                : SizedBox(
-                    width: double.infinity,
-                    child: AppButton(
-                      key: ScheduleDetailView.closeKey,
-                      label: '닫기',
-                      onPressed: widget.onBack,
-                    ),
-                  ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.x5,
+            AppSpacing.x2_5,
+            AppSpacing.x5,
+            AppSpacing.x5,
           ),
+          child: schedule.isMine
+              ? Row(
+                  spacing: AppSpacing.x2,
+                  children: [
+                    Expanded(
+                      child: AppButton(
+                        key: ScheduleDetailView.deleteKey,
+                        label: '삭제하기',
+                        variant: AppButtonVariant.weak,
+                        loading: deleting,
+                        onPressed: deleting
+                            ? null
+                            : () => _delete(key, schedule),
+                      ),
+                    ),
+                    Expanded(
+                      child: AppButton(
+                        key: ScheduleDetailView.editKey,
+                        label: '수정하기',
+                        onPressed: deleting || widget.onEdit == null
+                            ? null
+                            : () => _edit(schedule.scheduleId),
+                      ),
+                    ),
+                  ],
+                )
+              : SizedBox(
+                  width: double.infinity,
+                  child: AppButton(
+                    key: ScheduleDetailView.closeKey,
+                    label: '닫기',
+                    onPressed: widget.onBack,
+                  ),
+                ),
         ),
       ],
     );

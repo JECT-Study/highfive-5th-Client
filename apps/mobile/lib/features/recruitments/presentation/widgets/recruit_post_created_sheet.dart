@@ -17,6 +17,8 @@ Future<RecruitPostCreatedAction> showRecruitPostCreatedSheet(
 ) async =>
     await showAppBottomSheet<RecruitPostCreatedAction>(
       context,
+      // 저장 직후 키보드가 내려가는 동안에도 마지막 선택지까지 닿게 한다.
+      scrollable: true,
       builder: (_) => const RecruitPostCreatedSheet(),
     ) ??
     RecruitPostCreatedAction.backToConcert;

@@ -20,6 +20,43 @@ const _host = (concertId: 'demo-concert', actorId: 'demo-host');
 const _member = (concertId: 'demo-concert', actorId: 'demo-member-a');
 
 void main() {
+  testWidgets('열린 팀 필터에서 화면 높이가 줄어도 마지막 팀까지 선택할 수 있다', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(466, 678)
+      ..padding = const FakeViewPadding(right: 84, bottom: 34);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [...rosterFixtureOverrides()],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(
+            body: SafeArea(child: TicketRosterView(scope: _host)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(AppFilterChip));
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(678, 228);
+    await tester.pumpAndSettle();
+    final choice = find
+        .descendant(
+          of: find.byType(AppBottomSheet),
+          matching: find.byType(AppButton),
+        )
+        .last;
+    await tester.ensureVisible(choice);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(choice).right, lessThanOrEqualTo(594));
+    expect(tester.getRect(choice).bottom, lessThanOrEqualTo(194));
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+    expect(find.byType(AppBottomSheet), findsNothing);
+  });
+
   testWidgets('같은 권한의 행 갱신은 검색 선택·포커스를 유지한다', (tester) async {
     await tester.pumpWidget(
       ProviderScope(

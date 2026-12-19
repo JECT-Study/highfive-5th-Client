@@ -207,6 +207,48 @@ Future<void> _saveTitle(
 }
 
 void main() {
+  testWidgets('키보드가 올라온 좁은 화면에서 대관비와 저장 버튼이 보인다', (tester) async {
+    await _open(tester, width: 404);
+    tester.view
+      ..physicalSize = const Size(404, 568)
+      ..padding = const FakeViewPadding(right: 84)
+      ..viewPadding = const FakeViewPadding(right: 84, bottom: 34);
+    await tester.pumpAndSettle();
+    final fee = _field('rentalFee');
+    await tester.scrollUntilVisible(
+      fee,
+      180,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('concertEdit_scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.enterText(fee, '50000');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+
+    final save = find.byKey(const ValueKey('concertEdit_save'));
+    expect(tester.getRect(save).bottom, lessThanOrEqualTo(568 - 300));
+    expect(
+      tester.getRect(fee).bottom,
+      lessThanOrEqualTo(tester.getRect(save).top),
+    );
+    expect(fee.hitTestable(), findsOneWidget);
+    expect(save.hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('공연 입력 영역이 오른쪽 시스템 표시 영역을 침범하지 않는다', (tester) async {
+    tester.view.padding = const FakeViewPadding(right: 84, bottom: 34);
+    addTearDown(tester.view.resetPadding);
+    await _open(tester, width: 466);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('concertEdit_scroll'))).right,
+      382,
+    );
+  });
+
   testWidgets('장소명과 주소 모두 읽기 전용이고 어느 칸을 눌러도 검색을 연다', (tester) async {
     var searches = 0;
     await _open(

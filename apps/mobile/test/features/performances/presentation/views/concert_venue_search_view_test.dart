@@ -76,6 +76,35 @@ Future<void> _submit(WidgetTester tester, String query) async {
 }
 
 void main() {
+  testWidgets('키보드와 오른쪽 안전 영역을 피해 검색어를 입력하고 장소를 고른다', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(404, 568)
+      ..padding = const FakeViewPadding(right: 84)
+      ..viewPadding = const FakeViewPadding(right: 84, bottom: 34);
+    addTearDown(tester.view.reset);
+    ConcertVenue? selection;
+    await _open(
+      tester,
+      (_, _) async => _page([_mapo]),
+      onConfirmVenue: (venue) async => venue,
+      onSelected: (venue) => selection = venue,
+    );
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    final field = find.byType(TextField);
+    expect(tester.getRect(field).right, lessThanOrEqualTo(320));
+    expect(tester.getRect(field).bottom, lessThanOrEqualTo(268));
+    await _submit(tester, '공연장');
+    await tester.pumpAndSettle();
+    final result = find.byType(LocationListItem);
+    await tester.ensureVisible(result);
+    await tester.pumpAndSettle();
+    await tester.tap(result);
+    await tester.pumpAndSettle();
+    expect(selection, _mapo);
+  });
+
   testWidgets('다시 검색하면 목록을 유지하고 최종 확인한 장소와 상세 주소만 반환한다', (tester) async {
     ConcertVenue? selection;
     final queries = <(String, int)>[];

@@ -30,17 +30,14 @@ Future<void> showSongAddSheet(
   required bool Function(LineupSong) onAdd,
 }) => showAppBottomSheet<void>(
   context,
-  builder: (context) => Flexible(
-    child: Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SingleChildScrollView(
-        child: SongAddSheet(
-          key: SongAddSheet.sheetKey,
-          addedTrackIds: addedTrackIds,
-          concertId: concertId,
-          bandName: bandName,
-          onAdd: onAdd,
-        ),
+  builder: (_) => Flexible(
+    child: SingleChildScrollView(
+      child: SongAddSheet(
+        key: SongAddSheet.sheetKey,
+        addedTrackIds: addedTrackIds,
+        concertId: concertId,
+        bandName: bandName,
+        onAdd: onAdd,
       ),
     ),
   ),

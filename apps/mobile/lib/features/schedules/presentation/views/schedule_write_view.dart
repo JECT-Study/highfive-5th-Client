@@ -49,41 +49,43 @@ class ScheduleWriteView extends ConsumerWidget {
           onPressed: onClose,
         ),
       ),
-      body: concertId == null
-          ? _unavailable('공연을 찾을 수 없어요. 삭제됐거나 주소가 바뀌었을 수 있어요.')
-          : switch (ref.watch(scheduleMemberProvider(concertId))) {
-              AsyncValue(error: ApiException(code: 'CONCERT_001')) =>
-                _unavailable('공연을 찾을 수 없어요. 삭제됐거나 주소가 바뀌었을 수 있어요.'),
-              AsyncValue(error: ApiException(code: 'AUTH_005')) => _unavailable(
-                '이 공연에 참여한 팀만 볼 수 있어요.',
-              ),
-              AsyncValue(hasError: true, isLoading: false) => ErrorView(
-                message: '공연 정보를 불러오지 못했어요. 다시 시도해 주세요.',
-                actionLabel: '다시 시도',
-                onAction: () =>
-                    ref.invalidate(scheduleMemberProvider(concertId)),
-              ),
-              AsyncValue(value: final member?, isLoading: false) =>
-                member.bands.isEmpty
-                    ? _unavailable('이 공연에 참여한 팀만 일정을 등록할 수 있어요.')
-                    : switch (scheduleId) {
-                        null => ScheduleForm(
-                          key: formKey,
-                          provider: scheduleCreateProvider(concertId),
-                          bands: member.bands,
-                          submitLabel: '등록하기',
-                          // 서버가 오늘 이전 날짜의 등록을 받지 않는다 (CONCERT_015). 수정은 받는다.
-                          allowsPastDates: false,
-                          onClose: onClose,
-                          onSaved: (_) => onClose(),
-                        ),
-                        final scheduleId => _edit(ref, (
-                          concertId: concertId,
-                          scheduleId: scheduleId,
-                        ), member),
-                      },
-              _ => const LoadingView(),
-            },
+      body: SafeArea(
+        top: false,
+        child: concertId == null
+            ? _unavailable('공연을 찾을 수 없어요. 삭제됐거나 주소가 바뀌었을 수 있어요.')
+            : switch (ref.watch(scheduleMemberProvider(concertId))) {
+                AsyncValue(error: ApiException(code: 'CONCERT_001')) =>
+                  _unavailable('공연을 찾을 수 없어요. 삭제됐거나 주소가 바뀌었을 수 있어요.'),
+                AsyncValue(error: ApiException(code: 'AUTH_005')) =>
+                  _unavailable('이 공연에 참여한 팀만 볼 수 있어요.'),
+                AsyncValue(hasError: true, isLoading: false) => ErrorView(
+                  message: '공연 정보를 불러오지 못했어요. 다시 시도해 주세요.',
+                  actionLabel: '다시 시도',
+                  onAction: () =>
+                      ref.invalidate(scheduleMemberProvider(concertId)),
+                ),
+                AsyncValue(value: final member?, isLoading: false) =>
+                  member.bands.isEmpty
+                      ? _unavailable('이 공연에 참여한 팀만 일정을 등록할 수 있어요.')
+                      : switch (scheduleId) {
+                          null => ScheduleForm(
+                            key: formKey,
+                            provider: scheduleCreateProvider(concertId),
+                            bands: member.bands,
+                            submitLabel: '등록하기',
+                            // 서버가 오늘 이전 날짜의 등록을 받지 않는다 (CONCERT_015). 수정은 받는다.
+                            allowsPastDates: false,
+                            onClose: onClose,
+                            onSaved: (_) => onClose(),
+                          ),
+                          final scheduleId => _edit(ref, (
+                            concertId: concertId,
+                            scheduleId: scheduleId,
+                          ), member),
+                        },
+                _ => const LoadingView(),
+              },
+      ),
     );
   }
 

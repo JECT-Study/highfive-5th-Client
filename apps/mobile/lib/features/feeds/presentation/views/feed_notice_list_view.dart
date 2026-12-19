@@ -49,9 +49,12 @@ class FeedNoticeListView extends ConsumerWidget {
           onPressed: onBack,
         ),
       ),
-      body: concertId == null
-          ? const EmptyView(message: '공연을 찾을 수 없어요.')
-          : _body(ref, concertId),
+      body: SafeArea(
+        top: false,
+        child: concertId == null
+            ? const EmptyView(message: '공연을 찾을 수 없어요.')
+            : _body(ref, concertId),
+      ),
     );
   }
 

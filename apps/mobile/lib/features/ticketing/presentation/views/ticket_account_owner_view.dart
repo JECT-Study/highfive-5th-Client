@@ -43,12 +43,15 @@ class TicketAccountOwnerView extends StatelessWidget {
               onPressed: () => Navigator.of(context).maybePop(),
             ),
           ),
-          body: Padding(
-            padding: const EdgeInsets.all(AppSpacing.x4),
-            child: TicketAccountOwnerEntry(
-              concertId: concertId,
-              actorId: actorId,
-              isCurrent: isCurrent,
+          body: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.x4),
+              child: TicketAccountOwnerEntry(
+                concertId: concertId,
+                actorId: actorId,
+                isCurrent: isCurrent,
+              ),
             ),
           ),
         ),

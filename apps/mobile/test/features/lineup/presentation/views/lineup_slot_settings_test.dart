@@ -80,6 +80,49 @@ Future<void> _select(WidgetTester tester, int target, int bandId) async {
 }
 
 void main() {
+  testWidgets('순서 선택 내용과 저장 버튼의 오른쪽 여백이 일치한다', (tester) async {
+    await _open(tester, _Repository());
+    await _tap(tester, LineupView.positionKey(1));
+    tester.view
+      ..physicalSize = const Size(466, 678)
+      ..padding = const FakeViewPadding(right: 84, bottom: 34);
+    addTearDown(tester.view.resetPadding);
+    await tester.pumpAndSettle();
+    final list = find.descendant(
+      of: find.byType(LineupSlotSettings),
+      matching: find.byType(ListView),
+    );
+    expect(tester.getRect(list).right, 382);
+    final button = tester.getRect(find.byKey(LineupSlotSettings.saveKey));
+    expect(button.right, 362);
+    expect(button.bottom, lessThanOrEqualTo(644));
+  });
+
+  testWidgets('낮은 화면에서 밴드 목록만 스크롤하고 불러오기는 안전 영역 안에 둔다', (tester) async {
+    await _open(tester, _Repository());
+    await _tap(tester, LineupView.positionKey(1));
+    await _tap(tester, LineupSlotSettings.pickerKey);
+    const safe = FakeViewPadding(right: 84, bottom: 34);
+    tester.view
+      ..physicalSize = const Size(600, 360)
+      ..padding = safe
+      ..viewPadding = safe;
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+    await tester.pumpAndSettle();
+
+    final load = find.byKey(LineupSlotSettings.loadKey);
+    final before = tester.getRect(load);
+    expect(before.right, lessThanOrEqualTo(600 - safe.right));
+    expect(before.bottom, lessThanOrEqualTo(360 - safe.bottom));
+    await _tap(tester, LineupSlotSettings.optionKey(12));
+    expect(tester.getRect(load), before);
+    expect(tester.widget<AppButton>(load).onPressed, isNotNull);
+    await _tap(tester, LineupSlotSettings.loadKey);
+    expect(load, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('길게 누르지 않고 카드를 스크롤하면 순서를 저장하지 않는다', (tester) async {
     final repository = _Repository();
     await _open(tester, repository);

@@ -57,8 +57,8 @@ class _ScheduleDateSheetState extends State<ScheduleDateSheet> {
 
   late final DateTime _today = _dateOnly(widget.today);
   late DateTime? _selected = switch (widget.initialDate) {
-    final date? => _dateOnly(date),
-    null => null,
+    final date? when _selectable(_dateOnly(date)) => _dateOnly(date),
+    _ => null,
   };
   late DateTime _month = DateTime(
     (_selected ?? _today).year,
@@ -68,6 +68,13 @@ class _ScheduleDateSheetState extends State<ScheduleDateSheet> {
 
   static DateTime _dateOnly(DateTime value) =>
       DateTime(value.year, value.month, value.day);
+
+  bool _selectable(DateTime date) =>
+      widget.allowsPastDates || !date.isBefore(_today);
+
+  bool get _canGoBack =>
+      widget.allowsPastDates ||
+      _month.isAfter(DateTime(_today.year, _today.month));
 
   void _moveMonth(int delta) =>
       setState(() => _month = DateTime(_month.year, _month.month + delta));
@@ -103,7 +110,8 @@ class _ScheduleDateSheetState extends State<ScheduleDateSheet> {
       required int delta,
     }) => IconButton(
       key: key,
-      onPressed: () => _moveMonth(delta),
+      onPressed: delta < 0 && !_canGoBack ? null : () => _moveMonth(delta),
+      disabledColor: colors.labelAssistive,
       tooltip: tooltip,
       icon: icon,
       color: colors.labelNormal,
@@ -182,9 +190,9 @@ class _ScheduleDateSheetState extends State<ScheduleDateSheet> {
                         date: '${date.day}',
                         today: date == _today,
                         selected: date == selected,
-                        onTap: !widget.allowsPastDates && date.isBefore(_today)
-                            ? null
-                            : () => setState(() => _selected = date),
+                        onTap: _selectable(date)
+                            ? () => setState(() => _selected = date)
+                            : null,
                       ),
                 ],
               ),
