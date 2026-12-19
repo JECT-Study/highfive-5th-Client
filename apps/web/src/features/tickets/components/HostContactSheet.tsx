@@ -1,7 +1,7 @@
 import { BottomSheet } from '../../../shared/ui/BottomSheet';
 import { Button } from '../../../shared/ui/Button';
 import { Notice } from '../../../shared/ui/Notice';
-import { formatPhone } from '../../../shared/utils/phone';
+import { formatContactPhone } from '../../../shared/utils/phone';
 import type { TicketPage } from '../api/ticketsApi';
 import copyIcon from '../assets/copy18.svg';
 import enter from '../assets/enter18.svg';
@@ -51,11 +51,11 @@ export function HostContactSheet({
           {phone && (
             <div className={styles.row}>
               <span className={styles.chip}>전화번호</span>
-              <span className={styles.phone}>{formatPhone(phone)}</span>
+              <span className={styles.phone}>{formatContactPhone(phone)}</span>
               <button
                 type="button"
                 className={styles.action}
-                onClick={() => copy(formatPhone(phone), '전화번호를 복사했어요.')}
+                onClick={() => copy(formatContactPhone(phone), '전화번호를 복사했어요.')}
               >
                 <span className={styles.icon}>
                   <img src={copyIcon} alt="" />

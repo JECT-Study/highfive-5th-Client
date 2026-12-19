@@ -20,6 +20,7 @@ class LiveEntryState {
     this.admission = const AsyncData(null),
     this.query = '',
     this.needsReconciliation = false,
+    this.awaitingNextScan = false,
     this.canSearchByName = true,
   });
 
@@ -28,6 +29,7 @@ class LiveEntryState {
   final AsyncValue<LiveEntryReceipt?> admission;
   final String query;
   final bool needsReconciliation;
+  final bool awaitingNextScan;
   final bool canSearchByName;
 
   LiveEntryState copyWith({
@@ -36,6 +38,7 @@ class LiveEntryState {
     AsyncValue<LiveEntryReceipt?>? admission,
     String? query,
     bool? needsReconciliation,
+    bool? awaitingNextScan,
     bool? canSearchByName,
   }) => LiveEntryState(
     status: status ?? this.status,
@@ -43,6 +46,7 @@ class LiveEntryState {
     admission: admission ?? this.admission,
     query: query ?? this.query,
     needsReconciliation: needsReconciliation ?? this.needsReconciliation,
+    awaitingNextScan: awaitingNextScan ?? this.awaitingNextScan,
     canSearchByName: canSearchByName ?? this.canSearchByName,
   );
 }
@@ -102,7 +106,13 @@ class LiveEntryViewModel extends Notifier<LiveEntryState> {
       if (_accessLost(error)) {
         _deny(error, stack);
       } else {
-        state = state.copyWith(status: AsyncError(error, stack));
+        // 권한을 다시 확인하는 동안 목록과 검색어를 함께 비워 같은 이름도 다시 조회할 수 있게 한다.
+        ++_searchGeneration;
+        state = state.copyWith(
+          status: AsyncError(error, stack),
+          query: '',
+          results: const AsyncData([]),
+        );
       }
       return false;
     } finally {
@@ -165,13 +175,23 @@ class LiveEntryViewModel extends Notifier<LiveEntryState> {
     }
   }
 
-  /// 새 카메라 스캔을 사용자가 직접 시작할 때만 기존 토큰의 재감지를 허용한다.
-  void armScan() {
-    if (_canWrite) _lastScan = null;
+  /// 확인을 마쳐야 다음 QR 또는 명단 입장을 받을 수 있다.
+  void dismissResult() {
+    if (!_canWrite) return;
+    _lastScan = null;
+    state = state.copyWith(
+      admission: const AsyncData(null),
+      awaitingNextScan: false,
+    );
   }
 
   Future<void> scan(String token) async {
-    if (!_canWrite || token.trim().isEmpty || token == _lastScan) return;
+    if (!_canWrite ||
+        state.awaitingNextScan ||
+        token.trim().isEmpty ||
+        token == _lastScan) {
+      return;
+    }
     _lastScan = token;
     await _admit((repo) => repo.scan(concertId, token));
   }
@@ -254,8 +274,11 @@ class LiveEntryViewModel extends Notifier<LiveEntryState> {
     try {
       final fresh = await _readLatest();
       if (scope.mounted && generation == _commandGeneration && fresh) {
+        // 현황 조회만으로는 해당 QR이 처리됐는지 알 수 없다. 명시적으로
+        // 다음 스캔을 누를 때까지 카메라와 동일 QR 재전송을 모두 막는다.
         state = state.copyWith(
           needsReconciliation: false,
+          awaitingNextScan: _lastScan != null,
           admission: const AsyncData(null),
         );
       }

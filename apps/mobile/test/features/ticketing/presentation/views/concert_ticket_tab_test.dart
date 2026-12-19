@@ -1,7 +1,14 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/app/routes.dart';
+import 'package:highfive/core/sdk/image_gallery.dart';
+import 'package:highfive/core/sdk/link_opener.dart';
+import 'package:highfive/core/sdk/share_sheet.dart';
 import 'package:highfive/features/entry/data/repositories/live_entry_repository.dart';
 import 'package:highfive/features/entry/data/services/live_entry_service.dart';
 import 'package:highfive/features/entry/presentation/providers/live_entry_providers.dart';
@@ -16,7 +23,9 @@ import 'package:highfive/features/ticketing/models/live_ticket_page.dart';
 import 'package:highfive/features/ticketing/presentation/providers/booking_management_providers.dart';
 import 'package:highfive/features/ticketing/presentation/providers/live_ticket_page_providers.dart';
 import 'package:highfive/features/ticketing/presentation/providers/live_ticket_sales_providers.dart';
+import 'package:highfive/features/ticketing/presentation/view_models/live_ticket_page_view_model.dart';
 import 'package:highfive/features/ticketing/presentation/views/concert_ticket_tab.dart';
+import 'package:highfive/features/ticketing/presentation/widgets/ticket_application_link.dart';
 import 'package:highfive/features/ticketing/presentation/widgets/concert_ticket_create_form.dart';
 import 'package:highfive/features/ticketing/presentation/widgets/live_ticket_sales_controls.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
@@ -35,6 +44,8 @@ final _draft = LiveTicketPageDraft(
   contactLink: 'https://example.test/contact',
   policyConfirmed: true,
 );
+
+const _pageTitle = '테스트 공연';
 
 Map<String, Object?> _page() => {
   'ticketPageId': 9,
@@ -57,13 +68,57 @@ Map<String, Object?> _page() => {
     'accountHolder': '테스트',
   },
   'concert': {
-    'title': '테스트 공연',
+    'title': _pageTitle,
     'genres': [],
     'teams': [],
     'performDate': '2030-02-17',
     'startTime': '18:00:00',
   },
 };
+
+class _Opener extends LinkOpener {
+  final opened = <String>[];
+  bool available = true;
+  @override
+  Future<bool> openWeb(String url) async {
+    opened.add(url);
+    return available;
+  }
+}
+
+class _Gallery extends ImageGallery {
+  late final saved = Completer<Uint8List>();
+  int saves = 0;
+
+  @override
+  Future<ImageSaveResult> savePng(
+    Uint8List bytes, {
+    required String name,
+  }) async {
+    saves++;
+    saved.complete(bytes);
+    return ImageSaveResult.saved;
+  }
+}
+
+class _Share extends ShareSheet {
+  late final image = Completer<Uint8List>();
+  Rect? imageOrigin;
+
+  @override
+  Future<void> sharePng(Uint8List png, {Rect? origin}) async {
+    imageOrigin = origin;
+    image.complete(png);
+  }
+
+  final messages = <String>[];
+  final origins = <Rect?>[];
+  @override
+  Future<void> shareText(String text, {Rect? origin}) async {
+    messages.add(text);
+    origins.add(origin);
+  }
+}
 
 class _Harness {
   _Harness(this.adapter) {
@@ -72,6 +127,9 @@ class _Harness {
     addTearDown(() => dio.close(force: true));
     container = ProviderContainer(
       overrides: [
+        ticketImageGalleryProvider.overrideWithValue(gallery),
+        ticketLinkOpenerProvider.overrideWithValue(opener),
+        ticketShareSheetProvider.overrideWithValue(share),
         liveEntryRepositoryProvider.overrideWithValue(
           LiveEntryRepository(LiveEntryService(dio)),
         ),
@@ -89,6 +147,9 @@ class _Harness {
     addTearDown(container.dispose);
   }
 
+  final gallery = _Gallery();
+  final opener = _Opener();
+  final share = _Share();
   final ConcertHttpAdapter adapter;
   late final ProviderContainer container;
 
@@ -108,6 +169,11 @@ class _Harness {
             home: Scaffold(
               body: SingleChildScrollView(
                 child: ConcertTicketTab(
+                  applicationUriFor: (slug) => AppRoutes.ticketApplicationUri(
+                    'ticket.example.test',
+                    slug,
+                  ),
+                  concertTitle: '소음공장 합동공연',
                   concertId: 7,
                   isHostLeader: host,
                   endedEntrySummary: ended
@@ -134,6 +200,242 @@ void main() {
   final form = find.byType(ConcertTicketCreateForm);
   ResponseBody missing() =>
       concertResponse(null, status: 404, code: 'TICKET_001');
+
+  testWidgets('보기·복사·공유·QR이 모두 현재 공연의 공개 주소를 사용한다', (tester) async {
+    usePhoneSize(tester, width: 375, height: 812);
+    var slug = 'first-page';
+    var status = 'SELLING';
+    const zero = {'amount': 0, 'canceledAmount': 0, 'canceledQuantity': 0};
+    final h = _Harness(
+      ConcertHttpAdapter((req) {
+        if (req.path.endsWith('/summary')) {
+          return concertResponse({'total': zero, 'none': zero, 'bands': []});
+        }
+        return concertResponse({..._page(), 'slug': slug, 'status': status});
+      }),
+    );
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    Future<void> tap(String name) async {
+      final item = find.byKey(ValueKey(name));
+      await tester.ensureVisible(item);
+      await tester.pumpAndSettle();
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+
+    await h.render(tester);
+    const address = 'https://ticket.example.test/t/first-page';
+    await tap('concertTicket_view');
+    await tap('concertTicket_share');
+    expect(h.opener.opened, [address]);
+    expect(h.share.messages, [address]);
+    expect(h.share.origins.single?.isEmpty, isFalse);
+    await tap('concertTicket_qr');
+    final panel = find.byType(TicketApplicationLinkPanel);
+    expect(
+      tester.widget<TicketApplicationLinkPanel>(panel).uri.toString(),
+      address,
+    );
+    expect(
+      tester.widget<TicketApplicationLinkPanel>(panel).concertTitle,
+      _pageTitle,
+    );
+    expect(find.byKey(const ValueKey('ticketLink_qr')), findsOneWidget);
+    await capture(tester, 'ticket-qr');
+    await tap('ticketLink_copy');
+    expect(copied, address);
+    await tap('ticketLink_open');
+    await tap('ticketLink_share');
+    expect(h.opener.opened, [address, address]);
+    expect(h.share.messages, [address, address]);
+    await tap('ticketLink_close');
+
+    await tap('concertTicket_qr');
+    slug = 'new-page';
+    status = 'PAUSED';
+    h.container.invalidate(liveTicketPageProvider(7));
+    await tester.pumpAndSettle();
+    expect(panel, findsNothing);
+    await tap('concertTicket_view');
+    await tap('concertTicket_share');
+    expect(h.opener.opened.last, 'https://ticket.example.test/t/new-page');
+    expect(h.share.messages.last, h.opener.opened.last);
+
+    status = 'CLOSED';
+    h.container.invalidate(liveTicketPageProvider(7));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('concertTicket_share')), findsNothing);
+    await tap('concertTicket_view');
+    expect(h.opener.opened, hasLength(4));
+    expect(h.adapter.requests.where((r) => r.method != 'GET'), isEmpty);
+    expect(
+      h.adapter.requests.where((r) => r.path.endsWith('/bookings')),
+      isEmpty,
+    );
+  });
+
+  testWidgets('열어 둔 판매 카드는 마감 시각이 지나면 GET만 다시 호출해 서버 마감을 반영한다', (tester) async {
+    final closes = DateTime.now().toUtc().add(
+      const Duration(hours: 9, minutes: 30),
+    );
+    var reads = 0;
+    final h = _Harness(
+      ConcertHttpAdapter((req) {
+        if (req.path.endsWith('/summary')) {
+          const zero = {
+            'amount': 0,
+            'canceledAmount': 0,
+            'canceledQuantity': 0,
+          };
+          return concertResponse({'total': zero, 'none': zero, 'bands': []});
+        }
+        reads++;
+        return concertResponse({
+          ..._page(),
+          'autoClosesAt': closes.toIso8601String().replaceFirst('Z', ''),
+          'status': reads == 1 ? 'PAUSED' : 'CLOSED',
+        });
+      }),
+    );
+    await h.render(tester);
+    expect(reads, 1);
+    expect(
+      find.byKey(const ValueKey('liveTicketSales_manage')),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(minutes: 29));
+    expect(reads, 1);
+    await tester.pump(const Duration(minutes: 2));
+    await tester.pumpAndSettle();
+    expect(reads, 2);
+    expect(find.byKey(const ValueKey('liveTicketSales_manage')), findsNothing);
+    await tester.pump(const Duration(hours: 1));
+    expect(reads, 2);
+    expect(h.adapter.requests.every((r) => r.method == 'GET'), isTrue);
+  });
+
+  testWidgets('QR 사진 저장과 이미지 공유는 같은 PNG를 사용하고 저장을 중복 실행하지 않는다', (tester) async {
+    usePhoneSize(tester);
+    final h = _Harness(ConcertHttpAdapter((req) => concertResponse(_page())));
+    await h.render(tester);
+    final qr = find.byKey(const ValueKey('concertTicket_qr'));
+    await tester.ensureVisible(qr);
+    await tester.pumpAndSettle();
+    await tester.tap(qr);
+    await tester.pumpAndSettle();
+
+    Future<Uint8List> export(
+      String id,
+      Completer<Uint8List> Function() result,
+    ) async {
+      final button = find.byKey(ValueKey(id));
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      final press = tester.widget<AppButton>(button).onPressed!;
+      final image = await tester.runAsync(() async {
+        final data = result().future;
+        press();
+        press();
+        return data.timeout(const Duration(seconds: 10));
+      });
+      await tester.pumpAndSettle();
+      return image!;
+    }
+
+    final saved = await export('ticketLink_saveImage', () => h.gallery.saved);
+    expect(h.gallery.saves, 1);
+    expect(saved.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
+    final header = ByteData.sublistView(saved);
+    expect(header.getUint32(16), 960);
+    expect(header.getUint32(20), 960);
+    expect(h.share.imageOrigin, isNull);
+    final shared = await export('ticketLink_shareImage', () => h.share.image);
+    expect(shared, orderedEquals(saved));
+    expect(h.share.imageOrigin?.isEmpty, isFalse);
+    expect(h.share.messages, isEmpty);
+    expect(h.gallery.saves, 1);
+    expect(h.adapter.requests.every((r) => r.method == 'GET'), isTrue);
+  });
+
+  testWidgets('재조회한 주소가 잘못되면 열기·공유·QR을 막고 관리 기능은 유지한다', (tester) async {
+    final h = _Harness(
+      ConcertHttpAdapter(
+        (req) => concertResponse({..._page(), 'slug': '../wrong'}),
+      ),
+    );
+    await h.render(tester);
+    for (final key in ['concertTicket_view', 'concertTicket_share']) {
+      expect(
+        tester.widget<AppButton>(find.byKey(ValueKey(key))).onPressed,
+        isNull,
+      );
+    }
+    expect(find.byKey(const ValueKey('concertTicket_qr')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('liveTicketSales_manage')),
+      findsOneWidget,
+    );
+    expect(h.opener.opened, isEmpty);
+  });
+
+  testWidgets('개설 직후 재조회한 주소를 안내하고 돌아가면 판매 카드를 표시한다', (tester) async {
+    usePhoneSize(tester, width: 375, height: 812);
+    var created = false;
+    final h = _Harness(
+      ConcertHttpAdapter((r) {
+        if (r.method == 'POST') {
+          created = true;
+          return concertResponse({
+            'ticketPageId': 9,
+            'slug': 'created',
+            'created': true,
+          }, status: 201);
+        }
+        return created
+            ? concertResponse({..._page(), 'slug': 'created'})
+            : missing();
+      }),
+    );
+    await h.render(tester);
+    await capture(tester, 'ticket-before');
+    await tester.tap(start);
+    await tester.pumpAndSettle();
+    await capture(tester, 'ticket-pricing');
+    final deadline = find.byKey(const ValueKey('ticketCreate_cancelTime'));
+    await tester.ensureVisible(deadline);
+    await tester.pumpAndSettle();
+    await tester.tap(deadline);
+    await tester.pumpAndSettle();
+    await capture(tester, 'ticket-deadline');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    tester.widget<ConcertTicketCreateForm>(form).onSubmit(_draft);
+    await tester.pumpAndSettle();
+    final panel = find.byType(TicketApplicationLinkPanel);
+    expect(tester.widget<TicketApplicationLinkPanel>(panel).created, isTrue);
+    expect(tester.widget<TicketApplicationLinkPanel>(panel).uri.pathSegments, [
+      't',
+      'created',
+    ]);
+    await capture(tester, 'ticket-created');
+    final close = find.byKey(const ValueKey('ticketLink_close'));
+    await tester.ensureVisible(close);
+    await tester.pumpAndSettle();
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(published, findsOneWidget);
+    expect(h.adapter.requests.where((r) => r.method == 'POST'), hasLength(1));
+  });
 
   testWidgets('종료 공연은 서버가 집계한 수량과 금액, 입장만 조회하고 관리 명령을 닫는다', (tester) async {
     final amount = {

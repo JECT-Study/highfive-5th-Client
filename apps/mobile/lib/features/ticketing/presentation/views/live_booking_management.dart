@@ -19,7 +19,14 @@ import '../widgets/live_booking_rows.dart';
 /// 공연 탭의 스크롤을 공유한다. 화면이 가려지면 검색어·명단·연락처의 구독을 해제한다.
 /// 명단에서 직접 연 확인 창은 같은 화면의 일부로 보고 조회 결과와 선택을 유지한다.
 class LiveBookingManagement extends ConsumerStatefulWidget {
-  const LiveBookingManagement({super.key, required this.concertId});
+  const LiveBookingManagement({
+    super.key,
+    required this.concertId,
+    this.header,
+    this.closeAction,
+  });
+  final Widget? header;
+  final Widget? closeAction;
 
   final int concertId;
 
@@ -90,6 +97,8 @@ class _LiveBookingManagementState extends ConsumerState<LiveBookingManagement>
       key: ValueKey((widget.concertId, _visit)),
       concertId: widget.concertId,
       confirm: _confirm,
+      header: widget.header,
+      closeAction: widget.closeAction,
     );
   }
 }
@@ -99,8 +108,12 @@ class _Management extends ConsumerWidget {
     super.key,
     required this.concertId,
     required this.confirm,
+    required this.header,
+    required this.closeAction,
   });
 
+  final Widget? header;
+  final Widget? closeAction;
   final int concertId;
   final Future<bool> Function(Widget dialog) confirm;
 
@@ -138,11 +151,12 @@ class _Management extends ConsumerWidget {
       spacing: AppSpacing.x3,
       children: [
         Row(
+          spacing: AppSpacing.x2,
           children: [
             Expanded(
               child: Text('관객 명단', style: context.textStyles.title2SemiBold),
             ),
-            // Figma 아이콘 세트에 새로고침 아이콘이 없어 공연 입장 관리의 '현황 새로고침'처럼 글자 버튼으로 둔다.
+            // Figma 아이콘 세트에 새로고침 아이콘이 없어 글자 버튼으로 둔다.
             AppButton(
               key: const ValueKey('live_booking_refresh'),
               label: '새로고침',
@@ -155,8 +169,11 @@ class _Management extends ConsumerWidget {
                       vm.reload();
                     },
             ),
+            ?closeAction,
           ],
         ),
+        // 명단의 첫 응답을 기다리는 동안에도 집계 구독을 유지한다.
+        if (state.asData == null && header != null) header!,
         state.when(
           skipLoadingOnRefresh: false,
           skipLoadingOnReload: false,
@@ -169,6 +186,7 @@ class _Management extends ConsumerWidget {
           ),
           data: (roster) => _Roster(
             key: ObjectKey(roster.list),
+            header: header,
             roster: roster,
             vm: vm,
             run: run,
@@ -184,12 +202,14 @@ class _Roster extends StatefulWidget {
   const _Roster({
     super.key,
     required this.roster,
+    required this.header,
     required this.vm,
     required this.run,
     required this.confirm,
   });
 
   final LiveBookingRoster roster;
+  final Widget? header;
   final LiveBookingViewModel vm;
   final Future<void> Function(Future<bool> Function(), String) run;
   final Future<bool> Function(Widget dialog) confirm;
@@ -237,6 +257,7 @@ class _RosterState extends State<_Roster> {
             ],
           ),
         ),
+        ?widget.header,
         AppTextField(
           key: const ValueKey('live_booking_search'),
           controller: _query,
@@ -253,13 +274,20 @@ class _RosterState extends State<_Roster> {
           ),
         ),
         if (roster.visibleBookings.isEmpty)
-          EmptyView.inline(
-            message:
-                roster.keyword.isEmpty &&
-                    roster.status == null &&
-                    roster.band == null
-                ? '아직 신청한 관객이 없어요.'
-                : '조건에 맞는 신청이 없어요.',
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.x8),
+            child: EmptyView.inline(
+              message: roster.keyword.isNotEmpty || roster.band != null
+                  ? '조건에 맞는 신청이 없어요.'
+                  : switch (roster.status) {
+                      LiveBookingStatus.paymentPending => '입금 대기 중인 신청이 없어요.',
+                      LiveBookingStatus.paid => '입금이 완료된 신청이 없어요.',
+                      LiveBookingStatus.onsite => '현장 신청이 없어요.',
+                      LiveBookingStatus.entered => '입장한 관객이 없어요.',
+                      LiveBookingStatus.canceled => '취소된 신청이 없어요.',
+                      null => '아직 신청한 관객이 없어요.',
+                    },
+            ),
           )
         else
           LiveBookingRows(

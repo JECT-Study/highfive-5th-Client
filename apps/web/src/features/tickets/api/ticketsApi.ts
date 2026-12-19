@@ -43,9 +43,9 @@ export type TicketPage = {
     /** `19:00:00` */
     startTime: string;
     endTime: string | null;
-    region: string;
-    place: string;
-    address: string;
+    region: string | null;
+    place: string | null;
+    address: string | null;
     posterImageUrl: string | null;
     teams: LineupTeam[];
   };

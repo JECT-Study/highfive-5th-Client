@@ -1,6 +1,7 @@
 import { generatePath, Link, useNavigate, useParams } from 'react-router';
 import { routes } from '../../../app/routes';
 import { formatDate, formatDateTime, formatTime } from '../../../shared/utils/formatDate';
+import { formatContactPhone } from '../../../shared/utils/phone';
 import { Button } from '../../../shared/ui/Button';
 import { SectionDivider } from '../../../shared/ui/SectionDivider';
 import { Tag } from '../../../shared/ui/Tag';
@@ -57,6 +58,12 @@ export function TicketConcertPage() {
 function ConcertContent({ page }: { page: TicketPage }) {
   const navigate = useNavigate();
   const { concert } = page;
+  const place = concert.place?.trim();
+  const address = concert.address?.trim();
+  const region = concert.region?.trim();
+  const venue = [place, region].filter(Boolean).join(' | ') || address || '장소 미정';
+  const location = [place, address].filter(Boolean).join(' | ') || region || '장소 미정';
+  const mapQuery = address || place;
   const teams = [...concert.teams].sort((a, b) => a.lineupOrder - b.lineupOrder);
   const text = statusText[page.status];
   const soldOut = page.status === 'SELLING' && page.remainingCount < 1;
@@ -90,7 +97,7 @@ function ConcertContent({ page }: { page: TicketPage }) {
         {concert.genres.length > 0 && <p className={styles.genres}>{concert.genres.join(', ')}</p>}
         <dl className={styles.rows}>
           <KeyValue label="일시">{schedule}</KeyValue>
-          <KeyValue label="장소">{`${concert.place} | ${concert.region}`}</KeyValue>
+          <KeyValue label="장소">{venue}</KeyValue>
           <KeyValue label="출연">{teams.map((team) => team.bandName).join(', ')}</KeyValue>
         </dl>
         {text.notice && (
@@ -143,16 +150,17 @@ function ConcertContent({ page }: { page: TicketPage }) {
 
       <SectionDivider />
       <InfoSection title="장소">
-        <p className={styles.body}>{`${concert.place} | ${concert.address}`}</p>
-        {/* 응답에 좌표가 없어 지도를 그리지 않고 주소로 네이버 지도 검색을 연다 */}
-        <a
-          className={styles.map}
-          href={`https://map.naver.com/p/search/${encodeURIComponent(concert.address)}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          네이버 지도에서 보기
-        </a>
+        <p className={styles.body}>{location}</p>
+        {mapQuery && (
+          <a
+            className={styles.map}
+            href={`https://map.naver.com/p/search/${encodeURIComponent(mapQuery)}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            네이버 지도에서 보기
+          </a>
+        )}
       </InfoSection>
 
       <SectionDivider />
@@ -182,7 +190,7 @@ function ConcertContent({ page }: { page: TicketPage }) {
               {page.contact.phone && (
                 <KeyValue label="전화" strong>
                   <a className={styles.plainLink} href={`tel:${page.contact.phone}`}>
-                    {page.contact.phone}
+                    {formatContactPhone(page.contact.phone)}
                   </a>
                 </KeyValue>
               )}

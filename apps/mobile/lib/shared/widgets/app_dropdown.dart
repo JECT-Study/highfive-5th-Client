@@ -13,11 +13,17 @@ class AppDropdown extends StatelessWidget {
     required this.onTap,
     this.value,
     this.hintText,
+    this.icon = AppIcons.chevronDown,
+    this.filled = false,
+    this.invalid = false,
   });
 
   final String? value;
   final String? hintText;
   final VoidCallback? onTap;
+  final AppIcons icon;
+  final bool filled;
+  final bool invalid;
 
   @override
   Widget build(BuildContext context) {
@@ -25,11 +31,22 @@ class AppDropdown extends StatelessWidget {
     final hasValue = value != null;
     return Semantics(
       button: true,
+      enabled: onTap != null,
       child: Material(
-        color: colors.backgroundNormal,
+        color: !filled
+            ? colors.backgroundNormal
+            : onTap == null
+            ? colors.interactionDisable
+            : colors.raisedSurface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppInputTokens.radius),
-          side: BorderSide(color: colors.lineStrong),
+          side: BorderSide(
+            color: invalid
+                ? colors.statusDestructive
+                : filled
+                ? colors.controlBorder
+                : colors.lineStrong,
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -48,16 +65,16 @@ class AppDropdown extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.textStyles.body1Regular.copyWith(
-                        color: hasValue
+                        color: hasValue && onTap != null
                             ? colors.labelNormal
                             : colors.labelAlternative,
                       ),
                     ),
                   ),
                   AppIcon(
-                    AppIcons.chevronDown,
+                    icon,
                     size: AppDropdownTokens.iconSize,
-                    color: hasValue
+                    color: hasValue && onTap != null
                         ? colors.labelNormal
                         : colors.labelAssistive,
                   ),

@@ -36,6 +36,25 @@ async function fillForm(phone = '01012345678', pin = '1234') {
 }
 
 describe('MyTicketPage', () => {
+  it('번호 가운데를 고칠 때 커서가 끝으로 이동하지 않고 자동 구분자를 건너뛴다', async () => {
+    const router = renderMyTicket();
+    const field = await screen.findByRole<HTMLInputElement>('textbox', { name: /휴대폰/ });
+    fireEvent.change(field, { target: { value: '+82 10 1234 5678' } });
+    expect(field.value).toBe('010-1234-5678');
+    fireEvent.input(field, {
+      target: { value: '010-124-5678', selectionStart: 6, selectionEnd: 6 },
+      inputType: 'deleteContentBackward',
+    });
+    expect(field.value).toBe('010-1245-678');
+    expect(field.selectionStart).toBe(6);
+    fireEvent.input(field, {
+      target: { value: '0101245-678', selectionStart: 3, selectionEnd: 3 },
+      inputType: 'deleteContentForward',
+    });
+    expect(field.selectionStart).toBe(4);
+    router.dispose();
+  });
+
   it('번호와 비밀번호 4자리를 모두 넣어야 조회할 수 있고, 비밀번호는 숫자만 받는다', async () => {
     renderMyTicket();
 

@@ -16,18 +16,24 @@ import 'package:highfive/features/performances/data/repositories/fake_concert_re
 import 'package:highfive/features/performances/presentation/providers/concert_detail_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/my_concerts_providers.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
-import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_bottom_sheet.dart';
+import 'package:highfive/shared/widgets/app_notice.dart';
+import 'package:highfive/shared/widgets/app_tag.dart';
+import 'package:highfive/shared/widgets/qr/qr_detail_row.dart';
 import 'package:highfive/shared/widgets/qr/qr_list_card.dart';
-import 'package:highfive/shared/widgets/show/entry_attendee_row.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../../support/capture.dart';
 
 class _Repository implements LiveEntryRepository {
   bool denyStatus = false;
+  bool failNextStatus = false;
   bool denySearch = false;
   bool loseReceipt = false;
   bool onsite = false;
+  String bookingStatus = 'PAID';
+  bool overLimit = false;
+  String? scanFailure;
   final statusReads = <int>[];
   final searches = <String>[];
   final admissions = <(int, int)>[];
@@ -40,19 +46,23 @@ class _Repository implements LiveEntryRepository {
     phoneLast4: id == 31 ? '0310' : '0420',
     quantity: 2,
     remainingCount: remaining,
-    status: onsite && remaining == null ? 'ONSITE' : 'PAID',
+    status: onsite && remaining == null ? 'ONSITE' : bookingStatus,
     amount: onsite ? 24000 : null,
   );
 
   @override
   Future<LiveEntryStatus> status(int concertId) async {
     statusReads.add(concertId);
+    if (failNextStatus) {
+      failNextStatus = false;
+      throw const NetworkException();
+    }
     if (denyStatus) throw const ApiException(statusCode: 403);
     return LiveEntryStatus(
       confirmedCount: 4,
       enteredCount: admissions.length + scans.length,
       salesLimit: 4,
-      overLimit: false,
+      overLimit: overLimit,
     );
   }
 
@@ -60,7 +70,7 @@ class _Repository implements LiveEntryRepository {
   Future<List<LiveEntryGuest>> search(int concertId, String name) async {
     searches.add(name);
     if (denySearch) throw const ApiException(statusCode: 403);
-    return [guest(31), guest(42)];
+    return name == '0000' ? [] : [guest(31), guest(42)];
   }
 
   @override
@@ -76,6 +86,10 @@ class _Repository implements LiveEntryRepository {
   @override
   Future<LiveEntryReceipt> scan(int concertId, String token) async {
     scans.add(token);
+    if (loseReceipt) throw const NetworkException();
+    if (scanFailure case final code?) {
+      throw ApiException(statusCode: 409, code: code);
+    }
     return const LiveEntryReceipt(
       guest: LiveEntryGuest(
         bookingId: 84,
@@ -122,8 +136,9 @@ List<QrListCardRow> _receiptRows(WidgetTester tester) => tester
 Future<void> _open(
   WidgetTester tester,
   _Repository repository, {
-  bool startWithScanner = false,
+  VoidCallback? onClose,
 }) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   usePhoneSize(tester);
   await tester.pumpWidget(
     capturable(
@@ -132,10 +147,7 @@ Future<void> _open(
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: AppTheme.appDefault,
-          home: LiveConcertEntryView(
-            concertId: 17,
-            startWithScanner: startWithScanner,
-          ),
+          home: LiveConcertEntryView(concertId: 17, onClose: onClose),
         ),
       ),
     ),
@@ -151,20 +163,78 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 }
 
 Future<void> _search(WidgetTester tester) async {
+  await _tap(tester, _key('scanner_search'));
   await tester.enterText(find.byType(TextField), '한별');
-  await tester.pump();
-  await _tap(tester, _key('search'));
+  await tester.testTextInput.receiveAction(TextInputAction.search);
+  await tester.pumpAndSettle();
 }
 
-Future<void> _select(WidgetTester tester, int bookingId) => _tap(
-  tester,
-  find.descendant(
-    of: _key('guest_$bookingId'),
-    matching: find.byType(AppButton),
-  ),
-);
+Future<void> _select(WidgetTester tester, int bookingId) =>
+    _tap(tester, _key('guest_$bookingId'));
 
 void main() {
+  setUp(() {
+    final original = MobileScannerPlatform.instance;
+    MobileScannerPlatform.instance = _DeniedCamera();
+    addTearDown(() => MobileScannerPlatform.instance = original);
+  });
+
+  testWidgets('공연에서 입장을 열면 권한 확인 뒤 QR 화면이 바로 나오고 명단 검색은 분리된다', (tester) async {
+    final repository = _Repository();
+    await _open(tester, repository);
+    expect(repository.statusReads, [17]);
+    expect(find.byType(LiveEntryScanner), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(_key('refresh'), findsNothing);
+    await _tap(tester, _key('scanner_search'));
+    expect(find.byType(LiveEntryScanner), findsNothing);
+    expect(find.byType(TextField), findsOneWidget);
+    await _tap(tester, _key('search_back'));
+    expect(find.byType(LiveEntryScanner), findsOneWidget);
+    expect(repository.scans, isEmpty);
+    expect(repository.admissions, isEmpty);
+  });
+
+  testWidgets('판매 한도 초과 시 스캔 위에 경고를 유지하고 검색 버튼도 누를 수 있다', (tester) async {
+    final repository = _Repository()..overLimit = true;
+    await _open(tester, repository);
+    usePhoneSize(tester, width: 320, height: 568);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<AppNotice>(find.byType(AppNotice)).type,
+      AppNoticeType.warning,
+    );
+    expect(_key('scanner_search').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('이미 처리된 신청의 잔여 매수가 없으면 입장 가능 배지를 추정하지 않는다', (tester) async {
+    final repository = _Repository()..bookingStatus = 'ENTERED';
+    await _open(tester, repository);
+    await _search(tester);
+    final badge = tester.widget<AppTag>(
+      find.descendant(of: _key('guest_31'), matching: find.byType(AppTag)),
+    );
+    expect(badge.backgroundColor, isNull);
+    await _select(tester, 31);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(_key('selected'), findsNothing);
+    expect(_key('guest_31'), findsOneWidget);
+    expect(repository.admissions, isEmpty);
+  });
+
+  testWidgets('입금 대기 신청은 상세만 열고 입장 명령을 노출하지 않는다', (tester) async {
+    final repository = _Repository()..bookingStatus = 'PAYMENT_PENDING';
+    await _open(tester, repository);
+    await _search(tester);
+    await _select(tester, 31);
+    expect(_key('selected'), findsOneWidget);
+    expect(_key('confirm'), findsNothing);
+    await _tap(tester, _key('cancel'));
+    expect(repository.admissions, isEmpty);
+  });
+
   testWidgets('입장 화면의 주기 조회는 앱 배경에서 멈추고 복귀하면 최신 현황을 읽는다', (tester) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final repository = _Repository();
@@ -191,12 +261,16 @@ void main() {
     final repository = _Repository();
     await _open(tester, repository);
     await _search(tester);
-    expect(find.byType(EntryAttendeeRow), findsNWidgets(2));
+    expect(find.byType(QrDetailRow), findsNWidgets(2));
+    await _select(tester, 31);
+    expect(_key('selected'), findsOneWidget);
     repository.denyStatus = true;
-    await _tap(tester, _key('refresh'));
-    expect(_key('scan'), findsNothing);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(_key('selected'), findsNothing);
+    expect(find.byType(LiveEntryScanner), findsNothing);
     expect(find.byType(TextField), findsNothing);
-    expect(find.byType(EntryAttendeeRow), findsNothing);
+    expect(find.byType(QrDetailRow), findsNothing);
     expect(repository.admissions, isEmpty);
   });
 
@@ -206,8 +280,9 @@ void main() {
     await _search(tester);
     expect(repository.statusReads, [17, 17]);
     expect(find.byType(TextField), findsNothing);
-    expect(find.byType(EntryAttendeeRow), findsNothing);
-    expect(tester.widget<AppButton>(_key('scan')).onPressed, isNotNull);
+    expect(find.byType(QrDetailRow), findsNothing);
+    expect(find.byType(LiveEntryScanner), findsOneWidget);
+    expect(_key('scanner_search'), findsNothing);
     expect(repository.admissions, isEmpty);
   });
 
@@ -218,7 +293,7 @@ void main() {
     await tester.pumpAndSettle();
     await _search(tester);
     final rows = tester
-        .widgetList<EntryAttendeeRow>(find.byType(EntryAttendeeRow))
+        .widgetList<QrDetailRow>(find.byType(QrDetailRow))
         .toList();
     expect(rows.map((row) => row.name), ['한별', '한별']);
     expect(rows.first.phone, contains('0310'));
@@ -227,34 +302,40 @@ void main() {
 
     await _select(tester, 31);
     expect(
-      tester
-          .widget<QrListCard>(find.byType(QrListCard))
-          .rows
-          .map((row) => row.value),
-      contains('0310'),
+      find.descendant(
+        of: _key('selected'),
+        matching: find.textContaining('0310'),
+      ),
+      findsOneWidget,
     );
     await _tap(tester, _key('cancel'));
     expect(repository.admissions, isEmpty);
 
     await _select(tester, 42);
     expect(
-      tester
-          .widget<QrListCard>(find.byType(QrListCard))
-          .rows
-          .map((row) => row.value),
-      contains('0420'),
+      find.descendant(
+        of: _key('selected'),
+        matching: find.textContaining('0420'),
+      ),
+      findsOneWidget,
     );
     expect(repository.admissions, isEmpty);
     await _tap(tester, _key('confirm'));
     expect(repository.admissions, [(17, 42)]);
     expect(repository.searches, ['한별', '한별']);
     expect(repository.statusReads, [17, 17]);
-    final viewport = tester.getRect(find.byType(ListView));
-    expect(viewport.contains(tester.getTopLeft(_key('receipt'))), isTrue);
+    expect(find.byType(AppBottomSheet), findsOneWidget);
+    expect(tester.getTopLeft(_key('receipt')).dy, greaterThanOrEqualTo(0));
+    expect(
+      find.descendant(
+        of: _key('receipt'),
+        matching: find.textContaining('0420'),
+      ),
+      findsOneWidget,
+    );
     expect(
       _receiptRows(tester),
       containsAll([
-        (label: '연락처 끝 4자리', value: '0420'),
         (label: '신청 매수', value: '2매'),
         (label: '남은 인원', value: '0명'),
         (label: '초대 밴드', value: '선택 안 함'),
@@ -266,11 +347,8 @@ void main() {
   testWidgets('같은 QR을 연달아 감지해도 한 번 입장시키고 서버의 관객 정보와 남은 인원을 보여 준다', (
     tester,
   ) async {
-    final camera = MobileScannerPlatform.instance;
-    MobileScannerPlatform.instance = _DeniedCamera();
-    addTearDown(() => MobileScannerPlatform.instance = camera);
     final repository = _Repository();
-    await _open(tester, repository, startWithScanner: true);
+    await _open(tester, repository);
     const token = '0123456789abcdef0123456789abcdef';
     final scanner = tester.widget<LiveEntryScanner>(
       find.byType(LiveEntryScanner),
@@ -285,26 +363,30 @@ void main() {
       find.descendant(of: _key('receipt'), matching: find.textContaining('여름')),
       findsOneWidget,
     );
-    final time = const TimeOfDay(
-      hour: 19,
-      minute: 45,
-    ).format(tester.element(_key('receipt')));
+    expect(
+      find.descendant(
+        of: _key('receipt'),
+        matching: find.textContaining('0123'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(LiveEntryScanner), findsNothing);
     expect(
       _receiptRows(tester),
       containsAll([
-        (label: '연락처 끝 4자리', value: '0123'),
         (label: '신청 매수', value: '3매'),
         (label: '남은 인원', value: '2명'),
         (label: '초대 밴드', value: '한밤밴드'),
         (label: '신청 상태', value: '입장 처리됨'),
-        (label: '입장 시각', value: time),
+        (label: '입장 시각', value: '19:45'),
       ]),
     );
     expect(find.textContaining(token), findsNothing);
     await capture(tester, 'live-entry-receipt');
 
     repository.denyStatus = true;
-    await _tap(tester, _key('refresh'));
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
     expect(_key('receipt'), findsNothing);
     expect(find.textContaining('여름'), findsNothing);
     expect(find.textContaining('0123'), findsNothing);
@@ -338,23 +420,23 @@ void main() {
     await _select(tester, 42);
     await _tap(tester, _key('confirm'));
     expect(repository.admissions, [(17, 42)]);
-    expect(tester.widget<AppButton>(_key('scan')).onPressed, isNull);
-    expect(tester.widget<EntryAttendeeRow>(_key('guest_42')).onEnter, isNull);
+    expect(find.byType(LiveEntryScanner), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(_key('reconcile'), findsOneWidget);
+    expect(tester.widget<QrDetailRow>(_key('guest_42')).onTap, isNull);
 
     await _tap(tester, _key('reconcile'));
     expect(repository.admissions, [(17, 42)]);
     expect(repository.searches, ['한별', '한별']);
     expect(repository.statusReads, [17, 17]);
     expect(_key('reconcile'), findsNothing);
-    expect(tester.widget<AppButton>(_key('scan')).onPressed, isNotNull);
+    expect(tester.widget<QrDetailRow>(_key('guest_42')).onTap, isNotNull);
   });
 
   testWidgets('스캐너에서 입장 현황을 보고 카메라를 닫아 끝 네 자리로 검색한다', (tester) async {
-    final original = MobileScannerPlatform.instance;
-    MobileScannerPlatform.instance = _DeniedCamera();
-    addTearDown(() => MobileScannerPlatform.instance = original);
     final repository = _Repository();
-    await _open(tester, repository, startWithScanner: true);
+    await _open(tester, repository);
     expect(find.bySemanticsLabel('입금 확인 4명 중 0명 입장'), findsOneWidget);
     final staleScanner = tester.widget<LiveEntryScanner>(
       find.byType(LiveEntryScanner),
@@ -365,37 +447,27 @@ void main() {
     expect(field.focusNode.hasFocus, isTrue);
     staleScanner.onScan('0123456789abcdef0123456789abcdef');
     await tester.enterText(find.byType(TextField), '0310');
-    await tester.pump();
-    await _tap(tester, _key('search'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
     expect(repository.searches, ['0310']);
     expect(repository.scans, isEmpty);
     expect(repository.admissions, isEmpty);
   });
 
-  testWidgets('홈 스캔 바로가기는 입장 권한을 확인하고 한 번만 카메라를 연다', (tester) async {
-    final original = MobileScannerPlatform.instance;
-    MobileScannerPlatform.instance = _DeniedCamera();
-    addTearDown(() => MobileScannerPlatform.instance = original);
+  testWidgets('스캐너 닫기는 이전 화면으로 바로 나가고 입장을 만들지 않는다', (tester) async {
     final repository = _Repository();
-    await _open(tester, repository, startWithScanner: true);
-    expect(repository.statusReads, [17]);
-    expect(find.byType(LiveEntryScanner), findsOneWidget);
+    var closed = 0;
+    await _open(tester, repository, onClose: () => closed++);
     await _tap(tester, find.byTooltip('닫기'));
-    repository.denyStatus = true;
-    await _tap(tester, _key('refresh'));
-    repository.denyStatus = false;
-    await _tap(tester, _key('refresh'));
-    expect(_key('scan'), findsOneWidget);
-    expect(find.byType(LiveEntryScanner), findsNothing);
+    expect(closed, 1);
     expect(repository.scans, isEmpty);
   });
 
   for (final fromHome in [true, false]) {
     final origin = fromHome ? '홈에서 연' : '주소로 직접 연';
-    testWidgets('$origin 스캐너의 시스템 뒤로는 입장 관리로 돌아간다', (tester) async {
-      final camera = MobileScannerPlatform.instance;
-      MobileScannerPlatform.instance = _DeniedCamera();
-      addTearDown(() => MobileScannerPlatform.instance = camera);
+    testWidgets('$origin 검색에서 뒤로 가면 스캐너로, 한 번 더 누르면 이전 화면으로 이동한다', (
+      tester,
+    ) async {
       final repository = _Repository();
       final concert = FakeConcertRepository.sample.copyWith(
         concertId: 17,
@@ -432,10 +504,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       if (fromHome) {
-        unawaited(router.push<void>(entryPath, extra: 'entryScanner'));
+        unawaited(router.push<void>(entryPath));
         await tester.pumpAndSettle();
-      } else {
-        await _tap(tester, _key('scan'));
       }
       expect(find.byType(LiveEntryScanner), findsOneWidget);
       expect(
@@ -446,10 +516,11 @@ void main() {
         find.textContaining('오늘 19:30', findRichText: true),
         findsOneWidget,
       );
+      await _tap(tester, _key('scanner_search'));
+      expect(find.byType(LiveEntryScanner), findsNothing);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.byType(LiveEntryScanner), findsNothing);
-      expect(_key('scan'), findsOneWidget);
+      expect(find.byType(LiveEntryScanner), findsOneWidget);
       expect(repository.scans, isEmpty);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
@@ -460,36 +531,112 @@ void main() {
     });
   }
 
-  testWidgets('홈에서 스캔을 눌러도 서버가 거절하면 카메라를 열지 않고 재조회 뒤에는 현황을 연다', (tester) async {
+  testWidgets('홈에서 스캔을 눌러도 서버가 거절하면 카메라를 열지 않고 재조회 성공 뒤 스캐너를 연다', (
+    tester,
+  ) async {
     final repository = _Repository()..denyStatus = true;
-    await _open(tester, repository, startWithScanner: true);
+    await _open(tester, repository);
     expect(find.byType(LiveEntryScanner), findsNothing);
     repository.denyStatus = false;
     await _tap(tester, _key('refresh'));
-    expect(_key('scan'), findsOneWidget);
-    expect(find.byType(LiveEntryScanner), findsNothing);
+    expect(find.byType(LiveEntryScanner), findsOneWidget);
     expect(repository.scans, isEmpty);
   });
 
-  testWidgets('카메라는 직접 열고 닫을 때마다 입장 화면으로 돌아오며 QR 미감지는 입장 요청을 만들지 않는다', (
-    tester,
-  ) async {
-    final original = MobileScannerPlatform.instance;
-    MobileScannerPlatform.instance = _DeniedCamera();
-    addTearDown(() => MobileScannerPlatform.instance = original);
+  testWidgets('QR 응답 유실 뒤 현황만 다시 읽어서는 카메라가 다시 열리지 않는다', (tester) async {
+    final repository = _Repository()..loseReceipt = true;
+    await _open(tester, repository);
+    final scanner = tester.widget<LiveEntryScanner>(
+      find.byType(LiveEntryScanner),
+    );
+    scanner.onScan('0123456789abcdef0123456789abcdef');
+    await tester.pumpAndSettle();
+    await _tap(tester, _key('reconcile'));
+    expect(repository.statusReads, [17, 17]);
+    expect(find.byType(LiveEntryScanner), findsNothing);
+    expect(repository.scans, hasLength(1));
+    await _tap(tester, _key('restart'));
+    expect(find.byType(LiveEntryScanner), findsOneWidget);
+    expect(repository.scans, hasLength(1));
+  });
+
+  testWidgets('수동 입장 성공 후 현황 조회만 실패해도 같은 이름을 다시 찾을 수 있다', (tester) async {
     final repository = _Repository();
     await _open(tester, repository);
-    expect(find.byType(LiveEntryScanner), findsNothing);
-    await _tap(tester, _key('scan'));
-    expect(find.byType(LiveEntryScanner), findsOneWidget);
-    await _tap(tester, find.byTooltip('닫기'));
-    expect(find.byType(LiveEntryScanner), findsNothing);
-    await _tap(tester, _key('scan'));
-    expect(find.byType(LiveEntryScanner), findsOneWidget);
-    await tester.binding.handlePopRoute();
+    await _search(tester);
+    await _select(tester, 31);
+    repository.failNextStatus = true;
+    await _tap(tester, _key('confirm'));
+    await _tap(tester, _key('refresh'));
+    await _tap(tester, _key('done'));
+    await _search(tester);
+    expect(repository.searches, ['한별', '한별']);
+    expect(_key('guest_42'), findsOneWidget);
+    expect(repository.admissions, [(17, 31)]);
+  });
+
+  testWidgets('다른 공연 응답은 재스캔할 때까지 카메라를 멈추고 자동 재전송하지 않는다', (tester) async {
+    final repository = _Repository()..scanFailure = 'ENTRY_002';
+    await _open(tester, repository);
+    final scanner = tester.widget<LiveEntryScanner>(
+      find.byType(LiveEntryScanner),
+    );
+    scanner.onScan('0123456789abcdef0123456789abcdef');
     await tester.pumpAndSettle();
     expect(find.byType(LiveEntryScanner), findsNothing);
-    expect(_key('scan'), findsOneWidget);
-    expect(repository.scans, isEmpty);
+    expect(_key('retry'), findsOneWidget);
+    await capture(tester, 'entry-error');
+    await _tap(tester, _key('retry'));
+    expect(find.byType(LiveEntryScanner), findsOneWidget);
+    scanner.onScan('123456789abcdef0123456789abcdef0');
+    expect(repository.scans, hasLength(1));
+  });
+
+  testWidgets('다음 스캔 전까지 카메라가 열리지 않고 뒤늦은 이전 감지를 버린다', (tester) async {
+    final repository = _Repository();
+    await _open(tester, repository);
+    final scanner = tester.widget<LiveEntryScanner>(
+      find.byType(LiveEntryScanner),
+    );
+    scanner.onScan('0123456789abcdef0123456789abcdef');
+    await tester.pumpAndSettle();
+    expect(find.byType(LiveEntryScanner), findsNothing);
+    await _tap(tester, _key('done'));
+    final next = tester.widget<LiveEntryScanner>(find.byType(LiveEntryScanner));
+    expect(_key('receipt'), findsNothing);
+    scanner.onScan('123456789abcdef0123456789abcdef0');
+    expect(repository.scans, hasLength(1));
+    next.onScan('123456789abcdef0123456789abcdef0');
+    await tester.pumpAndSettle();
+    expect(repository.scans, hasLength(2));
+    expect(_key('receipt'), findsOneWidget);
+  });
+
+  testWidgets('검색은 마지막 입력만 조회하고 입력을 지우거나 결과가 없으면 이전 신청을 감춘다', (tester) async {
+    final repository = _Repository();
+    await _open(tester, repository);
+    await _tap(tester, _key('scanner_search'));
+    await capture(tester, 'entry-search-empty');
+    await tester.enterText(find.byType(TextField), '한');
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), '한별');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(repository.searches, ['한별']);
+    await capture(tester, 'entry-search-results');
+    final stale = tester.widget<QrDetailRow>(_key('guest_31')).onTap!;
+    await tester.enterText(find.byType(TextField), '0000');
+    await tester.pump();
+    stale();
+    expect(_key('selected'), findsNothing);
+    expect(find.byType(QrDetailRow), findsNothing);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(repository.searches, ['한별', '0000']);
+    expect(find.byType(QrDetailRow), findsNothing);
+    await capture(tester, 'entry-no-match');
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+    expect(repository.searches, hasLength(2));
   });
 }

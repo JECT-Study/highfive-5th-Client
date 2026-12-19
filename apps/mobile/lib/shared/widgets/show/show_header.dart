@@ -22,6 +22,7 @@ class ShowHeader extends StatelessWidget {
     this.genres = const [],
     this.poster,
   }) : _compact = false,
+       highlightStatus = false,
        editLabel = null,
        onEdit = null;
 
@@ -31,6 +32,7 @@ class ShowHeader extends StatelessWidget {
     required this.statusLabel,
     required this.editLabel,
     required this.onEdit,
+    this.highlightStatus = false,
     this.dDayLabel,
     this.genres = const [],
     this.poster,
@@ -42,6 +44,7 @@ class ShowHeader extends StatelessWidget {
   static const _thumbnailWidth = 100.0; // Figma: 작은 포스터 폭 (높이는 오른쪽 내용에 맞춘다)
 
   final bool _compact;
+  final bool highlightStatus;
   final String title;
 
   /// 진한 태그 (예: 티켓 판매 중, 팀 모집 전). null이면 보이지 않는다 (예: 앱이 모르는 새 상태).
@@ -122,7 +125,11 @@ class ShowHeader extends StatelessWidget {
         children: [
           SizedBox(
             width: _thumbnailWidth,
-            child: _Poster(image: poster, radius: AppRadius.md),
+            child: _Poster(
+              image: poster,
+              radius: AppRadius.md,
+              showPlaceholder: highlightStatus,
+            ),
           ),
           Expanded(
             child: Column(
@@ -167,12 +174,24 @@ class ShowHeader extends StatelessWidget {
                   child: AppTag(
                     label: statusLabel,
                     style: AppTagStyle.filled,
+                    backgroundColor: highlightStatus
+                        ? colors.primaryTintSurface
+                        : null,
+                    foregroundColor: highlightStatus ? colors.accentText : null,
                     size: AppTagSize.medium,
                   ),
                 ),
               if (dDayLabel != null)
                 Flexible(
-                  child: AppTag(label: dDayLabel, size: AppTagSize.medium),
+                  child: AppTag(
+                    label: dDayLabel,
+                    size: AppTagSize.medium,
+                    backgroundColor: highlightStatus
+                        ? colors.primaryTintSurface
+                        : null,
+                    foregroundColor: highlightStatus ? colors.accentText : null,
+                    borderColor: highlightStatus ? colors.accentStrong : null,
+                  ),
                 ),
             ],
           ),
@@ -279,9 +298,15 @@ class ShowHeaderInfoRow extends StatelessWidget {
   }
 }
 
-/// 포스터 자리. 이미지가 없으면 회색(fillStrong)만 칠한다.
+/// 작은 공연 헤더의 빈 포스터는 Figma의 대체 문구로 표시한다.
 class _Poster extends StatelessWidget {
-  const _Poster({required this.image, this.radius});
+  const _Poster({
+    required this.image,
+    this.radius,
+    this.showPlaceholder = false,
+  });
+
+  final bool showPlaceholder;
 
   final ImageProvider? image;
   final double? radius;
@@ -298,6 +323,17 @@ class _Poster extends StatelessWidget {
             ? null
             : DecorationImage(image: image, fit: BoxFit.cover),
       ),
+      child: image == null && showPlaceholder
+          ? Center(
+              child: Text(
+                '포스터\n이미지',
+                textAlign: TextAlign.center,
+                style: context.textStyles.caption1Regular.copyWith(
+                  color: context.colors.labelSupporting,
+                ),
+              ),
+            )
+          : null,
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/app/startup_splash.dart';
 import 'package:highfive/features/auth/presentation/views/splash_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/highfive_brand_mark.dart';
 
 const _destination = ValueKey('destination');
 
@@ -18,9 +19,28 @@ Widget _launch({bool reduceMotion = false}) => Directionality(
 );
 
 void main() {
-  testWidgets('첫 실행 동안 목적지를 마운트한 채 모션을 한 차례 재생한다', (tester) async {
+  void expectLogoOnly(WidgetTester tester) {
+    final splash = find.byType(SplashView);
+    final mark = find.descendant(
+      of: splash,
+      matching: find.byType(HighfiveBrandMark),
+    );
+    expect(mark, findsOneWidget);
+    expect(tester.getCenter(mark), tester.getCenter(splash));
+    expect(
+      find.descendant(of: splash, matching: find.byType(HighfiveWordmark)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: splash, matching: find.byType(Text)),
+      findsNothing,
+    );
+  }
+
+  testWidgets('앱 이름 없이 가운데 로고만 한 번 재생하고 같은 목적지로 이동한다', (tester) async {
     await tester.pumpWidget(_launch());
     expect(find.byKey(_destination), findsNothing);
+    expectLogoOnly(tester);
     final destination = tester.element(
       find.byKey(_destination, skipOffstage: false),
     );
@@ -29,13 +49,11 @@ void main() {
       tester.widget<SplashView>(find.byType(SplashView)).progress,
       closeTo(.4, .001),
     );
-    final nameOpacity = find.ancestor(
-      of: find.byType(Text),
-      matching: find.byType(Opacity),
-    );
-    expect(tester.widget<Opacity>(nameOpacity).opacity, 0);
+    expectLogoOnly(tester);
     await tester.pump(const Duration(milliseconds: 450));
-    expect(tester.widget<Opacity>(nameOpacity).opacity, 1);
+    expectLogoOnly(tester);
+    await tester.pump(const Duration(milliseconds: 749));
+    expectLogoOnly(tester);
     await tester.pumpAndSettle();
     expect(tester.element(find.byKey(_destination)), same(destination));
     expect(find.byType(SplashView), findsNothing);
@@ -46,8 +64,19 @@ void main() {
   testWidgets('동작 줄이기는 완성된 로고를 보이고 시간 경과 없이 목적지를 연다', (tester) async {
     await tester.pumpWidget(_launch(reduceMotion: true));
     expect(tester.widget<SplashView>(find.byType(SplashView)).progress, 1);
+    expectLogoOnly(tester);
     await tester.pump();
     expect(find.byKey(_destination), findsOneWidget);
     expect(find.byType(SplashView), findsNothing);
+  });
+
+  testWidgets('세션 복원 화면도 같은 위치에 완성된 로고만 보인다', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: SplashView()));
+    await tester.pumpAndSettle();
+    expectLogoOnly(tester);
+    expect(
+      tester.widget<HighfiveBrandMark>(find.byType(HighfiveBrandMark)).progress,
+      1,
+    );
   });
 }

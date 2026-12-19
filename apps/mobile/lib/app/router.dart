@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../features/account/presentation/views/withdrawal_row.dart';
 import '../features/auth/models/next_step.dart';
 import '../features/auth/models/session.dart';
+import '../features/auth/presentation/providers/profile_providers.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
 import '../features/auth/presentation/views/login_view.dart';
 import '../features/auth/presentation/views/profile_info_view.dart';
@@ -12,6 +13,7 @@ import '../features/auth/presentation/views/profile_photo_view.dart';
 import '../features/auth/presentation/views/splash_view.dart';
 import '../features/auth/presentation/views/term_document_view.dart';
 import '../features/auth/presentation/views/terms_detail_view.dart';
+import '../features/auth/presentation/widgets/my_profile_section.dart';
 import '../features/bands/presentation/providers/band_profile_providers.dart';
 import '../features/bands/presentation/views/band_basics_view.dart';
 import '../features/bands/presentation/views/band_details_view.dart';
@@ -49,6 +51,7 @@ import '../features/performances/data/repositories/dev_mock_concert_repository.d
 import '../features/performances/data/repositories/host_band_repository.dart';
 import '../features/performances/models/concert_edit_form.dart';
 import '../features/performances/models/concert_genre_label.dart';
+import '../features/performances/models/concert_detail.dart';
 import '../features/performances/models/concert_status.dart';
 import '../features/performances/models/concert_venue.dart';
 import '../features/performances/models/host_band.dart';
@@ -92,6 +95,7 @@ import 'concert_chat_entry.dart';
 import 'concert_creation_entry.dart';
 import 'dev_home_demo.dart';
 import 'dev_mock_concert_session.dart';
+import 'env.dart';
 import 'lineup_route_scope.dart';
 import 'live_home_operations_section.dart';
 import 'main_shell.dart';
@@ -236,6 +240,7 @@ final _ticketPreviewBandsLoaderProvider = Provider.autoDispose
 /// 스택에 이전 화면이 없으면(`go`로 바로 연 경우 등) 상단 버튼과 시스템 뒤로 가기 모두 홈으로 간다.
 GoRoute concertShowRoute({
   String? nativeAppKey,
+  String ticketWebHost = AppEnv.devTicketWebHost,
   bool usesConcertMock = false,
   bool usesChatFake = false,
 }) => GoRoute(
@@ -249,6 +254,45 @@ GoRoute concertShowRoute({
     );
     final isMockConcert =
         usesConcertMock && concertId == DevMockConcertRepository.mockConcertId;
+    Widget ticketSection(ConcertDetail concert, {required bool overview}) =>
+        Consumer(
+          builder: (context, ref, _) => ConcertTicketTab(
+            applicationUriFor: (slug) =>
+                AppRoutes.ticketApplicationUri(ticketWebHost, slug),
+            overview: overview,
+            onCreated: () =>
+                ref.invalidate(concertDetailProvider(concert.concertId)),
+            endedEntrySummary: concert.status == ConcertStatus.ended
+                ? EndedEntrySummary(concertId: concert.concertId)
+                : null,
+            onOpenEntry:
+                hasRoutePath(
+                  GoRouter.of(context).configuration,
+                  AppRoutes.showEntry,
+                )
+                ? () async {
+                    await context.push<void>(AppRoutes.showEntryOf(showId));
+                  }
+                : null,
+            key: ValueKey(concert.concertId),
+            concertId: concert.concertId,
+            concertTitle: concert.title,
+            concertPlace: concert.place,
+            concert: TicketPreviewConcert(
+              posterImageUrl: concert.posterImageUrl,
+              genres: concert.genreLabels,
+              address: concert.address,
+              endTime: concert.endTime,
+            ),
+            loadPreviewBands: ref.watch(
+              _ticketPreviewBandsLoaderProvider(concert.concertId),
+            ),
+            isHostLeader: concert.myPermissions.isHostLeader,
+            performDate: concert.performDate,
+            startTime: concert.startTime,
+          ),
+        );
+
     void goHome() => context.go(AppRoutes.home);
     Future<bool> back() async {
       if (ModalRoute.of(context)?.isCurrent != true) return false;
@@ -333,40 +377,10 @@ GoRoute concertShowRoute({
             : null,
         ticketTabBuilder: concertId == null || isMockConcert
             ? null
-            : (concert) => Consumer(
-                builder: (context, ref, _) => ConcertTicketTab(
-                  endedEntrySummary: concert.status == ConcertStatus.ended
-                      ? EndedEntrySummary(concertId: concert.concertId)
-                      : null,
-                  onOpenEntry:
-                      hasRoutePath(
-                        GoRouter.of(context).configuration,
-                        AppRoutes.showEntry,
-                      )
-                      ? () async {
-                          await context.push<void>(
-                            AppRoutes.showEntryOf(showId),
-                          );
-                        }
-                      : null,
-                  key: ValueKey(concert.concertId),
-                  concertId: concert.concertId,
-                  concertTitle: concert.title,
-                  concertPlace: concert.place,
-                  concert: TicketPreviewConcert(
-                    posterImageUrl: concert.posterImageUrl,
-                    genres: concert.genreLabels,
-                    address: concert.address,
-                    endTime: concert.endTime,
-                  ),
-                  loadPreviewBands: ref.watch(
-                    _ticketPreviewBandsLoaderProvider(concert.concertId),
-                  ),
-                  isHostLeader: concert.myPermissions.isHostLeader,
-                  performDate: concert.performDate,
-                  startTime: concert.startTime,
-                ),
-              ),
+            : (concert) => ticketSection(concert, overview: false),
+        ticketOverviewBuilder: concertId == null || isMockConcert
+            ? null
+            : (concert) => ticketSection(concert, overview: true),
         scheduleTabBuilder: (concert) => ScheduleTab(
           concertId: concert.concertId,
           onOpenSchedule:
@@ -543,9 +557,6 @@ GoRoute feedPostDetailRoute() => GoRoute(
   },
 );
 
-// 홈에서 사용자가 직접 QR 스캔을 선택한 경우에만 카메라를 열도록 전달한다.
-const _entryScannerShortcut = 'entryScanner';
-
 GoRoute concertEntryRoute({bool usesConcertMock = false}) => GoRoute(
   path: AppRoutes.showEntry,
   redirect: (_, state) {
@@ -570,7 +581,7 @@ GoRoute concertEntryRoute({bool usesConcertMock = false}) => GoRoute(
     return BackButtonListener(
       onBackButtonPressed: () async {
         if (ModalRoute.of(context)?.isCurrent != true) return false;
-        // 스캐너가 먼저 닫히도록 하고, 입장 관리가 첫 화면일 때만 공연으로 돌아간다.
+        // 열려 있는 확인 시트·검색을 먼저 닫고, 직접 진입한 경우에는 공연으로 돌아간다.
         final handled = await Navigator.of(context).maybePop();
         if (!handled && context.mounted) close();
         return true;
@@ -578,7 +589,6 @@ GoRoute concertEntryRoute({bool usesConcertMock = false}) => GoRoute(
       child: LiveConcertEntryView(
         key: ValueKey(showId),
         concertId: concertId,
-        startWithScanner: state.extra == _entryScannerShortcut,
         concertInfo: Consumer(
           builder: (context, ref, _) {
             final detail = ref
@@ -1019,6 +1029,7 @@ final routerProvider = Provider<GoRouter>(
         // 목록과 프로필의 내 밴드 여부·멤버 정보는 현재 계정의 응답만 쓴다.
         ref.invalidate(myBandsProvider);
         ref.invalidate(bandProfileProvider);
+        ref.invalidate(myProfileProvider);
       }
       session.value = next;
       if (previousToken != null && nextToken == null) {
@@ -1261,6 +1272,30 @@ final routerProvider = Provider<GoRouter>(
                 : context.go(AppRoutes.home),
           ),
         ),
+        // 마이페이지 "수정하기". 수정 시안이 없어 온보딩 프로필 두 화면을 수정용으로 쓴다.
+        // 하단 탭 없이 전체 화면이고, 사진 화면은 정보 화면 위에 쌓여 같은 입력을 본다.
+        GoRoute(
+          path: AppRoutes.myProfileEdit,
+          builder: (context, state) => ProfileInfoView(
+            editing: true,
+            onNext: () => context.push(AppRoutes.myProfileEditPhoto),
+            onLeave: () => _leave(context),
+          ),
+          routes: [
+            GoRoute(
+              path: AppRoutes.myProfileEditPhotoSegment,
+              builder: (context, state) => ProfilePhotoView(
+                editing: true,
+                onBack: () => context.pop(),
+                // 정보·사진 두 화면을 함께 닫고 마이페이지 위쪽 프로필을 다시 읽는다.
+                onSaved: () {
+                  ref.invalidate(myProfileProvider);
+                  context.go(AppRoutes.my);
+                },
+              ),
+            ),
+          ],
+        ),
         // 홈 상단 톱니가 여는 설정. 하단 탭 없이 전체 화면이다.
         GoRoute(
           path: AppRoutes.settings,
@@ -1411,10 +1446,8 @@ final routerProvider = Provider<GoRouter>(
                               AppRoutes.showOf('$id'),
                               extra: ConcertPageTab.tickets.name,
                             ),
-                            onOpenEntry: (id) => open(
-                              AppRoutes.showEntryOf('$id'),
-                              extra: _entryScannerShortcut,
-                            ),
+                            onOpenEntry: (id) =>
+                                open(AppRoutes.showEntryOf('$id')),
                           ),
                         ),
                       );
@@ -1576,6 +1609,9 @@ final routerProvider = Provider<GoRouter>(
                 GoRoute(
                   path: AppRoutes.my,
                   builder: (context, state) => MyPageView(
+                    profile: MyProfileSection(
+                      onEdit: () => context.push(AppRoutes.myProfileEdit),
+                    ),
                     initialTab:
                         state.uri.queryParameters[AppRoutes.myTabQuery] ==
                             AppRoutes.mySavedPostsTab
@@ -1692,6 +1728,7 @@ final routerProvider = Provider<GoRouter>(
         concertEntryRoute(usesConcertMock: env.usesConcertMock),
         concertShowRoute(
           nativeAppKey: env.kakaoNativeAppKey,
+          ticketWebHost: env.ticketWebHost,
           usesConcertMock: env.usesConcertMock,
           usesChatFake: env.isDev && env.chatFakeEnabled,
         ),

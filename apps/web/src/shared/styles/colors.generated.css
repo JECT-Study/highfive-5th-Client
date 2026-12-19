@@ -11,6 +11,8 @@
   --blue-500: #2f97ff;
   --blue-600: #2887e6;
   --blue-700: #1a6ec2;
+  --purple-200: #e3c6ff;
+  --purple-900: #350551;
   --white: #ffffff;
   --black: #000000;
   --ink: #171719;
@@ -36,6 +38,8 @@
   --color-fill-emphasis: #e8e8ea;
   --color-primary-tint-surface: var(--pink-50);
   --color-secondary-tint-surface: var(--blue-50);
+  --color-entry-available-surface: var(--purple-200);
+  --color-entry-available-label: var(--purple-900);
   --color-input-surface: var(--white);
   --color-input-border: #d9d9d9;
   --color-input-placeholder: #6e6e73;

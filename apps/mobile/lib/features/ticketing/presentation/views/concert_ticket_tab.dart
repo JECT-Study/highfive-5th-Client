@@ -2,16 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/error/app_exception.dart';
+import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
+import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_notice.dart';
-import '../../../../shared/widgets/app_tag.dart';
+import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/live_ticket_page.dart';
-import '../../models/ticket_sales_status.dart';
 import '../../models/ticket_preview_concert.dart';
 import '../providers/live_ticket_page_providers.dart';
 import '../view_models/live_booking_view_model.dart';
@@ -20,16 +21,21 @@ import '../view_models/live_ticket_sales_view_model.dart';
 import '../widgets/concert_ticket_create_form.dart';
 import '../widgets/live_booking_summary_card.dart';
 import '../widgets/live_ticket_sales_controls.dart';
+import '../widgets/ticket_application_link.dart';
+import '../widgets/ticket_price_format.dart';
 import 'live_booking_management.dart';
 
 const _alreadyStarted = '이미 시작한 공연은 티켓을 열 수 없어요.';
 
 /// 공연에 참여하는 팀이 조회하고, 페이지가 없으면 주최 대표자가 등록한다.
-class ConcertTicketTab extends ConsumerWidget {
+class ConcertTicketTab extends ConsumerStatefulWidget {
   const ConcertTicketTab({
     super.key,
     required this.concertId,
     required this.isHostLeader,
+    required this.applicationUriFor,
+    this.overview = false,
+    this.onCreated,
     this.concertTitle,
     this.concertPlace,
     this.concert = const TicketPreviewConcert(),
@@ -42,6 +48,9 @@ class ConcertTicketTab extends ConsumerWidget {
 
   final int concertId;
   final bool isHostLeader;
+  final Uri? Function(String slug) applicationUriFor;
+  final bool overview;
+  final VoidCallback? onCreated;
   final String? concertTitle;
   final String? concertPlace;
   final TicketPreviewConcert concert;
@@ -54,7 +63,18 @@ class ConcertTicketTab extends ConsumerWidget {
   final Widget? endedEntrySummary;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ConcertTicketTab> createState() => _ConcertTicketTabState();
+}
+
+class _ConcertTicketTabState extends ConsumerState<ConcertTicketTab> {
+  LiveTicketPage? _created;
+
+  @override
+  Widget build(BuildContext context) {
+    final concertId = widget.concertId;
+    final isHostLeader = widget.isHostLeader;
+    final performDate = widget.performDate;
+    final startTime = widget.startTime;
     final repository = ref.watch(liveTicketPageRepositoryProvider);
     final provider = liveTicketPageProvider(concertId);
     final page = ref.watch(provider);
@@ -80,7 +100,7 @@ class ConcertTicketTab extends ConsumerWidget {
           ),
         },
         data: (page) {
-          if (endedEntrySummary case final entry?) {
+          if (widget.endedEntrySummary case final entry?) {
             if (page == null) {
               return const EmptyView.inline(
                 message: '이 공연에는 조회할 티켓 신청 페이지가 없어요.',
@@ -114,21 +134,62 @@ class ConcertTicketTab extends ConsumerWidget {
               ref.invalidate(liveBookingSummaryProvider(concertId));
             }
 
-            return Column(
-              key: ValueKey((concertId, repository, page.ticketPageId)),
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: AppSpacing.x4,
-              children: [
-                _PublishedTicket(page: page),
-                LiveBookingSummaryCard(concertId: concertId),
-                if (onOpenEntry case final open?)
-                  AppButton(
-                    key: const ValueKey('concertTicket_openEntry'),
-                    label: '현장 입장 관리',
-                    variant: AppButtonVariant.weak,
-                    onPressed: () async {
-                      await open();
-                      if (!context.mounted ||
+            final uri = widget.applicationUriFor(page.slug);
+            Widget controls({required bool roster, Widget? footer}) =>
+                LiveTicketSalesControls(
+                  footer: footer,
+                  concertId: concertId,
+                  page: page,
+                  applicationUri: uri,
+                  showCard: !roster,
+                  showOwner: !widget.overview,
+                  concertTitle: widget.concertTitle,
+                  concertPlace: widget.concertPlace,
+                  concert: widget.concert,
+                  loadPreviewBands: widget.loadPreviewBands,
+                  performDate: performDate,
+                  startTime: startTime,
+                  onManagementChanged: refreshBookings,
+                );
+
+            if (widget.overview) return controls(roster: false);
+            if (identical(page, _created) && uri != null) {
+              void dismiss() => setState(() => _created = null);
+              return PopScope(
+                canPop: false,
+                onPopInvokedWithResult: (popped, _) {
+                  if (!popped) dismiss();
+                },
+                child: TicketApplicationLinkPanel(
+                  key: ObjectKey(page),
+                  uri: uri,
+                  page: page,
+                  concertTitle: page.concertTitle ?? widget.concertTitle,
+                  created: true,
+                  onClose: dismiss,
+                ),
+              );
+            }
+
+            return _PublishedTicket(
+              key: ValueKey((
+                concertId,
+                repository,
+                page.ticketPageId,
+                page.slug,
+                page.accountOwner?.userId,
+                page.canManage,
+              )),
+              page: page,
+              concertId: concertId,
+              concertTitle: widget.concertTitle,
+              uri: uri,
+              controls: controls,
+              onOpenEntry: widget.onOpenEntry == null
+                  ? null
+                  : () async {
+                      await widget.onOpenEntry!();
+                      if (!mounted ||
                           !identical(
                             repository,
                             ref.read(liveTicketPageRepositoryProvider),
@@ -138,26 +199,9 @@ class ConcertTicketTab extends ConsumerWidget {
                       refreshBookings();
                       ref.invalidate(provider);
                     },
-                  ),
-                LiveTicketSalesControls(
-                  concertId: concertId,
-                  page: page,
-                  concertTitle: concertTitle,
-                  concertPlace: concertPlace,
-                  concert: concert,
-                  loadPreviewBands: loadPreviewBands,
-                  performDate: performDate,
-                  startTime: startTime,
-                  onManagementChanged: refreshBookings,
-                ),
-                _BookingSection(
-                  key: ValueKey((page.accountOwner?.userId, page.canManage)),
-                  concertId: concertId,
-                  canManageSales: page.canManage,
-                ),
-              ],
             );
           }
+          if (widget.overview) return const SizedBox.shrink();
           if (!isHostLeader) {
             return const EmptyView.inline(
               message: '아직 티켓 신청 페이지가 없어요. 주최 밴드 대표자가 개설할 수 있어요.',
@@ -177,13 +221,29 @@ class ConcertTicketTab extends ConsumerWidget {
           return _CreateTicket(
             key: ValueKey((concertId, repository, start)),
             concertStart: start,
-            concertTitle: concertTitle,
-            concertPlace: concertPlace,
-            concert: concert,
-            loadPreviewBands: loadPreviewBands,
-            onSubmit: (draft) => ref
-                .read(provider.notifier)
-                .create(draft, isHostLeader: isHostLeader),
+            concertTitle: widget.concertTitle,
+            concertPlace: widget.concertPlace,
+            concert: widget.concert,
+            loadPreviewBands: widget.loadPreviewBands,
+            onSubmit: (draft) async {
+              final created = await ref
+                  .read(provider.notifier)
+                  .create(draft, isHostLeader: isHostLeader);
+              if (mounted &&
+                  created &&
+                  concertId == widget.concertId &&
+                  identical(
+                    repository,
+                    ref.read(liveTicketPageRepositoryProvider),
+                  )) {
+                final latest = ref.read(provider).asData?.value;
+                if (latest != null) {
+                  setState(() => _created = latest);
+                  widget.onCreated?.call();
+                }
+              }
+              return created;
+            },
           );
         },
       ),
@@ -280,10 +340,43 @@ class _CreateTicketState extends State<_CreateTicket> {
             onSubmit: _submit,
           ),
         ] else ...[
-          const EmptyView.inline(message: '아직 티켓 신청 페이지가 없어요.'),
+          const SizedBox(height: AppSpacing.x8 + AppSpacing.x5),
+          Center(
+            child: Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: context.colors.fillStrong,
+                shape: BoxShape.circle,
+              ),
+              child: Center(
+                child: AppIcon(
+                  AppIcons.noTicket,
+                  color: context.colors.labelAssistive,
+                ),
+              ),
+            ),
+          ),
+          Column(
+            spacing: AppSpacing.x2,
+            children: [
+              Text(
+                '아직 티켓을 열지 않았어요',
+                textAlign: TextAlign.center,
+                style: context.textStyles.title1Bold,
+              ),
+              Text(
+                '가격과 계좌를 입력하면 관객용 신청 페이지와\n공유 링크가 생겨요. 날짜와 시작 시간이 필요해요.',
+                textAlign: TextAlign.center,
+                style: context.textStyles.body1Regular.copyWith(
+                  color: context.colors.labelNeutral,
+                ),
+              ),
+            ],
+          ),
           AppButton(
             key: const ValueKey('concertTicket_start'),
-            label: '티켓 신청 페이지 만들기',
+            label: '티켓 신청 링크 만들기',
             onPressed: () {
               if (_canContinue()) setState(() => _editing = true);
             },
@@ -313,111 +406,176 @@ class _CreateTicketState extends State<_CreateTicket> {
   );
 }
 
-class _PublishedTicket extends StatelessWidget {
-  const _PublishedTicket({required this.page});
-  final LiveTicketPage page;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = context.textStyles;
-    final price = page.price;
-    return Column(
-      key: const ValueKey('concertTicket_published'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: AppSpacing.x3,
-      children: [
-        Wrap(
-          spacing: AppSpacing.x2,
-          runSpacing: AppSpacing.x1,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text('티켓 신청 현황', style: style.title1Bold),
-            AppTag(
-              label: switch (page.status) {
-                TicketSalesStatus.open => '판매 중',
-                TicketSalesStatus.paused => '판매 일시중지',
-                TicketSalesStatus.closed => '판매 마감',
-              },
-            ),
-          ],
-        ),
-        Text(
-          price == null ? '무료 공연' : '티켓 1장 $price원',
-          style: style.body1SemiBold,
-        ),
-        Text(
-          '판매 한도 ${page.salesLimit}장 · 남은 티켓 ${page.remainingCount}장',
-          style: style.body1Regular,
-        ),
-        Text(
-          '신청 ${page.appliedCount}장 · 입금 확인 ${page.paidCount}장',
-          style: style.body1Regular,
-        ),
-        Text(
-          '취소 마감 ${_timeInSeoul(page.cancelDeadline)}',
-          style: style.body1Regular,
-        ),
-        Text(
-          '판매 마감 ${_timeInSeoul(page.autoClosesAt)}',
-          style: style.body1Regular,
-        ),
-        if (page.intro case final String intro when intro.isNotEmpty) ...[
-          Text('공연 소개', style: style.title2SemiBold),
-          Text(intro, style: style.body1Regular),
-        ],
-        if (page.notice case final String notice when notice.isNotEmpty) ...[
-          Text('유의 사항', style: style.title2SemiBold),
-          Text(notice, style: style.body1Regular),
-        ],
-      ],
-    );
-  }
-
-  String _timeInSeoul(DateTime instant) {
-    final date = instant.toUtc().add(const Duration(hours: 9));
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${date.year}.${two(date.month)}.${two(date.day)} ${two(date.hour)}:${two(date.minute)} (한국 시간)';
-  }
-}
-
-class _BookingSection extends ConsumerStatefulWidget {
-  const _BookingSection({
+/// 명단을 열기 전에는 전체 집계만 요청한다. 명단을 닫으면 연락처와 검색어도 폐기한다.
+class _PublishedTicket extends ConsumerStatefulWidget {
+  const _PublishedTicket({
     super.key,
+    required this.page,
     required this.concertId,
-    required this.canManageSales,
+    required this.concertTitle,
+    required this.uri,
+    required this.controls,
+    required this.onOpenEntry,
   });
 
+  final LiveTicketPage page;
   final int concertId;
-  final bool canManageSales;
+  final String? concertTitle;
+  final Uri? uri;
+  final Widget Function({required bool roster, Widget? footer}) controls;
+  final Future<void> Function()? onOpenEntry;
 
   @override
-  ConsumerState<_BookingSection> createState() => _BookingSectionState();
+  ConsumerState<_PublishedTicket> createState() => _PublishedTicketState();
 }
 
-class _BookingSectionState extends ConsumerState<_BookingSection> {
-  bool _expanded = false;
+class _PublishedTicketState extends ConsumerState<_PublishedTicket> {
+  bool _roster = false;
+  bool _qrOpen = false;
+
+  void _showRoster(bool show) {
+    setState(() => _roster = show);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        Scrollable.ensureVisible(
+          context,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        );
+      }
+    });
+  }
+
+  Future<void> _showQr(Uri uri) async {
+    if (_qrOpen) return;
+    _qrOpen = true;
+    final original = widget.page;
+    final provider = liveTicketPageProvider(widget.concertId);
+    final title = widget.concertTitle;
+    try {
+      await showAppBottomSheet<void>(
+        context,
+        scrollable: true,
+        builder: (sheet) => Consumer(
+          builder: (context, ref, _) {
+            final state = ref.watch(provider);
+            final page = state.asData?.value;
+            if (state.isLoading) return const LoadingView();
+            // 재개설·세션 전환 뒤에는 이전 주소를 다시 내보낼 수 없다.
+            if (!mounted ||
+                page == null ||
+                page.ticketPageId != original.ticketPageId ||
+                page.slug != original.slug) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (sheet.mounted && ModalRoute.isCurrentOf(sheet) == true) {
+                  Navigator.pop(sheet);
+                }
+              });
+              return const SizedBox.shrink();
+            }
+            return TicketApplicationLinkPanel(
+              key: ValueKey(uri),
+              uri: uri,
+              page: page,
+              concertTitle: page.concertTitle ?? title,
+              onClose: () {
+                if (ModalRoute.isCurrentOf(sheet) == true) Navigator.pop(sheet);
+              },
+            );
+          },
+        ),
+      );
+    } finally {
+      _qrOpen = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    // 계좌 주인 변경 중에는 이전 계정의 연락처·입금 권한을 사용할 수 없다.
+    final page = widget.page;
+    final uri = widget.uri;
     final changing =
-        widget.canManageSales &&
+        page.canManage &&
         ref.watch(liveTicketSalesProvider(widget.concertId)).isLoading;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppSpacing.x3,
-      children: [
-        AppButton(
-          key: const ValueKey('live_booking_toggle'),
-          label: _expanded ? '관객 명단 닫기' : '관객 명단 보기',
-          variant: AppButtonVariant.weak,
-          onPressed: changing
-              ? null
-              : () => setState(() => _expanded = !_expanded),
-        ),
-        if (_expanded && !changing)
-          LiveBookingManagement(concertId: widget.concertId),
-      ],
+    final summary = LiveBookingSummaryCard(
+      concertId: widget.concertId,
+      compact: _roster,
+    );
+    final toggle = AppButton(
+      key: const ValueKey('live_booking_toggle'),
+      label: _roster ? '명단 닫기' : '관객 명단 보기',
+      size: _roster ? AppButtonSize.small : AppButtonSize.medium,
+      variant: AppButtonVariant.weak,
+      onPressed: changing ? null : () => _showRoster(!_roster),
+    );
+    final text = context.textStyles;
+    return PopScope(
+      canPop: !_roster,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && _roster) _showRoster(false);
+      },
+      child: _roster && !changing
+          ? LiveBookingManagement(
+              concertId: widget.concertId,
+              closeAction: toggle,
+              header: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [widget.controls(roster: true), summary],
+              ),
+            )
+          : widget.controls(
+              roster: false,
+              footer: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: AppSpacing.x3,
+                children: [
+                  Row(
+                    spacing: AppSpacing.x2,
+                    children: [
+                      Expanded(child: toggle),
+                      if (widget.onOpenEntry case final open?)
+                        Expanded(
+                          child: AppButton(
+                            key: const ValueKey('concertTicket_openEntry'),
+                            label: '현장 입장 시작',
+                            variant: AppButtonVariant.weak,
+                            size: AppButtonSize.medium,
+                            onPressed: changing ? null : open,
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (uri != null)
+                    AppButton(
+                      key: const ValueKey('concertTicket_qr'),
+                      label: '신청 QR 보기 · 링크 복사',
+                      icon: const AppIcon(AppIcons.qr),
+                      variant: AppButtonVariant.weak,
+                      size: AppButtonSize.medium,
+                      onPressed: changing ? null : () => _showQr(uri),
+                    ),
+                  summary,
+                  Divider(color: context.colors.lineNeutral),
+                  Text('티켓 정보', style: text.title2SemiBold),
+                  Text(
+                    '${formatTicketPrice(page.price)} · 판매 한도 ${page.salesLimit}매',
+                    style: text.body1Medium,
+                  ),
+                  Text(
+                    '취소 마감 ${ticketClosingTime(page.cancelDeadline)} (한국 시간)',
+                    style: text.body1Regular,
+                  ),
+                  if (page.intro case final intro? when intro.isNotEmpty) ...[
+                    Text('공연 소개', style: text.body1SemiBold),
+                    Text(intro, style: text.body1Regular),
+                  ],
+                  if (page.notice case final notice?
+                      when notice.isNotEmpty) ...[
+                    Text('유의 사항', style: text.body1SemiBold),
+                    Text(notice, style: text.body1Regular),
+                  ],
+                ],
+              ),
+            ),
     );
   }
 }

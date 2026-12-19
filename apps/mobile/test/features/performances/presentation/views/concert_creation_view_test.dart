@@ -189,11 +189,13 @@ void main() {
     final field = find.byKey(ConcertCreationView.venueKey);
     final checkbox = find.byKey(ConcertCreationView.venueUndecidedKey);
     await _reveal(tester, field);
+    expect(tester.widget<AppTextField>(field).readOnly, isTrue);
     // 체크를 해제하면 곧바로 장소를 고른다.
     await tester.tap(checkbox);
     await tester.pumpAndSettle();
     expect(tester.widget<AppTextField>(field).controller!.text, venue.name);
     expect(tester.widget<AppTextField>(field).subtext, venue.address);
+    expect(tester.widget<AppTextField>(field).readOnly, isTrue);
     expect(tester.widget<AppCheckbox>(checkbox).checked, isFalse);
 
     await tester.tap(field);

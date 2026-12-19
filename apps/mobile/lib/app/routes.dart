@@ -64,13 +64,23 @@ abstract final class AppRoutes {
       '/chat/${Uri.encodeComponent(roomId)}/members';
 
   // 마이·설정·알림
+  // 마이페이지 "수정하기": 온보딩 프로필 정보 → 사진 화면을 수정용으로 연다.
   static const myProfileEdit = '/my/profile/edit';
+  static const myProfileEditPhoto = '/my/profile/edit/photo';
+  static const myProfileEditPhotoSegment = 'photo';
   static const settings = '/settings';
   // 설정 > 이용약관·개인정보 처리방침. :code는 약관 종류 (SERVICE·PRIVACY).
   static const settingsTerm = '/settings/terms/:code';
   static const settingsTermSegment = 'terms/:code';
   static String settingsTermOf(String code) => '/settings/terms/$code';
   static const notifications = '/notifications';
+
+  /// 관객 웹의 routes.ticketPage와 동일한 공개 신청 경로다.
+  /// 응답 값을 URL 전체로 열지 않고, 유효한 단일 경로 조각만 허용한다.
+  static Uri? ticketApplicationUri(String host, String slug) {
+    if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(slug)) return null;
+    return Uri.https(host, '/t/$slug');
+  }
 
   // 합동공연
   static const showNew = '/shows/new';

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/error/app_exception.dart';
 import '../../models/live_ticket_page.dart';
+import '../../models/ticket_sales_status.dart';
 import '../providers/live_ticket_page_providers.dart';
 
 final liveTicketPageProvider = AsyncNotifierProvider.autoDispose
@@ -18,10 +21,40 @@ class LiveTicketPageViewModel extends AsyncNotifier<LiveTicketPage?> {
   bool _creationForbidden = false;
 
   @override
-  Future<LiveTicketPage?> build() {
+  Future<LiveTicketPage?> build() async {
     _submitting = false;
     _creationForbidden = false;
-    return ref.watch(liveTicketPageRepositoryProvider).fetch(concertId);
+    final operation = ref;
+    final page = await operation
+        .watch(liveTicketPageRepositoryProvider)
+        .fetch(concertId);
+    if (operation.mounted && page != null) _refreshAtClosing(operation, page);
+    return page;
+  }
+
+  /// 열어 둔 화면도 자동 마감 직후 서버가 판단한 상태를 다시 읽는다.
+  /// 기기 시계만으로 판매를 닫거나 이미 지난 시각에 반복 요청하지 않는다.
+  void _refreshAtClosing(Ref operation, LiveTicketPage page) {
+    if (page.status == TicketSalesStatus.closed) return;
+    if (!page.autoClosesAt.isAfter(DateTime.now())) return;
+    Timer? timer;
+    void stop() => timer?.cancel();
+    void start() {
+      stop();
+      final untilClose = page.autoClosesAt.difference(DateTime.now());
+      timer = Timer(untilClose + const Duration(seconds: 1), () {
+        if (operation.mounted &&
+            !operation.isPaused &&
+            identical(state.asData?.value, page)) {
+          operation.invalidateSelf();
+        }
+      });
+    }
+
+    operation.onCancel(stop);
+    operation.onResume(start);
+    operation.onDispose(stop);
+    if (!operation.isPaused) start();
   }
 
   /// 미개설을 확인했을 때만 한 번 보낸다. 생성 후 재시도는 조회부터 한다.
@@ -54,6 +87,9 @@ class LiveTicketPageViewModel extends AsyncNotifier<LiveTicketPage?> {
       });
       if (!operation.mounted) return false;
       state = result;
+      if (result.asData?.value case final page?) {
+        _refreshAtClosing(operation, page);
+      }
       return true;
     } catch (error, stack) {
       if (!operation.mounted) return false;

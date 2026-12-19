@@ -80,6 +80,27 @@ void main() {
     }
   });
 
+  test('입장 가능 배지의 바탕과 글자는 문의 태그 색과 독립적으로 바뀐다', () {
+    final colors = AppColors.concertDark;
+    final custom = colors.copyWith(
+      entryAvailableSurface: Colors.white,
+      entryAvailableLabel: Colors.black,
+    );
+    final middle = colors.lerp(custom, 0.5);
+
+    expect(custom.entryAvailableSurface, Colors.white);
+    expect(custom.entryAvailableLabel, Colors.black);
+    expect(middle.secondaryTintSurface, colors.secondaryTintSurface);
+    expect(
+      middle.entryAvailableSurface,
+      Color.lerp(colors.entryAvailableSurface, Colors.white, 0.5),
+    );
+    expect(
+      middle.entryAvailableLabel,
+      Color.lerp(colors.entryAvailableLabel, Colors.black, 0.5),
+    );
+  });
+
   test('글자 스타일의 색은 labelNormal 토큰이다', () {
     final t = AppTheme.light.textTheme;
 

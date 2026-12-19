@@ -8,8 +8,10 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip_group.dart';
 import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_form_section.dart';
+import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_progress_bar.dart';
 import '../../../../shared/widgets/app_text_field.dart';
+import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/nickname_check_result.dart';
@@ -29,18 +31,27 @@ import '../view_models/profile_view_model.dart';
 /// "이전"은 가입을 그만두는 것이다 (약관 동의는 이미 저장되어 되돌릴 화면이 없다).
 /// 확인 팝업(Figma `2901:36007`)에서 "그만두기"를 골라야 그만둔다.
 /// 밴드 시작에서 "이전"으로 돌아왔으면 저장된 프로필을 읽어 입력칸을 채운다.
+///
+/// 마이페이지 "수정하기"도 이 화면을 [editing]으로 연다 (수정 시안이 없어 온보딩 화면을 쓴다).
+/// 단계 표시·인사 문구 대신 뒤로 가기가 있는 상단 바를 둔다. 상단 뒤로 가기·"이전"·시스템 뒤로 가기는
+/// 저장된 값에서 바뀐 것이 없으면 바로, 있으면 "수정을 그만둘까요?"에서 "그만두기"를 골라야 [onLeave]로 닫는다.
 class ProfileInfoView extends ConsumerStatefulWidget {
   const ProfileInfoView({
     super.key,
     required this.onNext,
     required this.onLeave,
+    this.editing = false,
   });
 
   /// 정보를 다 채웠다. 라우터가 사진 화면을 위에 쌓는다.
   final VoidCallback onNext;
 
-  /// 확인 팝업에서 "그만두기"를 골랐다. 라우터가 로그아웃하고 로그인 화면으로 보낸다.
+  /// 온보딩: 확인 팝업에서 "그만두기"를 골랐다. 라우터가 로그아웃하고 로그인 화면으로 보낸다.
+  /// 수정([editing]): 닫는다 (바뀐 것이 있으면 확인 팝업 뒤). 라우터가 마이페이지로 닫는다.
   final VoidCallback onLeave;
+
+  /// 마이페이지에서 저장된 프로필을 고친다. 가입 중이 아니다.
+  final bool editing;
 
   static const nicknameFieldKey = ValueKey('profile_nickname');
   static const checkButtonKey = ValueKey('profile_check_nickname');
@@ -51,6 +62,8 @@ class ProfileInfoView extends ConsumerStatefulWidget {
   static const nextButtonKey = ValueKey('profile_next');
   static const leaveButtonKey = ValueKey('profile_leave');
   static const loadRetryKey = ValueKey('profile_load_retry');
+  static const greetingKey = ValueKey('profile_greeting');
+  static const topBackKey = ValueKey('profile_top_back');
 
   /// 서버 결과·입력 규칙별 안내 (docs/api/profile.md "화면 문구").
   static String _nicknameMessage(NicknameCheckResult result) =>
@@ -78,14 +91,26 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
   final _genreCustomName = TextEditingController();
   final _positionCustomName = TextEditingController();
 
-  /// "이전": 가입을 그만둘지 묻고, "그만두기"면 [ProfileInfoView.onLeave].
+  /// 온보딩 "이전": 가입을 그만둘지 묻고, "그만두기"면 [ProfileInfoView.onLeave].
+  /// 수정: 바뀐 것이 없으면 바로 닫고, 있으면 고친 것을 버릴지 묻는다.
   Future<void> _confirmLeave() async {
-    final leave = await showAppDialog(
-      context,
-      title: '가입을 그만둘까요?',
-      cancelLabel: '계속하기',
-      confirmLabel: '그만두기',
-    );
+    if (widget.editing && !ref.read(profileViewModelProvider).hasChanges) {
+      return widget.onLeave();
+    }
+    final leave = widget.editing
+        ? await showAppDialog(
+            context,
+            title: '수정을 그만둘까요?',
+            message: '고친 내용은 저장되지 않아요.',
+            cancelLabel: '계속하기',
+            confirmLabel: '그만두기',
+          )
+        : await showAppDialog(
+            context,
+            title: '가입을 그만둘까요?',
+            cancelLabel: '계속하기',
+            confirmLabel: '그만두기',
+          );
     if (leave && mounted) widget.onLeave();
   }
 
@@ -117,21 +142,34 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
       _positionCustomName.text = loaded.positionCustomName;
     });
 
-    return Scaffold(
+    final scaffold = Scaffold(
+      appBar: widget.editing
+          ? AppTopBar(
+              title: '프로필 수정',
+              leading: AppIconButton(
+                key: ProfileInfoView.topBackKey,
+                icon: const AppIcon(AppIcons.arrowBack),
+                tooltip: '뒤로',
+                onPressed: state.saving ? null : _confirmLeave,
+              ),
+            )
+          : null,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: AppSpacing.x5),
-              const AppStepProgress(current: 1, total: 3),
-              Text(
-                '1 / 3 단계',
-                style: textStyles.caption1Regular.copyWith(
-                  color: colors.labelAlternative,
+              if (!widget.editing) ...[
+                const SizedBox(height: AppSpacing.x5),
+                const AppStepProgress(current: 1, total: 3),
+                Text(
+                  '1 / 3 단계',
+                  style: textStyles.caption1Regular.copyWith(
+                    color: colors.labelAlternative,
+                  ),
                 ),
-              ),
+              ],
               Expanded(
                 child: switch (state) {
                   ProfileState(loadingSaved: true) => const LoadingView(),
@@ -144,26 +182,33 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
                     onAction: viewModel.retryLoad,
                   ),
                   _ => SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: AppSpacing.x8 + AppSpacing.x4,
+                    // 수정은 단계 표시·인사 문구 없이 닉네임부터 보인다.
+                    padding: EdgeInsets.only(
+                      top: widget.editing
+                          ? AppSpacing.x5
+                          : AppSpacing.x8 + AppSpacing.x4,
+                      bottom: AppSpacing.x8 + AppSpacing.x4,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          '반가워요,\n나를 소개해 주세요!',
-                          style: textStyles.head.copyWith(
-                            color: colors.labelNormal,
+                        if (!widget.editing) ...[
+                          Text(
+                            '반가워요,\n나를 소개해 주세요!',
+                            key: ProfileInfoView.greetingKey,
+                            style: textStyles.head.copyWith(
+                              color: colors.labelNormal,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.x3),
-                        Text(
-                          '밴드 활동에 필요한 프로필 정보를 입력해 주세요.',
-                          style: textStyles.body1Medium.copyWith(
-                            color: colors.labelAlternative,
+                          const SizedBox(height: AppSpacing.x3),
+                          Text(
+                            '밴드 활동에 필요한 프로필 정보를 입력해 주세요.',
+                            style: textStyles.body1Medium.copyWith(
+                              color: colors.labelAlternative,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.x8 + AppSpacing.x6),
+                          const SizedBox(height: AppSpacing.x8 + AppSpacing.x6),
+                        ],
                         AppFormSection(
                           title: '닉네임',
                           required: true,
@@ -256,7 +301,7 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
                 child: Row(
                   spacing: AppSpacing.x2_5,
                   children: [
-                    // 그만둘지 물은 뒤 로그인 화면으로.
+                    // 온보딩은 그만둘지 물은 뒤 로그인 화면으로. 수정은 상단 뒤로 가기와 같다.
                     Expanded(
                       child: AppButton(
                         key: ProfileInfoView.leaveButtonKey,
@@ -279,6 +324,15 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
           ),
         ),
       ),
+    );
+    if (!widget.editing) return scaffold;
+    // 수정: 시스템 뒤로 가기도 상단 뒤로 가기와 같다. 바뀐 것이 있으면 막고 묻는다.
+    return PopScope(
+      canPop: !state.hasChanges,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !state.saving) _confirmLeave();
+      },
+      child: scaffold,
     );
   }
 

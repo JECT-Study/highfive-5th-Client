@@ -7,6 +7,7 @@ import 'package:highfive/features/auth/data/dto/nickname_availability_dto.dart';
 import 'package:highfive/features/auth/data/dto/profile_dto.dart';
 import 'package:highfive/features/auth/data/repositories/profile_repository.dart';
 import 'package:highfive/features/auth/data/services/profile_service.dart';
+import 'package:highfive/features/auth/models/my_profile.dart';
 import 'package:highfive/features/auth/models/next_step.dart';
 import 'package:highfive/features/auth/models/nickname_check_result.dart';
 import 'package:highfive/features/auth/models/profile_draft.dart';
@@ -14,9 +15,19 @@ import 'package:highfive/features/auth/models/profile_failure.dart';
 
 /// 서버 대신 정해진 응답이나 [error]를 돌려주고 보낸 요청을 기록한다.
 class _FakeProfileService extends ProfileService {
-  _FakeProfileService([this.error]) : super(Dio());
+  _FakeProfileService([this.error, this.myInfo = _savedInfo]) : super(Dio());
+
+  static const _savedInfo = MyInfoDto(
+    nickname: '두현',
+    profileImageUrl: null,
+    genreCodes: ['ROCK'],
+    genreCustomName: null,
+    positionCodes: ['VOCAL'],
+    positionCustomName: null,
+  );
 
   final AppException? error;
+  final MyInfoDto myInfo;
   ProfileRequestDto? request;
   int codesFetchCount = 0;
 
@@ -25,8 +36,16 @@ class _FakeProfileService extends ProfileService {
     codesFetchCount++;
     if (error case final error?) throw error;
     return const CodesResponseDto(
-      genres: [CodeDto(code: 'ROCK', name: '록')],
-      positions: [CodeDto(code: 'VOCAL', name: '보컬')],
+      genres: [
+        CodeDto(code: 'ROCK', name: '록'),
+        CodeDto(code: 'INDIE', name: '인디'),
+        CodeDto(code: 'ETC', name: '기타'),
+      ],
+      positions: [
+        CodeDto(code: 'VOCAL', name: '보컬'),
+        CodeDto(code: 'BASS', name: '베이스'),
+        CodeDto(code: 'CUSTOM', name: '직접입력'),
+      ],
     );
   }
 
@@ -42,14 +61,7 @@ class _FakeProfileService extends ProfileService {
   @override
   Future<MyInfoDto> fetchMyInfo() async {
     if (error case final error?) throw error;
-    return const MyInfoDto(
-      nickname: '두현',
-      profileImageUrl: null,
-      genreCodes: ['ROCK'],
-      genreCustomName: null,
-      positionCodes: ['VOCAL'],
-      positionCustomName: null,
-    );
+    return myInfo;
   }
 
   @override
@@ -68,8 +80,8 @@ void main() {
     final first = await repository.fetchOptions();
     final second = await repository.fetchOptions();
 
-    expect(first.genres, [(code: 'ROCK', label: '록')]);
-    expect(first.positions, [(code: 'VOCAL', label: '보컬')]);
+    expect(first.genres.first, (code: 'ROCK', label: '록'));
+    expect(first.positions.first, (code: 'VOCAL', label: '보컬'));
     expect(second, same(first));
     expect(service.codesFetchCount, 1);
   });
@@ -210,6 +222,110 @@ void main() {
         positionCodes: ['VOCAL'],
       ),
     );
+  });
+
+  group('마이페이지 내 프로필', () {
+    test('장르·포지션 코드를 선택지 이름으로 바꿔 고른 순서대로 돌려준다', () async {
+      final repository = ProfileRepository(
+        _FakeProfileService(
+          null,
+          const MyInfoDto(
+            nickname: '하은',
+            profileImageUrl: 'https://cdn.example.com/me.png',
+            genreCodes: ['INDIE', 'ROCK'],
+            genreCustomName: null,
+            positionCodes: ['BASS'],
+            positionCustomName: null,
+          ),
+        ),
+      );
+
+      expect(
+        await repository.fetchMyProfile(),
+        const MyProfile(
+          nickname: '하은',
+          profileImageUrl: 'https://cdn.example.com/me.png',
+          genres: ['인디', '록'],
+          positions: ['베이스'],
+        ),
+      );
+    });
+
+    test('직접입력은 사용자가 쓴 값을, 비었으면 선택지 이름을 보인다', () async {
+      final repository = ProfileRepository(
+        _FakeProfileService(
+          null,
+          const MyInfoDto(
+            nickname: '하은',
+            profileImageUrl: null,
+            genreCodes: ['ETC'],
+            genreCustomName: ' 시티팝 ',
+            positionCodes: ['CUSTOM'],
+            positionCustomName: null,
+          ),
+        ),
+      );
+
+      final profile = await repository.fetchMyProfile();
+
+      expect(profile?.genres, ['시티팝']);
+      expect(profile?.positions, ['직접입력']);
+    });
+
+    test('앱이 모르는 코드는 코드 글자를 보이지 않고 뺀다', () async {
+      final repository = ProfileRepository(
+        _FakeProfileService(
+          null,
+          const MyInfoDto(
+            nickname: '하은',
+            profileImageUrl: null,
+            genreCodes: ['ROCK', 'NEW_GENRE'],
+            genreCustomName: null,
+            positionCodes: ['NEW_POSITION'],
+            positionCustomName: null,
+          ),
+        ),
+      );
+
+      final profile = await repository.fetchMyProfile();
+
+      expect(profile?.genres, ['록']);
+      expect(profile?.positions, isEmpty);
+    });
+
+    test('아직 프로필을 만들지 않았으면 null이고 선택지는 받지 않는다', () async {
+      final service = _FakeProfileService(
+        null,
+        const MyInfoDto(
+          nickname: null,
+          profileImageUrl: null,
+          genreCodes: [],
+          genreCustomName: null,
+          positionCodes: [],
+          positionCustomName: null,
+        ),
+      );
+
+      expect(await ProfileRepository(service).fetchMyProfile(), isNull);
+      expect(service.codesFetchCount, 0);
+    });
+
+    test('연결 실패는 ProfileFailure로 던진다', () async {
+      final repository = ProfileRepository(
+        _FakeProfileService(const NetworkException()),
+      );
+
+      await expectLater(
+        repository.fetchMyProfile(),
+        throwsA(
+          isA<ProfileFailure>().having(
+            (failure) => failure.reason,
+            'reason',
+            ProfileFailureReason.network,
+          ),
+        ),
+      );
+    });
   });
 
   test('내 정보 조회에서 회원이 없으면(AUTH_004) 로그아웃할 이유로 던진다', () async {

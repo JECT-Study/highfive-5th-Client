@@ -27,6 +27,7 @@ class ConcertInfoTab extends StatelessWidget {
   const ConcertInfoTab({
     super.key,
     required this.detail,
+    this.ticketOverview,
     this.nativeAppKey,
     this.onBandTap,
     this.onViewLineup,
@@ -38,6 +39,7 @@ class ConcertInfoTab extends StatelessWidget {
   });
 
   final ConcertDetail detail;
+  final Widget? ticketOverview;
   final String? nativeAppKey;
   final ValueChanged<int>? onBandTap;
 
@@ -86,7 +88,44 @@ class ConcertInfoTab extends StatelessWidget {
               time: time,
             ),
           )
-        else if (detail.recruitment case final recruitment?)
+        else if (ticketOverview case final overview?) ...[
+          overview,
+          if (detail.recruitment != null &&
+              (onManageRecruitPost != null ||
+                  onViewRecruitPost != null ||
+                  onOpenReceivedInquiries != null))
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
+              child: Wrap(
+                spacing: AppSpacing.x2,
+                runSpacing: AppSpacing.x1,
+                children: [
+                  if (canManage && onManageRecruitPost != null)
+                    AppButton(
+                      label: '공고 관리',
+                      size: AppButtonSize.small,
+                      variant: AppButtonVariant.weak,
+                      onPressed: onManageRecruitPost,
+                    ),
+                  if (onViewRecruitPost != null)
+                    AppButton(
+                      label: '공고 보기',
+                      size: AppButtonSize.small,
+                      variant: AppButtonVariant.weak,
+                      onPressed: onViewRecruitPost,
+                    ),
+                  if (canManage &&
+                      onOpenReceivedInquiries != null &&
+                      detail.recruitment!.newInquiryCount > 0)
+                    AppButton(
+                      label: '새 문의 ${detail.recruitment!.newInquiryCount}건',
+                      size: AppButtonSize.small,
+                      onPressed: onOpenReceivedInquiries,
+                    ),
+                ],
+              ),
+            ),
+        ] else if (detail.recruitment case final recruitment?)
           Padding(
             padding: const EdgeInsets.all(AppSpacing.x5),
             child: ConcertRecruitmentOverview(

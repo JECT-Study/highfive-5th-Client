@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_colors.dart';
+import '../../../../shared/theme/app_component_tokens.dart';
+import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
+import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/message/chat_top_bar.dart';
 import '../../../../shared/widgets/message/message_bubble.dart';
 import '../../../../shared/widgets/message/message_input_bar.dart';
@@ -11,6 +13,7 @@ import '../../../../shared/widgets/message/post_link_bar.dart';
 import '../../../../shared/widgets/message/system_message.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_notice.dart';
+import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/chat_room.dart';
@@ -106,6 +109,35 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
 
   void _clearDraft() => _input.clear();
 
+  Future<void> _back() async {
+    final route = ModalRoute.of(context);
+    if (route?.isCurrent != true) return;
+    final draft = _input.text;
+    if (draft.trim().isEmpty || ref.read(chatCommandProvider).isLoading) {
+      widget.onBack();
+      return;
+    }
+    final roomId = widget.roomId;
+    final discard = await showAppDialog(
+      context,
+      title: '작성 중인 메시지를 버릴까요?',
+      message: '아직 전송하지 않은 내용은 저장되지 않아요.',
+      cancelLabel: '계속 작성',
+      confirmLabel: '버리기',
+      destructive: true,
+      raisedSurface: true,
+    );
+    if (!discard ||
+        !mounted ||
+        route?.isCurrent != true ||
+        widget.roomId != roomId ||
+        _input.text != draft) {
+      return;
+    }
+    _clearDraft();
+    widget.onBack();
+  }
+
   @override
   void dispose() {
     _input.dispose();
@@ -119,7 +151,7 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
     leading: AppIconButton(
       icon: const AppIcon(AppIcons.arrowBack),
       tooltip: '뒤로',
-      onPressed: widget.onBack,
+      onPressed: _back,
     ),
   );
 
@@ -145,7 +177,7 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
     final muting = ref.watch(chatRoomMuteProvider);
     final history = ref.watch(chatHistoryProvider(widget.roomId));
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
-    return roomState.when(
+    final page = roomState.when(
       loading: () =>
           Scaffold(appBar: _fallbackTopBar(), body: const LoadingView()),
       error: (error, _) => Scaffold(
@@ -188,7 +220,7 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                 ? InquiryDirection.received
                 : InquiryDirection.sent,
             backTooltip: '뒤로',
-            onBack: widget.onBack,
+            onBack: _back,
             moreTooltip: '더보기',
             onMore: leave.isLoading || moderation.isLoading || muting
                 ? null
@@ -304,7 +336,10 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                             (room.counterpartLeft &&
                                 commandError.reason ==
                                     ChatFailure.counterpartLeft))))
-                  ChatStatus(error: commandError),
+                  ChatStatus(
+                    error: commandError,
+                    fallbackMessage: '메시지 전송을 확인하지 못했어요. 대화를 확인해 주세요.',
+                  ),
                 if (leave.hasError)
                   ChatStatus(
                     error: leave.error!,
@@ -350,7 +385,7 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                             controller: _input,
                             hintText: '궁금한 점을 입력해 주세요.',
                             sendLabel: '보내기',
-                            enabled: !command.isLoading,
+                            sending: command.isLoading,
                             invalid: _rejectedText != null,
                             onSend: command.isLoading
                                 ? null
@@ -410,6 +445,20 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
           ),
         );
       },
+    );
+    return ValueListenableBuilder(
+      valueListenable: _input,
+      child: AppToastInset(
+        bottom: AppInputTokens.height + AppSpacing.x5,
+        child: page,
+      ),
+      builder: (context, value, child) => PopScope(
+        canPop: command.isLoading || value.text.trim().isEmpty,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _back();
+        },
+        child: child!,
+      ),
     );
   }
 

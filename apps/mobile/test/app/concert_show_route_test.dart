@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/shared/widgets/app_dialog.dart';
 import 'package:go_router/go_router.dart';
 import 'package:highfive/app/router.dart';
 import 'package:highfive/app/routes.dart';
@@ -11,6 +12,7 @@ import 'package:highfive/features/entry/data/repositories/live_entry_repository.
 import 'package:highfive/features/entry/data/services/live_entry_service.dart';
 import 'package:highfive/features/entry/presentation/providers/live_entry_providers.dart';
 import 'package:highfive/features/entry/presentation/views/live_concert_entry_view.dart';
+import 'package:highfive/features/entry/presentation/widgets/live_entry_scanner.dart';
 import 'package:highfive/features/lineup/data/repositories/fake_lineup_repository.dart';
 import 'package:highfive/features/lineup/models/lineup.dart';
 import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
@@ -20,6 +22,7 @@ import 'package:highfive/features/performances/data/repositories/fake_concert_pa
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
 import 'package:highfive/features/performances/models/concert_detail.dart';
+import 'package:highfive/features/performances/models/concert_status.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_detail_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_participants_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_management_providers.dart';
@@ -239,7 +242,65 @@ void main() {
     });
   });
 
-  testWidgets('실제 공연은 티켓 탭을 선택할 때만 해당 공연을 조회하고 주최 권한을 전달한다', (tester) async {
+  for (final status in ['SELLING', 'PAUSED', 'CLOSED']) {
+    testWidgets('티켓이 있는 공연의 정보 탭은 $status 판매 카드만 읽고 관객 개인정보는 조회하지 않는다', (
+      tester,
+    ) async {
+      final sample = FakeConcertRepository.sample.copyWith(
+        status: ConcertStatus.selling,
+        recruitment: null,
+      );
+      final http = ConcertHttpAdapter(
+        (request) => concertResponse({
+          'ticketPageId': 3,
+          'slug': 'ready-page',
+          'status': status,
+          'price': null,
+          'free': true,
+          'salesLimit': 10,
+          'appliedCount': 1,
+          'paidCount': 1,
+          'remainingCount': 9,
+          'canManage': false,
+          'autoClosesAt': '2030-12-07T18:00:00',
+          'cancelDeadline': '2030-12-06T18:00:00',
+        }),
+      );
+      final dio = Dio(BaseOptions(baseUrl: 'https://concert.test'))
+        ..httpClientAdapter = http;
+      addTearDown(() => dio.close(force: true));
+      await _pumpRouter(
+        tester,
+        initialLocation: AppRoutes.showOf('${sample.concertId}'),
+        concerts: FakeConcertRepository(concerts: [sample]),
+        tickets: RemoteLiveTicketPageRepository(LiveTicketPageService(dio)),
+      );
+      expect(
+        http.requests.single.path,
+        '/api/v1/concerts/${sample.concertId}/ticket-page',
+      );
+      final tab = tester.widget<ConcertTicketTab>(
+        find.byType(ConcertTicketTab),
+      );
+      expect(tab.overview, isTrue);
+      expect(
+        tab.applicationUriFor('ready-page').toString(),
+        'https://dev-ticket.highfive-app.link/t/ready-page',
+      );
+      expect(find.byKey(const ValueKey('concertTicket_view')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('liveTicketSales_manage')),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('live_booking_toggle')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('concertTicket_share')),
+        status == 'CLOSED' ? findsNothing : findsOneWidget,
+      );
+    });
+  }
+
+  testWidgets('미개설 상태의 실제 공연은 티켓 탭에서 해당 공연을 조회하고 주최 권한을 전달한다', (tester) async {
     final http = ConcertHttpAdapter(
       (_) => concertResponse(null, status: 404, code: 'TICKET_001'),
     );
@@ -367,7 +428,14 @@ void main() {
       );
       if (recreate) {
         await tap(byId('liveTicketSales_recreate'));
-        await tap(byId('liveTicketSales_confirm'));
+        await tap(
+          find
+              .descendant(
+                of: find.byType(AppDialog),
+                matching: find.byType(AppButton),
+              )
+              .last,
+        );
       } else {
         await tap(byId('concertTicket_start'));
       }
@@ -456,7 +524,7 @@ void main() {
     await tester.tap(open.hitTestable());
     await tester.pumpAndSettle();
     expect(find.byType(LiveConcertEntryView), findsOneWidget);
-    expect(find.byKey(const ValueKey('live_entry_scan')), findsNothing);
+    expect(find.byType(LiveEntryScanner), findsNothing);
     expect(
       http.requests.where((r) => r.path.endsWith('/entry/status')),
       hasLength(1),

@@ -27,6 +27,18 @@ function renderPage() {
 const applyButton = () => screen.getByRole('button', { name: /신청|남은 티켓/ });
 
 describe('TicketConcertPage', () => {
+  it('숫자로 저장된 주최 측 전화번호는 읽기 쉽게 보이고 통화 대상은 유지한다', async () => {
+    const page = ticketPageFixture();
+    page.contact.phone = '0200000000';
+    vi.spyOn(ticketsApi, 'fetchTicketPage').mockResolvedValue(page);
+    const router = renderPage();
+
+    await screen.findByRole('heading', { level: 1 });
+    const link = screen.getByRole('link', { name: '02-0000-0000' });
+    expect(link.getAttribute('href')).toBe('tel:' + page.contact.phone);
+    router.dispose();
+  });
+
   it('공연 정보를 보여주고 신청 버튼으로 신청 단계에 들어간다', async () => {
     const spy = vi.spyOn(ticketsApi, 'fetchTicketPage').mockResolvedValue(ticketPageFixture());
     const router = renderPage();
@@ -38,6 +50,34 @@ describe('TicketConcertPage', () => {
 
     fireEvent.click(applyButton());
     expect(router.state.location.pathname).toBe('/t/8Kq2Zp/apply');
+    router.dispose();
+  });
+
+  it('지역 정보가 없어도 장소명과 지도 검색 주소는 유지한다', async () => {
+    const page = ticketPageFixture();
+    const { place, address } = page.concert;
+    page.concert.region = null;
+    vi.spyOn(ticketsApi, 'fetchTicketPage').mockResolvedValue(page);
+    const router = renderPage();
+
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.getByText(String(place))).toBeDefined();
+    expect(screen.getByText([place, address].join(' | '))).toBeDefined();
+    expect(screen.getByRole('link', { name: /지도/ }).getAttribute('href')).toContain(
+      encodeURIComponent(String(address)),
+    );
+    router.dispose();
+  });
+
+  it('공백이나 빈 장소 정보는 구분자와 지도 링크를 남기지 않는다', async () => {
+    const page = ticketPageFixture();
+    Object.assign(page.concert, { region: ' ', place: null, address: null });
+    vi.spyOn(ticketsApi, 'fetchTicketPage').mockResolvedValue(page);
+    const router = renderPage();
+
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByRole('link', { name: /지도/ })).toBeNull();
+    expect(screen.queryByText(/null|undefined|^\s*\||\|\s*$/)).toBeNull();
     router.dispose();
   });
 

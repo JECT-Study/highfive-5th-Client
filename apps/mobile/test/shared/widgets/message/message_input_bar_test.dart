@@ -98,12 +98,13 @@ void main() {
     await tester.tap(find.byTooltip('보내기'));
     await tester.enterText(find.byType(TextField), '   ');
     await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.send);
     await tester.tap(find.byTooltip('보내기'));
 
     expect(sends, 0);
   });
 
-  testWidgets('글자를 넣으면 보내기가 켜지고 누르면 onSend를 부른다', (tester) async {
+  testWidgets('글자를 넣으면 버튼과 키보드 보내기가 같은 동작을 호출한다', (tester) async {
     final semantics = tester.ensureSemantics();
     final controller = TextEditingController();
     addTearDown(controller.dispose);
@@ -131,6 +132,14 @@ void main() {
     await tester.tap(find.byTooltip('보내기'));
 
     expect(sends, 1);
+    final field = find.byType(TextField);
+    expect(
+      tester.widget<TextField>(field).textInputAction,
+      TextInputAction.send,
+    );
+    await tester.showKeyboard(field);
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    expect(sends, 2);
     semantics.dispose();
   });
 

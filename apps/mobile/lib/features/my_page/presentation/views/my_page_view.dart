@@ -7,15 +7,19 @@ import '../../../../shared/widgets/app_tab_list.dart';
 /// 마이페이지 탭 (Figma `내 활동` · `저장한 공고`, 1439:10778).
 enum MyPageTab { activity, savedPosts }
 
-/// 하단 탭 마이페이지 첫 화면. 프로필은 마이페이지 기능 작업에서 채운다.
+/// 하단 탭 마이페이지 첫 화면. 제목 아래 내 프로필, 그 아래 탭이다 (Figma 2216:138491).
 /// 로그아웃은 설정 화면에만 있다.
 class MyPageView extends StatefulWidget {
   const MyPageView({
     super.key,
+    this.profile,
     this.activity,
     this.savedPosts,
     this.initialTab = MyPageTab.activity,
   });
+
+  /// 제목과 탭 사이의 내 프로필 (인증 기능의 프로필 영역). 라우터가 넣는다.
+  final Widget? profile;
 
   /// '내 활동'에 들어갈 다른 기능의 섹션 (예: 내 공연). 라우터가 넣는다.
   final Widget? activity;
@@ -59,6 +63,16 @@ class _MyPageViewState extends State<MyPageView> {
               ),
               child: Text('마이페이지', style: context.textStyles.head),
             ),
+            if (widget.profile case final profile?)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.x4,
+                  AppSpacing.x2,
+                  AppSpacing.x4,
+                  AppSpacing.x3,
+                ),
+                child: profile,
+              ),
             if (savedPosts != null)
               AppTabList(
                 key: MyPageView.tabListKey,

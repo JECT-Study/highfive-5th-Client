@@ -90,6 +90,7 @@ void main() {
     expect(adapter.bodies.single, isNull);
     expect(page.ticketPageId, 17);
     expect(page.slug, 'december-stage');
+    expect(page.concertTitle, '겨울 공연');
     expect(page.status, TicketSalesStatus.paused);
     expect(page.canManage, isFalse);
     expect(page.price, isNull);
