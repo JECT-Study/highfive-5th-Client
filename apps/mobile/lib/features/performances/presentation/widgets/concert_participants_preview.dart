@@ -17,6 +17,7 @@ import '../view_models/concert_management_view_model.dart';
 import 'concert_participant_remove_button.dart';
 import 'concert_section.dart';
 import 'concert_setlist_preview.dart';
+import 'concert_thumbnail.dart';
 
 /// 정보 탭의 참여 밴드 미리보기 (Figma `참여 밴드` Section, 2217:123297). 팀 수·빈자리·프로필을 보여 주고 주최 대표자에게만 편집을 제공한다.
 /// 참여 팀 멤버가 아니거나 공연이 없으면(403·404) 공연 페이지가 내용을 통째로 막는다.
@@ -60,24 +61,28 @@ class _ConcertParticipantsPreviewState
         setState(() => _retrying = false);
       }
     });
-    final participants = ref.watch(provider);
-    final detail = ref
-        .watch(concertDetailProvider(widget.concertId))
-        .asData
-        ?.value;
+    final participants = ref.watch(
+      provider.select(
+        (state) => (roster: state.asData?.value, error: state.error),
+      ),
+    );
+    final detail = ref.watch(
+      concertDetailProvider(widget.concertId)
+          .select((state) => state.asData?.value),
+    );
     final canManage =
         !widget.readOnly && detail != null && ConcertAccess(detail).canManage;
     final command = ref.watch(
       concertManagementViewModelProvider(widget.concertId),
     );
-    final teams = participants.value?.teams
+    final teams = participants.roster?.teams
         .where((team) => !command.removedBandIds.contains(team.bandId))
         .toList();
     String? summary;
     final Widget content;
     if (participants.error is ConcertLineupUnavailable) {
       content = const EmptyView(message: '참여 밴드 정보는 준비 중이에요');
-    } else if (participants.hasError) {
+    } else if (participants.error != null) {
       // 자동 재시도를 기다리는 동안과 갱신이 실패한 뒤에도 이전 목록 대신 실패를 알리고 다시 시도하게 한다.
       content = ErrorView(
         message: '참여 밴드를 불러오지 못했어요. 다시 시도해 주세요.',
@@ -91,11 +96,11 @@ class _ConcertParticipantsPreviewState
     } else if (teams == null) {
       content = const LoadingView();
     } else if (teams.isEmpty &&
-        (participants.value?.emptySlotCount ?? 0) == 0) {
+        (participants.roster?.emptySlotCount ?? 0) == 0) {
       content = const EmptyView(message: '아직 참여한 밴드가 없어요');
     } else {
       final recruitCount = widget.recruitTeamCount;
-      final serverSlots = participants.value?.emptySlotCount;
+      final serverSlots = participants.roster?.emptySlotCount;
       final openSlots = widget.readOnly
           ? 0
           : serverSlots ??
@@ -138,10 +143,10 @@ class _ConcertParticipantsPreviewState
                     child: ShowTeamAvatar(
                       name: team.name,
                       hostLabel: team.isHost ? '주최' : null,
-                      image: switch (team.profileImageUrl) {
-                        final url? => NetworkImage(url),
-                        null => null,
-                      },
+                      image: concertBandThumbnail(
+                        context,
+                        team.profileImageUrl,
+                      ),
                     ),
                   ),
                 ),
@@ -167,7 +172,7 @@ class _ConcertParticipantsPreviewState
     final preview = ConcertSection(
       title: '참여 밴드',
       summary: summary,
-      trailing: canManage && teams != null && !participants.hasError
+      trailing: canManage && teams != null && participants.error == null
           ? AppButton(
               key: const ValueKey('concert_participantsEdit'),
               label: _editing ? '완료' : '편집',
@@ -180,7 +185,7 @@ class _ConcertParticipantsPreviewState
           : null,
       child: content,
     );
-    if (teams == null || participants.hasError) return preview;
+    if (teams == null || participants.error != null) return preview;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

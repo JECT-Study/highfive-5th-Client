@@ -6,6 +6,7 @@ import '../../models/band_failure.dart';
 import '../../models/band_options.dart';
 import '../../models/band_profile.dart';
 import '../../models/band_profile_form.dart';
+import '../../models/band_rules.dart';
 import '../dto/band_profile_dto.dart';
 import '../services/band_profile_service.dart';
 import 'band_option_labels.dart';
@@ -146,6 +147,25 @@ class RemoteBandProfileRepository implements BandProfileRepository {
     try {
       return (await _service.fetchMyBands()).toModel();
     } on AppException catch (error) {
+      throw BandFailure(_reasonOf(error), error);
+    }
+  }
+
+  /// 초대 카드에는 공연 이력과 장르·지역 표시 이름이 필요하지 않다.
+  @override
+  Future<BandInvite?> fetchInvite(int bandId) async {
+    try {
+      final dto = await _service.fetchProfile(bandId);
+      final code = dto.inviteCode;
+      if (dto.bandId != bandId ||
+          !dto.isMyBand ||
+          code == null ||
+          !isCompleteInviteCode(code)) {
+        return null;
+      }
+      return (code: code, memberCount: dto.members.length);
+    } on AppException catch (error) {
+      if (error case ApiException(code: 'BAND_004' || 'AUTH_005')) return null;
       throw BandFailure(_reasonOf(error), error);
     }
   }

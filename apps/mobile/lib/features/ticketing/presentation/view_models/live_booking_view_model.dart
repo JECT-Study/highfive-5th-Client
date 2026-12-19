@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/error/app_exception.dart';
 import '../../data/repositories/booking_management_repository.dart';
 import '../../models/live_booking.dart';
 import '../providers/booking_management_providers.dart';
@@ -34,6 +35,7 @@ class LiveBookingRoster {
     required this.status,
     required this.keyword,
     this.band,
+    this.refreshing = false,
     this.phoneBookingId,
     this.phoneNumber,
     Object? resultKey,
@@ -43,6 +45,9 @@ class LiveBookingRoster {
   final LiveBookingStatus? status;
   final String keyword;
   final LiveBookingBand? band;
+
+  /// 같은 화면을 갱신할 때는 기존 행을 유지하되, 명령과 연락처 조회는 새 권한을 기다린다.
+  final bool refreshing;
   final int? phoneBookingId;
   final String? phoneNumber;
 
@@ -64,11 +69,12 @@ class LiveBookingRoster {
     );
   }
 
-  Iterable<LiveBookingBand> get bandOptions sync* {
+  Iterable<LiveBookingBand> bandOptions(List<LiveBandAmount> amounts) sync* {
     final names = <int, String>{
       for (final booking in list.bookings)
         ?booking.invitedBandId:
             booking.invitedBandName ?? '밴드 #${booking.invitedBandId}',
+      for (final amount in amounts) amount.bandId: amount.bandName,
     };
     final occurrences = <String, int>{};
     for (final name in names.values) {
@@ -94,6 +100,7 @@ class LiveBookingRoster {
     status: status,
     keyword: keyword,
     band: band,
+    refreshing: refreshing,
     phoneBookingId: id,
     phoneNumber: number,
     resultKey: resultKey,
@@ -142,18 +149,20 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
       }
     } catch (error, stack) {
       if (owner.mounted && generation == _listGeneration) {
+        _discardIfDenied(error);
         state = AsyncError(error, stack);
       }
     }
   }
 
-  void _showList(LiveBookingList list) {
+  void _showList(LiveBookingList list, {bool refreshing = false}) {
     state = AsyncData(
       LiveBookingRoster(
         list: list,
         status: _status,
         keyword: _keyword,
         band: _band,
+        refreshing: refreshing,
       ),
     );
   }
@@ -177,18 +186,41 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
     final current = state.asData?.value;
     if (current == null) return;
     ++_phoneGeneration;
-    _showList(current.list);
+    _showList(current.list, refreshing: current.refreshing);
+  }
+
+  LiveBookingRoster? get _ready {
+    final current = state.asData?.value;
+    return current == null || current.refreshing ? null : current;
+  }
+
+  // 서버가 접근을 거부했거나 대상이 사라졌다면 재조회 대기 중에도 과거 명단을 숨긴다.
+  void _discardIfDenied(Object? error) {
+    if (error case ApiException(statusCode: 401 || 403 || 404)) {
+      _keyword = '';
+      _band = null;
+      state = const AsyncLoading();
+    }
+  }
+
+  void _beginRefresh() {
+    final previous = state.asData?.value;
+    if (previous == null) {
+      state = const AsyncLoading();
+    } else if (!previous.refreshing) {
+      // 전체 전화번호·행 선택·펼침 상태는 새 조회를 시작할 때 폐기한다.
+      _showList(previous.list, refreshing: true);
+    }
   }
 
   Future<void> reload() {
     if (_writing) return Future.value();
-    // 재조회하는 동안 이전 권한과 전체 번호를 표시하지 않는다.
-    state = const AsyncLoading();
+    _beginRefresh();
     return _read(ref.read(bookingManagementRepositoryProvider));
   }
 
   Future<bool> confirm(Set<int> ids) {
-    final current = state.asData?.value;
+    final current = _ready;
     if (current == null || ids.isEmpty) return Future.value(false);
     final eligible = {
       for (final booking in current.visibleBookings)
@@ -217,7 +249,7 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
   }
 
   bool _allows(int bookingId, bool Function(LiveBooking) allows) =>
-      state.asData?.value.visibleBookings.any(
+      _ready?.visibleBookings.any(
         (booking) => booking.bookingId == bookingId && allows(booking),
       ) ??
       false;
@@ -225,7 +257,7 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
   Future<bool> _mutate(
     Future<void> Function(BookingManagementRepository) command,
   ) async {
-    if (_writing || state.asData?.value.list.canManagePayment != true) {
+    if (_writing || _ready?.list.canManagePayment != true) {
       return false;
     }
     final owner = ref;
@@ -234,11 +266,12 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
     _writing = true;
     ++_phoneGeneration;
     ++_listGeneration;
-    state = const AsyncLoading();
+    _beginRefresh();
     try {
       final result = await AsyncValue.guard(() => command(repository));
       if (!owner.mounted) return false;
       // 응답이 유실돼도 쓰기를 반복하지 않고 서버의 명단과 집계를 다시 확인한다.
+      _discardIfDenied(result.error);
       await _reloadAfterWrite(owner);
       if (!owner.mounted) return false;
       if (result case AsyncError(:final error, :final stackTrace)) {
@@ -258,7 +291,7 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
   }
 
   Future<bool> revealPhone(int bookingId) async {
-    final snapshot = state.asData?.value;
+    final snapshot = _ready;
     if (snapshot == null ||
         !snapshot.list.canViewPhone ||
         !snapshot.visibleBookings.any((item) => item.bookingId == bookingId)) {
@@ -273,8 +306,9 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
       if (!owner.mounted || generation != _phoneGeneration) return false;
       state = AsyncData(snapshot.withPhone(bookingId, number));
       return true;
-    } catch (_) {
+    } catch (error) {
       if (!owner.mounted || generation != _phoneGeneration) return false;
+      _discardIfDenied(error);
       await reload();
       if (!owner.mounted) return false;
       rethrow;

@@ -1,6 +1,7 @@
 import '../../models/band_failure.dart';
 import '../../models/band_profile.dart';
 import '../../models/band_profile_form.dart';
+import '../../models/band_rules.dart';
 import 'band_profile_repository.dart';
 
 /// 테스트·화면 확인용 메모리 저장소. 앱은 `RemoteBandProfileRepository`를 쓴다.
@@ -203,6 +204,20 @@ class FakeBandProfileRepository implements BandProfileRepository {
           profileImageUrl: profile.profileImageUrl,
         ),
   ];
+
+  @override
+  Future<BandInvite?> fetchInvite(int bandId) async {
+    final profile = _profiles[bandId];
+    final code = profile?.inviteCode;
+    if (profile == null ||
+        profile.bandId != bandId ||
+        !profile.isMyBand ||
+        code == null ||
+        !isCompleteInviteCode(code)) {
+      return null;
+    }
+    return (code: code, memberCount: profile.members.length);
+  }
 
   /// 팀원인 밴드만 [forms]의 값을 준다.
   @override

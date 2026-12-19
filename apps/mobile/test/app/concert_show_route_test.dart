@@ -552,9 +552,7 @@ void main() {
     });
   }
 
-  testWidgets('티켓에서 현장 입장을 열고 권한이 거절되면 스캔을 숨기며 돌아올 때 티켓을 다시 조회한다', (
-    tester,
-  ) async {
+  testWidgets('티켓 필터에는 더보기가 없고 입장 주소를 직접 열어도 권한이 거절되면 스캔을 숨긴다', (tester) async {
     final sample = FakeConcertRepository.sample;
     final id = sample.concertId;
     final http = ConcertHttpAdapter((request) {
@@ -610,15 +608,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final tools = find.byKey(const ValueKey('concertTicket_tools'));
-    await tester.ensureVisible(tools);
-    await tester.pumpAndSettle();
-    await tester.tap(tools);
-    await tester.pumpAndSettle();
-    final open = find.byKey(const ValueKey('concertTicket_openEntry'));
-    await Scrollable.ensureVisible(tester.element(open), alignment: 0.5);
-    await tester.pumpAndSettle();
-    await tester.tap(open.hitTestable());
+    final teamFilter = find.byKey(const ValueKey('live_booking_band_picker'));
+    expect(teamFilter, findsOneWidget);
+    expect(find.byKey(const ValueKey('concertTicket_tools')), findsNothing);
+    expect(find.byKey(const ValueKey('concertTicket_openEntry')), findsNothing);
+    expect(
+      http.requests.where((r) => r.path.endsWith('/entry/status')),
+      isEmpty,
+    );
+
+    unawaited(router.push<void>(AppRoutes.showEntryOf('$id')));
     await tester.pumpAndSettle();
     expect(find.byType(LiveConcertEntryView), findsOneWidget);
     expect(find.byType(LiveEntryScanner), findsNothing);
@@ -629,8 +628,9 @@ void main() {
     router.pop();
     await tester.pumpAndSettle();
     expect(find.byType(ConcertTicketTab), findsOneWidget);
+    expect(teamFilter, findsOneWidget);
     expect(
-      http.requests.where((r) => r.path.endsWith('/ticket-page')),
+      http.requests.where((r) => r.path.endsWith('/bookings')),
       hasLength(2),
     );
     expect(http.requests.every((r) => r.method == 'GET'), isTrue);

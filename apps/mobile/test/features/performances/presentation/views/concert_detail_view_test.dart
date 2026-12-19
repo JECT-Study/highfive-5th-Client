@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/error/app_exception.dart';
@@ -10,6 +11,7 @@ import 'package:highfive/features/performances/data/repositories/fake_concert_pa
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
 import 'package:highfive/features/performances/models/concert_detail.dart';
+import 'package:highfive/features/performances/models/concert_status.dart';
 import 'package:highfive/features/performances/models/concert_participant.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_detail_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_participants_providers.dart';
@@ -25,6 +27,7 @@ import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/empty_view.dart';
 import 'package:highfive/shared/widgets/loading_view.dart';
 import 'package:highfive/shared/widgets/show/show_header.dart';
+import 'package:highfive/shared/widgets/show/show_lineup_item.dart';
 import 'package:highfive/shared/widgets/show/show_team_avatar.dart';
 
 /// 응답 시점을 테스트가 정한다.
@@ -68,6 +71,7 @@ Future<void> _pump(
   VoidCallback? onBack,
   VoidCallback? onEdit,
   Widget Function(ConcertDetail concert)? ticketTabBuilder,
+  RefreshCallback? onRefreshOverview,
   Widget Function(ConcertDetail concert)? feedTabBuilder,
   VoidCallback? onWriteFeedPost,
   Future<void> Function()? onViewLineup,
@@ -98,6 +102,10 @@ Future<void> _pump(
           onBack: onBack ?? () {},
           onEdit: onEdit,
           ticketTabBuilder: ticketTabBuilder,
+          ticketOverviewBuilder: onRefreshOverview == null
+              ? null
+              : (_) => const SizedBox(),
+          onRefreshOverview: onRefreshOverview,
           feedTabBuilder: feedTabBuilder,
           onWriteFeedPost: onWriteFeedPost,
           onViewLineup: onViewLineup,
@@ -124,6 +132,54 @@ Finder _tab(ConcertPageTab tab) => find
     .at(tab.index);
 
 void main() {
+  testWidgets('정보 탭을 당기면 기존 화면을 유지하며 상세·참여자·판매 카드를 한 번만 갱신한다', (tester) async {
+    final sample = FakeConcertRepository.sample.copyWith(
+      status: ConcertStatus.selling,
+    );
+    final concerts = _ControlledConcertRepository()
+      ..respond = () async => sample;
+    final participants = _ControlledParticipantsRepository();
+    var overview = 0;
+    await _pump(
+      tester,
+      concerts: concerts,
+      participants: participants,
+      onRefreshOverview: () async {
+        overview++;
+      },
+    );
+    await tester.pumpAndSettle();
+    final header = tester.element(find.byType(ConcertPageHeader));
+    final detail = Completer<ConcertDetail>();
+    concerts.respond = () => detail.future;
+    final scroll = find.byType(CustomScrollView);
+    await tester.drag(scroll, const Offset(0, 570));
+    await tester.pump();
+    // 당김이 끝나 로딩 표시가 고정되는 애니메이션을 진행한다.
+    await tester.pump(kThemeAnimationDuration);
+    expect(concerts.calls, 2);
+    expect(participants.calls, 2);
+    expect(overview, 1);
+    expect(find.byType(LoadingView), findsNothing);
+    expect(tester.element(find.byType(ConcertPageHeader)), same(header));
+    detail.complete(sample.copyWith(title: '새로운 공연'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ConcertPageHeader>(find.byType(ConcertPageHeader))
+          .detail
+          .title,
+      '새로운 공연',
+    );
+    await tester.tap(_tab(ConcertPageTab.feed));
+    await tester.pumpAndSettle();
+    await tester.drag(scroll, const Offset(0, 570));
+    await tester.pumpAndSettle();
+    expect(concerts.calls, 2);
+    expect(participants.calls, 2);
+    expect(overview, 1);
+  });
+
   testWidgets('공연 헤더와 모든 탭은 같은 안전 영역을 쓰고 접기 전환에도 선택을 유지한다', (tester) async {
     tester.view
       ..devicePixelRatio = 1
@@ -237,6 +293,125 @@ void main() {
           .map((avatar) => avatar.name),
       FakeConcertParticipantsRepository.sample.map((team) => team.name),
     );
+  });
+
+  testWidgets('스크롤 중 보이지 않는 라인업을 매 프레임 다시 그리지 않는다', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(390, 720);
+    addTearDown(tester.view.reset);
+    final participants = _ControlledParticipantsRepository()
+      ..respond = () async => [
+        for (final team in FakeConcertParticipantsRepository.sample)
+          team.copyWith(setlistTotalCount: 2),
+      ];
+    await _pump(tester, participants: participants);
+    await tester.pumpAndSettle();
+    final scroll = find.byType(CustomScrollView);
+    final lineup = find.byType(ShowLineupItem).last;
+    final item = tester.renderObject(lineup);
+    final before = tester.getTopLeft(lineup).dy;
+    var paints = 0;
+    final previous = debugOnProfilePaint;
+    debugOnProfilePaint = (object) {
+      previous?.call(object);
+      if (identical(object, item)) paints++;
+    };
+    try {
+      await tester.drag(scroll, const Offset(0, -100));
+      await tester.pumpAndSettle();
+    } finally {
+      debugOnProfilePaint = previous;
+    }
+    final after = tester.getTopLeft(lineup).dy;
+    expect(after, lessThan(before));
+    expect(after, greaterThan(tester.getBottomLeft(scroll).dy));
+    expect(paints, 0);
+    expect(participants.calls, 1);
+  });
+
+  testWidgets('새로고침 중 기존 화면과 위치를 유지하고 참여 팀 변경만 반영한다', (tester) async {
+    final concerts = _ControlledConcertRepository();
+    final participants = _ControlledParticipantsRepository();
+    await _pump(tester, concerts: concerts, participants: participants);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -120));
+    await tester.pumpAndSettle();
+    final header = tester.widget<ConcertPageHeader>(
+      find.byType(ConcertPageHeader),
+    );
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    final offset = position.pixels;
+    expect(offset, greaterThan(0));
+    final detail = Completer<ConcertDetail>();
+    final roster = Completer<List<ConcertParticipant>>();
+    concerts.respond = () => detail.future;
+    participants.respond = () => roster.future;
+    final container = _container(tester);
+    container.invalidate(concertDetailProvider(12));
+    container.invalidate(concertParticipantsProvider(12));
+    await tester.pump();
+    await tester.pump();
+
+    void checkStable() {
+      expect(
+        tester.widget<ConcertPageHeader>(find.byType(ConcertPageHeader)),
+        same(header),
+      );
+      expect(find.byType(LoadingView), findsNothing);
+      expect(
+        tester.state<ScrollableState>(find.byType(Scrollable).first).position,
+        same(position),
+      );
+      expect(position.pixels, offset);
+    }
+
+    checkStable();
+    expect(find.byType(ShowTeamAvatar), findsWidgets);
+    final teams = FakeConcertParticipantsRepository.sample;
+    final changed = teams.last.copyWith(name: '새 팀');
+    roster.complete([teams.first, changed]);
+    await tester.pump();
+    await tester.pump();
+    checkStable();
+    expect(
+      tester
+          .widgetList<ShowTeamAvatar>(find.byType(ShowTeamAvatar))
+          .map((avatar) => avatar.name),
+      contains(changed.name),
+    );
+    detail.complete(FakeConcertRepository.sample.copyWith());
+    await tester.pump();
+    await tester.pump();
+    checkStable();
+    expect(concerts.calls, 2);
+    expect(participants.calls, 2);
+  });
+
+  testWidgets('상세 갱신은 변경된 정보를 표시하고 권한을 잃으면 이전 내용도 즉시 숨긴다', (tester) async {
+    final concerts = _ControlledConcertRepository();
+    await _pump(tester, concerts: concerts);
+    final container = _container(tester);
+    final latest = FakeConcertRepository.sample.copyWith(
+      title: '수정한 공연',
+      version: FakeConcertRepository.sample.version + 1,
+    );
+    concerts.respond = () async => latest;
+    container.invalidate(concertDetailProvider(12));
+    await tester.pump();
+    await tester.pump();
+    expect(
+      tester.widget<ConcertInfoTab>(find.byType(ConcertInfoTab)).detail,
+      latest,
+    );
+    concerts.respond = () async => latest.copyWith(myBandIds: []);
+    container.invalidate(concertDetailProvider(12));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(ConcertInfoTab), findsNothing);
+    expect(find.byType(ConcertPageHeader), findsNothing);
+    expect(find.byKey(ConcertDetailView.forbiddenKey), findsOneWidget);
   });
 
   testWidgets('공연 정보 탭에서 참여자가 라인업을 연다', (tester) async {

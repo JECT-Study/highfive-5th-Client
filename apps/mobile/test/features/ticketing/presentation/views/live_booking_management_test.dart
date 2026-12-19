@@ -7,6 +7,7 @@ import 'package:highfive/features/ticketing/data/repositories/booking_management
 import 'package:highfive/features/ticketing/models/live_booking.dart';
 import 'package:highfive/features/ticketing/presentation/providers/booking_management_providers.dart';
 import 'package:highfive/features/ticketing/presentation/views/live_booking_management.dart';
+import 'package:highfive/features/ticketing/presentation/view_models/live_booking_view_model.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
@@ -23,6 +24,8 @@ class _Repository implements BookingManagementRepository {
   String firstDepositor = '입금자1';
   int phoneReads = 0;
   Completer<String>? delayedPhone;
+  Completer<void>? pendingList;
+  Completer<void>? pendingWrite;
 
   @override
   Future<LiveBookingList> list(
@@ -31,6 +34,7 @@ class _Repository implements BookingManagementRepository {
     String keyword = '',
   }) async {
     reads.add((status: status, keyword: keyword));
+    if (pendingList case final request?) await request.future;
     if (fail) throw StateError('서버 오류');
     final rows = [
       for (final id in [1, 2, 3, 4])
@@ -100,8 +104,11 @@ class _Repository implements BookingManagementRepository {
   }
 
   @override
-  Future<void> confirm(int concertId, List<int> bookingIds) async =>
-      confirmed.add(bookingIds);
+  Future<void> confirm(int concertId, List<int> bookingIds) async {
+    confirmed.add(bookingIds);
+    if (pendingWrite case final request?) await request.future;
+  }
+
   @override
   Future<void> revertPayment(int concertId, int bookingId) async =>
       reverted.add(bookingId);
@@ -152,7 +159,6 @@ Future<_Repository> _mount(
   _Repository? source,
   GlobalKey<NavigatorState>? navigator,
   Widget? header,
-  Widget? trailing,
 }) async {
   final repository = source ?? _Repository();
   tester.view.devicePixelRatio = 1;
@@ -171,8 +177,7 @@ Future<_Repository> _mount(
           body: SingleChildScrollView(
             child: LiveBookingManagement(
               concertId: 8,
-              header: header,
-              trailing: trailing,
+              headerBuilder: header == null ? null : (_) => header,
             ),
           ),
         ),
@@ -184,6 +189,114 @@ Future<_Repository> _mount(
 }
 
 void main() {
+  testWidgets('새로고침 중 명단과 검색 커서·필터 위치를 유지하고 권한을 다시 적용한다', (tester) async {
+    final repository = await _mount(tester);
+    await _tap(tester, 'filter_paymentPending');
+    final input = find.byType(EditableText);
+    await tester.enterText(input, ' 관객 ');
+    await tester.pumpAndSettle();
+    final edit = tester.widget<EditableText>(input);
+    final query = edit.controller;
+    final focus = edit.focusNode;
+    query.selection = const TextSelection.collapsed(offset: 2);
+    final refresh = _control('refresh');
+    await tester.ensureVisible(refresh);
+    await tester.pumpAndSettle();
+    final before = tester.getRect(refresh);
+    final first = tester.getRect(_control('row_1'));
+    final row = tester.element(_control('row_1'));
+    final current = repository.pendingList = Completer();
+    await tester.tap(refresh);
+    await tester.pump();
+    expect(_control('row_1'), findsOneWidget);
+    expect(tester.getRect(_control('row_1')), first);
+    expect(tester.element(_control('row_1')), same(row));
+    expect(tester.getRect(refresh), before);
+    expect(tester.widget<AppButton>(refresh).loading, isTrue);
+    expect(tester.widget<EditableText>(input).controller, same(query));
+    expect(focus.hasFocus, isTrue);
+    await tester.tap(refresh);
+    await tester.pump();
+    expect(repository.reads, hasLength(2));
+    repository.canManage = false;
+    repository.canView = false;
+    current.complete();
+    await tester.pumpAndSettle();
+    expect(tester.getRect(refresh), before);
+    expect(tester.widget<EditableText>(input).focusNode, same(focus));
+    expect(tester.element(_control('row_1')), same(row));
+    expect(focus.hasFocus, isTrue);
+    expect(query.text, ' 관객 ');
+    expect(query.selection.baseOffset, 2);
+    expect(_control('row_3'), findsNothing);
+    expect(_control('more_1'), findsNothing);
+    expect(_control('confirmOne_1'), findsNothing);
+    expect(find.textContaining(repository.firstDepositor), findsNothing);
+  });
+
+  testWidgets('갱신 중 전체 번호와 선택을 지우고 실패하면 이전 명단을 다시 표시하지 않는다', (tester) async {
+    final repository = await _mount(tester);
+    await _tap(tester, 'select_1');
+    await _tap(tester, 'more_1');
+    await _tap(tester, 'phone_1');
+    expect(_control('number_1'), findsOneWidget);
+    final current = repository.pendingList = Completer();
+    final vm = ProviderScope.containerOf(tester.element(_control('row_1')))
+        .read(liveBookingProvider(8).notifier);
+    final pending = vm.reload();
+    await tester.pump();
+    expect(_control('number_1'), findsNothing);
+    expect(_control('confirm'), findsNothing);
+    expect(await vm.confirm({1}), isFalse);
+    expect(await vm.revealPhone(1), isFalse);
+    expect(repository.phoneReads, 1);
+    expect(repository.confirmed, isEmpty);
+    repository.fail = true;
+    current.complete();
+    await pending;
+    await tester.pumpAndSettle();
+    expect(_control('retry'), findsOneWidget);
+    expect(_control('row_1'), findsNothing);
+    expect(find.textContaining(repository.firstDepositor), findsNothing);
+  });
+
+  testWidgets('갱신 전에 연 확인 창에서 같은 신청 ID로 입금 처리를 실행하지 않는다', (tester) async {
+    final repository = await _mount(tester);
+    final element = tester.element(_control('row_1'));
+    final vm = ProviderScope.containerOf(element)
+        .read(liveBookingProvider(8).notifier);
+    await _tap(tester, 'confirmOne_1');
+    await vm.reload();
+    await tester.pumpAndSettle();
+    await _confirmDialog(tester);
+    expect(tester.element(_control('row_1')), same(element));
+    expect(repository.confirmed, isEmpty);
+  });
+
+  testWidgets('입금 반영 대기 중 행과 검색창이 사라지지 않고 중복 동작은 막는다', (tester) async {
+    final repository = await _mount(tester);
+    final pending = repository.pendingWrite = Completer();
+    final read = repository.pendingList = Completer();
+    final before = tester.element(_control('search'));
+    final vm = ProviderScope.containerOf(before)
+        .read(liveBookingProvider(8).notifier);
+    final response = vm.confirm({1});
+    await tester.pump();
+    expect(_control('row_1'), findsOneWidget);
+    expect(tester.element(_control('search')), same(before));
+    expect(await vm.confirm({1}), isFalse);
+    pending.complete();
+    await tester.pump();
+    expect(tester.element(_control('search')), same(before));
+    expect(await vm.confirm({1}), isFalse);
+    read.complete();
+    expect(await response, isTrue);
+    await tester.pumpAndSettle();
+    expect(repository.confirmed, hasLength(1));
+    expect(repository.reads, hasLength(2));
+    expect(tester.element(_control('search')), same(before));
+  });
+
   testWidgets('작은 화면에서 명단을 검색하면 키보드 위에 검색어와 실행 버튼을 유지한다', (tester) async {
     await _mount(tester, header: const SizedBox(height: 176));
     tester.view
@@ -450,7 +563,6 @@ void main() {
 
   testWidgets('계좌 변경용 시트가 떠도 헤더는 유지하고 명단과 선택 버튼은 감춘다', (tester) async {
     final opener = GlobalKey();
-    final tools = GlobalKey();
     await _mount(
       tester,
       header: Builder(
@@ -463,18 +575,17 @@ void main() {
           child: const Text('test'),
         ),
       ),
-      trailing: SizedBox.square(key: tools, dimension: 44),
     );
     final before = opener.currentContext;
-    final beforeTools = tools.currentContext;
     await _tap(tester, 'select_1');
     expect(_control('confirm'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(opener));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(opener));
     await tester.pumpAndSettle();
     expect(_control('row_1'), findsNothing);
     expect(_control('confirm'), findsNothing);
     expect(opener.currentContext, same(before));
-    expect(tools.currentContext, same(beforeTools));
     Navigator.of(tester.element(find.byType(BottomSheet))).pop();
     await tester.pumpAndSettle();
     expect(_control('row_1'), findsOneWidget);

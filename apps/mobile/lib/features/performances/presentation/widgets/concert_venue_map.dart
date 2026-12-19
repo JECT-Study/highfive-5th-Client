@@ -78,10 +78,10 @@ class _NativeMap extends StatefulWidget {
 }
 
 class _NativeMapState extends State<_NativeMap> {
-  // 앱 프로세스의 flavor는 고정이다. 두 지도 화면이 SDK 초기화를 공유한다.
-  static Future<void>? _sdkInitialization;
+  // 같은 앱 키로 열린 지도 화면은 SDK 초기화를 공유한다.
+  static ({String appKey, Future<void> ready})? _sdk;
   int _attempt = 0;
-  bool _initialized = false;
+  KakaoMap? _map;
   bool _ready = false;
   String? _error;
 
@@ -91,19 +91,40 @@ class _NativeMapState extends State<_NativeMap> {
     unawaited(_initializeSdk());
   }
 
+  @override
+  void didUpdateWidget(_NativeMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.nativeAppKey != oldWidget.nativeAppKey) _restart();
+  }
+
   Future<void> _initializeSdk() async {
     final attempt = ++_attempt;
-    final future = _sdkInitialization ??= KakaoMapSdk.instance.initialize(
-      widget.nativeAppKey,
-    );
+    final appKey = widget.nativeAppKey;
+    var sdk = _sdk;
+    if (sdk == null || sdk.appKey != appKey) {
+      sdk = (appKey: appKey, ready: KakaoMapSdk.instance.initialize(appKey));
+      _sdk = sdk;
+    }
     try {
-      await future;
+      await sdk.ready;
     } catch (_) {
-      if (identical(_sdkInitialization, future)) _sdkInitialization = null;
+      if (identical(_sdk?.ready, sdk.ready)) _sdk = null;
       _fail(attempt, '카카오맵을 시작하지 못했어요. 다시 시도해 주세요.');
       return;
     }
-    if (mounted && attempt == _attempt) setState(() => _initialized = true);
+    if (!mounted || attempt != _attempt) return;
+    // 부모가 새로고침되거나 핀이 준비돼도 같은 플랫폼 뷰의 생성 옵션을 다시 만들지 않는다.
+    setState(() {
+      _map = KakaoMap(
+        option: KakaoMapOption(position: widget.position),
+        onMapReady: (controller) => unawaited(_onMapReady(controller, attempt)),
+        onMapError: (error) => _fail(attempt, switch (error) {
+          KakaoAuthError(code: 401 || 403) =>
+            '지도 인증에 실패했어요. 카카오맵 사용 설정과 앱 등록 정보를 확인해 주세요.',
+          _ => '지도를 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.',
+        }),
+      );
+    });
   }
 
   Future<void> _onMapReady(KakaoMapController controller, int attempt) async {
@@ -140,13 +161,10 @@ class _NativeMapState extends State<_NativeMap> {
     if (mounted && attempt == _attempt) setState(() => _error = message);
   }
 
-  void _retry() {
-    if (_error == null) return;
-    setState(() {
-      _ready = false;
-      _initialized = false;
-      _error = null;
-    });
+  void _restart() {
+    _ready = false;
+    _map = null;
+    _error = null;
     unawaited(_initializeSdk());
   }
 
@@ -158,28 +176,18 @@ class _NativeMapState extends State<_NativeMap> {
           child: ErrorView(
             message: message,
             actionLabel: '다시 시도',
-            onAction: _retry,
+            onAction: () {
+              if (_error != null) setState(_restart);
+            },
           ),
         ),
       );
     }
-    if (!_initialized) return const LoadingView();
-    final attempt = _attempt;
+    final map = _map;
+    if (map == null) return const LoadingView();
     return Stack(
       fit: StackFit.expand,
-      children: [
-        KakaoMap(
-          option: KakaoMapOption(position: widget.position),
-          onMapReady: (controller) =>
-              unawaited(_onMapReady(controller, attempt)),
-          onMapError: (error) => _fail(attempt, switch (error) {
-            KakaoAuthError(code: 401 || 403) =>
-              '지도 인증에 실패했어요. 카카오맵 사용 설정과 앱 등록 정보를 확인해 주세요.',
-            _ => '지도를 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.',
-          }),
-        ),
-        if (!_ready) const LoadingView(),
-      ],
+      children: [map, if (!_ready) const LoadingView()],
     );
   }
 }

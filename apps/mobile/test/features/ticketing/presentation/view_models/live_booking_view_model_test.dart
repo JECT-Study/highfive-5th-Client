@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/core/error/app_exception.dart';
 import 'package:highfive/features/ticketing/data/repositories/booking_management_repository.dart';
 import 'package:highfive/features/ticketing/models/live_booking.dart';
 import 'package:highfive/features/ticketing/presentation/providers/booking_management_providers.dart';
@@ -48,6 +49,7 @@ class _Repository extends Fake implements BookingManagementRepository {
   final confirmations = <List<int>>[];
   final phoneReply = Completer<String>();
   final writeReply = Completer<void>();
+  final readStarted = Completer<void>();
   int reads = 0;
   int summaries = 0;
 
@@ -58,6 +60,7 @@ class _Repository extends Fake implements BookingManagementRepository {
     String keyword = '',
   }) {
     reads++;
+    if (reads == 2) readStarted.complete();
     return delayedList?.future ?? Future.value(current);
   }
 
@@ -120,12 +123,42 @@ void main() {
     expect(container.read(roster).requireValue.phoneNumber, '01000000000');
     repository.current = _list(manage: true, viewPhone: false);
     final refresh = model.reload();
-    expect(container.read(roster).asData, isNull);
+    final updating = container.read(roster).requireValue;
+    expect(updating.refreshing, isTrue);
+    expect(updating.phoneNumber, isNull);
+    expect(await model.revealPhone(2), isFalse);
     await refresh;
     expect(container.read(roster).requireValue.phoneNumber, isNull);
     expect(await model.revealPhone(2), isFalse);
     expect(repository.phoneCalled, [1]);
   });
+
+  for (final phone in [true, false]) {
+    test(
+      '${phone ? '전화번호 조회' : '입금 처리'} 권한 거절 후 재조회 대기 중에도 이전 명단을 비운다',
+      () async {
+        await start(phone: true);
+        model.search('관객1');
+        final pending = repository.delayedList = Completer();
+        final command = phone ? model.revealPhone(1) : model.confirm({1});
+        final fails = expectLater(command, throwsA(isA<ApiException>()));
+        const denied = ApiException(statusCode: 403, code: 'AUTH_005');
+        if (phone) {
+          repository.phoneReply.completeError(denied);
+        } else {
+          repository.writeReply.completeError(denied);
+        }
+        await repository.readStarted.future;
+        final waiting = container.read(roster);
+        pending.complete(_list(manage: false));
+        await fails;
+        expect(waiting.hasValue, isFalse);
+        final fresh = container.read(roster).requireValue;
+        expect(fresh.showPaymentDetails, isFalse);
+        expect(fresh.keyword, isEmpty);
+      },
+    );
+  }
 
   test('조회 중 전화번호를 닫으면 늦은 응답으로 다시 노출되지 않는다', () async {
     await start(phone: true);

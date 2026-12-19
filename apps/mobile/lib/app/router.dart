@@ -34,6 +34,7 @@ import '../features/dev_gallery/presentation/views/widget_gallery_view.dart';
 import '../features/entry/presentation/views/live_concert_entry_view.dart';
 import '../features/entry/presentation/widgets/ended_entry_summary.dart';
 import '../features/entry/presentation/views/entry_demo_view.dart';
+import '../features/home/presentation/view_models/home_recruiting_view_model.dart';
 import '../features/home/presentation/views/home_view.dart';
 import '../features/home/presentation/widgets/home_recruiting_section.dart';
 import '../features/lineup/presentation/providers/lineup_providers.dart';
@@ -86,6 +87,8 @@ import '../features/recruitments/presentation/widgets/recruit_post_created_sheet
 import '../features/ticketing/models/ticket_preview_concert.dart';
 import '../features/ticketing/presentation/providers/ticket_page_providers.dart';
 import '../features/ticketing/presentation/providers/ticket_settings_providers.dart';
+import '../features/ticketing/presentation/view_models/live_ticket_page_view_model.dart';
+import '../features/ticketing/presentation/view_models/live_ticket_sales_view_model.dart';
 import '../features/ticketing/presentation/views/concert_ticket_tab.dart';
 import '../features/ticketing/presentation/views/ticket_management_preview.dart';
 import '../shared/theme/app_colors.dart';
@@ -100,6 +103,7 @@ import 'dev_home_demo.dart';
 import 'dev_mock_concert_session.dart';
 import 'env.dart';
 import 'lineup_route_scope.dart';
+import 'live_home_band_section.dart';
 import 'live_home_operations_section.dart';
 import 'main_shell.dart';
 import 'providers.dart';
@@ -268,15 +272,6 @@ GoRoute concertShowRoute({
             endedEntrySummary: concert.status == ConcertStatus.ended
                 ? EndedEntrySummary(concertId: concert.concertId)
                 : null,
-            onOpenEntry:
-                hasRoutePath(
-                  GoRouter.of(context).configuration,
-                  AppRoutes.showEntry,
-                )
-                ? () async {
-                    await context.push<void>(AppRoutes.showEntryOf(showId));
-                  }
-                : null,
             key: ValueKey(concert.concertId),
             concertId: concert.concertId,
             concertTitle: concert.title,
@@ -398,6 +393,22 @@ GoRoute concertShowRoute({
         ticketTabBuilder: concertId == null || isMockConcert
             ? null
             : (concert) => ticketSection(concert, overview: false),
+        onRefreshOverview: concertId == null || isMockConcert
+            ? null
+            : () async {
+                final scope = ProviderScope.containerOf(context, listen: false);
+                final page = liveTicketPageProvider(concertId);
+                final sale = liveTicketSalesProvider(concertId);
+                if (!scope.exists(page) ||
+                    (scope.exists(sale) && scope.read(sale).isLoading)) {
+                  return;
+                }
+                if (scope.read(page).isLoading) {
+                  await scope.read(page.future);
+                } else {
+                  await scope.refresh(page.future);
+                }
+              },
         ticketOverviewBuilder: concertId == null || isMockConcert
             ? null
             : (concert) => ticketSection(concert, overview: true),
@@ -1491,32 +1502,37 @@ final routerProvider = Provider<GoRouter>(
                                   .value ??
                               0) >
                           0;
-                      HomeView home([Widget? operations]) => HomeView(
+                      HomeView home({
+                        Widget? demo,
+                        Widget? concerts,
+                        bool active = true,
+                        RefreshCallback? onRefresh,
+                      }) => HomeView(
                         hasUnreadNotifications: hasUnreadNotifications,
                         onCreateConcert: () => context.push(AppRoutes.showNew),
                         onFindRecruitments: () => context.go(AppRoutes.recruit),
                         onOpenNotifications: () =>
                             context.push(AppRoutes.notifications),
                         onOpenSettings: () => context.push(AppRoutes.settings),
-                        operations: operations,
-                        // 홈 탭은 다른 탭에 가도 남아 있어, 돌아올 때 섹션이 공고를 다시 읽도록 지금 경로를 넘긴다.
-                        recruiting: ValueListenableBuilder(
-                          valueListenable: GoRouter.of(context)
-                              .routeInformationProvider,
-                          builder: (context, route, _) => HomeRecruitingSection(
-                            isActive: route.uri.path == AppRoutes.home,
-                            onSeeAll: () => context.go(AppRoutes.recruit),
-                            // 상세에서 돌아오면 경로가 홈으로 바뀌어 섹션이 다시 읽는다(마감·삭제 반영).
-                            onOpenPost: (postId) => context.push(
-                              AppRoutes.recruitDetailOf('$postId'),
-                            ),
+                        operations: demo,
+                        concerts: concerts,
+                        onRefresh: onRefresh,
+                        band: demo == null
+                            ? LiveHomeBandSection(isActive: active)
+                            : null,
+                        recruiting: HomeRecruitingSection(
+                          isActive: active,
+                          hasConcerts: concerts != null || demo != null,
+                          onSeeAll: () => context.go(AppRoutes.recruit),
+                          onOpenPost: (postId) => context.push(
+                            AppRoutes.recruitDetailOf('$postId'),
                           ),
                         ),
                       );
                       if (env.usesConcertMock) {
                         return DevHomeDemo(
                           homeReselections: homeReselections,
-                          buildHome: home,
+                          buildHome: (demo) => home(demo: demo),
                         );
                       }
                       final router = GoRouter.of(context);
@@ -1533,19 +1549,46 @@ final routerProvider = Provider<GoRouter>(
                         }
                       }
 
-                      return home(
-                        ListenableBuilder(
-                          listenable: router.routerDelegate,
-                          builder: (_, _) => LiveHomeOperationsSection(
-                            isActive: isActive(),
-                            onOpenDetail: (id) => open(AppRoutes.showOf('$id')),
-                            onOpenTickets: (id) => open(
-                              AppRoutes.showOf('$id'),
-                              extra: ConcertPageTab.tickets.name,
-                            ),
-                            onOpenEntry: (id) =>
-                                open(AppRoutes.showEntryOf('$id')),
+                      return ListenableBuilder(
+                        listenable: router.routerDelegate,
+                        builder: (_, _) => LiveHomeOperationsSection(
+                          isActive: isActive(),
+                          onCreate: () => open(AppRoutes.showNew),
+                          applicationUriFor: (slug) =>
+                              AppRoutes.ticketApplicationUri(
+                                env.ticketWebHost,
+                                slug,
+                              ),
+                          homeBuilder: (concerts, refresh) => home(
+                            concerts: concerts,
+                            active: isActive(),
+                            onRefresh: () async {
+                              if (!isActive()) return;
+                              await Future.wait<Object?>([
+                                refresh(),
+                                if (homeRef.exists(myBandsProvider))
+                                  AsyncValue.guard(
+                                    () =>
+                                        homeRef.read(myBandsProvider).isLoading
+                                        ? homeRef.read(myBandsProvider.future)
+                                        : homeRef.refresh(
+                                            myBandsProvider.future,
+                                          ),
+                                  ),
+                                if (homeRef.exists(homeRecruitingProvider))
+                                  homeRef
+                                      .read(homeRecruitingProvider.notifier)
+                                      .refresh(),
+                              ]);
+                            },
                           ),
+                          onOpenDetail: (id) => open(AppRoutes.showOf('$id')),
+                          onOpenTickets: (id) => open(
+                            AppRoutes.showOf('$id'),
+                            extra: ConcertPageTab.tickets.name,
+                          ),
+                          onOpenEntry: (id) =>
+                              open(AppRoutes.showEntryOf('$id')),
                         ),
                       );
                     },
