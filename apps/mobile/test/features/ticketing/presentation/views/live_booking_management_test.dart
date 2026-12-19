@@ -151,6 +151,8 @@ Future<_Repository> _mount(
   WidgetTester tester, {
   _Repository? source,
   GlobalKey<NavigatorState>? navigator,
+  Widget? header,
+  Widget? trailing,
 }) async {
   final repository = source ?? _Repository();
   tester.view.devicePixelRatio = 1;
@@ -165,9 +167,13 @@ Future<_Repository> _mount(
       child: MaterialApp(
         theme: AppTheme.light,
         navigatorKey: navigator,
-        home: const Scaffold(
+        home: Scaffold(
           body: SingleChildScrollView(
-            child: LiveBookingManagement(concertId: 8),
+            child: LiveBookingManagement(
+              concertId: 8,
+              header: header,
+              trailing: trailing,
+            ),
           ),
         ),
       ),
@@ -178,6 +184,120 @@ Future<_Repository> _mount(
 }
 
 void main() {
+  testWidgets('작은 화면에서 명단을 검색하면 키보드 위에 검색어와 실행 버튼을 유지한다', (tester) async {
+    await _mount(tester, header: const SizedBox(height: 176));
+    tester.view
+      ..physicalSize = const Size(320, 568)
+      ..viewPadding = const FakeViewPadding(bottom: 34)
+      ..padding = const FakeViewPadding(bottom: 34);
+    addTearDown(tester.view.reset);
+    await tester.pumpAndSettle();
+    await tester.tap(_control('search'));
+    await tester.pump();
+    tester.view
+      ..viewInsets = const FakeViewPadding(bottom: 300)
+      ..padding = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
+    expect(_control('search').hitTestable(), findsOneWidget);
+    tester.testTextInput.enterText('입금자1');
+    await tester.pumpAndSettle();
+    expect(
+      tester.getBottomLeft(_control('search')).dy,
+      lessThanOrEqualTo(568 - 300),
+    );
+    expect(_control('search_submit').hitTestable(), findsOneWidget);
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isTrue,
+    );
+    await tester.tap(_control('search_submit'));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgets('다중 선택 버튼은 명단을 밀지 않고 하단 안전 영역 위에 고정된다', (tester) async {
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    addTearDown(tester.view.resetPadding);
+    await _mount(tester);
+    tester.view.physicalSize = const Size(375, 480);
+    await tester.pumpAndSettle();
+    final first = tester.getTopLeft(_control('row_1'));
+    await tester.tap(_control('select_all'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(_control('row_1')), first);
+    final before = tester.getRect(_control('confirm'));
+    expect(before.bottom, lessThanOrEqualTo(480 - 34));
+    expect(before.bottom, greaterThan(480 - 34 - 32));
+    await tester.drag(_control('row_1'), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(_control('confirm')), before);
+    expect(tester.getTopLeft(_control('row_1')).dy, lessThan(first.dy));
+    expect(
+      tester.getBottomLeft(_control('row_4')).dy,
+      lessThanOrEqualTo(before.top),
+    );
+    tester.view.viewInsets = const FakeViewPadding(bottom: 230);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(_control('confirm'), findsNothing);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    await _tap(tester, 'confirm');
+    expect(_control('confirm'), findsNothing);
+    await _closeDialog(tester);
+    expect(_control('confirm'), findsOneWidget);
+  });
+
+  testWidgets('일반 팀원은 입금자·전화번호·처리 버튼 없이 간단한 명단을 본다', (tester) async {
+    final repository = await _mount(
+      tester,
+      source: _Repository()
+        ..canManage = false
+        ..canView = false,
+    );
+    expect(find.text(repository.firstApplicant), findsOneWidget);
+    expect(
+      find.textContaining(repository.firstDepositor, findRichText: true),
+      findsNothing,
+    );
+    expect(find.text('1234'), findsNothing);
+    for (final id in [
+      'more_1',
+      'revert_3',
+      'cancel_4',
+      'select_all',
+      'confirmOne_1',
+    ]) {
+      expect(_control(id), findsNothing);
+    }
+    expect(repository.phoneReads, 0);
+    final field = find.descendant(
+      of: _control('search'),
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(field, repository.firstDepositor);
+    await tester.pumpAndSettle();
+    expect(_control('row_1'), findsNothing);
+    await tester.enterText(field, repository.firstApplicant);
+    await tester.pumpAndSettle();
+    expect(_control('row_1'), findsOneWidget);
+  });
+
+  testWidgets('비어 있는 필터 결과는 제목과 설명을 가운데에 표시하고 새로고침할 수 있다', (tester) async {
+    final repository = await _mount(tester);
+    await _tap(tester, 'filter_onsite');
+    final empty = _control('empty');
+    expect(empty, findsOneWidget);
+    expect(tester.getCenter(empty).dx, 160);
+    expect(
+      find.descendant(of: empty, matching: find.byType(Text)),
+      findsNWidgets(2),
+    );
+    await _tap(tester, 'refresh');
+    expect(repository.reads, hasLength(2));
+    expect(_control('empty'), findsOneWidget);
+  });
+
   testWidgets('검색이나 필터를 바꾸면 이전 입금 선택과 전체 연락처가 사라진다', (tester) async {
     final repository = await _mount(tester);
     await _tap(tester, 'select_1');
@@ -326,6 +446,40 @@ void main() {
     expect(repository.confirmed, isEmpty);
     expect(repository.reverted, isEmpty);
     expect(repository.canceled, isEmpty);
+  });
+
+  testWidgets('계좌 변경용 시트가 떠도 헤더는 유지하고 명단과 선택 버튼은 감춘다', (tester) async {
+    final opener = GlobalKey();
+    final tools = GlobalKey();
+    await _mount(
+      tester,
+      header: Builder(
+        key: opener,
+        builder: (context) => TextButton(
+          onPressed: () => showModalBottomSheet<void>(
+            context: context,
+            builder: (context) => const SizedBox(height: 200),
+          ),
+          child: const Text('test'),
+        ),
+      ),
+      trailing: SizedBox.square(key: tools, dimension: 44),
+    );
+    final before = opener.currentContext;
+    final beforeTools = tools.currentContext;
+    await _tap(tester, 'select_1');
+    expect(_control('confirm'), findsOneWidget);
+    await tester.tap(find.byKey(opener));
+    await tester.pumpAndSettle();
+    expect(_control('row_1'), findsNothing);
+    expect(_control('confirm'), findsNothing);
+    expect(opener.currentContext, same(before));
+    expect(tools.currentContext, same(beforeTools));
+    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+    await tester.pumpAndSettle();
+    expect(_control('row_1'), findsOneWidget);
+    expect(_control('confirm'), findsNothing);
+    expect(opener.currentContext, same(before));
   });
 
   testWidgets('다른 화면을 다녀오면 연락처와 선택을 폐기한다', (tester) async {

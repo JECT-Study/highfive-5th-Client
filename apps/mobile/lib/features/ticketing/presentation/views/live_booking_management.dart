@@ -9,7 +9,6 @@ import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/app_toast.dart';
-import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/live_booking.dart';
@@ -23,10 +22,10 @@ class LiveBookingManagement extends ConsumerStatefulWidget {
     super.key,
     required this.concertId,
     this.header,
-    this.closeAction,
+    this.trailing,
   });
   final Widget? header;
-  final Widget? closeAction;
+  final Widget? trailing;
 
   final int concertId;
 
@@ -88,17 +87,16 @@ class _LiveBookingManagementState extends ConsumerState<LiveBookingManagement>
 
   @override
   Widget build(BuildContext context) {
-    if (!_foreground ||
-        (ModalRoute.isCurrentOf(context) == false && !_confirming) ||
-        !TickerMode.valuesOf(context).enabled) {
-      return const SizedBox.shrink();
-    }
+    if (!_foreground) return const SizedBox.shrink();
     return _Management(
       key: ValueKey((widget.concertId, _visit)),
       concertId: widget.concertId,
       confirm: _confirm,
       header: widget.header,
-      closeAction: widget.closeAction,
+      trailing: widget.trailing,
+      active:
+          (ModalRoute.isCurrentOf(context) != false || _confirming) &&
+          TickerMode.valuesOf(context).enabled,
     );
   }
 }
@@ -109,19 +107,24 @@ class _Management extends ConsumerWidget {
     required this.concertId,
     required this.confirm,
     required this.header,
-    required this.closeAction,
+    required this.trailing,
+    required this.active,
   });
 
   final Widget? header;
-  final Widget? closeAction;
+  final Widget? trailing;
+  final bool active;
   final int concertId;
   final Future<bool> Function(Widget dialog) confirm;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // 계좌 주인 변경 시트를 연 동안에도 변경을 시작한 헤더의 상태는 유지한다.
+    // 연락처와 검색·선택 상태는 명단이 가려지는 즉시 폐기한다.
     final provider = liveBookingProvider(concertId);
-    final state = ref.watch(provider);
-    final vm = ref.read(provider.notifier);
+    final state = active ? ref.watch(provider) : null;
+    final roster = state?.asData?.value;
+    final vm = active ? ref.read(provider.notifier) : null;
 
     Future<void> run(Future<bool> Function() command, String failure) async {
       bool currentVisit() =>
@@ -132,7 +135,8 @@ class _Management extends ConsumerWidget {
               WidgetsBinding.instance.lifecycleState ==
                   AppLifecycleState.resumed) &&
           identical(vm, ref.read(provider.notifier));
-      if (!currentVisit() ||
+      if (state == null ||
+          !currentVisit() ||
           state.asData?.value.resultKey !=
               ref.read(provider).asData?.value.resultKey) {
         return;
@@ -148,52 +152,87 @@ class _Management extends ConsumerWidget {
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppSpacing.x3,
+      spacing: AppSpacing.x2_5,
       children: [
         Row(
           spacing: AppSpacing.x2,
           children: [
             Expanded(
-              child: Text('관객 명단', style: context.textStyles.title2SemiBold),
+              child: roster != null && vm != null
+                  ? _Filters(
+                      roster: roster,
+                      vm: vm,
+                      onRefresh: () {
+                        ref.invalidate(liveBookingSummaryProvider(concertId));
+                        vm.reload();
+                      },
+                    )
+                  : const SizedBox(height: AppSpacing.x8 + AppSpacing.x1_5),
             ),
-            // Figma 아이콘 세트에 새로고침 아이콘이 없어 글자 버튼으로 둔다.
-            AppButton(
-              key: const ValueKey('live_booking_refresh'),
-              label: '새로고침',
-              size: AppButtonSize.small,
-              variant: AppButtonVariant.weak,
-              onPressed: state.isLoading
-                  ? null
-                  : () {
-                      ref.invalidate(liveBookingSummaryProvider(concertId));
-                      vm.reload();
-                    },
-            ),
-            ?closeAction,
+            ?trailing,
           ],
         ),
-        // 명단의 첫 응답을 기다리는 동안에도 집계 구독을 유지한다.
-        if (state.asData == null && header != null) header!,
-        state.when(
-          skipLoadingOnRefresh: false,
-          skipLoadingOnReload: false,
-          loading: () => const LoadingView(),
-          error: (_, _) => ErrorView(
-            message: '관객 명단을 불러오지 못했어요. 공연 관리 권한을 확인해 주세요.',
-            actionLabel: '다시 시도',
-            actionKey: const ValueKey('live_booking_retry'),
-            onAction: vm.reload,
+        ?header,
+        if (state != null && vm != null)
+          state.when(
+            skipLoadingOnRefresh: false,
+            skipLoadingOnReload: false,
+            loading: () => const LoadingView(),
+            error: (_, _) => ErrorView(
+              message: '관객 명단을 불러오지 못했어요. 공연 관리 권한을 확인해 주세요.',
+              actionLabel: '다시 시도',
+              actionKey: const ValueKey('live_booking_retry'),
+              onAction: vm.reload,
+            ),
+            data: (data) => _Roster(
+              key: ObjectKey(data.list),
+              roster: data,
+              vm: vm,
+              run: run,
+              confirm: confirm,
+            ),
           ),
-          data: (roster) => _Roster(
-            key: ObjectKey(roster.list),
-            header: header,
-            roster: roster,
-            vm: vm,
-            run: run,
-            confirm: confirm,
-          ),
-        ),
       ],
+    );
+  }
+}
+
+class _Filters extends StatelessWidget {
+  const _Filters({
+    required this.roster,
+    required this.vm,
+    required this.onRefresh,
+  });
+  final LiveBookingRoster roster;
+  final LiveBookingViewModel vm;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final counts = roster.list.counts;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        spacing: AppSpacing.x2,
+        children: [
+          _BandFilter(roster: roster, onChanged: vm.filterBand),
+          for (final status in [...LiveBookingStatus.values, null])
+            AppChip(
+              key: ValueKey('live_booking_filter_${status?.name ?? 'all'}'),
+              label:
+                  '${status?.label ?? '전체'} ${status == null ? counts.values.fold(0, (a, b) => a + b) : counts[status] ?? 0}',
+              selected: status == roster.status,
+              onTap: () => vm.filter(status),
+            ),
+          AppButton(
+            key: const ValueKey('live_booking_refresh'),
+            label: '새로고침',
+            size: AppButtonSize.small,
+            variant: AppButtonVariant.weak,
+            onPressed: onRefresh,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -202,14 +241,12 @@ class _Roster extends StatefulWidget {
   const _Roster({
     super.key,
     required this.roster,
-    required this.header,
     required this.vm,
     required this.run,
     required this.confirm,
   });
 
   final LiveBookingRoster roster;
-  final Widget? header;
   final LiveBookingViewModel vm;
   final Future<void> Function(Future<bool> Function(), String) run;
   final Future<bool> Function(Widget dialog) confirm;
@@ -235,33 +272,13 @@ class _RosterState extends State<_Roster> {
   @override
   Widget build(BuildContext context) {
     final roster = widget.roster;
-    final counts = roster.list.counts;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppSpacing.x3,
       children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            spacing: AppSpacing.x2,
-            children: [
-              _BandFilter(roster: roster, onChanged: widget.vm.filterBand),
-              for (final status in [null, ...LiveBookingStatus.values])
-                AppChip(
-                  key: ValueKey('live_booking_filter_${status?.name ?? 'all'}'),
-                  label:
-                      '${status?.label ?? '전체'} ${status == null ? counts.values.fold(0, (a, b) => a + b) : counts[status] ?? 0}',
-                  selected: status == roster.status,
-                  onTap: () => widget.vm.filter(status),
-                ),
-            ],
-          ),
-        ),
-        ?widget.header,
         AppTextField(
           key: const ValueKey('live_booking_search'),
           controller: _query,
-          hintText: '입금자명·신청자명',
+          hintText: roster.showPaymentDetails ? '입금자명·신청자명' : '신청자명',
           textInputAction: TextInputAction.search,
           variant: AppTextFieldVariant.search,
           onSubmitted: _search,
@@ -269,26 +286,20 @@ class _RosterState extends State<_Roster> {
           prefix: IconButton(
             key: const ValueKey('live_booking_search_submit'),
             tooltip: '검색',
-            icon: const AppIcon(AppIcons.search),
+            style: IconButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size.square(AppSpacing.x6),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            icon: AppIcon(
+              AppIcons.search,
+              color: context.colors.labelAlternative,
+            ),
             onPressed: () => _search(_query.text),
           ),
         ),
         if (roster.visibleBookings.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.x8),
-            child: EmptyView.inline(
-              message: roster.keyword.isNotEmpty || roster.band != null
-                  ? '조건에 맞는 신청이 없어요.'
-                  : switch (roster.status) {
-                      LiveBookingStatus.paymentPending => '입금 대기 중인 신청이 없어요.',
-                      LiveBookingStatus.paid => '입금이 완료된 신청이 없어요.',
-                      LiveBookingStatus.onsite => '현장 신청이 없어요.',
-                      LiveBookingStatus.entered => '입장한 관객이 없어요.',
-                      LiveBookingStatus.canceled => '취소된 신청이 없어요.',
-                      null => '아직 신청한 관객이 없어요.',
-                    },
-            ),
-          )
+          _EmptyRoster(roster: roster)
         else
           LiveBookingRows(
             key: ValueKey(roster.resultKey),
@@ -298,6 +309,50 @@ class _RosterState extends State<_Roster> {
             confirm: widget.confirm,
           ),
       ],
+    );
+  }
+}
+
+class _EmptyRoster extends StatelessWidget {
+  const _EmptyRoster({required this.roster});
+  final LiveBookingRoster roster;
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = roster.keyword.isNotEmpty || roster.band != null;
+    final message = filtered
+        ? '조건에 맞는 신청이 없어요'
+        : switch (roster.status) {
+            LiveBookingStatus.paymentPending => '입금 대기 중인 신청이 없어요',
+            LiveBookingStatus.paid => '입금이 완료된 신청이 없어요',
+            LiveBookingStatus.onsite => '현장 신청이 없어요',
+            LiveBookingStatus.entered => '입장한 관객이 없어요',
+            LiveBookingStatus.canceled => '취소된 신청이 없어요',
+            null => '아직 신청한 관객이 없어요',
+          };
+    return Padding(
+      key: const ValueKey('live_booking_empty'),
+      padding: const EdgeInsets.only(
+        top: AppSpacing.x2_5 + AppSpacing.x5 * 4,
+        bottom: AppSpacing.x5 * 4,
+      ),
+      child: Column(
+        spacing: AppSpacing.x1_5,
+        children: [
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: context.textStyles.title2Bold,
+          ),
+          Text(
+            filtered ? '검색어나 팀, 신청 상태를 바꿔 보세요.' : '신청이 들어오면 여기에 보여요.',
+            textAlign: TextAlign.center,
+            style: context.textStyles.body1Regular.copyWith(
+              color: context.colors.labelAlternative,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -342,7 +397,7 @@ class _BandFilter extends StatelessWidget {
         child: AppFilterChip(
           key: const ValueKey('live_booking_band_picker'),
           label: active?.label ?? '전체 팀',
-          selected: active != null,
+          selected: true,
           onTap: () {
             if (controller.isOpen) {
               controller.close();

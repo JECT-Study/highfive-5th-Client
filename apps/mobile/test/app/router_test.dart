@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart' show MaterialPageRoute;
 import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:kakao_map_sdk/kakao_map_sdk.dart' show ChannelType;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -140,7 +142,12 @@ class _VenueSearch extends KakaoVenueSearchService {
         'status': 'OK',
         'items': [
           for (var index = 1; index <= 15; index++)
-            {'place_name': query, 'address_name': '서울 마포구 $index'},
+            {
+              'place_name': query,
+              'address_name': '서울 마포구 $index',
+              'x': '126.9201',
+              'y': '37.5484',
+            },
         ],
         'hasNext': false,
         'totalCount': 15,
@@ -1659,6 +1666,13 @@ void main() {
   });
 
   testWidgets('위치 확인을 취소하면 목록을 유지하고 최종 선택한 주소와 서버 지역 코드를 반영한다', (tester) async {
+    // 네이티브 SDK 없이 카카오 응답의 위치와 주소가 함께 저장되는지 확인한다.
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final sdk = ChannelType.sdk.channel;
+    messenger.setMockMethodCallHandler(sdk, (_) async {
+      throw PlatformException(code: 'unavailable');
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(sdk, null));
     final local = LocalConcertCreationRepository();
     await _start(
       tester,
@@ -1726,6 +1740,7 @@ void main() {
     final saved = local.concerts.values.single.draft.venue!;
     expect(saved.region, 'SEOUL');
     expect(saved.address, chosen.subtext);
+    expect(saved.coordinates, (latitude: 37.5484, longitude: 126.9201));
   });
 
   testWidgets('장소 없이 위치 확인 경로에 들어오면 검색 화면으로 돌아간다', (tester) async {

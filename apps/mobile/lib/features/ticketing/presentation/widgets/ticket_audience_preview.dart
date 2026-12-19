@@ -1,22 +1,17 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/sdk/link_opener.dart';
 import '../../../../shared/theme/app_colors.dart';
-import '../../../../shared/theme/app_component_tokens.dart';
 import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/utils/date_format.dart';
 import '../../../../shared/widgets/app_button.dart';
-import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_tag.dart';
-import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/live_ticket_page.dart';
 import '../../models/ticket_preview_concert.dart';
 import 'ticket_concert_poster.dart';
 import 'ticket_preview_setlists.dart';
-
 import 'ticket_price_format.dart';
 
 /// 티켓을 개설하기 전에 관객에게 공개할 값만 보여주는 공연 페이지.
@@ -27,20 +22,22 @@ class TicketAudiencePreview extends StatefulWidget {
     required this.concert,
     this.concertTitle,
     this.concertPlace,
+    required this.venueMap,
     this.concertStart,
     this.loadPreviewBands,
     this.initialBands,
-    this.linkOpener = const LinkOpener(),
   });
 
   final LiveTicketPageDraft draft;
   final TicketPreviewConcert concert;
   final String? concertTitle;
   final String? concertPlace;
+
+  /// 공연 기본 정보에서 확정한 좌표와 마커를 그대로 보여 준다.
+  final Widget venueMap;
   final DateTime? concertStart;
   final Future<List<TicketPreviewBand>> Function()? loadPreviewBands;
   final Future<List<TicketPreviewBand>>? initialBands;
-  final LinkOpener linkOpener;
 
   @override
   State<TicketAudiencePreview> createState() => _TicketAudiencePreviewState();
@@ -67,20 +64,6 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
   void _load({Future<List<TicketPreviewBand>>? initial}) {
     final loader = widget.loadPreviewBands;
     _bands = initial ?? (loader == null ? null : Future.sync(loader));
-  }
-
-  Future<void> _searchAddress(String address) async {
-    final uri = Uri(
-      scheme: 'https',
-      host: 'map.kakao.com',
-      pathSegments: ['link', 'search', address],
-    );
-    try {
-      if (await widget.linkOpener.openWeb(uri.toString())) return;
-    } on Exception {
-      // 지도 앱이나 브라우저를 실행할 수 없어도 등록 주소는 그대로 보여 준다.
-    }
-    if (mounted) showAppToast(context, '카카오맵을 열 수 없어요.');
   }
 
   @override
@@ -125,10 +108,16 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
                       spacing: AppSpacing.x1,
                       runSpacing: AppSpacing.x1,
                       children: [
-                        const _ReceptionTag(),
+                        AppTag(
+                          label: '접수 중',
+                          size: AppTagSize.medium,
+                          backgroundColor: colors.interactionInactive,
+                          foregroundColor: colors.accentText,
+                        ),
                         if (free)
                           AppTag(
                             label: '무료',
+                            size: AppTagSize.medium,
                             style: AppTagStyle.filled,
                             backgroundColor: colors.actionFill,
                           ),
@@ -136,9 +125,7 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
                     ),
                     Text(
                       widget.concertTitle ?? '공연',
-                      style: styles.headBold.copyWith(
-                        color: colors.labelNormal,
-                      ),
+                      style: styles.head.copyWith(color: colors.labelNormal),
                     ),
                     if (concert.genres.isNotEmpty)
                       Text(
@@ -149,6 +136,7 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
                       ),
                     _DetailRow(
                       label: '일시',
+                      compact: true,
                       value: time == null
                           ? '미정'
                           : (end == null ? time : '$time - $end'),
@@ -156,6 +144,7 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
                     if (bands != null && bands.isNotEmpty)
                       _DetailRow(
                         label: '출연',
+                        compact: true,
                         value: bands.map((band) => band.name).join(', '),
                       ),
                   ],
@@ -165,43 +154,36 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
                 _Section(title: '공연 소개', children: [Text(intro)]),
               _Section(
                 title: '장소',
+                spacing: AppSpacing.x2,
                 children: [
-                  if (location.isEmpty)
-                    const Text('미정')
-                  else
-                    Container(
-                      padding: const EdgeInsets.all(AppSpacing.x4),
-                      decoration: BoxDecoration(
+                  Text(
+                    location.isEmpty ? '미정' : location.join(' | '),
+                    style: styles.caption1Regular.copyWith(
+                      color: colors.labelNeutral,
+                    ),
+                  ),
+                  Semantics(
+                    key: const ValueKey('ticketPreview_venueMap'),
+                    label: '${place.isEmpty ? '공연장' : place} 위치 지도',
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      child: ColoredBox(
                         color: colors.fillStrong,
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: AppSpacing.x3,
-                        children: [
-                          AppIcon(
-                            AppIcons.location,
-                            size: AppSpacing.x5,
-                            color: colors.iconNormal,
-                          ),
-                          Expanded(child: Text(location.join('\n'))),
-                        ],
+                        child: SizedBox(
+                          // Figma 2216:136070 · MapPreview
+                          height: 110,
+                          child: widget.venueMap,
+                        ),
                       ),
                     ),
-                  if (address.isNotEmpty)
-                    AppButton(
-                      key: const ValueKey('ticketPreview_mapSearch'),
-                      label: '카카오맵에서 주소 검색',
-                      variant: AppButtonVariant.weak,
-                      size: AppButtonSize.small,
-                      onPressed: () => _searchAddress(address),
-                    ),
+                  ),
                 ],
               ),
               if (draft.notice case final notice? when notice.isNotEmpty)
                 _Section(title: '유의 사항', children: [Text(notice)]),
               _Section(
                 title: '티켓',
+                spacing: AppSpacing.x3,
                 children: [
                   _DetailRow(
                     label: '티켓 가격',
@@ -218,6 +200,7 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
               if (_bands != null)
                 _Section(
                   title: '출연 순서와 셋리스트',
+                  spacing: AppSpacing.x3,
                   children: [
                     if (!loaded)
                       const LoadingView()
@@ -243,6 +226,7 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
                 ),
               _Section(
                 title: '예매 안내',
+                spacing: AppSpacing.x2,
                 children: [
                   const Text('1. 예매하기에서 신청하고 비밀번호 4자리를 정해요.'),
                   if (free)
@@ -259,6 +243,7 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
               ),
               _Section(
                 title: free ? '취소 안내' : '취소와 환불',
+                spacing: AppSpacing.x3,
                 children: [
                   _DetailRow(
                     label: '취소 마감',
@@ -275,11 +260,12 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
               if (phone.isNotEmpty || link.isNotEmpty)
                 _Section(
                   title: '문의',
+                  spacing: AppSpacing.x3,
                   children: [
                     Container(
                       decoration: BoxDecoration(
                         color: colors.fillStrong,
-                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        borderRadius: BorderRadius.circular(AppRadius.lg),
                       ),
                       padding: const EdgeInsets.all(AppSpacing.x4),
                       child: Column(
@@ -289,6 +275,7 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
                           if (phone.isNotEmpty)
                             _DetailRow(
                               label: '전화',
+                              compact: true,
                               value: phone,
                               emphasized: true,
                             ),
@@ -300,6 +287,7 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
                                   ? '오픈채팅'
                                   : '문의 링크',
                               value: link,
+                              compact: true,
                               emphasized: true,
                             ),
                         ],
@@ -307,6 +295,10 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
                     ),
                   ],
                 ),
+              ColoredBox(
+                color: colors.lineNormal,
+                child: const SizedBox(height: AppSpacing.x2_5),
+              ),
             ],
           ),
         ),
@@ -322,10 +314,15 @@ String _dateTime(DateTime instant) {
 }
 
 class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.children});
+  const _Section({
+    required this.title,
+    required this.children,
+    this.spacing = AppSpacing.x2_5,
+  });
 
   final String title;
   final List<Widget> children;
+  final double spacing;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -339,13 +336,13 @@ class _Section extends StatelessWidget {
         padding: const EdgeInsets.all(AppSpacing.x5),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.x2_5,
+          spacing: spacing,
           children: [
             Semantics(
               header: true,
               child: Text(
                 title,
-                style: context.textStyles.title2SemiBold.copyWith(
+                style: context.textStyles.title2Bold.copyWith(
                   color: context.colors.labelNormal,
                 ),
               ),
@@ -363,11 +360,13 @@ class _DetailRow extends StatelessWidget {
     required this.label,
     required this.value,
     this.emphasized = false,
+    this.compact = false,
   });
 
   final String label;
   final String value;
   final bool emphasized;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -375,7 +374,7 @@ class _DetailRow extends StatelessWidget {
     spacing: AppSpacing.x4,
     children: [
       SizedBox(
-        width: AppSpacing.x8 * 2,
+        width: compact ? AppSpacing.x8 + AppSpacing.x6 : AppSpacing.x8 * 2,
         child: Text(
           label,
           style: context.textStyles.caption1Regular.copyWith(
@@ -388,35 +387,11 @@ class _DetailRow extends StatelessWidget {
           value,
           style:
               (emphasized
-                      ? context.textStyles.body1SemiBold
+                      ? context.textStyles.body1Bold
                       : context.textStyles.body1Regular)
                   .copyWith(color: context.colors.labelNormal),
         ),
       ),
     ],
-  );
-}
-
-class _ReceptionTag extends StatelessWidget {
-  const _ReceptionTag();
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: context.colors.interactionInactive,
-      borderRadius: BorderRadius.circular(AppTagTokens.squareRadius),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppTagTokens.squarePaddingX,
-        vertical: AppTagTokens.squarePaddingY,
-      ),
-      child: Text(
-        '접수 중',
-        style: context.textStyles.tag2.copyWith(
-          color: context.colors.accentText,
-        ),
-      ),
-    ),
   );
 }

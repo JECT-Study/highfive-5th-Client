@@ -49,13 +49,18 @@ class LiveBookingRoster {
   // 위젯 키나 진단 출력에 검색어를 넣지 않고 같은 조회 결과를 식별한다.
   final Object resultKey;
 
+  // 일반 팀원용 명단에는 숨긴 입금자명으로 검색 결과를 유추할 수 없게 한다.
+  bool get showPaymentDetails => list.canManagePayment || list.canViewPhone;
+
   Iterable<LiveBooking> get visibleBookings {
     final search = keyword.toLowerCase();
     return list.bookings.where(
       (booking) =>
           (status == null || booking.status == status) &&
           (band == null || booking.invitedBandId == band!.id) &&
-          booking.matchesName(search),
+          (showPaymentDetails
+              ? booking.matchesName(search)
+              : booking.name.toLowerCase().contains(search)),
     );
   }
 
@@ -109,7 +114,16 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
   @override
   AsyncValue<LiveBookingRoster> build() {
     final repository = ref.watch(bookingManagementRepositoryProvider);
-    _status = null;
+    // 이미 조회한 페이지에서 첫 필터만 정한다. 이후 명단 갱신은 사용자가 고른 필터를 유지한다.
+    final pageProvider = liveTicketPageProvider(concertId);
+    final page = ref.exists(pageProvider)
+        ? ref.read(pageProvider).asData?.value
+        : null;
+    _status = page == null
+        ? null
+        : page.price == null
+        ? LiveBookingStatus.paid
+        : LiveBookingStatus.paymentPending;
     _keyword = '';
     _band = null;
     _writing = false;

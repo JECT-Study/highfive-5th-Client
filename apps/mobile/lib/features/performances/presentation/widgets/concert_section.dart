@@ -13,6 +13,7 @@ class ConcertSection extends StatelessWidget {
     required this.child,
     this.trailing,
     this.summary,
+    this.compact = false,
   });
 
   final String title;
@@ -20,10 +21,18 @@ class ConcertSection extends StatelessWidget {
   final Widget? trailing;
   final String? summary;
 
+  /// 판매 카드 아래 공연 정보는 구분 띠와 본문 크기 제목을 사용한다 (Figma 2216:135684).
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(AppSpacing.x5),
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.x5,
+        compact ? AppSpacing.x3 : AppSpacing.x5,
+        AppSpacing.x5,
+        AppSpacing.x5,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.x4,
@@ -40,9 +49,11 @@ class ConcertSection extends StatelessWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: context.textStyles.title1Bold.copyWith(
-                        color: context.colors.labelNormal,
-                      ),
+                      style:
+                          (compact
+                                  ? context.textStyles.body1Bold
+                                  : context.textStyles.title1Bold)
+                              .copyWith(color: context.colors.labelNormal),
                     ),
                     if (summary case final summary?)
                       Text(

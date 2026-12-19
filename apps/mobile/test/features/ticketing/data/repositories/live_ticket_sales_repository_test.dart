@@ -13,11 +13,17 @@ void main() {
   late LiveTicketSalesRepository repository;
   late ConcertHttpAdapter adapter;
 
-  void respondWith(ResponseBody Function(RequestOptions request) respond) {
+  void respondWith(
+    ResponseBody Function(RequestOptions request) respond, {
+    Future<Map<String, String>> Function()? positionLabels,
+  }) {
     adapter = ConcertHttpAdapter(respond);
     final dio = Dio(BaseOptions(baseUrl: 'https://example.test'))
       ..httpClientAdapter = adapter;
-    repository = LiveTicketSalesRepository(LiveTicketSalesService(dio));
+    repository = LiveTicketSalesRepository(
+      LiveTicketSalesService(dio),
+      positionLabels: positionLabels,
+    );
     addTearDown(() => dio.close(force: true));
   }
 
@@ -106,6 +112,11 @@ void main() {
               {
                 'userId': 52,
                 'nickname': null,
+                'profileImageUrl': 'https://example.test/photo.jpg',
+                'role': 'LEADER',
+                'currentOwner': true,
+                'positionCodes': ['VOCAL', 'CUSTOM', 'UNKNOWN'],
+                'positionCustomName': '  바이올린  ',
                 'otherBandNames': ['앙코르'],
               },
             ],
@@ -113,6 +124,7 @@ void main() {
           {'bandId': 2, 'name': '앙코르', 'members': []},
         ],
       }),
+      positionLabels: () async => {'VOCAL': '보컬', 'CUSTOM': '직접입력'},
     );
 
     final result = await repository.candidates(84);
@@ -126,7 +138,40 @@ void main() {
     final member = result.bands.first.members.single;
     expect(member.id, 52);
     expect(member.nickname, isNull);
+    expect(member.profileImageUrl, 'https://example.test/photo.jpg');
+    expect(member.isLeader, isTrue);
+    expect(member.currentOwner, isTrue);
+    expect(member.positions, ['보컬', '바이올린']);
     expect(member.otherBandNames, ['앙코르']);
+  });
+
+  test('포지션 코드 조회가 실패해도 직접입력과 후보는 남긴다', () async {
+    respondWith(
+      (_) => concertResponse({
+        'bands': [
+          {
+            'bandId': 1,
+            'name': '공연 팀',
+            'members': [
+              {
+                'userId': 8,
+                'positionCodes': ['VOCAL', 'CUSTOM'],
+                'positionCustomName': '카혼',
+              },
+            ],
+          },
+        ],
+      }),
+      positionLabels: () async => throw const UnknownApiException('코드 오류'),
+    );
+    final candidate = (await repository.candidates(84))
+        .bands
+        .single
+        .members
+        .single;
+    expect(candidate.id, 8);
+    expect(candidate.positions, ['카혼']);
+    expect(candidate.isLeader, isFalse);
   });
 
   test('현재 주인이 없고 후보가 없으면 빈 목록을 허용한다', () async {

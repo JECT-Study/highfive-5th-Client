@@ -3,12 +3,14 @@ class TicketPreviewConcert {
   const TicketPreviewConcert({
     this.posterImageUrl,
     this.address,
+    this.coordinates,
     this.endTime,
     this.genres = const [],
   });
 
   final String? posterImageUrl;
   final String? address;
+  final ({double latitude, double longitude})? coordinates;
   final String? endTime;
   final List<String> genres;
 }

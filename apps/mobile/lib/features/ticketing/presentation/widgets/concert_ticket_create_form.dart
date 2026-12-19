@@ -8,15 +8,14 @@ import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
-import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_dropdown.dart';
-import '../../../../shared/widgets/app_form_section.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_time_sheet.dart';
 import '../../../../shared/widgets/show/concert_date_sheet.dart';
-import '../../../../shared/widgets/app_progress_bar.dart';
+import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/app_selection_controls.dart';
-import '../../../../shared/widgets/app_text_area.dart';
+import '../../../../shared/widgets/app_tag.dart';
+import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../models/live_ticket_page.dart';
 import '../../models/ticket_preview_concert.dart';
@@ -24,15 +23,10 @@ import 'contact_phone_input_formatter.dart';
 import 'ticket_audience_preview.dart';
 import 'ticket_concert_poster.dart';
 import 'ticket_preview_scaffold.dart';
+import 'ticket_price_format.dart';
+import 'ticket_price_input_formatter.dart';
 
-enum _TicketStep {
-  pricing('가격과 계좌'),
-  description('공연 소개 및 유의 사항'),
-  contact('문의 채널과 환불 규정');
-
-  const _TicketStep(this.title);
-  final String title;
-}
+enum _TicketStep { pricing, description, contact }
 
 /// 계좌와 연락처 초안은 현재 폼의 수명 동안만 보관한다.
 class ConcertTicketCreateForm extends StatefulWidget {
@@ -40,6 +34,9 @@ class ConcertTicketCreateForm extends StatefulWidget {
     super.key,
     required this.submitting,
     required this.onSubmit,
+    this.onCancel,
+    this.errorMessage,
+    required this.venueMap,
     this.concertStart,
     this.concertTitle,
     this.concertPlace,
@@ -49,6 +46,9 @@ class ConcertTicketCreateForm extends StatefulWidget {
   });
 
   final bool submitting;
+  final VoidCallback? onCancel;
+  final String? errorMessage;
+  final Widget venueMap;
   final FutureOr<void> Function(LiveTicketPageDraft) onSubmit;
   final String? concertTitle;
   final String? concertPlace;
@@ -66,7 +66,7 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
   static const _kst = Duration(hours: 9);
   final _form = GlobalKey<FormState>();
   final _controllers = <String, TextEditingController>{};
-  final _heading = GlobalKey();
+  final _error = GlobalKey();
   _TicketStep _step = _TicketStep.pricing;
   MaterialPageRoute<void>? _previewRoute;
   bool _sending = false;
@@ -80,6 +80,13 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
   void didUpdateWidget(ConcertTicketCreateForm oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.loadPreviewBands != widget.loadPreviewBands) _bands = null;
+    if (widget.errorMessage != null &&
+        oldWidget.errorMessage != widget.errorMessage) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final error = _error.currentContext;
+        if (error != null) Scrollable.ensureVisible(error);
+      });
+    }
   }
 
   Future<List<TicketPreviewBand>> _requestBands() =>
@@ -100,7 +107,12 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
     super.dispose();
   }
 
-  String _value(String field) => _controllers[field]?.text.trim() ?? '';
+  String _value(String field) {
+    final text = _controllers[field]?.text.trim() ?? '';
+    return field == 'price' && text.contains(RegExp(r'[0-9]'))
+        ? text.replaceAll(',', '')
+        : text;
+  }
 
   String? _optional(String field) =>
       _value(field).isEmpty ? null : _value(field);
@@ -168,11 +180,6 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
   void _showStep(_TicketStep step) {
     FocusScope.of(context).unfocus();
     setState(() => _step = step);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _step != step) return;
-      final heading = _heading.currentContext;
-      if (heading != null) Scrollable.ensureVisible(heading);
-    });
   }
 
   void _previous(_TicketStep from) {
@@ -217,6 +224,7 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
     final preview = TicketPreviewScaffold(
       body: TicketAudiencePreview(
         draft: draft,
+        venueMap: widget.venueMap,
         concert: widget.concert,
         concertTitle: widget.concertTitle,
         concertPlace: widget.concertPlace,
@@ -372,10 +380,13 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
             );
           },
         ),
-        Text(
-          '기본값은 공연 시작 시간이에요. 공연 시작 이후는 선택할 수 없어요. 신청 페이지를 만든 뒤에는 바꿀 수 없어요.',
-          style: context.textStyles.caption1Regular.copyWith(
-            color: context.colors.labelAlternative,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x2),
+          child: Text(
+            '기본값은 공연 시작 시간이에요. 공연 시작 이후나 지난 날짜는 고를 수 없어요. 신청 페이지를 만든 뒤에는 바꿀 수 없어요.',
+            style: context.textStyles.caption1Regular.copyWith(
+              color: context.colors.labelSupporting,
+            ),
           ),
         ),
         if (_deadline != null)
@@ -395,15 +406,14 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
 
   Widget _field(
     String id,
-    String label,
-    Widget Function(FormFieldState<String> field) input, {
-    bool required = false,
-    bool inline = false,
-  }) => FormField<String>(
+    Widget Function(FormFieldState<String> field) input,
+  ) => FormField<String>(
     key: ValueKey('ticketCreate_field_$id'),
     validator: (_) => _validate(id),
-    builder: (field) {
-      final children = [
+    builder: (field) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.x1,
+      children: [
         input(field),
         if (field.errorText case final message?)
           Semantics(
@@ -416,68 +426,92 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
               ),
             ),
           ),
-      ];
-      if (inline) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.x1,
-          children: children,
-        );
-      }
-      return AppFormSection(
-        title: label,
-        required: required,
-        children: children,
-      );
-    },
+      ],
+    ),
   );
+
+  TextEditingController _controller(String id) =>
+      _controllers.putIfAbsent(id, TextEditingController.new);
 
   Widget _input(
     String id,
     String label, {
-    bool required = false,
     String? hint,
     String? unit,
     TextInputType? keyboard,
     List<TextInputFormatter>? inputFormatters,
-    bool multiline = false,
-    bool inline = false,
+    bool enabled = true,
   }) => _field(
     id,
-    label,
-    (field) {
-      final controller = _controllers.putIfAbsent(
-        id,
-        TextEditingController.new,
-      );
-      final key = ValueKey('ticketCreate_$id');
-      return Semantics(
-        label: label,
-        child: multiline
-            ? AppTextArea(
-                key: key,
-                controller: controller,
-                enabled: !_busy,
-                maxLength: 2000,
-                onChanged: field.didChange,
-              )
-            : AppTextField(
-                key: key,
-                controller: controller,
-                enabled: !_busy,
-                invalid: field.hasError,
-                hintText: hint,
-                keyboardType: keyboard,
-                inputFormatters: inputFormatters,
-                textInputAction: TextInputAction.next,
-                suffix: unit == null ? null : Text(unit),
-                onChanged: field.didChange,
-              ),
-      );
-    },
-    required: required,
-    inline: inline,
+    (field) => Semantics(
+      label: label,
+      child: AppTextField(
+        key: ValueKey('ticketCreate_$id'),
+        controller: _controller(id),
+        enabled: enabled && !_busy,
+        invalid: field.hasError,
+        hintText: hint ?? label,
+        keyboardType: keyboard,
+        inputFormatters: inputFormatters,
+        textInputAction: TextInputAction.next,
+        suffix: unit == null ? null : Text(unit),
+        onChanged: field.didChange,
+      ),
+    ),
   );
+
+  Widget _description(String id, String label, String hint) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: AppSpacing.x2,
+    children: [
+      _label(label),
+      _field(id, (field) {
+        final colors = context.colors;
+        final border = OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderSide: BorderSide(
+            color: field.hasError
+                ? colors.statusDestructive
+                : colors.controlBorder,
+          ),
+        );
+        return Semantics(
+          label: label,
+          child: TextField(
+            key: ValueKey('ticketCreate_$id'),
+            controller: _controller(id),
+            enabled: !_busy,
+            maxLines: null,
+            maxLength: 2000,
+            onChanged: field.didChange,
+            onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+            style: context.textStyles.body1Regular.copyWith(
+              height: kTextHeightNone,
+            ),
+            cursorColor: colors.labelNormal,
+            decoration: InputDecoration(
+              isDense: true,
+              filled: true,
+              fillColor: colors.raisedSurface,
+              hintText: hint,
+              hintStyle: context.textStyles.body1Regular.copyWith(
+                height: kTextHeightNone,
+                color: colors.labelAlternative,
+              ),
+              counterText: '',
+              contentPadding: const EdgeInsets.all(AppSpacing.x3_5),
+              border: border,
+              enabledBorder: border,
+              focusedBorder: border,
+            ),
+          ),
+        );
+      }),
+    ],
+  );
+
+  Widget _label(String label) =>
+      Text(label, style: context.textStyles.body1SemiBold);
 
   List<Widget> _concertInfo() {
     final concert = widget.concert;
@@ -490,15 +524,12 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
     final end = concert.endTime;
     Widget info(String name, String value) => Row(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: AppSpacing.x2,
+      spacing: AppSpacing.x3,
       children: [
-        SizedBox(
-          width: 36,
-          child: Text(
-            name,
-            style: styles.caption1Regular.copyWith(
-              color: colors.labelAlternative,
-            ),
+        Text(
+          name,
+          style: styles.caption1Regular.copyWith(
+            color: colors.labelAlternative,
           ),
         ),
         Expanded(
@@ -553,223 +584,341 @@ class _ConcertTicketCreateFormState extends State<ConcertTicketCreateForm> {
         ),
     ];
     return [
-      if (details.isNotEmpty)
-        AppFormSection(
-          title: '공연 기본 정보',
-          children: [
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.x3_5),
-              decoration: BoxDecoration(
-                color: colors.fillStrong,
-                borderRadius: BorderRadius.circular(AppRadius.xl),
-              ),
-              child: Row(
-                spacing: AppSpacing.x3,
-                children: [
-                  SizedBox(
-                    width: 62,
-                    height: 86,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                      child: TicketConcertPoster(
-                        url: concert.posterImageUrl,
-                        compact: true,
-                      ),
-                    ),
+      if (details.isNotEmpty) ...[
+        Text('공연 기본 정보', style: styles.body1Bold),
+        const SizedBox(height: AppSpacing.x3),
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.x3_5),
+          decoration: BoxDecoration(
+            color: colors.fillStrong,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpacing.x3_5,
+            children: [
+              SizedBox(
+                width: 60,
+                height: 86,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  child: TicketConcertPoster(
+                    url: concert.posterImageUrl,
+                    compact: true,
                   ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: AppSpacing.x1,
-                      children: details,
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: AppSpacing.x1,
+                  children: details,
+                ),
+              ),
+            ],
+          ),
         ),
+      ],
     ];
   }
 
-  List<Widget> _pricingFields(bool enabled) => [
-    Column(
-      spacing: AppSpacing.x2,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          spacing: AppSpacing.x2,
-          children: [
-            Expanded(
-              child: Text(
-                '티켓 가격 (1장)',
-                style: context.textStyles.title2SemiBold,
+  List<Widget> _pricingFields(bool enabled) {
+    final colors = context.colors;
+    final styles = context.textStyles;
+    return [
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ..._concertInfo(),
+          Row(
+            children: [
+              Expanded(child: _label('티켓 가격 (1장)')),
+              Semantics(
+                toggled: _free,
+                child: AppIconButton(
+                  key: const ValueKey('ticketCreate_free'),
+                  tooltip: '무료 공연',
+                  icon: AppTag(
+                    label: '무료',
+                    size: AppTagSize.medium,
+                    backgroundColor: _free ? colors.selectionBackground : null,
+                    foregroundColor: _free ? colors.selectionForeground : null,
+                  ),
+                  onPressed: enabled
+                      ? () {
+                          FocusScope.of(context).unfocus();
+                          setState(() {
+                            _free = !_free;
+                            if (_free) _controller('price').clear();
+                          });
+                        }
+                      : null,
+                ),
               ),
-            ),
-            AppChip(
-              key: const ValueKey('ticketCreate_free'),
-              label: '무료',
-              selected: _free,
-              onTap: enabled
-                  ? () => setState(() {
-                      _free = !_free;
-                      if (_free) _controllers['price']?.clear();
-                    })
-                  : null,
-            ),
-          ],
-        ),
-        if (!_free)
+            ],
+          ),
           _input(
             'price',
             '티켓 한 장 가격',
-            inline: true,
+            enabled: !_free,
             hint: '비워 두면 무료 공연이 돼요',
             unit: '원',
             keyboard: TextInputType.number,
-          )
-        else
-          Text(
-            '관객 페이지에 무료로 표시되고 입금 안내 없이 바로 신청돼요.',
-            style: context.textStyles.caption1Regular.copyWith(
-              color: context.colors.accentText,
+            inputFormatters: const [TicketPriceInputFormatter()],
+          ),
+        ],
+      ),
+      if (_free)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x2),
+          child: Text(
+            '가격을 비워 두면 관객 페이지에 “무료”로 표시되고,\n입금 안내 없이 바로 신청돼요.',
+            style: styles.caption1Regular.copyWith(color: colors.accentText),
+          ),
+        ),
+      _label('입금 계좌'),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: AppSpacing.x3,
+        children: [
+          Expanded(child: _input('bankName', '입금 은행', hint: '은행')),
+          Expanded(
+            child: _input(
+              'accountNumber',
+              '계좌번호',
+              keyboard: TextInputType.phone,
             ),
           ),
-      ],
-    ),
-    AppFormSection(
-      title: '입금 계좌',
-      required: true,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: AppSpacing.x3,
-          children: [
-            Expanded(
-              child: _input('bankName', '입금 은행', inline: true, hint: '은행'),
-            ),
-            Expanded(
-              child: _input(
-                'accountNumber',
-                '계좌번호',
-                inline: true,
-                hint: '계좌번호',
-                keyboard: TextInputType.phone,
+        ],
+      ),
+      _input('accountHolder', '예금주'),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        spacing: AppSpacing.x2,
+        children: [
+          Flexible(child: _label('판매 수량 한도')),
+          Flexible(
+            child: ValueListenableBuilder(
+              valueListenable: _controller('salesLimit'),
+              builder: (_, value, _) => ExcludeSemantics(
+                child: Text(
+                  _positiveInt(value.text)
+                      ? formatTicketAmount(int.parse(value.text))
+                      : '',
+                  style: styles.title2Bold,
+                ),
               ),
             ),
-          ],
-        ),
-        _input('accountHolder', '예금주', inline: true, hint: '예금주'),
-      ],
-    ),
+          ),
+        ],
+      ),
+      _input(
+        'salesLimit',
+        '판매 수량 한도',
+        unit: '장',
+        keyboard: TextInputType.number,
+      ),
+      _label('취소 마감 일시'),
+      _field('cancelDeadline', _deadlineFields),
+    ];
+  }
+
+  List<Widget> _contactFields() => [
+    Text('문의 채널', style: context.textStyles.body1Bold),
+    _label('전화번호'),
     _input(
-      'salesLimit',
-      '판매 수량 한도',
-      required: true,
-      unit: '장',
+      'contactPhone',
+      '전화번호',
+      hint: '010-0000-0000',
       keyboard: TextInputType.number,
+      inputFormatters: const [ContactPhoneInputFormatter()],
     ),
-    _field('cancelDeadline', '취소 마감 일시', _deadlineFields),
+    _label('링크'),
+    _input(
+      'contactLink',
+      '링크',
+      hint: '관객이 문의할 수 있는 링크를 첨부해 주세요.',
+      keyboard: TextInputType.url,
+    ),
+    Text(
+      '전화번호 또는 오픈채팅, SNS 링크를 하나 이상 입력해 주세요.',
+      style: context.textStyles.caption1Regular.copyWith(
+        color: context.colors.labelAlternative,
+      ),
+    ),
   ];
 
-  List<Widget> _contactFields(bool enabled) => [
-    AppFormSection(
-      title: '문의 채널',
-      required: true,
-      children: [
-        const Text('전화번호 또는 링크를 하나 이상 입력해 주세요.'),
-        _input(
-          'contactPhone',
-          '전화번호',
-          hint: '숫자만 입력해 주세요.',
-          keyboard: TextInputType.number,
-          inputFormatters: const [ContactPhoneInputFormatter()],
-        ),
-        _input(
-          'contactLink',
-          '링크',
-          hint: '관객이 문의할 수 있는 링크를 첨부해 주세요.',
-          keyboard: TextInputType.url,
-        ),
-      ],
-    ),
-    _field(
+  Widget _policyField() {
+    const cancellation = '관객은 설정한 취소 마감 전까지 입장하지 않은 예매를 취소할 수 있어요.';
+    final colors = context.colors;
+    final title = context.textStyles.caption1SemiBold.copyWith(
+      color: colors.labelSupporting,
+    );
+    final text = context.textStyles.caption1Regular.copyWith(
+      color: colors.labelSupporting,
+    );
+    return _field(
       'policy',
-      '환불 규정과 티켓 안내',
       (field) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('관객은 설정한 취소 마감 시각까지 티켓을 취소할 수 있어요. 입금 계좌와 문의처도 확인해 주세요.'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: AppSpacing.x1,
+              children: [
+                Text('환불 규정', style: title),
+                Text(
+                  _free || _value('price').isEmpty
+                      ? cancellation
+                      : '$cancellation 입금 후 환불이 필요하면 주최 측에서 직접 처리해 주세요.',
+                  style: text,
+                ),
+                Text('티켓 관련', style: title),
+                Text(
+                  '신청 페이지를 만들면 바로 판매가 시작돼요. 가격, 입금 계좌, 판매 수량 한도와 취소 마감은 이후에 수정할 수 없어요.'
+                  ' 신청은 공연 시작 시각에 자동으로 마감되며, 판매 관리에서 미리 마감할 수 있어요.',
+                  style: text,
+                ),
+              ],
+            ),
+          ),
           Row(
             children: [
               AppCheckbox(
                 key: const ValueKey('ticketCreate_policy'),
                 checked: _policy,
                 semanticLabel: '환불 규정과 티켓 안내 확인',
-                onChanged: enabled
-                    ? (value) {
+                onChanged: _busy
+                    ? null
+                    : (value) {
                         setState(() => _policy = value);
                         field.didChange(value.toString());
-                      }
-                    : null,
+                      },
               ),
-              const Flexible(child: Text('환불 규정과 티켓 안내를 확인했어요')),
+              Flexible(
+                child: Text(
+                  '환불 규정과 티켓 안내를 확인했어요',
+                  style: context.textStyles.body1Medium,
+                ),
+              ),
             ],
           ),
         ],
       ),
-      required: true,
+    );
+  }
+
+  void _back(_TicketStep step) {
+    if (_busy || _step != step) return;
+    if (step != _TicketStep.pricing) {
+      _previous(step);
+    } else if (widget.onCancel case final cancel?) {
+      cancel();
+    } else {
+      Navigator.of(context).maybePop();
+    }
+  }
+
+  Widget _fields(_TicketStep step) => LayoutBuilder(
+    builder: (context, constraints) => SingleChildScrollView(
+      key: ValueKey(step),
+      primary: false,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: constraints.maxHeight),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          spacing: AppSpacing.x5,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: step == _TicketStep.description
+                  ? AppSpacing.x4
+                  : AppSpacing.x3,
+              children: switch (step) {
+                _TicketStep.pricing => _pricingFields(!_busy),
+                _TicketStep.description => [
+                  Text('공연 소개 및 유의 사항', style: context.textStyles.body1Bold),
+                  _description('intro', '공연 소개', '공연을 소개해 주세요.'),
+                  _description('notice', '유의 사항', '관객이 알아야 할 내용을 입력해 주세요.'),
+                ],
+                _TicketStep.contact => _contactFields(),
+              },
+            ),
+            if (step == _TicketStep.contact) _policyField(),
+            if (widget.errorMessage case final error?)
+              Semantics(
+                key: _error,
+                liveRegion: true,
+                child: AppNotice(
+                  key: const ValueKey('concertTicket_createError'),
+                  message: error,
+                  type: AppNoticeType.warning,
+                ),
+              ),
+          ],
+        ),
+      ),
     ),
-  ];
+  );
 
   @override
   Widget build(BuildContext context) {
     final step = _step;
-    final enabled = !_busy;
     return Form(
       key: _form,
-      canPop: step == _TicketStep.pricing && enabled,
+      canPop: step == _TicketStep.pricing && !_busy,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _previous(step);
       },
       autovalidateMode: AutovalidateMode.onUserInteractionIfError,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.x5,
-        children: [
-          Semantics(
-            key: _heading,
-            header: true,
-            child: AppStepProgress(
-              current: step.index + 1,
-              total: _TicketStep.values.length,
-              title: step.title,
-              trailingLabel: '${step.index + 1} / 3',
-              compact: true,
-            ),
-          ),
-          if (step == _TicketStep.pricing) ..._concertInfo(),
-          ...switch (step) {
-            _TicketStep.pricing => _pricingFields(enabled),
-            _TicketStep.description => [
-              _input('intro', '공연 소개', multiline: true),
-              _input('notice', '관객 유의 사항', multiline: true),
+      child: LayoutBuilder(
+        builder: (context, constraints) => SizedBox(
+          height: constraints.hasBoundedHeight
+              ? constraints.maxHeight
+              : MediaQuery.sizeOf(context).height,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppTopBar(
+                title: '티켓 신청',
+                leading: AppIconButton(
+                  key: const ValueKey('ticketCreate_previous'),
+                  tooltip: step == _TicketStep.pricing ? '작성 취소' : '이전 단계로',
+                  icon: const AppIcon(AppIcons.chevronLeft),
+                  onPressed: _busy ? null : () => _back(step),
+                ),
+              ),
+              Expanded(
+                child: SafeArea(
+                  top: false,
+                  bottom: false,
+                  child: _fields(step),
+                ),
+              ),
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.x5,
+                    AppSpacing.x5,
+                    AppSpacing.x5,
+                    AppSpacing.x6,
+                  ),
+                  child: AppButton(
+                    key: const ValueKey('ticketCreate_next'),
+                    label: '다음',
+                    onPressed: _busy ? null : () => _next(step),
+                  ),
+                ),
+              ),
             ],
-            _TicketStep.contact => _contactFields(enabled),
-          },
-          if (step != _TicketStep.pricing)
-            AppButton(
-              key: const ValueKey('ticketCreate_previous'),
-              label: '이전',
-              variant: AppButtonVariant.weak,
-              onPressed: enabled ? () => _previous(step) : null,
-            ),
-          AppButton(
-            key: const ValueKey('ticketCreate_next'),
-            label: step == _TicketStep.contact ? '관객용 티켓 미리보기' : '다음',
-            onPressed: enabled ? () => _next(step) : null,
           ),
-        ],
+        ),
       ),
     );
   }

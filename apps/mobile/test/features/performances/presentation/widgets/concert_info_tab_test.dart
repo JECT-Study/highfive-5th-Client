@@ -15,6 +15,7 @@ import 'package:highfive/features/performances/presentation/widgets/concert_part
 import 'package:highfive/features/performances/presentation/widgets/concert_section.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_venue_map.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/theme/app_typography.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/show/show_header.dart';
 import 'package:highfive/shared/widgets/show/show_progress_card.dart';
@@ -26,6 +27,7 @@ Future<void> _pump(
   VoidCallback? onStartRecruitPost,
   VoidCallback? onManageRecruitPost,
   VoidCallback? onViewRecruitPost,
+  Widget? ticketOverview,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -50,6 +52,7 @@ Future<void> _pump(
           body: SingleChildScrollView(
             child: ConcertInfoTab(
               detail: detail,
+              ticketOverview: ticketOverview,
               nativeAppKey: 'test',
               onStartRecruitPost: onStartRecruitPost,
               onManageRecruitPost: onManageRecruitPost,
@@ -68,6 +71,30 @@ List<ShowHeaderInfoRow> _rows(WidgetTester tester) => tester
     .toList();
 
 void main() {
+  testWidgets('판매 카드가 있을 때만 정보 구역을 나누고 작은 제목을 쓴다', (tester) async {
+    final detail = FakeConcertRepository.sample.copyWith(
+      status: ConcertStatus.selling,
+      recruitment: null,
+    );
+    const overview = SizedBox(height: 180, key: ValueKey('ticketOverview'));
+    final divider = find.byKey(const ValueKey('concertInfo_ticketDivider'));
+    final title = find
+        .descendant(
+          of: find.byType(ConcertSection).first,
+          matching: find.byType(Text),
+        )
+        .first;
+    await _pump(tester, detail, ticketOverview: overview);
+    expect(
+      tester.getTopLeft(divider).dy,
+      tester.getBottomLeft(find.byWidget(overview)).dy,
+    );
+    expect(tester.widget<Text>(title).style?.fontSize, AppFontSize.body1);
+    await _pump(tester, detail);
+    expect(divider, findsNothing);
+    expect(tester.widget<Text>(title).style?.fontSize, AppFontSize.title1);
+  });
+
   testWidgets('종료된 공연에는 모집·수정 대신 실제 참여 팀 수와 읽기 전용 기록을 보인다', (tester) async {
     final sample = FakeConcertRepository.sample;
     await _pump(

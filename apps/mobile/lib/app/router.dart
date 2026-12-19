@@ -49,6 +49,7 @@ import '../features/notifications/presentation/views/notification_permission_pro
 import '../features/notifications/presentation/views/notification_settings_section.dart';
 import '../features/performances/data/repositories/dev_mock_concert_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
+import '../features/performances/models/concert_access.dart';
 import '../features/performances/models/concert_edit_form.dart';
 import '../features/performances/models/concert_genre_label.dart';
 import '../features/performances/models/concert_detail.dart';
@@ -73,6 +74,7 @@ import '../features/performances/presentation/views/concert_venue_map_preview.da
 import '../features/performances/presentation/views/concert_venue_confirmation_view.dart';
 import '../features/performances/presentation/views/concert_venue_search_view.dart';
 import '../features/performances/presentation/views/my_concerts_section.dart';
+import '../features/performances/presentation/widgets/concert_venue_map.dart';
 import '../features/recruitments/presentation/providers/recruit_post_providers.dart';
 import '../features/recruitments/presentation/views/recruit_post_create_view.dart';
 import '../features/recruitments/presentation/views/recruit_post_edit_view.dart';
@@ -278,7 +280,24 @@ GoRoute concertShowRoute({
             concertId: concert.concertId,
             concertTitle: concert.title,
             concertPlace: concert.place,
+            onEditConcert: canEdit && ConcertAccess(concert).canEdit
+                ? () => context.push<void>(AppRoutes.showEditOf(showId))
+                : null,
+            venueMap: switch ((nativeAppKey, concert.coordinates)) {
+              (final key?, final coordinates?) when key.trim().isNotEmpty =>
+                ConcertVenueMap(
+                  nativeAppKey: key,
+                  venue: ConcertVenue(
+                    name: concert.place ?? '',
+                    address: concert.address ?? '',
+                    latitude: coordinates.latitude,
+                    longitude: coordinates.longitude,
+                  ),
+                ),
+              _ => null,
+            },
             concert: TicketPreviewConcert(
+              coordinates: concert.coordinates,
               posterImageUrl: concert.posterImageUrl,
               genres: concert.genreLabels,
               address: concert.address,
