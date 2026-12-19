@@ -32,7 +32,11 @@ class _BandInquiryCancelled implements Exception {
 ///
 /// 안 읽은 수는 서버 목록에서 읽는다. 읽음 PATCH가 확인되면 목록을 다시 조회한다.
 class RemoteChatRepository
-    implements ChatRepository, BandInquiryRepository, ConcertChatLookup {
+    implements
+        ChatRepository,
+        BandInquiryRepository,
+        ConcertChatLookup,
+        ChatActivityRefresh {
   RemoteChatRepository({
     required this._service,
     required this._myBands,
@@ -327,9 +331,22 @@ class RemoteChatRepository
       rethrow;
     }
     _ensureActive();
-    if (open != null && _isOpen(open) && !open.accessLost) {
-      open.merge([message]);
-      _emit(open);
+    if (message.chatRoomId != serverId ||
+        message.messageId <= 0 ||
+        message.type != 'TEXT' ||
+        (message.content?.trim().isEmpty ?? true)) {
+      throw const FormatException('보낸 메시지를 확인할 수 없습니다.');
+    }
+    final current = _rooms[roomId];
+    if (current != null && !current.accessLost) {
+      if (identical(current, open)) {
+        current.merge([message]);
+        _emit(current);
+      } else if (!current.messages.containsKey(message.messageId)) {
+        // 전송 중 다시 연 방은 저장 직전의 빈 목록을 받았을 수 있다.
+        // 옛 화면의 응답을 넘기지 않고 새 구독의 권한으로 저장 결과만 다시 읽는다.
+        _refill(current);
+      }
     }
     _refreshInbox();
   }
@@ -847,6 +864,18 @@ class RemoteChatRepository
     if (room.messages.containsKey(message.messageId)) return;
     _mergeLatest(room, [message]);
     _emit(room);
+  }
+
+  @override
+  void refreshOpenChats({int? roomId}) {
+    if (_disposed) return;
+    _refreshInbox();
+    // 방 생성 알림을 먼저 열면 첫 전송이 소켓 구독보다 빨리 끝날 수 있다.
+    // 푸시 본문을 메시지로 사용하지 않고, 비어 있는 방의 내역만 재확인한다.
+    for (final room in _rooms.values) {
+      if (roomId != null && room.serverId != roomId) continue;
+      if (room.messages.isEmpty && room.error == null) _refill(room);
+    }
   }
 
   void _refreshInbox() {

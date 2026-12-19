@@ -295,6 +295,27 @@ void main() {
       );
     });
 
+    test('방을 열지 않아도 구독 중인 메시지함에는 첫 문장이 반영된다', () async {
+      const first = '함께 공연할까요?';
+      api
+        ..reply(_inbox, _inboxJson([_summaryJson(3)]))
+        ..reply(
+          _inbox,
+          _inboxJson([
+            _summaryJson(3, lastMessage: {'type': 'TEXT', 'content': first}),
+          ]),
+        );
+      final inbox = StreamIterator(repository.inbox());
+      addTearDown(inbox.cancel);
+      expect((await next(inbox)).single.lastMessage, isNull);
+      repository.refreshOpenChats(roomId: 3);
+      expect((await next(inbox)).single.lastMessage, first);
+      expect(api.requestsTo(_messages), isEmpty);
+      await inbox.cancel();
+      repository.refreshOpenChats(roomId: 3);
+      expect(api.requestsTo(_inbox), hasLength(2));
+    });
+
     test('방에서 나오면 메시지함을 다시 조회한다', () async {
       api
         ..reply(_inbox, _inboxJson([_summaryJson(3)]))
@@ -1131,6 +1152,47 @@ void main() {
         ..reply(_detail, chatDetailJson())
         ..reply(_messages, chatPageJson([]));
     });
+
+    test('첫 전송이 끝나기 전에 같은 문의방에 다시 들어오면 새 구독에서 저장된 메시지를 조회한다', () async {
+      api.reply(_inquiry, {'chatRoomId': 3, 'created': true}, status: 201);
+      final id = await repository.createInquiry(
+        recruitPostId: '11',
+        bandId: '2',
+      );
+      final (old, _) = await enter();
+      final requested = Completer<void>();
+      final response = api.hold(_send, requested: requested);
+      final sending = repository.send(id, '첫 문의');
+      await requested.future.timeout(chatTestTimeout);
+      await old.cancel();
+      final (current, empty) = await enter();
+      expect(empty.messages, isEmpty);
+
+      final message = chatMessageJson(10, content: '첫 문의');
+      api.reply(_messages, {
+        ...chatPageJson([]),
+        'messages': [message],
+      });
+      response.complete(message);
+      await sending;
+      expect((await next(current)).messages.single.text, message['content']);
+      expect(api.requestsTo(_send), hasLength(1));
+      expect((await connect(current)).messages.single.id, '10');
+    });
+
+    for (final (reason, response) in [
+      ('다른 방', chatMessageJson(12, roomId: 4)),
+      ('빈 본문', chatMessageJson(12, content: ' ')),
+      ('잘못된 번호', chatMessageJson(0)),
+      ('시스템 알림', chatMessageJson(12, systemType: 'ACCEPTED')),
+    ]) {
+      test('전송 응답에 $reason 오류가 있으면 성공 처리하거나 말풍선으로 표시하지 않는다', () async {
+        api.reply(_send, response);
+        final (events, _) = await enter();
+        await expectLater(repository.send('3', '문의'), throwsFormatException);
+        expect((await connect(events)).messages, isEmpty);
+      });
+    }
 
     test('빈 메시지와 1000자 초과는 요청 없이 막는다', () async {
       await expectLater(

@@ -61,6 +61,17 @@ final chatRemoteRepositoryProvider = Provider<ChatRepository?>((ref) {
   return repository;
 });
 
+/// 푸시 위젯의 하위 scope가 아닌 앱 세션에서 열린 저장소를 확인한다.
+/// 채팅을 열기 전에는 알림만으로 저장소를 만들지 않는다.
+final refreshOpenChatsProvider = Provider<void Function({int? roomId})>((ref) {
+  return ({int? roomId}) {
+    if (!ref.exists(chatRemoteRepositoryProvider)) return;
+    if (ref.read(chatRemoteRepositoryProvider) case ChatActivityRefresh chat) {
+      chat.refreshOpenChats(roomId: roomId);
+    }
+  };
+});
+
 final chatFakeStoreProvider = Provider<FakeChatStore?>((ref) {
   if (!_chatFakeSelected(ref) || !_chatSessionOpen(ref)) return null;
   final store = FakeChatStore(

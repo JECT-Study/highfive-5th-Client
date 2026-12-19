@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
+import 'app_spacing.dart';
 import 'app_typography.dart';
 
 /// 앱 색 토큰과 Material 기본 위젯이 같은 테마를 따르도록 묶는다.
@@ -52,6 +53,15 @@ abstract final class AppTheme {
     return ThemeData(
       colorScheme: scheme,
       scaffoldBackgroundColor: colors.backgroundNormal,
+      // AppNotice 기본 여백. 입력창이 고정된 화면은 아래 여백만 더한다.
+      snackBarTheme: const SnackBarThemeData(
+        insetPadding: EdgeInsets.fromLTRB(
+          AppSpacing.x5,
+          0,
+          AppSpacing.x5,
+          AppSpacing.x4,
+        ),
+      ),
       iconTheme: iconTheme,
       primaryIconTheme: iconTheme,
       fontFamily: AppFontFamily.pretendard,

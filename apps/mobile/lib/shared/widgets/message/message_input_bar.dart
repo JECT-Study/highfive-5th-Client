@@ -5,14 +5,15 @@ import '../../theme/app_component_tokens.dart';
 import '../../theme/app_radius.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
+import '../app_button.dart';
 import '../app_icon.dart';
 import '../app_top_bar.dart';
 
 /// Figma `MessageInput` (메시지). 채팅방 아래 둥근 메시지 입력창과 보내기 버튼.
 ///
 /// Figma 입력전·입력후는 [controller]에 글자가 있는지로 저절로 바뀐다.
-/// 보내기는 공백이 아닌 글자가 있을 때만 눌린다. 보내는 중에는 [onSend]를 null로 넘겨 두 번 보내지 않게 하고,
-/// 보낸 뒤 입력창 비우기는 쓰는 쪽이 한다.
+/// 버튼과 키보드는 공백이 아닌 글자가 있을 때 같은 [onSend]를 부른다.
+/// [sending]이면 두 경로를 모두 막고, 전송 성공 후 입력창 비우기는 쓰는 쪽이 한다.
 /// 공통 `AppTextField`는 모서리가 10으로 고정이라, Figma의 양끝 둥근 입력창을 입력창 토큰으로 직접 그린다.
 class MessageInputBar extends StatelessWidget {
   const MessageInputBar({
@@ -22,6 +23,7 @@ class MessageInputBar extends StatelessWidget {
     required this.sendLabel,
     required this.onSend,
     this.enabled = true,
+    this.sending = false,
     this.disabledIndicator,
     this.concert = false,
     this.invalid = false,
@@ -36,6 +38,9 @@ class MessageInputBar extends StatelessWidget {
 
   /// false면 글자를 넣을 수 없다 (예: 팀 대표가 아닌 팀원).
   final bool enabled;
+
+  /// 전송 결과를 기다리는 동안 입력과 재전송을 막고 버튼 자리에 진행 상태를 보여 준다.
+  final bool sending;
   final bool concert;
 
   /// 보낸 글이 거절됐다 (예: 사용할 수 없는 단어). 테두리를 빨갛게 한다. 글을 고치면 쓰는 쪽이 끈다.
@@ -47,6 +52,7 @@ class MessageInputBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final editable = enabled && !sending;
     final textStyle = context.textStyles.body1Regular;
     return Container(
       height: AppInputTokens.height,
@@ -66,7 +72,11 @@ class MessageInputBar extends StatelessWidget {
           Expanded(
             child: TextField(
               controller: controller,
-              enabled: enabled,
+              enabled: editable,
+              textInputAction: TextInputAction.send,
+              onSubmitted: (text) {
+                if (editable && text.trim().isNotEmpty) onSend?.call();
+              },
               style: textStyle.copyWith(color: colors.labelNormal),
               cursorColor: colors.labelNormal,
               decoration: InputDecoration.collapsed(
@@ -77,6 +87,17 @@ class MessageInputBar extends StatelessWidget {
           ),
           if (!enabled && disabledIndicator != null)
             disabledIndicator!
+          else if (sending)
+            Semantics(
+              label: '메시지 전송 중',
+              liveRegion: true,
+              child: SizedBox.square(
+                dimension: AppTopBarTokens.iconButtonSize,
+                child: Center(
+                  child: AppButtonLoadingDots(color: colors.iconNormal),
+                ),
+              ),
+            )
           else
             SizedBox(
               width: concert ? AppTopBarTokens.iconButtonSize : null,
@@ -86,7 +107,7 @@ class MessageInputBar extends StatelessWidget {
                 builder: (context, value, _) => AppIconButton(
                   icon: AppIcon(AppIcons.sendFill, color: colors.iconNormal),
                   tooltip: sendLabel,
-                  onPressed: enabled && value.text.trim().isNotEmpty
+                  onPressed: editable && value.text.trim().isNotEmpty
                       ? onSend
                       : null,
                 ),
