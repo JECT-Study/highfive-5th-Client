@@ -7,11 +7,7 @@ import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/show/show_meta_text.dart';
 import '../../models/band_profile.dart';
-import '../providers/band_providers.dart';
-
-/// 공유 시트에 넘기는 글. 밴드 만들기 팝업(JECT-184)과 같은 문구다.
-String bandInviteShareText(BandProfile profile) =>
-    "highfive에서 '${profile.name}' 밴드에 합류해 주세요! 방 코드 ${profile.inviteCode}";
+import 'band_invite_share.dart';
 
 /// 합류 코드를 시스템 공유 시트로 보낸다. 코드가 없으면(다른 팀) 아무것도 하지 않는다.
 /// [context]는 누른 버튼의 것이다. iPad에서 시트가 그 버튼에 붙는다.
@@ -19,16 +15,8 @@ Future<void> shareBandInviteCode(
   BuildContext context,
   WidgetRef ref,
   BandProfile profile,
-) async {
-  if (profile.inviteCode == null) return;
-  final box = context.findRenderObject() as RenderBox?;
-  await ref
-      .read(shareSheetProvider)
-      .shareText(
-        bandInviteShareText(profile),
-        origin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
-      );
-}
+) =>
+    shareBandInvite(context, ref, name: profile.name, code: profile.inviteCode);
 
 /// Figma `Profile`(2216:137737)과 내 밴드의 버튼 줄 `Row`(2292:34218).
 ///

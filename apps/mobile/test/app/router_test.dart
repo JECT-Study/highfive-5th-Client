@@ -50,6 +50,7 @@ import 'package:highfive/features/bands/data/repositories/fake_band_profile_repo
 import 'package:highfive/features/bands/data/repositories/band_join_repository.dart';
 import 'package:highfive/features/bands/data/services/band_service.dart';
 import 'package:highfive/features/bands/models/band_draft.dart';
+import 'package:highfive/features/bands/models/band_failure.dart';
 import 'package:highfive/features/bands/models/band_options.dart';
 import 'package:highfive/features/bands/models/created_band.dart';
 import 'package:highfive/features/bands/models/band_preview.dart';
@@ -58,6 +59,7 @@ import 'package:highfive/features/bands/presentation/providers/band_profile_prov
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
 import 'package:highfive/features/bands/presentation/views/band_basics_view.dart';
 import 'package:highfive/features/bands/presentation/views/band_details_view.dart';
+import 'package:highfive/features/bands/presentation/views/band_invite_view.dart';
 import 'package:highfive/features/bands/presentation/views/band_photo_view.dart';
 import 'package:highfive/features/bands/presentation/views/band_profile_view.dart';
 import 'package:highfive/features/bands/presentation/views/band_start_view.dart';
@@ -220,6 +222,20 @@ class _FakeAccountRepository implements AccountRepository {
   Future<void> withdraw() async => withdrawCalls++;
 }
 
+class _FailNextStepOnce extends SecureStore {
+  _FailNextStepOnce() : super(const FlutterSecureStorage());
+
+  int writes = 0;
+
+  @override
+  Future<void> write(String key, String value) async {
+    if (key == SecureStore.nextStepKey && ++writes == 1) {
+      throw StateError('fixture');
+    }
+    await super.write(key, value);
+  }
+}
+
 class _FailingTokenWrite extends SecureStore {
   _FailingTokenWrite() : super(const FlutterSecureStorage());
 
@@ -250,6 +266,7 @@ class _HeldDeletionRepository extends FakeConcertManagementRepository {
 /// 서버 대신 바로 로그인 응답을 돌려준다.
 /// 서버 대신 어떤 코드든 합류시킨다.
 class _FakeBandJoinRepository implements BandJoinRepository {
+  int joins = 0;
   @override
   Future<BandPreview> preview(String inviteCode) async => (
     id: 1,
@@ -262,7 +279,16 @@ class _FakeBandJoinRepository implements BandJoinRepository {
   );
 
   @override
-  Future<JoinedBand> join(String inviteCode) async => (id: 1, name: '소음공장');
+  Future<JoinedBand> join(String inviteCode) async {
+    joins++;
+    return (id: 1, name: '소음공장');
+  }
+}
+
+class _AlreadyJoined extends _FakeBandJoinRepository {
+  @override
+  Future<BandPreview> preview(String inviteCode) async =>
+      throw const BandFailure(BandFailureReason.alreadyMember);
 }
 
 class _FakeAuthService extends AuthService {
@@ -375,6 +401,7 @@ Future<void> _start(
   ConcertRepository? concerts,
   Completer<void>? deletion,
   BandRepository? bands,
+  BandJoinRepository? invite,
   SecureStore? store,
   AccountRepository? account,
   ProfileRepository? profile,
@@ -480,7 +507,9 @@ Future<void> _start(
         recruitFavoriteRepositoryProvider.overrideWithValue(
           FakeRecruitFavoriteRepository(),
         ),
-        bandJoinRepositoryProvider.overrideWithValue(_FakeBandJoinRepository()),
+        bandJoinRepositoryProvider.overrideWithValue(
+          invite ?? _FakeBandJoinRepository(),
+        ),
         if (profile != null)
           profileRepositoryProvider.overrideWithValue(profile),
       ],
@@ -641,6 +670,168 @@ void main() {
     });
   });
 
+  Future<void> completeFirstProfile(WidgetTester tester) async {
+    expect(find.byType(ProfileInfoView), findsOneWidget);
+    await tester.enterText(find.byKey(ProfileInfoView.nicknameFieldKey), '새벽');
+    await tester.pump(ProfileViewModel.nicknameValidationDelay);
+    await tester.tap(find.byKey(ProfileInfoView.checkButtonKey));
+    await tester.tap(find.text('록'));
+    await tester.ensureVisible(find.text('보컬'));
+    await tester.tap(find.text('보컬'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(ProfileInfoView.nextButtonKey));
+    await tester.tap(find.byKey(ProfileInfoView.nextButtonKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ProfilePhotoView.submitButtonKey));
+    await tester.pumpAndSettle();
+  }
+
+  group('밴드 초대 링크', () {
+    Future<void> open(WidgetTester tester, String link) async {
+      await tester.binding.handlePushRoute(link);
+      await tester.pumpAndSettle();
+    }
+
+    ProviderContainer scope(WidgetTester tester) =>
+        ProviderScope.containerOf(tester.element(find.byType(HighfiveApp)));
+
+    testWidgets('앱을 열면서 받은 초대를 복원하고 취소하면 밴드 시작으로 돌아간다', (tester) async {
+      tester.platformDispatcher.defaultRouteNameTestValue =
+          'https://dev-ticket.highfive-app.link/invite/4z4f';
+      addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
+      await _start(tester, {
+        SecureStore.accessTokenKey: 'a',
+        SecureStore.nextStepKey: NextStep.bandStart.name,
+      });
+      expect(
+        tester.widget<BandInviteView>(find.byType(BandInviteView)).code,
+        '4Z4F',
+      );
+      await tester.tap(find.byKey(BandInviteView.cancelButtonKey));
+      await tester.pumpAndSettle();
+      expect(find.byType(BandStartView), findsOneWidget);
+    });
+
+    testWidgets('서버가 가입을 확인하면 과거 밴드 시작 상태를 갱신하고 홈으로 돌아간다', (tester) async {
+      final repository = _AlreadyJoined();
+      await _start(tester, {
+        SecureStore.accessTokenKey: 'a',
+        SecureStore.nextStepKey: NextStep.bandStart.name,
+      }, invite: repository);
+      await open(tester, 'highfive://app/invite/4Z4F');
+      await tester.tap(find.byKey(BandInviteView.cancelButtonKey));
+      await tester.pumpAndSettle();
+      expect(repository.joins, 0);
+      expect(find.byType(HomeView), findsOneWidget);
+      expect(
+        scope(tester).read(sessionProvider).value?.nextStep,
+        NextStep.home,
+      );
+    });
+
+    testWidgets('가입 후 저장이 실패하면 가입 요청 없이 세션 저장만 재시도한다', (tester) async {
+      final store = _FailNextStepOnce();
+      final repository = _FakeBandJoinRepository();
+      await _start(
+        tester,
+        {
+          SecureStore.accessTokenKey: 'a',
+          SecureStore.nextStepKey: NextStep.bandStart.name,
+        },
+        store: store,
+        invite: repository,
+      );
+      await open(tester, 'highfive://app/invite/4Z4F');
+      await tester.tap(find.byKey(BandInviteView.joinButtonKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(BandInviteView.retryButtonKey));
+      await tester.pumpAndSettle();
+      expect(repository.joins, 1);
+      expect(store.writes, 2);
+      expect(find.byType(BandProfileView), findsOneWidget);
+    });
+
+    testWidgets('이미 로그인한 회원은 공유 링크를 열고 확인 후 밴드 프로필로 이동한다', (tester) async {
+      await _start(tester, {SecureStore.accessTokenKey: 'a'});
+      final link = ProviderScope.containerOf(
+        tester.element(find.byType(HomeView)),
+      ).read(bandInviteUriProvider)('4z4f');
+      expect(link, isNotNull);
+      await open(tester, link.toString());
+      expect(find.byType(BandInviteView), findsOneWidget);
+      await tester.tap(find.byKey(BandInviteView.joinButtonKey));
+      await tester.pumpAndSettle();
+      expect(
+        scope(tester).read(routerProvider).state.uri.path,
+        AppRoutes.bandOf('1'),
+      );
+      expect(find.byType(BandProfileView), findsOneWidget);
+    });
+
+    testWidgets('웹에서 앱을 열면 로그인과 프로필 작성을 마칠 때까지 초대를 유지한다', (tester) async {
+      await _start(tester, {}, profile: _FakeProfileRepository());
+      await open(tester, 'highfive://app/invite/4Z4F');
+      expect(find.byType(LoginView), findsOneWidget);
+      final session = scope(tester).read(sessionProvider.notifier);
+      await session.signIn(
+        const Session(accessToken: 'a', nextStep: NextStep.profile),
+      );
+      await tester.pumpAndSettle();
+      await completeFirstProfile(tester);
+      expect(find.byType(BandInviteView), findsOneWidget);
+      await tester.tap(find.byKey(BandInviteView.joinButtonKey));
+      await tester.pumpAndSettle();
+      expect(
+        scope(tester).read(sessionProvider).value?.nextStep,
+        NextStep.home,
+      );
+      expect(find.byType(BandProfileView), findsOneWidget);
+    });
+
+    testWidgets('로그인 전에 여러 초대를 받으면 마지막 초대만 열고 취소 후 다시 열지 않는다', (tester) async {
+      await _start(tester, {});
+      await open(tester, 'highfive://app/invite/A123');
+      await open(tester, 'https://dev-ticket.highfive-app.link/invite/B456');
+      final container = scope(tester);
+      await container
+          .read(sessionProvider.notifier)
+          .signIn(const Session(accessToken: 'a'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<BandInviteView>(find.byType(BandInviteView)).code,
+        'B456',
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      container.read(routerProvider).refresh();
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeView), findsOneWidget);
+    });
+
+    testWidgets('로그아웃하면 다음 계정에 확인 중인 초대를 넘기지 않는다', (tester) async {
+      await _start(tester, {SecureStore.accessTokenKey: 'a'});
+      await open(tester, 'highfive://app/invite/4Z4F');
+      expect(find.byType(BandInviteView), findsOneWidget);
+      final session = scope(tester).read(sessionProvider.notifier);
+      await session.signOut();
+      await tester.pumpAndSettle();
+      await session.signIn(const Session(accessToken: 'b'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeView), findsOneWidget);
+    });
+
+    testWidgets('허용되지 않은 주소나 잘못된 코드는 합류 화면을 열지 않는다', (tester) async {
+      await _start(tester, {SecureStore.accessTokenKey: 'a'});
+      for (final address in [
+        'https://bad.test/invite/ABCD',
+        'highfive://app/invite/12345',
+      ]) {
+        await open(tester, address);
+        expect(find.byType(HomeView), findsOneWidget);
+      }
+    });
+  });
+
   testWidgets('저장된 세션이 있으면 앱을 다시 켰을 때 홈으로 간다', (tester) async {
     await _start(tester, {SecureStore.accessTokenKey: 'a'});
 
@@ -728,20 +919,7 @@ void main() {
       SecureStore.accessTokenKey: 'a',
       SecureStore.nextStepKey: NextStep.profile.name,
     }, profile: _FakeProfileRepository());
-    expect(find.byType(ProfileInfoView), findsOneWidget);
-    await tester.enterText(find.byKey(ProfileInfoView.nicknameFieldKey), '새벽');
-    await tester.pump(ProfileViewModel.nicknameValidationDelay);
-    await tester.tap(find.byKey(ProfileInfoView.checkButtonKey));
-    await tester.tap(find.text('록'));
-    await tester.ensureVisible(find.text('보컬'));
-    await tester.tap(find.text('보컬'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(ProfileInfoView.nextButtonKey));
-    await tester.tap(find.byKey(ProfileInfoView.nextButtonKey));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(ProfilePhotoView.submitButtonKey));
-    await tester.pumpAndSettle();
+    await completeFirstProfile(tester);
 
     expect(find.byType(BandStartView), findsOneWidget);
     expect(find.byType(ProfilePhotoView), findsNothing);
