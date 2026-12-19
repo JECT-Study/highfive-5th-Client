@@ -291,15 +291,14 @@ class _EndedConcertCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final teams = ref
-        .watch(concertParticipantsProvider(concertId))
-        .asData
-        ?.value
-        .teams;
+    final teamCount = ref.watch(
+      concertParticipantsProvider(concertId)
+          .select((state) => state.asData?.value.teams.length),
+    );
     final dateTime = [?date, ?time].join(' ');
     final summary = [
       if (dateTime.isNotEmpty) dateTime,
-      if (teams != null) '${teams.length}팀 참여',
+      if (teamCount != null) '$teamCount팀 참여',
     ].join(' · ');
     return Container(
       key: const ValueKey('concertInfo_ended'),

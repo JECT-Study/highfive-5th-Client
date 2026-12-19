@@ -120,6 +120,7 @@ BandProfileDto _dto({
   String? regionCode = 'SEOUL',
   String? myRole,
   bool isMyBand = true,
+  String? inviteCode = 'K7QX',
 }) => BandProfileDto(
   bandId: 3,
   name: '새벽세시',
@@ -138,7 +139,7 @@ BandProfileDto _dto({
   videos: const ['https://youtu.be/x'],
   members: members,
   isMyBand: isMyBand,
-  inviteCode: 'K7QX',
+  inviteCode: inviteCode,
   myRole: myRole,
 );
 
@@ -161,6 +162,52 @@ BandProfileDto _dto({
 }
 
 void main() {
+  test('홈 초대는 실제 팀원 수를 읽고 공연 이력과 지역 코드를 요청하지 않는다', () async {
+    final (repository, service) = _repository(
+      profile: _dto(
+        districtCodes: ['11440'],
+        members: const [
+          BandMemberDto(
+            userId: 2,
+            nickname: null,
+            profileImageUrl: null,
+            role: 'LEADER',
+            positionCodes: [],
+            positionCustomName: null,
+          ),
+        ],
+      ),
+      concertsError: const NetworkException(),
+    );
+    expect(await repository.fetchInvite(3), (code: 'K7QX', memberCount: 1));
+    expect(service.districtFetchCount, 0);
+  });
+
+  test('다른 팀의 코드·빈 코드·잘못된 코드·다른 ID의 응답을 숨긴다', () async {
+    for (final dto in [
+      _dto(isMyBand: false),
+      _dto(inviteCode: null),
+      _dto(inviteCode: '    '),
+      _dto(inviteCode: 'K7QX2'),
+    ]) {
+      expect(await _repository(profile: dto).$1.fetchInvite(3), isNull);
+    }
+    expect(await _repository(profile: _dto()).$1.fetchInvite(4), isNull);
+  });
+
+  test('초대 조회 중 사라졌거나 권한을 잃은 밴드는 숨기고 네트워크 오류는 구별한다', () async {
+    for (final error in [
+      const ApiException(statusCode: 403, code: 'AUTH_005'),
+      const ApiException(statusCode: 404, code: 'BAND_004'),
+    ]) {
+      expect(await _repository(error: error).$1.fetchInvite(3), isNull);
+    }
+    await expectLater(
+      _repository(error: const NetworkException()).$1.fetchInvite(3),
+      throwsA(isA<BandFailure>()),
+    );
+  });
+
   test('코드를 표시 이름으로 바꾸고 사진·영상·소개·코드를 담는다', () async {
     final (repository, _) = _repository(profile: _dto());
 

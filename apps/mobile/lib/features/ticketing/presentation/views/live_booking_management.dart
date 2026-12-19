@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_colors.dart';
+import '../../../../shared/theme/app_component_tokens.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
@@ -21,11 +22,9 @@ class LiveBookingManagement extends ConsumerStatefulWidget {
   const LiveBookingManagement({
     super.key,
     required this.concertId,
-    this.header,
-    this.trailing,
+    this.headerBuilder,
   });
-  final Widget? header;
-  final Widget? trailing;
+  final Widget Function(LiveBookingBand? band)? headerBuilder;
 
   final int concertId;
 
@@ -92,8 +91,7 @@ class _LiveBookingManagementState extends ConsumerState<LiveBookingManagement>
       key: ValueKey((widget.concertId, _visit)),
       concertId: widget.concertId,
       confirm: _confirm,
-      header: widget.header,
-      trailing: widget.trailing,
+      headerBuilder: widget.headerBuilder,
       active:
           (ModalRoute.isCurrentOf(context) != false || _confirming) &&
           TickerMode.valuesOf(context).enabled,
@@ -106,13 +104,11 @@ class _Management extends ConsumerWidget {
     super.key,
     required this.concertId,
     required this.confirm,
-    required this.header,
-    required this.trailing,
+    required this.headerBuilder,
     required this.active,
   });
 
-  final Widget? header;
-  final Widget? trailing;
+  final Widget Function(LiveBookingBand? band)? headerBuilder;
   final bool active;
   final int concertId;
   final Future<bool> Function(Widget dialog) confirm;
@@ -125,6 +121,13 @@ class _Management extends ConsumerWidget {
     final state = active ? ref.watch(provider) : null;
     final roster = state?.asData?.value;
     final vm = active ? ref.read(provider.notifier) : null;
+    final amounts = headerBuilder == null || roster == null
+        ? const <LiveBandAmount>[]
+        : ref.watch(
+            liveBookingSummaryProvider(concertId).select(
+              (value) => value.asData?.value.bands ?? const <LiveBandAmount>[],
+            ),
+          );
 
     Future<void> run(Future<bool> Function() command, String failure) async {
       bool currentVisit() =>
@@ -136,6 +139,7 @@ class _Management extends ConsumerWidget {
                   AppLifecycleState.resumed) &&
           identical(vm, ref.read(provider.notifier));
       if (state == null ||
+          roster?.refreshing == true ||
           !currentVisit() ||
           state.asData?.value.resultKey !=
               ref.read(provider).asData?.value.resultKey) {
@@ -154,42 +158,44 @@ class _Management extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.x2_5,
       children: [
-        Row(
-          spacing: AppSpacing.x2,
-          children: [
-            Expanded(
-              child: roster != null && vm != null
-                  ? _Filters(
-                      roster: roster,
-                      vm: vm,
-                      onRefresh: () {
-                        ref.invalidate(liveBookingSummaryProvider(concertId));
-                        vm.reload();
-                      },
-                    )
-                  : const SizedBox(height: AppSpacing.x8 + AppSpacing.x1_5),
-            ),
-            ?trailing,
-          ],
-        ),
-        ?header,
+        if (roster != null && vm != null)
+          _Filters(
+            roster: roster,
+            amounts: amounts,
+            vm: vm,
+            onRefresh: () {
+              if (ref.read(provider).asData?.value.refreshing != false) return;
+              ref.invalidate(liveBookingSummaryProvider(concertId));
+              vm.reload();
+            },
+          )
+        else
+          const SizedBox(height: AppSpacing.x8 + AppSpacing.x1_5),
+        if (headerBuilder case final header?)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
+            child: header(roster?.band),
+          ),
         if (state != null && vm != null)
-          state.when(
-            skipLoadingOnRefresh: false,
-            skipLoadingOnReload: false,
-            loading: () => const LoadingView(),
-            error: (_, _) => ErrorView(
-              message: '관객 명단을 불러오지 못했어요. 공연 관리 권한을 확인해 주세요.',
-              actionLabel: '다시 시도',
-              actionKey: const ValueKey('live_booking_retry'),
-              onAction: vm.reload,
-            ),
-            data: (data) => _Roster(
-              key: ObjectKey(data.list),
-              roster: data,
-              vm: vm,
-              run: run,
-              confirm: confirm,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
+            child: state.when(
+              skipLoadingOnRefresh: false,
+              skipLoadingOnReload: false,
+              loading: () => const LoadingView(),
+              error: (_, _) => ErrorView(
+                message: '관객 명단을 불러오지 못했어요. 공연 관리 권한을 확인해 주세요.',
+                actionLabel: '다시 시도',
+                actionKey: const ValueKey('live_booking_retry'),
+                onAction: vm.reload,
+              ),
+              data: (data) => _Roster(
+                key: ObjectKey(vm),
+                roster: data,
+                vm: vm,
+                run: run,
+                confirm: confirm,
+              ),
             ),
           ),
       ],
@@ -202,20 +208,27 @@ class _Filters extends StatelessWidget {
     required this.roster,
     required this.vm,
     required this.onRefresh,
+    required this.amounts,
   });
   final LiveBookingRoster roster;
   final LiveBookingViewModel vm;
   final VoidCallback onRefresh;
+  final List<LiveBandAmount> amounts;
 
   @override
   Widget build(BuildContext context) {
     final counts = roster.list.counts;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
       child: Row(
         spacing: AppSpacing.x2,
         children: [
-          _BandFilter(roster: roster, onChanged: vm.filterBand),
+          _BandFilter(
+            roster: roster,
+            amounts: amounts,
+            onChanged: vm.filterBand,
+          ),
           for (final status in [...LiveBookingStatus.values, null])
             AppChip(
               key: ValueKey('live_booking_filter_${status?.name ?? 'all'}'),
@@ -224,12 +237,22 @@ class _Filters extends StatelessWidget {
               selected: status == roster.status,
               onTap: () => vm.filter(status),
             ),
-          AppButton(
-            key: const ValueKey('live_booking_refresh'),
-            label: '새로고침',
-            size: AppButtonSize.small,
-            variant: AppButtonVariant.weak,
-            onPressed: onRefresh,
+          // 로딩 점이 글자보다 짧아도 가로 스크롤의 끝 위치가 달라지지 않는다.
+          TextFieldTapRegion(
+            child: SizedBox(
+              width:
+                  MediaQuery.textScalerOf(context).scale(AppFontSize.body1) *
+                      4 +
+                  AppButtonTokens.smallPaddingX * 2,
+              child: AppButton(
+                key: const ValueKey('live_booking_refresh'),
+                label: '새로고침',
+                size: AppButtonSize.small,
+                variant: AppButtonVariant.weak,
+                loading: roster.refreshing,
+                onPressed: onRefresh,
+              ),
+            ),
           ),
         ],
       ),
@@ -301,12 +324,17 @@ class _RosterState extends State<_Roster> {
         if (roster.visibleBookings.isEmpty)
           _EmptyRoster(roster: roster)
         else
-          LiveBookingRows(
-            key: ValueKey(roster.resultKey),
-            roster: roster,
-            vm: widget.vm,
-            run: widget.run,
-            confirm: widget.confirm,
+          ExcludeFocus(
+            excluding: roster.refreshing,
+            child: IgnorePointer(
+              ignoring: roster.refreshing,
+              child: LiveBookingRows(
+                roster: roster,
+                vm: widget.vm,
+                run: widget.run,
+                confirm: widget.confirm,
+              ),
+            ),
           ),
       ],
     );
@@ -358,7 +386,13 @@ class _EmptyRoster extends StatelessWidget {
 }
 
 class _BandFilter extends StatelessWidget {
-  const _BandFilter({required this.roster, required this.onChanged});
+  const _BandFilter({
+    required this.roster,
+    required this.amounts,
+    required this.onChanged,
+  });
+
+  final List<LiveBandAmount> amounts;
 
   final LiveBookingRoster roster;
   final ValueChanged<LiveBookingBand?> onChanged;
@@ -390,7 +424,7 @@ class _BandFilter extends StatelessWidget {
     return MenuAnchor(
       menuChildren: [
         option(null),
-        for (final band in roster.bandOptions) option(band),
+        for (final band in roster.bandOptions(amounts)) option(band),
       ],
       builder: (context, controller, _) => ConstrainedBox(
         constraints: BoxConstraints(maxWidth: width * 0.5),

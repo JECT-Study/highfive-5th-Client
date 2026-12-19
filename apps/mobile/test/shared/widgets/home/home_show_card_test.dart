@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/home/home_show_card.dart';
+import 'package:highfive/shared/widgets/show/show_meta_text.dart';
 
 Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
   MaterialApp(
@@ -12,6 +14,69 @@ Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
 );
 
 void main() {
+  testWidgets('운영 카드의 날짜·지역·팀 수는 한 줄로 배치하고 포스터와 집계의 좌우선을 맞춘다', (tester) async {
+    const details = ['10.12(월)', '서울 마포구', '3팀'];
+    const stats = [
+      (label: '신청', value: '30'),
+      (label: '입금 대기', value: '10'),
+      (label: '다음 일정', value: '10.18 리허설'),
+    ];
+    await _pump(
+      tester,
+      const SizedBox(
+        width: 335,
+        child: HomeShowCard(
+          title: '테스트 공연',
+          statusLabel: '판매 중',
+          details: details,
+          stats: stats,
+        ),
+      ),
+    );
+    final bounds = tester.getRect(find.byType(HomeShowCard));
+    final poster = tester.getRect(
+      find.byKey(const ValueKey('homeShowCard_poster')),
+    );
+    expect(poster.left - bounds.left, 15);
+    expect(poster.size, const Size(80, 100));
+    expect(
+      tester.widget<ShowMetaText>(find.byType(ShowMetaText)).items,
+      details,
+    );
+    expect(tester.getRect(find.text(stats.first.value)).left - poster.left, 12);
+    expect(
+      tester.getRect(find.text(stats.last.value)).right,
+      bounds.right - 27,
+    );
+    expect(bounds.height, HomeShowCard.summaryHeight);
+  });
+
+  testWidgets('공연 추가 카드는 밝은 본문색 바탕과 반전 글자색을 쓴다', (tester) async {
+    const label = '다음 공연';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.concertDark,
+        home: const Scaffold(
+          body: SizedBox(
+            width: 335,
+            child: HomeShowAddCard(label: label, onTap: null),
+          ),
+        ),
+      ),
+    );
+    final card = find.byType(HomeShowAddCard);
+    final colors = tester.element(card).colors;
+    final surface = tester.widget<Material>(
+      find.descendant(of: card, matching: find.byType(Material)),
+    );
+    expect(surface.color, colors.labelNormal);
+    expect(
+      tester.widget<Text>(find.text(label)).style!.color,
+      colors.onEmphasis,
+    );
+    expect(tester.getSize(card).height, HomeShowAddCard.minHeight);
+  });
+
   testWidgets('변형마다 포스터·숫자 칸·밴드 목록 중 그 변형의 부품만 보인다', (tester) async {
     const List<HomeShowStat> stats = [(label: '신청', value: '30')];
     const List<HomeShowBand> bands = [(name: '오프비트', image: null)];

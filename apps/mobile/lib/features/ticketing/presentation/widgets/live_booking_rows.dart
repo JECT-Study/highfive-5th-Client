@@ -24,7 +24,7 @@ extension LiveBookingStatusLabel on LiveBookingStatus {
 
 enum _Operation { confirm, revert, completeCancellation }
 
-/// 선택은 현재 조회 결과에만 유효하다. 목록 교체 시 부모가 이 상태를 폐기한다.
+/// 행은 신청 ID로 유지하고 선택과 연락처는 현재 조회 결과에만 연결한다.
 class LiveBookingRows extends StatefulWidget {
   const LiveBookingRows({
     super.key,
@@ -61,6 +61,21 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
   int? _requestingPhone;
   int? _expandedId;
 
+  @override
+  void didUpdateWidget(LiveBookingRows oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.roster.resultKey == widget.roster.resultKey) return;
+    _expandedId = null;
+    _requestingPhone = null;
+    _selected.clear();
+    if (_bulk.isShowing) {
+      // 상위 오버레이는 빌드가 끝난 뒤 닫는다. 이전 선택은 즉시 숨긴다.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _selected.isEmpty && _bulk.isShowing) _bulk.hide();
+      });
+    }
+  }
+
   void _toggleDetails(int id) {
     widget.vm.hidePhone();
     setState(() => _expandedId = _expandedId == id ? null : id);
@@ -69,8 +84,9 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
   /// 처리할 신청의 금액·입금자를 확인 창에서 보여 주고, 확인한 경우에만 서버에 보낸다.
   Future<void> _review(_Operation operation, List<LiveBooking> bookings) async {
     widget.vm.hidePhone();
+    final resultKey = widget.roster.resultKey;
     final confirmed = await widget.confirm(_dialog(operation, bookings));
-    if (!confirmed || !mounted) return;
+    if (!confirmed || !mounted || widget.roster.resultKey != resultKey) return;
     final vm = widget.vm;
     final ids = {for (final booking in bookings) booking.bookingId};
     await widget.run(
@@ -149,12 +165,15 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
       return;
     }
     if (_requestingPhone != null) return;
+    final resultKey = widget.roster.resultKey;
     setState(() => _requestingPhone = id);
     await widget.run(
       () => widget.vm.revealPhone(id),
       '연락처를 불러오지 못했어요. 조회 권한을 확인해 주세요.',
     );
-    if (mounted) setState(() => _requestingPhone = null);
+    if (mounted && widget.roster.resultKey == resultKey) {
+      setState(() => _requestingPhone = null);
+    }
   }
 
   @override
@@ -169,16 +188,19 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
     // 명단은 공연 상세 스크롤의 일부다. 선택이 바뀌어도 관객 행의 위치를 유지한다.
     return OverlayPortal(
       controller: _bulk,
-      overlayChildBuilder: (context) => MediaQuery.fromView(
-        view: View.of(context),
-        child: _BulkConfirmationBar(
-          count: _selected.length,
-          onPressed: () => _review(_Operation.confirm, [
-            for (final row in rows)
-              if (row.canConfirm && _selected.contains(row.bookingId)) row,
-          ]),
-        ),
-      ),
+      overlayChildBuilder: (context) => _selected.isEmpty
+          ? const SizedBox.shrink()
+          : MediaQuery.fromView(
+              view: View.of(context),
+              child: _BulkConfirmationBar(
+                count: _selected.length,
+                onPressed: () => _review(_Operation.confirm, [
+                  for (final row in rows)
+                    if (row.canConfirm && _selected.contains(row.bookingId))
+                      row,
+                ]),
+              ),
+            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -41,6 +41,7 @@ class _Concerts implements MyConcertsRepository {
     : pages = {1: (items: firstPage, hasNext: false)};
 
   final Map<int, MyConcertPage> pages;
+  Completer<MyConcertPage>? pendingPage;
   final requests = <(MyConcertType, int)>[];
 
   @override
@@ -49,6 +50,7 @@ class _Concerts implements MyConcertsRepository {
     required int page,
   }) async {
     requests.add((type, page));
+    if (pendingPage case final request?) return request.future;
     return pages[page]!;
   }
 }
@@ -135,6 +137,8 @@ Future<void> _start(
   ValueChanged<int>? onDetail,
   ValueChanged<int>? onTickets,
   ValueChanged<int>? onEntry,
+  VoidCallback? onCreate,
+  Widget Function(Widget?, RefreshCallback)? homeBuilder,
 }) async {
   final active = visibility ?? ValueNotifier(true);
   addTearDown(() async {
@@ -167,6 +171,8 @@ Future<void> _start(
                 valueListenable: active,
                 builder: (_, visible, _) => LiveHomeOperationsSection(
                   isActive: visible,
+                  onCreate: onCreate,
+                  homeBuilder: homeBuilder,
                   onOpenDetail: onDetail ?? (_) {},
                   onOpenTickets: onTickets ?? (_) {},
                   onOpenEntry: onEntry ?? (_) {},
@@ -185,7 +191,156 @@ Finder _key(String value) => find.byKey(ValueKey(value));
 LiveHomeConcertCard _card(WidgetTester tester) =>
     tester.widget<LiveHomeConcertCard>(find.byType(LiveHomeConcertCard));
 
+Future<void> _nextCard(WidgetTester tester) async {
+  final strip = _key('home_concertCarousel');
+  await tester.drag(strip, Offset(-tester.getSize(strip).width * .8, 0));
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets('개설 전에는 실제 팀 수와 모집 여부를 표시하고 개설 권한을 잃으면 버튼을 지운다', (tester) async {
+    final concert = _concert(14)
+        .copyWith(isHost: true, status: ConcertStatus.preparing);
+    final concerts = _Concerts([concert]);
+    var leader = true;
+    final received = <int>[];
+    late RefreshCallback refresh;
+    await _start(
+      tester,
+      concerts: concerts,
+      clock: () => DateTime.utc(2026, 12, 7),
+      onTickets: received.add,
+      homeBuilder: (content, reload) {
+        refresh = reload;
+        return content ?? const SizedBox.shrink();
+      },
+      load: (_) => LiveHomeOperations(
+        type: HomeShowCardType.ticket,
+        statusLabel: '상태',
+        teamCount: 2,
+        bands: const [(name: '팀A', image: null), (name: '팀B', image: null)],
+        recruiting: leader,
+        canOpenTickets: leader,
+      ),
+    );
+    final first = _card(tester);
+    expect(first.details.last, contains('2'));
+    expect(first.bands, hasLength(2));
+    expect(first.recruiting, isTrue);
+    final create = first.onOpenTickets!;
+    create();
+    expect(received, [concert.concertId]);
+    leader = false;
+    await refresh();
+    await tester.pumpAndSettle();
+    expect(_card(tester).onOpenTickets, isNull);
+    expect(_card(tester).recruiting, isFalse);
+    expect(
+      tester.widget<HomeShowCard>(find.byType(HomeShowCard)).primaryLabel,
+      isNull,
+    );
+    create();
+    expect(received, [concert.concertId]);
+  });
+
+  testWidgets('같은 날 공연과 다음 날 공연의 남은 날짜가 전환되고 옆 카드 데이터는 선택 후에만 읽는다', (
+    tester,
+  ) async {
+    final calls = <int>[];
+    await _start(
+      tester,
+      concerts: _Concerts([
+        _concert(4),
+        _concert(6).copyWith(performDate: '2026-12-10'),
+      ]),
+      clock: () => DateTime.utc(2026, 12, 8, 15),
+      load: (query) {
+        calls.add(query.concert.concertId);
+        return query.concert.concertId == 4
+            ? _operations(4)
+            : const LiveHomeOperations(
+                type: HomeShowCardType.summary,
+                statusLabel: '상태',
+                teamCount: 3,
+              );
+      },
+    );
+    expect(find.textContaining('D-day'), findsOneWidget);
+    expect(calls, [4]);
+    final previews = tester
+        .widgetList<HomeShowCard>(find.byType(HomeShowCard))
+        .where((card) => card.onTap == null);
+    expect(previews.single.title, _concert(6).title);
+    expect(previews.single.stats, isEmpty);
+    await _nextCard(tester);
+    expect(find.textContaining('D-1'), findsOneWidget);
+    expect(_card(tester).details.last, contains('3'));
+    expect(calls, [4, 6]);
+  });
+
+  testWidgets('목록과 집계가 차례로 갱신돼도 기존 카드와 수치를 유지하고 새 수치만 반영한다', (tester) async {
+    final concerts = _Concerts([_concert(7)]);
+    final response = Completer<LiveHomeOperations>();
+    late RefreshCallback refresh;
+    var calls = 0;
+    await _start(
+      tester,
+      concerts: concerts,
+      load: (_) => ++calls == 1 ? _operations(3) : response.future,
+      homeBuilder: (card, reload) {
+        refresh = reload;
+        return card ?? const SizedBox.shrink();
+      },
+    );
+    final card = find.byType(LiveHomeConcertCard);
+    final element = tester.element(card);
+    final before = _card(tester).stats;
+    final page = concerts.pendingPage = Completer<MyConcertPage>();
+    final completed = refresh();
+    await tester.pump();
+    expect(tester.element(card), same(element));
+    expect(_card(tester).stats, before);
+    page.complete((items: [_concert(7)], hasNext: false));
+    await tester.pump();
+    await tester.pump();
+    expect(calls, 2);
+    final secondRefresh = refresh();
+    await tester.pump();
+    expect(concerts.requests, hasLength(2));
+    expect(tester.element(card), same(element));
+    expect(_card(tester).stats, before);
+    response.complete(_operations(7));
+    await Future.wait([completed, secondRefresh]);
+    await tester.pumpAndSettle();
+    expect(tester.element(card), same(element));
+    expect(_card(tester).stats, _operations(7).stats);
+    expect(concerts.requests, hasLength(2));
+    expect(calls, 2);
+  });
+
+  testWidgets('마지막 공연을 넘기면 같은 폭의 공연 생성 카드가 열리고 되돌아올 수 있다', (tester) async {
+    var created = 0;
+    await _start(
+      tester,
+      concerts: _Concerts([_concert(7)]),
+      load: (_) => _operations(7),
+      onCreate: () => created++,
+    );
+    final card = find.byType(LiveHomeConcertCard);
+    final bounds = tester.getRect(card);
+    await _nextCard(tester);
+    final add = find.byType(HomeShowAddCard).hitTestable();
+    expect(tester.getRect(add).width, closeTo(bounds.width, 0.1));
+    expect(tester.getRect(add).left, closeTo(bounds.left, 0.1));
+    await tester.tap(add);
+    expect(created, 1);
+    final strip = _key('home_concertCarousel');
+    await tester.drag(strip, Offset(tester.getSize(strip).width * .8, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(card).left, closeTo(bounds.left, 0.1));
+    expect(_card(tester).stats, _operations(7).stats);
+  });
+
   testWidgets('선택한 공연 한 건만 조회하고 이전 선택의 늦은 응답은 표시하지 않는다', (tester) async {
     final concerts = _Concerts([_concert(7), _concert(9), _concert(11)]);
     final pending = <int, Completer<LiveHomeOperations>>{};
@@ -209,7 +364,7 @@ void main() {
     expect(_card(tester).stats, isEmpty);
     expect(_card(tester).onOpenEntry, isNull);
 
-    await tester.tap(_key('home_select_9'));
+    await _nextCard(tester);
     await tester.pumpAndSettle();
     expect(pending.keys, [7, 9]);
     pending[9]!.complete(_operations(9));
@@ -227,8 +382,8 @@ void main() {
     expect(tickets, [9]);
     expect(entries, [9]);
 
-    await tester.tap(_key('home_select_11'));
-    // 선택 이벤트가 들어오고 다음 화면이 그려지기 전에도 이전 카드로 이동하지 않는다.
+    await _nextCard(tester);
+    // 교체된 카드에 남은 콜백은 이전 공연으로 이동하지 않는다.
     selected.onOpenDetail();
     selected.onOpenTickets!();
     selected.onOpenEntry!();
@@ -257,7 +412,7 @@ void main() {
 
     active.value = true;
     await tester.pumpAndSettle();
-    await tester.tap(_key('home_select_5'));
+    await _nextCard(tester);
     await tester.pumpAndSettle();
     expect(requested, [3, 5]);
     active.value = false;
@@ -458,7 +613,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(minutes: 1));
     expect(reads.entryIds, [17, 17]);
-    expect(find.text(title), findsNothing);
+    // 뒤 화면의 카드와 스크롤은 유지하되 가려진 동안 탭과 실시간 조회는 중지한다.
+    expect(find.text(title).hitTestable(), findsNothing);
+    expect(find.text(title), findsOneWidget);
 
     active.value = true;
     await tester.pumpAndSettle();

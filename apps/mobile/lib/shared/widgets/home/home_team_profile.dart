@@ -39,14 +39,28 @@ class HomeTeamProfile extends StatelessWidget {
   static const _avatarSize = 40.0; // Figma: 프로필 크기
   static const _codeBoxHeight = 46.0; // Figma: 초대 코드 상자 높이
 
+  /// Figma TeamProfile 2217:123578. 가로로 넘길 때도 같은 높이를 유지한다.
+  static const height =
+      AppSpacing.x3_5 * 2 + _avatarSize + AppSpacing.x2_5 + _codeBoxHeight;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textStyles = context.textStyles;
+    final pixels = (_avatarSize * 2 * MediaQuery.devicePixelRatioOf(context))
+        .ceil();
+    final avatar = switch (image) {
+      final NetworkImage photo => ResizeImage(
+        photo,
+        width: pixels,
+        height: pixels,
+        policy: ResizeImagePolicy.fit,
+      ),
+      final other => other,
+    };
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.backgroundNormal,
-        border: Border.all(color: colors.lineStrong),
+        color: colors.raisedSurface,
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Padding(
@@ -63,10 +77,10 @@ class HomeTeamProfile extends StatelessWidget {
                   width: _avatarSize,
                   height: _avatarSize,
                   decoration: BoxDecoration(
-                    color: colors.fillStrong,
+                    color: colors.fillEmphasis,
                     // Figma: 모서리 15 → 16
                     borderRadius: BorderRadius.circular(AppRadius.xl),
-                    image: switch (image) {
+                    image: switch (avatar) {
                       final image? => DecorationImage(
                         image: image,
                         fit: BoxFit.cover,
@@ -109,7 +123,7 @@ class HomeTeamProfile extends StatelessWidget {
                 right: AppSpacing.x2,
               ),
               decoration: BoxDecoration(
-                color: colors.backgroundAlternative,
+                color: colors.fillStrong,
                 borderRadius: BorderRadius.circular(AppRadius.lg),
               ),
               child: Row(
@@ -137,7 +151,8 @@ class HomeTeamProfile extends StatelessWidget {
                   AppButton(
                     label: shareLabel,
                     size: AppButtonSize.small,
-                    icon: const AppIcon(AppIcons.share),
+                    icon: const AppIcon(AppIcons.copy16),
+                    iconGap: AppSpacing.x1,
                     onPressed: onSharePressed,
                   ),
                 ],

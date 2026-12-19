@@ -31,6 +31,7 @@ import 'package:highfive/features/ticketing/presentation/widgets/live_ticket_sal
 import 'package:highfive/features/ticketing/models/ticket_preview_concert.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_bottom_sheet.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
 import 'package:highfive/shared/widgets/app_chip.dart';
 
@@ -197,7 +198,6 @@ class _Harness {
                   endedEntrySummary: ended
                       ? const EndedEntrySummary(concertId: 7)
                       : null,
-                  onOpenEntry: ended ? () async {} : null,
                   performDate: date,
                   startTime: '18:00:00',
                 ),
@@ -217,10 +217,24 @@ void main() {
   final published = find.byKey(const ValueKey('concertTicket_published'));
   final tools = find.byKey(const ValueKey('concertTicket_tools'));
   final search = find.byKey(const ValueKey('live_booking_search'));
-  Future<void> openTools(WidgetTester tester) async {
-    await tester.ensureVisible(tools);
-    await tester.pumpAndSettle();
-    await tester.tap(tools);
+  // QR 진입점은 공연 당일 홈이다. 여기서는 링크 패널 자체를 판매 카드와 같은 주소로 검증한다.
+  Future<void> openQr(WidgetTester tester, _Harness h) async {
+    final page = h.container.read(liveTicketPageProvider(7)).requireValue!;
+    unawaited(
+      showAppBottomSheet<void>(
+        tester.element(find.byType(ConcertTicketTab)),
+        scrollable: true,
+        builder: (sheet) => TicketApplicationLinkPanel(
+          uri: AppRoutes.ticketApplicationUri(
+            'ticket.example.test',
+            page.slug,
+          )!,
+          page: page,
+          concertTitle: page.concertTitle,
+          onClose: () => Navigator.pop(sheet),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -233,6 +247,80 @@ void main() {
   final form = find.byType(ConcertTicketCreateForm);
   ResponseBody missing() =>
       concertResponse(null, status: 404, code: 'TICKET_001');
+
+  testWidgets('티켓 관리에서 더보기 없이 필터를 끝까지 넘기고 팀별 입금액과 취소분을 확인한다', (tester) async {
+    usePhoneSize(tester, width: 375, height: 812);
+    Map<String, int> amount(int value, int canceled) => {
+      'amount': value,
+      'canceledAmount': canceled,
+      'canceledQuantity': canceled == 0 ? 0 : 1,
+    };
+    final h = _Harness(
+      ConcertHttpAdapter((request) {
+        return switch (request.path.split('/').last) {
+          'ticket-page' => concertResponse(_page()),
+          'bookings' => emptyBookings(),
+          'summary' => concertResponse({
+            'total': amount(45000, 7000),
+            'bands': [
+              {
+                'bandId': 11,
+                'bandName': '동명 밴드',
+                'amount': amount(30000, 3000),
+              },
+              {
+                'bandId': 12,
+                'bandName': '동명 밴드',
+                'amount': amount(10000, 4000),
+              },
+            ],
+            'none': amount(5000, 0),
+          }),
+          _ => throw StateError('예상하지 않은 요청'),
+        };
+      }),
+    );
+    await h.render(tester);
+    expect(tools, findsNothing);
+    final summary = find.byKey(const ValueKey('live_booking_summary'));
+    Finder value(String text) => find.descendant(
+      of: summary,
+      matching: find.textContaining(text, findRichText: true),
+    );
+    Future<void> choose(String key) async {
+      await tester.tap(find.byKey(const ValueKey('live_booking_band_picker')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('live_booking_band_$key')));
+      await tester.pumpAndSettle();
+    }
+
+    expect(value('45,000'), findsOneWidget);
+    await capture(tester, 'ticket-roster-empty');
+    await choose('11');
+    expect(value('30,000'), findsOneWidget);
+    expect(value('3,000원'), findsOneWidget);
+    await capture(tester, 'ticket-roster-filtered');
+    expect(value('45,000'), findsNothing);
+    await choose('12');
+    expect(value('10,000'), findsOneWidget);
+    expect(value('4,000원'), findsOneWidget);
+    await choose('none');
+    expect(value('5,000'), findsOneWidget);
+    expect(value('4,000원'), findsNothing);
+    await choose('all');
+    expect(value('45,000'), findsOneWidget);
+    expect(value('7,000원'), findsOneWidget);
+    final refresh = find.byKey(const ValueKey('live_booking_refresh'));
+    await tester.drag(
+      find.byKey(const ValueKey('live_booking_band_picker')),
+      const Offset(-700, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(refresh.hitTestable(), findsOneWidget);
+    await capture(tester, 'ticket-roster-filters-end');
+    expect(tester.getTopRight(refresh).dx, closeTo(375 - 20, .01));
+    expect(h.adapter.requests, hasLength(3));
+  });
 
   testWidgets('보기·복사·공유·QR이 모두 현재 공연의 공개 주소를 사용한다', (tester) async {
     usePhoneSize(tester, width: 375, height: 812);
@@ -274,9 +362,7 @@ void main() {
     expect(h.opener.opened, [address]);
     expect(h.share.messages, [address]);
     expect(h.share.origins.single?.isEmpty, isFalse);
-    await h.render(tester);
-    await openTools(tester);
-    await tap('concertTicket_qr');
+    await openQr(tester, h);
     final panel = find.byType(TicketApplicationLinkPanel);
     expect(
       tester.widget<TicketApplicationLinkPanel>(panel).uri.toString(),
@@ -296,8 +382,7 @@ void main() {
     expect(h.share.messages, [address, address]);
     await tap('ticketLink_close');
 
-    await openTools(tester);
-    await tap('concertTicket_qr');
+    expect(panel, findsNothing);
     slug = 'new-page';
     status = 'PAUSED';
     h.container.invalidate(liveTicketPageProvider(7));
@@ -362,13 +447,8 @@ void main() {
   testWidgets('QR 사진 저장과 이미지 공유는 같은 PNG를 사용하고 저장을 중복 실행하지 않는다', (tester) async {
     usePhoneSize(tester);
     final h = _Harness(ConcertHttpAdapter((req) => concertResponse(_page())));
-    await h.render(tester);
-    await openTools(tester);
-    final qr = find.byKey(const ValueKey('concertTicket_qr'));
-    await tester.ensureVisible(qr);
-    await tester.pumpAndSettle();
-    await tester.tap(qr);
-    await tester.pumpAndSettle();
+    await h.render(tester, overview: true);
+    await openQr(tester, h);
 
     Future<Uint8List> export(
       String id,
@@ -422,7 +502,7 @@ void main() {
       findsOneWidget,
     );
     await h.render(tester);
-    await openTools(tester);
+    expect(tools, findsNothing);
     expect(find.byKey(const ValueKey('concertTicket_qr')), findsNothing);
     expect(h.opener.opened, isEmpty);
   });
@@ -625,7 +705,7 @@ void main() {
     expect(recreate, findsOneWidget);
     await h.render(tester, latitude: null);
     expect(search, findsOneWidget);
-    expect(tools, findsOneWidget);
+    expect(tools, findsNothing);
     expect(h.adapter.requests.every((req) => req.method == 'GET'), isTrue);
   });
 

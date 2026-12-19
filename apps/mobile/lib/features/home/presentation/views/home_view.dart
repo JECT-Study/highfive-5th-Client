@@ -22,6 +22,9 @@ class HomeView extends StatelessWidget {
     required this.onOpenSettings,
     this.hasUnreadNotifications = false,
     this.operations,
+    this.concerts,
+    this.band,
+    this.onRefresh,
     this.recruiting,
   });
 
@@ -39,7 +42,11 @@ class HomeView extends StatelessWidget {
 
   /// 안 읽은 알림이 있으면 종 오른쪽 위에 점을 찍는다. 라우터가 서버 안 읽은 수로 채운다.
   final bool hasUnreadNotifications;
+  // 개발 미리보기는 기존 진입 버튼 아래에 합성 데이터를 표시한다.
   final Widget? operations;
+  final Widget? concerts;
+  final Widget? band;
+  final RefreshCallback? onRefresh;
 
   /// `지금 팀을 모집 중인 공연`(HomeRecruitingSection). 카드가 화면 끝까지 넘어가도록 좌우 여백 없이 맨 아래에 둔다.
   /// 라우터가 이동 콜백을 채워 넣는다.
@@ -50,6 +57,14 @@ class HomeView extends StatelessWidget {
   static const notificationsKey = ValueKey('home_notifications');
   static const settingsKey = ValueKey('home_settings');
   static const unreadDotKey = ValueKey('home_notificationsUnread');
+
+  // 같은 홈의 빈 화면과 진행 중인 공연 모두 22 Bold, 행간 1.4를 사용한다.
+  static TextStyle headlineStyle(BuildContext context) =>
+      context.textStyles.headBold.copyWith(
+        fontSize: _Draft.headlineSize,
+        height: _Draft.headlineHeight,
+        color: context.colors.labelNormal,
+      );
 
   /// 명세 없음: Figma 홈 상단에 점이 없어 알림 목록의 안 읽음 점(지름 7, accentStrong)을 종 오른쪽 위에 둔다.
   static const _unreadDotSize = 7.0;
@@ -96,14 +111,19 @@ class HomeView extends StatelessWidget {
           ],
         ),
       ),
-      body: SafeArea(
-        top: false,
-        child: ListView(
-          padding: const EdgeInsets.only(
-            top: AppSpacing.x3_5,
-            bottom: AppSpacing.x5,
-          ),
-          children: [
+      body: SafeArea(top: false, child: _content(context)),
+    );
+  }
+
+  Widget _content(BuildContext context) {
+    final content = ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.only(
+        top: concerts == null ? AppSpacing.x3_5 : AppSpacing.x2_5,
+        bottom: AppSpacing.x5,
+      ),
+      children: [
+        concerts ??
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
               child: Column(
@@ -111,11 +131,7 @@ class HomeView extends StatelessWidget {
                 children: [
                   Text(
                     '함께 무대에 오를 밴드를 찾고,\n티켓까지 한 번에 팔아요',
-                    style: context.textStyles.headBold.copyWith(
-                      fontSize: _Draft.headlineSize,
-                      height: _Draft.headlineHeight,
-                      color: context.colors.labelNormal,
-                    ),
+                    style: headlineStyle(context),
                   ),
                   const SizedBox(height: AppSpacing.x4),
                   Row(
@@ -142,11 +158,14 @@ class HomeView extends StatelessWidget {
                 ],
               ),
             ),
-            ?recruiting,
-          ],
-        ),
-      ),
+        ?band,
+        ?recruiting,
+      ],
     );
+    final refresh = onRefresh;
+    return refresh == null
+        ? content
+        : RefreshIndicator.adaptive(onRefresh: refresh, child: content);
   }
 }
 

@@ -75,6 +75,7 @@ enum AppIcons {
   comment('assets/icons/comment.svg'), // 피드 카드 댓글 (16)
   link('assets/icons/link.svg'), // 피드 글쓰기 링크 첨부 (16)
   clip('assets/icons/clip.svg'), // 피드 글쓰기 파일 첨부 (16)
+  enter('assets/icons/enter.svg'), // enter Weight=Fill (24 안의 18 벡터)
   qr('assets/icons/qr.svg'), // QR Weight=Fill (24)
   calendar('assets/icons/calendar.svg'), // calendar Weight=Line (24)
   checkDouble('assets/icons/check_double.svg'), // andrsrxn:check-double (24)
