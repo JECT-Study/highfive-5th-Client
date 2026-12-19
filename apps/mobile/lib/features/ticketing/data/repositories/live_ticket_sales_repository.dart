@@ -6,7 +6,9 @@ import '../dto/live_ticket_page_dto.dart';
 import '../services/live_ticket_sales_service.dart';
 
 class LiveTicketSalesRepository {
-  LiveTicketSalesRepository(this._service);
+  LiveTicketSalesRepository(this._service, {this.positionLabels});
+
+  final Future<Map<String, String>> Function()? positionLabels;
 
   final LiveTicketSalesService _service;
 
@@ -25,6 +27,12 @@ class LiveTicketSalesRepository {
 
   Future<LiveAccountOwnerCandidates> candidates(int concertId) async {
     final data = await _service.candidates(concertId);
+    var labels = const <String, String>{};
+    try {
+      labels = await positionLabels?.call() ?? labels;
+    } on Exception {
+      // 공통 코드 조회 실패가 입금 담당자 지정을 막지 않게 한다.
+    }
     try {
       return LiveAccountOwnerCandidates(
         currentOwnerUserId: data['currentOwnerUserId'] as int?,
@@ -40,6 +48,10 @@ class LiveTicketSalesRepository {
                   LiveAccountOwnerMember(
                     id: member['userId'] as int,
                     nickname: member['nickname'] as String?,
+                    profileImageUrl: member['profileImageUrl'] as String?,
+                    isLeader: member['role'] == 'LEADER',
+                    currentOwner: member['currentOwner'] as bool? ?? false,
+                    positions: _positions(member, labels),
                     otherBandNames: List<String>.from(
                       member['otherBandNames'] as List? ?? const [],
                     ),
@@ -51,5 +63,20 @@ class LiveTicketSalesRepository {
     } on TypeError {
       throw const UnknownApiException('계좌 주인 후보 응답을 확인할 수 없어요.');
     }
+  }
+
+  List<String> _positions(
+    Map<String, dynamic> member,
+    Map<String, String> labels,
+  ) {
+    final codes = (member['positionCodes'] as List? ?? const []).cast<String>();
+    final custom = (member['positionCustomName'] as String?)?.trim();
+    return [
+      for (final code in codes)
+        if (code == 'CUSTOM' && custom != null && custom.isNotEmpty)
+          custom
+        else if (labels[code] case final name? when name.isNotEmpty)
+          name,
+    ];
   }
 }

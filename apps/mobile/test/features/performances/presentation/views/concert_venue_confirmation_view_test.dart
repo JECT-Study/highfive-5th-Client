@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/performances/models/concert_venue.dart';
 import 'package:highfive/features/performances/presentation/views/concert_venue_confirmation_view.dart';
 import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/error_view.dart';
+import 'package:kakao_map_sdk/kakao_map_sdk.dart';
 
-const _venue = ConcertVenue(name: '롤링홀', address: '서울 마포구 어울마당로 35');
+const _venue = ConcertVenue(
+  name: '롤링홀',
+  address: '서울 마포구 어울마당로 35',
+  latitude: 37.5484,
+  longitude: 126.9201,
+);
 const _openKey = ValueKey('openVenueConfirm');
 
 Future<void> _open(
@@ -14,6 +22,12 @@ Future<void> _open(
   ValueChanged<ConcertVenue?> onReturn, {
   ConcertVenue venue = _venue,
 }) async {
+  final messenger = tester.binding.defaultBinaryMessenger;
+  final channel = ChannelType.sdk.channel;
+  messenger.setMockMethodCallHandler(channel, (call) async {
+    throw PlatformException(code: 'unavailable');
+  });
+  addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.concertDark,
@@ -26,7 +40,7 @@ Future<void> _open(
                 MaterialPageRoute(
                   builder: (_) => ConcertVenueConfirmationView(
                     venue: venue,
-                    nativeAppKey: '',
+                    nativeAppKey: 'test',
                   ),
                 ),
               );
@@ -54,6 +68,32 @@ AppButton _confirmButton(WidgetTester tester) => tester.widget<AppButton>(
 );
 
 void main() {
+  testWidgets('위치가 없는 검색 결과는 확정할 수 없고 다시 검색하면 선택을 비운다', (tester) async {
+    for (final (lat, lng) in <(double?, double?)>[
+      (null, null),
+      (37.5484, null),
+      (91, 126.9201),
+    ]) {
+      final results = <ConcertVenue?>[];
+      await _open(
+        tester,
+        results.add,
+        venue: ConcertVenue(
+          name: _venue.name,
+          address: _venue.address,
+          latitude: lat,
+          longitude: lng,
+        ),
+      );
+      expect(find.byType(ErrorView), findsOneWidget);
+      expect(find.byKey(ConcertVenueConfirmationView.detailKey), findsNothing);
+      expect(find.byKey(ConcertVenueConfirmationView.confirmKey), findsNothing);
+      await tester.tap(find.byKey(ConcertVenueConfirmationView.searchAgainKey));
+      await tester.pumpAndSettle();
+      expect(results, [null]);
+    }
+  });
+
   testWidgets('위치 확인에서 3버튼 탐색 여백을 한 번만 적용한다', (tester) async {
     tester.view
       ..devicePixelRatio = 1
@@ -75,11 +115,17 @@ void main() {
     await _confirm(tester);
     expect(results.single?.name, _venue.name);
     expect(results.single?.address, _venue.address);
+    expect(results.single?.coordinates, _venue.coordinates);
   });
 
   testWidgets('총 주소 길이를 검사하고 제한 이내로 고치면 상세 주소를 함께 반환한다', (tester) async {
     final results = <ConcertVenue?>[];
-    final venue = ConcertVenue(name: '홀', address: '가' * 196);
+    final venue = ConcertVenue(
+      name: '홀',
+      address: '가' * 196,
+      latitude: _venue.latitude,
+      longitude: _venue.longitude,
+    );
     await _open(tester, results.add, venue: venue);
     final input = find.byKey(ConcertVenueConfirmationView.detailKey);
     await tester.enterText(input, 'A동B층');
@@ -102,6 +148,8 @@ void main() {
     final venue = ConcertVenue(
       name: '가' * (ConcertVenue.nameMaxLength + 1),
       address: _venue.address,
+      latitude: _venue.latitude,
+      longitude: _venue.longitude,
     );
     await _open(tester, results.add, venue: venue);
     expect(_confirmButton(tester).onPressed, isNull);

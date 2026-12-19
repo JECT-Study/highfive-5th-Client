@@ -14,7 +14,7 @@ import '../../models/ticket_sales_status.dart';
 import 'ticket_application_link.dart';
 import 'ticket_price_format.dart';
 
-/// Figma 2216:135672·135738. 명단을 열기 전에는 공개 주소와 서버 집계만 사용한다.
+/// Figma 2216:135672·135738. 정보 탭에서는 공개 주소와 서버 집계만 사용한다.
 class TicketSalesCard extends ConsumerWidget {
   const TicketSalesCard({
     super.key,
@@ -39,6 +39,9 @@ class TicketSalesCard extends ConsumerWidget {
       color: colors.labelAlternative,
     );
     final address = uri;
+    final managementLabelHeight =
+        MediaQuery.textScalerOf(context).scale(text.body1Medium.fontSize!) *
+        text.body1Medium.height!;
     final closed = page.status == TicketSalesStatus.closed;
     final selling = page.status == TicketSalesStatus.open;
     final (status, headline) = switch (page.status) {
@@ -54,6 +57,7 @@ class TicketSalesCard extends ConsumerWidget {
       key: const ValueKey('concertTicket_view'),
       label: '티켓 신청 페이지 보기',
       size: AppButtonSize.medium,
+      horizontalPadding: AppSpacing.x1,
       variant: AppButtonVariant.weak,
       onPressed: busy || address == null
           ? null
@@ -83,97 +87,120 @@ class TicketSalesCard extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.x1,
       children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.x4,
-            AppSpacing.x2_5,
-            AppSpacing.x4,
-            AppSpacing.x5,
-          ),
+        DecoratedBox(
           decoration: BoxDecoration(
-            border: Border.all(color: colors.lineStrong),
+            border: Border.all(color: colors.lineStrong, width: 1.5),
             borderRadius: BorderRadius.circular(AppRadius.xl),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                spacing: AppSpacing.x2,
-                children: [
-                  Expanded(
-                    child: Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: AppSpacing.x2,
-                      runSpacing: AppSpacing.x1,
-                      children: [
-                        Text('티켓 판매', style: text.body1SemiBold),
-                        AppTag(
-                          label: status,
-                          style: selling
-                              ? AppTagStyle.filled
-                              : AppTagStyle.neutral,
-                          backgroundColor: selling
-                              ? colors.selectionBackground
-                              : null,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.x4,
+              AppSpacing.x2_5,
+              AppSpacing.x4,
+              AppSpacing.x5,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 32),
+                  child: Row(
+                    spacing: AppSpacing.x2,
+                    children: [
+                      Expanded(
+                        child: Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: AppSpacing.x2,
+                          runSpacing: AppSpacing.x1,
+                          children: [
+                            Text('티켓 판매', style: text.body1SemiBold),
+                            AppTag(
+                              label: status,
+                              size: AppTagSize.medium,
+                              style: selling
+                                  ? AppTagStyle.filled
+                                  : AppTagStyle.neutral,
+                              backgroundColor: selling
+                                  ? colors.selectionBackground
+                                  : null,
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ),
-                  if (onManage != null)
-                    AppButton(
-                      key: const ValueKey('liveTicketSales_manage'),
-                      label: '판매 관리',
-                      size: AppButtonSize.small,
-                      variant: AppButtonVariant.weak,
-                      loading: busy,
-                      onPressed: busy ? null : onManage,
-                    ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.x1_5),
-              AppStepProgress(current: closed ? 3 : 2, total: 3, compact: true),
-              const SizedBox(height: AppSpacing.x5),
-              Text(headline, style: text.body1SemiBold),
-              const SizedBox(height: AppSpacing.x1),
-              Text(
-                '신청 ${page.appliedCount}매 | 입금 확인 ${page.paidCount}매 | 남은 자리 ${page.remainingCount}석',
-                style: caption,
-              ),
-              const SizedBox(height: AppSpacing.x4),
-              if (address == null)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: AppSpacing.x2),
-                  child: AppNotice(
-                    message: '신청 주소를 확인할 수 없어요. 티켓 정보를 다시 불러와 주세요.',
+                      ),
+                      if (onManage != null)
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minWidth: 84),
+                          child: AppButton(
+                            key: const ValueKey('liveTicketSales_manage'),
+                            label: '판매 관리',
+                            size: managementLabelHeight > 32
+                                ? AppButtonSize.medium
+                                : AppButtonSize.small,
+                            horizontalPadding: AppSpacing.x2,
+                            variant: AppButtonVariant.weak,
+                            loading: busy,
+                            onPressed: busy ? null : onManage,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              if (action == null)
-                view
-              else
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    // 버튼 문구가 생략되지 않게 좁은 화면이나 큰 글씨에서는 두 줄로 배치한다.
-                    final scale =
-                        MediaQuery.textScalerOf(context)
-                            .scale(text.body1Regular.fontSize!) /
-                        text.body1Regular.fontSize!;
-                    if (constraints.maxWidth < 284 * scale) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: AppSpacing.x2,
-                        children: [view, action],
+                const SizedBox(height: AppSpacing.x1_5),
+                AppStepProgress(
+                  current: closed ? 3 : 2,
+                  total: 3,
+                  compact: true,
+                ),
+                const SizedBox(height: AppSpacing.x4_5),
+                Text(headline, style: text.body1Bold),
+                const SizedBox(height: AppSpacing.x1),
+                Text(
+                  '신청 ${page.appliedCount}매 | 입금 확인 ${page.paidCount}매 | 남은 자리 ${page.remainingCount}석',
+                  style: caption,
+                ),
+                const SizedBox(height: AppSpacing.x4_5),
+                if (address == null)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: AppSpacing.x2),
+                    child: AppNotice(
+                      message: '신청 주소를 확인할 수 없어요. 티켓 정보를 다시 불러와 주세요.',
+                    ),
+                  ),
+                if (action == null)
+                  view
+                else
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      // 더 긴 왼쪽 문구가 절반 너비에 들어갈 때만 두 버튼을 나란히 둔다.
+                      final labelWidth = TextPainter.computeWidth(
+                        text: TextSpan(
+                          text: view.label,
+                          style: text.body1Medium,
+                        ),
+                        textDirection: Directionality.of(context),
+                        textScaler: MediaQuery.textScalerOf(context),
+                        maxLines: 1,
                       );
-                    }
-                    return Row(
-                      spacing: AppSpacing.x2,
-                      children: [
-                        Expanded(flex: 53, child: view),
-                        Expanded(flex: 47, child: action),
-                      ],
-                    );
-                  },
-                ),
-            ],
+                      final buttonWidth =
+                          (constraints.maxWidth - AppSpacing.x2) / 2;
+                      if (buttonWidth < labelWidth + AppSpacing.x2 * 2) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: AppSpacing.x2,
+                          children: [view, action],
+                        );
+                      }
+                      return Row(
+                        spacing: AppSpacing.x2,
+                        children: [
+                          Expanded(child: view),
+                          Expanded(child: action),
+                        ],
+                      );
+                    },
+                  ),
+              ],
+            ),
           ),
         ),
         if (!closed)

@@ -17,24 +17,25 @@ Widget _app(
   FutureOr<void> Function(LiveTicketPageDraft) submit, {
   DateTime? start,
   bool submitting = false,
+  VoidCallback? onCancel,
   Future<List<TicketPreviewBand>> Function()? loadPreviewBands,
 }) => MaterialApp(
   theme: AppTheme.light,
   home: Scaffold(
-    body: SingleChildScrollView(
-      child: ConcertTicketCreateForm(
-        submitting: submitting,
-        onSubmit: submit,
-        concertStart: start,
-        concertTitle: '예시 공연명',
-        concertPlace: '테스트 공연장',
-        concert: const TicketPreviewConcert(
-          posterImageUrl: 'https://example.invalid/poster.jpg',
-          address: '가상 공연장 주소',
-          genres: ['인디'],
-        ),
-        loadPreviewBands: loadPreviewBands,
+    body: ConcertTicketCreateForm(
+      venueMap: const SizedBox.expand(),
+      submitting: submitting,
+      onSubmit: submit,
+      onCancel: onCancel,
+      concertStart: start,
+      concertTitle: '예시 공연명',
+      concertPlace: '테스트 공연장',
+      concert: const TicketPreviewConcert(
+        posterImageUrl: 'https://example.invalid/poster.jpg',
+        address: '가상 공연장 주소',
+        genres: ['인디'],
       ),
+      loadPreviewBands: loadPreviewBands,
     ),
   ),
 );
@@ -90,6 +91,126 @@ Future<void> _pickDeadline(
 }
 
 void main() {
+  testWidgets('작은 화면에서 키보드가 열려도 각 작성 단계의 입력 커서와 다음 버튼이 보인다', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(404, 568)
+      ..viewPadding = const FakeViewPadding(top: 24, right: 84, bottom: 34)
+      ..padding = const FakeViewPadding(top: 24, right: 84, bottom: 34);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app((_) {}));
+
+    Future<void> type(String id, String value) async {
+      final field = _key(id);
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      await tester.tap(field);
+      await tester.pump();
+      tester.view
+        ..viewInsets = const FakeViewPadding(bottom: 300)
+        ..padding = const FakeViewPadding(top: 24, right: 84);
+      await tester.pumpAndSettle();
+      expect(field.hitTestable(), findsOneWidget, reason: id);
+      tester.testTextInput.enterText(value);
+      await tester.pumpAndSettle();
+
+      final editable = tester.state<EditableTextState>(
+        find.descendant(of: field, matching: find.byType(EditableText)),
+      );
+      final render = editable.renderEditable;
+      final caret = render.getLocalRectForCaret(
+        editable.textEditingValue.selection.extent,
+      );
+      final next = tester.getRect(_key('next'));
+      expect(editable.widget.focusNode.hasFocus, isTrue, reason: id);
+      expect(
+        render.localToGlobal(caret.topLeft).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(_key('previous')).dy),
+        reason: id,
+      );
+      expect(
+        render.localToGlobal(caret.bottomRight).dy,
+        lessThanOrEqualTo(next.top),
+        reason: id,
+      );
+      expect(next.right, lessThanOrEqualTo(404 - 84));
+      expect(next.bottom, lessThanOrEqualTo(568 - 300));
+      expect(_key('next').hitTestable(), findsOneWidget);
+      tester.view
+        ..resetViewInsets()
+        ..padding = const FakeViewPadding(top: 24, right: 84, bottom: 34);
+      await tester.pumpAndSettle();
+    }
+
+    await type('price', '15000');
+    await type('bankName', '테스트은행');
+    await type('accountNumber', '123456789');
+    await type('accountHolder', '테스트');
+    await type('salesLimit', '20');
+    await _tap(tester, 'next');
+    await type('intro', '합동 공연 소개');
+    await type('notice', List.filled(15, '공연 안내 사항').join('\n'));
+    await _tap(tester, 'next');
+    await type('contactPhone', '01000000000');
+    await type('contactLink', 'https://example.test/contact');
+  });
+
+  testWidgets('작은 화면에서 입력 단계의 진행 버튼은 스크롤과 무관하게 유지된다', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(_app((_) {}));
+    final cta = _key('next');
+    final before = tester.getRect(cta);
+    expect(cta.hitTestable(), findsOneWidget);
+    final scroll = Scrollable.of(tester.element(_key('cancelTime'))).position;
+    expect(scroll.maxScrollExtent, greaterThan(0));
+    scroll.jumpTo(scroll.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(cta), before);
+    await _paymentFields(tester);
+    await _tap(tester, 'next');
+    expect(_key('intro').hitTestable(), findsOneWidget);
+    final height = tester.getSize(_key('intro')).height;
+    await _enter(tester, 'intro', '첫 줄\n다음 줄');
+    expect(tester.getSize(_key('intro')).height, greaterThan(height));
+    expect(tester.getRect(cta), before);
+    await _tap(tester, 'next');
+    expect(tester.getRect(cta), before);
+    await _tap(tester, 'previous');
+    expect(_key('intro'), findsOneWidget);
+  });
+  testWidgets('상단 뒤로 가기는 이전 단계로 이동하고 첫 단계에서만 작성을 취소한다', (tester) async {
+    var cancels = 0;
+    await tester.pumpWidget(_app((_) {}, onCancel: () => cancels++));
+    await _paymentFields(tester);
+    await _tap(tester, 'next');
+    await _tap(tester, 'previous');
+    expect(cancels, isZero);
+    expect(_key('salesLimit'), findsOneWidget);
+    await _tap(tester, 'previous');
+    expect(cancels, 1);
+  });
+
+  testWidgets('가격을 수정하면 천 단위가 다시 표시되고 지운 값은 무료로 제출한다', (tester) async {
+    final calls = <LiveTicketPageDraft>[];
+    await tester.pumpWidget(_app(calls.add));
+    final price = tester.widget<AppTextField>(_key('price')).controller!;
+    await _enter(tester, 'price', '1200000');
+    expect(price.text, '1,200,000');
+    await _enter(tester, 'price', '10,000');
+    expect(price.text, '10,000');
+    await _enter(tester, 'price', '');
+    await _paymentFields(tester);
+    await _tap(tester, 'next');
+    await _tap(tester, 'next');
+    await _enter(tester, 'contactLink', 'https://example.invalid');
+    await _tap(tester, 'policy');
+    await _tap(tester, 'next');
+    await _tap(tester, 'submit');
+    expect(calls.single.price, isNull);
+  });
   testWidgets('현재 단계의 필수 입력을 채워야 다음 단계나 미리보기를 연다', (tester) async {
     final calls = <LiveTicketPageDraft>[];
     await tester.pumpWidget(_app(calls.add));
@@ -166,7 +287,10 @@ void main() {
     expect(find.text('입장 전 안내'), findsOneWidget);
     await _enter(tester, 'notice', '입장 시 안내');
     await _tap(tester, 'previous');
-    expect(find.text('15000'), findsOneWidget);
+    expect(
+      tester.widget<AppTextField>(_key('price')).controller!.text,
+      '15,000',
+    );
     await _enter(tester, 'price', '12000');
     await _tap(tester, 'next');
     await _tap(tester, 'next');
@@ -303,7 +427,9 @@ void main() {
     await tester.pumpWidget(_app(calls.add));
     await _enter(tester, 'price', '15000');
     await _tap(tester, 'free');
-    expect(_key('price'), findsNothing);
+    final amount = tester.widget<AppTextField>(_key('price'));
+    expect(amount.enabled, isFalse);
+    expect(amount.controller!.text, isEmpty);
     await _paymentFields(tester);
     await _tap(tester, 'next');
     await _tap(tester, 'next');
@@ -412,6 +538,7 @@ void main() {
             builder: (_, active, _) => active
                 ? SingleChildScrollView(
                     child: ConcertTicketCreateForm(
+                      venueMap: const SizedBox.expand(),
                       submitting: false,
                       onSubmit: calls.add,
                     ),

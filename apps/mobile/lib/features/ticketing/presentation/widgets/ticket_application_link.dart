@@ -199,7 +199,7 @@ class _TicketApplicationLinkPanelState
                 child: Text(
                   widget.uri.toString(),
                   style: context.textStyles.body1Medium,
-                  maxLines: 2,
+                  maxLines: widget.created ? 1 : 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -234,7 +234,11 @@ class _TicketApplicationLinkPanelState
           key: ValueKey(
             save ? 'ticketLink_saveImage' : 'ticketLink_shareImage',
           ),
-          label: save ? '이미지 저장' : 'QR 공유하기',
+          label: save
+              ? '이미지 저장'
+              : widget.created
+              ? '공유하기'
+              : 'QR 공유하기',
           size: widget.created ? AppButtonSize.small : AppButtonSize.medium,
           variant: AppButtonVariant.weak,
           onRaisedSurface: widget.created,
@@ -280,7 +284,7 @@ class _TicketApplicationLinkPanelState
                 Text(
                   title,
                   style: text.body1SemiBold,
-                  maxLines: 2,
+                  maxLines: widget.created ? 1 : 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               Text('신청 링크 QR', style: help),
@@ -358,24 +362,27 @@ class _TicketApplicationLinkPanelState
       spacing: AppSpacing.x4,
       children: [
         if (widget.created) ...[
-          Center(
-            child: AppIcon(
-              AppIcons.checkCircleLarge,
-              size: 60,
-              color: colors.selectionBackground,
-            ),
+          Column(
+            spacing: AppSpacing.x2,
+            children: [
+              AppIcon(
+                AppIcons.checkCircleLarge,
+                size: 60,
+                color: colors.selectionBackground,
+              ),
+              Text(
+                '티켓 신청 페이지가 만들어졌어요',
+                textAlign: TextAlign.center,
+                style: text.title2Bold,
+              ),
+              Text(
+                '링크를 공유하면 관객이 로그인 없이 바로 신청할 수 있어요.',
+                textAlign: TextAlign.center,
+                style: help,
+              ),
+            ],
           ),
-          Text(
-            '티켓 신청 페이지가 준비됐어요',
-            textAlign: TextAlign.center,
-            style: text.title2Bold,
-          ),
-          Text(
-            '링크를 공유하면 관객이 로그인 없이 바로 신청할 수 있어요.',
-            textAlign: TextAlign.center,
-            style: help,
-          ),
-          const SizedBox(height: AppSpacing.x2),
+          const SizedBox(height: AppSpacing.x4),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: AppSpacing.x2,
@@ -385,11 +392,11 @@ class _TicketApplicationLinkPanelState
             ],
           ),
           _shareLink(),
-          const SizedBox(height: AppSpacing.x2),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppSpacing.x2,
+            spacing: AppSpacing.x1_5,
             children: [
+              const SizedBox(height: AppSpacing.x1),
               Text('티켓 신청 페이지 QR', style: heading),
               Text('공연 당일 현장에서 이 QR을 보여주면 관객이 바로 신청할 수 있어요.', style: help),
               _createdCard(help),
@@ -422,6 +429,9 @@ class _TicketApplicationLinkPanelState
         AppButton(
           key: const ValueKey('ticketLink_close'),
           label: widget.created ? '합동공연 페이지로 돌아가기' : '닫기',
+          size: widget.created
+              ? AppButtonSize.compactLarge
+              : AppButtonSize.large,
           variant: AppButtonVariant.weak,
           onRaisedSurface: !widget.created,
           onPressed: widget.onClose,

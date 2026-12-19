@@ -58,6 +58,8 @@
 
 홈이나 내 공연에서 **합동 공연 만들기 → 공연 장소**를 열어 이름을 입력한다. 검색 결과를 누르면 위치 확인 화면에 해당 장소의 지도 핀, 이름, 주소가 표시된다. 도로명 주소가 비어 있으면 지번 주소를 사용한다. 층·호수 등 상세 주소는 선택 입력이다. **이 장소로 선택**을 누르면 생성 폼에 반영되고, **다시 검색** 또는 뒤로 가기를 누르면 이전 검색 결과로 돌아간다. 공연을 만들 때 확정한 장소명·주소와 사용 가능한 좌표·지역 코드를 전송한다. [피그마 위치 확인](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2217-123503)
 
+검색 결과에 위도나 경도가 없거나 허용 범위를 벗어나면 장소를 확정할 수 없다. **다시 검색**을 누르면 기존 검색 결과로 돌아간다. 공연을 생성하거나 수정할 때 장소를 미정으로 두는 것은 가능하다.
+
 검색은 등록된 `http://localhost` 출처에서 카카오맵 JavaScript SDK의 `Places.keywordSearch`를 호출한다. 앱 설정에는 JavaScript 앱 키를 사용한다. 검색 오류가 계속되면 네트워크, 카카오맵 사용 설정, JavaScript 키의 등록 도메인을 확인한다. [카카오 장소 키워드 검색](https://apis.map.kakao.com/web/documentation/#services_Places_keywordSearch)
 
 Android와 iOS의 dev 빌드에서 왼쪽 위 **DEV 띠를 길게 누른 뒤 → DEV · 공연장 지도**를 열면 홍대 일대의 카카오 지도를 확인할 수 있다. 지도 화면을 열 때 해당 flavor의 기존 카카오 네이티브 앱 키로 초기화한다. 기기 위치 권한은 필요하지 않다. [카카오맵 설정](https://developers.kakao.com/docs/latest/ko/kakaomap/common)

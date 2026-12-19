@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
@@ -28,6 +29,10 @@ import 'package:highfive/features/performances/presentation/providers/concert_pa
 import 'package:highfive/features/performances/presentation/providers/concert_management_providers.dart';
 import 'package:highfive/features/performances/presentation/views/concert_detail_view.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_page_header.dart';
+import 'package:highfive/features/performances/presentation/widgets/concert_venue_map.dart';
+import 'package:highfive/features/ticketing/data/repositories/booking_management_repository.dart';
+import 'package:highfive/features/ticketing/data/services/booking_management_service.dart';
+import 'package:highfive/features/ticketing/presentation/providers/booking_management_providers.dart';
 import 'package:highfive/features/ticketing/data/repositories/live_ticket_page_repository.dart';
 import 'package:highfive/features/ticketing/data/repositories/live_ticket_sales_repository.dart';
 import 'package:highfive/features/ticketing/data/services/live_ticket_page_service.dart';
@@ -41,6 +46,8 @@ import 'package:highfive/shared/widgets/app_tab_list.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/show/show_action_row.dart';
+
+import 'package:kakao_map_sdk/kakao_map_sdk.dart' show ChannelType;
 
 import '../helpers/concert_http_adapter.dart';
 
@@ -86,7 +93,10 @@ List<RouteBase> _routes({
 }) => [
   _stub(AppRoutes.home, key: _homeKey),
   _stub(AppRoutes.my, key: _myKey),
-  concertShowRoute(usesConcertMock: usesConcertMock),
+  concertShowRoute(
+    usesConcertMock: usesConcertMock,
+    nativeAppKey: 'test-map-key',
+  ),
   ...extra,
 ];
 
@@ -104,6 +114,7 @@ Future<GoRouter> _pumpRouter(
   FakeConcertParticipantsRepository? participants,
   LiveTicketPageRepository? tickets,
   LiveTicketSalesRepository? ticketSales,
+  BookingManagementRepository? bookings,
   FakeLineupRepository? lineup,
   LiveEntryRepository? entry,
   bool usesConcertMock = false,
@@ -132,6 +143,8 @@ Future<GoRouter> _pumpRouter(
         if (entry != null) liveEntryRepositoryProvider.overrideWithValue(entry),
         if (tickets != null)
           liveTicketPageRepositoryProvider.overrideWithValue(tickets),
+        if (bookings != null)
+          bookingManagementRepositoryProvider.overrideWithValue(bookings),
         if (ticketSales != null)
           liveTicketSalesRepositoryProvider.overrideWithValue(ticketSales),
       ],
@@ -151,6 +164,16 @@ Finder get _backButton => find.descendant(
   of: find.byType(AppTopBar),
   matching: find.byType(AppIconButton),
 );
+
+void _stubMapSdk(WidgetTester tester) {
+  // 네이티브 SDK를 띄우지 않고 공연 좌표가 티켓 미리보기까지 전달되는지 확인한다.
+  final messenger = tester.binding.defaultBinaryMessenger;
+  final sdk = ChannelType.sdk.channel;
+  messenger.setMockMethodCallHandler(sdk, (_) async {
+    throw PlatformException(code: 'unavailable');
+  });
+  addTearDown(() => messenger.setMockMethodCallHandler(sdk, null));
+}
 
 void main() {
   group('공연 모집 카드의 새 문의', () {
@@ -300,7 +323,51 @@ void main() {
     });
   }
 
+  testWidgets('장소와 주소만 있는 이전 공연은 티켓 탭에서 같은 공연의 위치를 수정할 수 있다', (tester) async {
+    final sample = FakeConcertRepository.sample.copyWith(
+      myPermissions: const ConcertPermissions(
+        isHostLeader: true,
+        isTeamLeader: true,
+      ),
+      performDate: '2030-12-17',
+      startTime: '19:00:00',
+      coordinates: null,
+    );
+    final http = ConcertHttpAdapter(
+      (_) => concertResponse(null, status: 404, code: 'TICKET_001'),
+    );
+    final dio = Dio(BaseOptions(baseUrl: 'https://concert.test'))
+      ..httpClientAdapter = http;
+    addTearDown(() => dio.close(force: true));
+    final router = await _pumpRouter(
+      tester,
+      initialLocation: AppRoutes.showOf('${sample.concertId}'),
+      concerts: FakeConcertRepository(concerts: [sample]),
+      tickets: RemoteLiveTicketPageRepository(LiveTicketPageService(dio)),
+      extra: [_stub(AppRoutes.showEdit, key: _editKey)],
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppTabList),
+        matching: find.text(ConcertPageTab.tickets.label),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('concertTicket_start')), findsNothing);
+    final edit = find.byKey(const ValueKey('concertTicket_editVenue'));
+    await tester.ensureVisible(edit);
+    await tester.pumpAndSettle();
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    expect(
+      router.state.matchedLocation,
+      AppRoutes.showEditOf('${sample.concertId}'),
+    );
+    expect(http.requests.map((request) => request.method), ['GET']);
+  });
+
   testWidgets('미개설 상태의 실제 공연은 티켓 탭에서 해당 공연을 조회하고 주최 권한을 전달한다', (tester) async {
+    _stubMapSdk(tester);
     final http = ConcertHttpAdapter(
       (_) => concertResponse(null, status: 404, code: 'TICKET_001'),
     );
@@ -314,6 +381,7 @@ void main() {
       ),
       startTime: '19:00:00',
       endTime: '21:00:00',
+      coordinates: (latitude: 37.55, longitude: 126.91),
     );
     final lineup = _CountingLineup(sample.concertId);
     await _pumpRouter(
@@ -333,6 +401,8 @@ void main() {
     await tester.pumpAndSettle();
     final tab = tester.widget<ConcertTicketTab>(find.byType(ConcertTicketTab));
     expect(tab.isHostLeader, isTrue);
+    final venueMap = tab.venueMap! as ConcertVenueMap;
+    expect(venueMap.venue?.coordinates, sample.coordinates);
     expect(tab.performDate, sample.performDate);
     expect(tab.startTime, sample.startTime);
     expect(tab.concert.posterImageUrl, sample.posterImageUrl);
@@ -364,7 +434,10 @@ void main() {
     testWidgets('직접 들어온 공연에서 티켓 $flow 중 상단·시스템 뒤로는 이전 입력 단계로 간다', (
       tester,
     ) async {
+      _stubMapSdk(tester);
       final sample = FakeConcertRepository.sample.copyWith(
+        coordinates: (latitude: 37.55, longitude: 126.91),
+        status: recreate ? ConcertStatus.saleClosed : ConcertStatus.recruiting,
         myPermissions: const ConcertPermissions(
           isHostLeader: true,
           isTeamLeader: true,
@@ -420,11 +493,16 @@ void main() {
         await tester.pump();
       }
 
-      await tap(
-        find.descendant(
-          of: find.byType(AppTabList),
-          matching: find.text(ConcertPageTab.tickets.label),
-        ),
+      if (!recreate) {
+        await tap(
+          find.descendant(
+            of: find.byType(AppTabList),
+            matching: find.text(ConcertPageTab.tickets.label),
+          ),
+        );
+      }
+      final tab = tester.widget<ConcertTicketTab>(
+        find.byType(ConcertTicketTab),
       );
       if (recreate) {
         await tap(byId('liveTicketSales_recreate'));
@@ -439,13 +517,14 @@ void main() {
       } else {
         await tap(byId('concertTicket_start'));
       }
-      final tab = tester.widget<ConcertTicketTab>(
-        find.byType(ConcertTicketTab),
-      );
+      expect(find.byType(ConcertPageHeader), findsNothing);
+      expect(find.byType(AppTabList), findsNothing);
       final form = tester.widget<ConcertTicketCreateForm>(
         find.byType(ConcertTicketCreateForm),
       );
       expect(form.concert, same(tab.concert));
+      expect(form.venueMap, same(tab.venueMap));
+      expect(form.concert.coordinates, sample.coordinates);
       expect(form.loadPreviewBands, same(tab.loadPreviewBands));
       await enter('price', '15000');
       await enter('salesLimit', '20');
@@ -467,7 +546,7 @@ void main() {
       expect(router.state.matchedLocation, showPath);
       expect(find.byKey(_homeKey), findsNothing);
       expect(byId('ticketCreate_price'), findsOneWidget);
-      expect(find.text('15000'), findsOneWidget);
+      expect(find.text('15,000'), findsOneWidget);
       expect(find.text('000-000'), findsOneWidget);
       expect(http.requests.map((request) => request.method), ['GET']);
     });
@@ -479,6 +558,18 @@ void main() {
     final sample = FakeConcertRepository.sample;
     final id = sample.concertId;
     final http = ConcertHttpAdapter((request) {
+      if (request.path.endsWith('/bookings')) {
+        return concertResponse({
+          'canManagePayment': false,
+          'canViewPhone': false,
+          'bookings': [],
+          'counts': {},
+        });
+      }
+      if (request.path.endsWith('/summary')) {
+        const zero = {'amount': 0, 'canceledAmount': 0, 'canceledQuantity': 0};
+        return concertResponse({'total': zero, 'none': zero, 'bands': []});
+      }
       if (request.path.endsWith('/entry/status')) {
         return concertResponse(null, status: 403, code: 'AUTH_005');
       }
@@ -509,6 +600,7 @@ void main() {
       concerts: FakeConcertRepository(concerts: [sample]),
       extra: [concertEntryRoute()],
       tickets: RemoteLiveTicketPageRepository(LiveTicketPageService(dio)),
+      bookings: BookingManagementRepository(BookingManagementService(dio)),
       entry: LiveEntryRepository(LiveEntryService(dio)),
     );
     await tester.tap(
@@ -517,6 +609,11 @@ void main() {
         matching: find.text(ConcertPageTab.tickets.label),
       ),
     );
+    await tester.pumpAndSettle();
+    final tools = find.byKey(const ValueKey('concertTicket_tools'));
+    await tester.ensureVisible(tools);
+    await tester.pumpAndSettle();
+    await tester.tap(tools);
     await tester.pumpAndSettle();
     final open = find.byKey(const ValueKey('concertTicket_openEntry'));
     await Scrollable.ensureVisible(tester.element(open), alignment: 0.5);

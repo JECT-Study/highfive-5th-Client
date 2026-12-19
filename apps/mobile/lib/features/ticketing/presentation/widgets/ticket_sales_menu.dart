@@ -33,12 +33,9 @@ Future<TicketSalesAction?> showTicketSalesMenu(
             }
           },
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.x1_5,
-              vertical: AppSpacing.x3,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x1_5),
             child: Row(
-              spacing: AppSpacing.x2,
+              spacing: AppSpacing.x2_5,
               children: [
                 Expanded(
                   child: Column(
@@ -62,11 +59,14 @@ Future<TicketSalesAction?> showTicketSalesMenu(
                     ],
                   ),
                 ),
-                RotatedBox(
-                  quarterTurns: 2,
-                  child: AppIcon(
-                    AppIcons.arrowBack,
-                    color: colors.labelNeutral,
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.x2_5),
+                  child: RotatedBox(
+                    quarterTurns: 2,
+                    child: AppIcon(
+                      AppIcons.arrowBack,
+                      color: colors.labelSupporting,
+                    ),
                   ),
                 ),
               ],
@@ -78,14 +78,19 @@ Future<TicketSalesAction?> showTicketSalesMenu(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const AppModalHeader(title: '판매 관리'),
+        const SizedBox(height: AppSpacing.x4),
         if (paused)
           option(TicketSalesAction.resume, '신청 재개', '관객이 다시 티켓을 신청할 수 있어요.')
         else
           option(TicketSalesAction.pause, '신청 일시중지', '잠시 멈추고 언제든 다시 열 수 있어요.'),
-        option(TicketSalesAction.close, '신청 마감', '마감한 링크는 다시 열 수 없어요.'),
-        const SizedBox(height: AppSpacing.x2),
+        const SizedBox(height: AppSpacing.x5),
+        option(TicketSalesAction.close, '신청 마감', '마감하면 다시 열 수 없어요.'),
+        const SizedBox(height: AppSpacing.x5),
         Container(
-          padding: const EdgeInsets.all(AppSpacing.x3),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.x3,
+            vertical: AppSpacing.x2_5,
+          ),
           decoration: BoxDecoration(
             color: colors.fillStrong,
             borderRadius: BorderRadius.circular(AppRadius.md),
@@ -115,6 +120,7 @@ Future<bool> confirmSalesChange(
   return showAppDialog(
     context,
     raisedSurface: true,
+    adaptiveLayout: true,
     title: pause ? '신청을 잠시 멈출까요?' : '신청을 마감할까요?',
     message: pause ? '언제든 다시 열 수 있어요.' : '마감 후에는 새 링크로 다시 만들 수 있어요.',
     notice:
@@ -130,6 +136,7 @@ Future<bool> confirmRecreate(
 ) => showAppDialog(
   context,
   raisedSurface: true,
+  adaptiveLayout: true,
   title: '신청 페이지를 다시 만들까요?',
   // 서버 /recreate 계약상 기존 링크는 만료된다. 시안의 '같은 링크' 안내를 쓰지 않는다.
   notice:

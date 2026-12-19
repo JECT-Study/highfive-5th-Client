@@ -9,6 +9,7 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/error_view.dart';
 import '../../models/concert_venue.dart';
 import '../widgets/concert_venue_map.dart';
 
@@ -58,7 +59,12 @@ class _ConcertVenueConfirmationViewState
 
   void _confirm() {
     final selected = widget.venue.withAddressDetail(_detail.text);
-    if (!_invalidName && !_invalidAddress(selected)) _close(selected);
+    if (selected.coordinates == null ||
+        _invalidName ||
+        _invalidAddress(selected)) {
+      return;
+    }
+    _close(selected);
   }
 
   @override
@@ -72,34 +78,52 @@ class _ConcertVenueConfirmationViewState
           onPressed: _close,
         ),
       ),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: ConcertVenueMap(
-                  venue: widget.venue,
-                  nativeAppKey: widget.nativeAppKey,
-                ),
-              ),
-              // 키보드나 큰 글꼴로 시트가 길어져도 지도와 입력 영역을 함께 볼 수 있다.
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: constraints.maxHeight * .75,
-                ),
-                // 둥근 모서리 뒤의 지도 영역을 구분하되 SDK 저작권 로고는 덮지 않는다.
-                child: ColoredBox(
-                  color: context.colors.fillStrong,
-                  child: SingleChildScrollView(
-                    child: AppBottomSheet(child: _buildForm(context)),
-                  ),
-                ),
-              ),
-            ],
+      body: _buildBody(),
+    );
+  }
+
+  Widget _buildBody() {
+    if (widget.venue.coordinates == null) {
+      return SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            child: ErrorView(
+              message: '이 장소의 위치를 지도에서 확인할 수 없어요. 다른 장소를 검색해 주세요.',
+              actionLabel: '다시 검색',
+              actionKey: ConcertVenueConfirmationView.searchAgainKey,
+              onAction: _close,
+            ),
           ),
+        ),
+      );
+    }
+    return SafeArea(
+      top: false,
+      bottom: false,
+      child: LayoutBuilder(
+        builder: (context, constraints) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ConcertVenueMap(
+                venue: widget.venue,
+                nativeAppKey: widget.nativeAppKey,
+              ),
+            ),
+            // 키보드나 큰 글꼴로 시트가 길어져도 지도와 입력 영역을 함께 볼 수 있다.
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: constraints.maxHeight * .75,
+              ),
+              // 둥근 모서리 뒤의 지도 영역을 구분하되 SDK 저작권 로고는 덮지 않는다.
+              child: ColoredBox(
+                color: context.colors.fillStrong,
+                child: SingleChildScrollView(
+                  child: AppBottomSheet(child: _buildForm(context)),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

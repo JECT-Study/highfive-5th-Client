@@ -68,7 +68,7 @@ class _BandCardState extends State<_BandCard> {
         ? '셋리스트 ${band.setlistTotalCount}곡'
         : '셋리스트 미등록';
     final secondary = styles.caption1Regular.copyWith(
-      color: colors.labelAlternative,
+      color: colors.labelSupporting,
     );
 
     return Material(
@@ -122,11 +122,17 @@ class _BandCardState extends State<_BandCard> {
                         children: [
                           Text(
                             band.name,
-                            style: styles.body1SemiBold.copyWith(
+                            style: styles.body1Bold.copyWith(
                               color: colors.labelNormal,
                             ),
                           ),
-                          if (meta.isNotEmpty) Text(meta, style: secondary),
+                          if (meta.isNotEmpty)
+                            Text(
+                              meta,
+                              style: styles.caption1Regular.copyWith(
+                                color: colors.labelNeutral,
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -149,7 +155,7 @@ class _BandCardState extends State<_BandCard> {
                               child: AppIcon(
                                 AppIcons.chevronDown,
                                 size: AppSpacing.x4,
-                                color: colors.labelAlternative,
+                                color: colors.labelSupporting,
                               ),
                             ),
                         ],
