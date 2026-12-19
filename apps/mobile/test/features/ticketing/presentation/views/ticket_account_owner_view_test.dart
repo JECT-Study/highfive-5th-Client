@@ -84,6 +84,20 @@ Future<void> _capture(
 }
 
 void main() {
+  testWidgets('담당자 변경 카드가 왼쪽 시스템 영역 안쪽에 정렬된다', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(466, 678)
+      ..padding = const FakeViewPadding(left: 84, bottom: 34);
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await _mount(tester, container);
+    final rect = tester.getRect(find.byType(TicketAccountOwnerEntry));
+    expect(rect.left - 84, 466 - rect.right);
+    expect(rect.left, greaterThan(84));
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {

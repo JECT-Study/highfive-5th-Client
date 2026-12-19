@@ -6,6 +6,7 @@ import 'package:highfive/features/chat/data/repositories/remote_chat_repository.
 import 'package:highfive/features/chat/data/services/chat_service.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/chat/presentation/views/chat_room_view.dart';
+import 'package:highfive/features/chat/presentation/widgets/chat_status.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
@@ -74,6 +75,38 @@ void main() {
     await tester.tap(find.byTooltip('보내기'));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('좁은 화면에서 문의 전송 실패 후에도 키보드 위에 초안과 전송 버튼이 보인다', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(404, 568)
+      ..padding = const FakeViewPadding(top: 32, right: 84, bottom: 34)
+      ..viewPadding = const FakeViewPadding(top: 32, right: 84, bottom: 34);
+    addTearDown(tester.view.reset);
+
+    api
+      ..reply(_detail, chatDetailJson())
+      ..fail(_send, 500, 'COMMON_999');
+    await open(tester);
+    final input = find.byType(TextField);
+    await tester.enterText(input, '다음 리허설은 언제인가요?');
+
+    tester.view
+      ..padding = const FakeViewPadding(top: 32, right: 84)
+      ..viewInsets = const FakeViewPadding(bottom: 320);
+    await tester.pumpAndSettle();
+
+    final send = find.byTooltip('보내기');
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(api.requestsTo(_send), hasLength(1));
+    expect(find.byType(ChatStatus), findsOneWidget);
+    expect(send.hitTestable(), findsOneWidget);
+    expect(tester.getRect(send).bottom, lessThanOrEqualTo(568 - 320));
+    expect(tester.getRect(send).right, lessThanOrEqualTo(404 - 84));
+    expect(tester.widget<TextField>(input).controller!.text, isNotEmpty);
+  });
 
   for (final profile in [false, true]) {
     testWidgets(

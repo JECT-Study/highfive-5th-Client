@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:highfive/core/sdk/link_opener.dart';
 import 'package:highfive/features/ticketing/models/live_ticket_page.dart';
 import 'package:highfive/features/ticketing/models/ticket_preview_concert.dart';
 import 'package:highfive/features/ticketing/presentation/widgets/ticket_audience_preview.dart';
@@ -18,21 +17,11 @@ const _band = TicketPreviewBand(
   setlistTotalCount: 7,
 );
 
-class _RecordingLinkOpener extends LinkOpener {
-  final urls = <Uri>[];
-
-  @override
-  Future<bool> openWeb(String url) async {
-    urls.add(Uri.parse(url));
-    return false;
-  }
-}
-
 Widget _preview({
   int? price,
   String? address,
   String? place,
-  LinkOpener linkOpener = const LinkOpener(),
+  Widget venueMap = const SizedBox.expand(),
   Future<List<TicketPreviewBand>> Function()? loadBands,
 }) => MaterialApp(
   theme: AppTheme.appDefault,
@@ -41,7 +30,7 @@ Widget _preview({
       child: TicketAudiencePreview(
         concert: TicketPreviewConcert(address: address),
         concertPlace: place,
-        linkOpener: linkOpener,
+        venueMap: venueMap,
         draft: LiveTicketPageDraft(
           price: price,
           salesLimit: 10,
@@ -57,30 +46,32 @@ Widget _preview({
 );
 
 void main() {
-  testWidgets('장소명만 있으면 지도 검색을 숨기고 등록 주소만 카카오맵에 전달한다', (tester) async {
-    final opener = _RecordingLinkOpener();
-    final map = find.byKey(const ValueKey('ticketPreview_mapSearch'));
-    const place = '같은 이름의 공연장';
-    const address = '서울 마포구 예시로 10 A/B #2';
-    await tester.pumpWidget(
-      _preview(place: place, address: '  ', linkOpener: opener),
-    );
-    expect(find.text(place), findsOneWidget);
-    expect(map, findsNothing);
-
-    await tester.pumpWidget(
-      _preview(place: place, address: address, linkOpener: opener),
-    );
-    await tester.ensureVisible(map);
-    await tester.tap(map);
-    await tester.pumpAndSettle();
-    final uri = opener.urls.single;
-    expect(uri.origin, 'https://map.kakao.com');
-    expect(uri.pathSegments, ['link', 'search', address]);
-    expect(uri.hasFragment, isFalse);
-    expect(find.byType(SnackBar), findsOneWidget);
-    expect(find.textContaining(address), findsOneWidget);
-  });
+  for (final price in [null, 15000]) {
+    testWidgets('${price == null ? '무료' : '유료'} 미리보기는 장소와 주소 바로 아래에 지도를 표시한다', (
+      tester,
+    ) async {
+      const mapKey = ValueKey('testVenueMap');
+      const place = '작은 극장';
+      const address = '서울 마포구 예시로 10';
+      await tester.pumpWidget(
+        _preview(
+          price: price,
+          place: place,
+          address: address,
+          venueMap: const SizedBox.expand(key: mapKey),
+        ),
+      );
+      final map = find.byKey(mapKey);
+      final location = find.textContaining(address);
+      expect(tester.widget<Text>(location).data, contains(place));
+      expect(
+        tester.getTopLeft(map).dy,
+        greaterThan(tester.getBottomLeft(location).dy),
+      );
+      expect(tester.getSize(map).height, 110);
+      expect(tester.getSize(map).width, tester.getSize(location).width);
+    });
+  }
 
   testWidgets('라인업 실패 후 연속 재시도해도 요청 한 건으로 복구한다', (tester) async {
     final requests = <Completer<List<TicketPreviewBand>>>[];

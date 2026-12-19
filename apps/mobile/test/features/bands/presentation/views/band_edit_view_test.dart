@@ -22,6 +22,8 @@ import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../../helpers/keyboard_layout.dart';
+
 const _options = (
   genres: [(code: 'ROCK', label: '록'), (code: 'INDIE', label: '인디')],
   positions: [(code: 'VOCAL', label: '보컬'), (code: 'DRUM', label: '드럼')],
@@ -128,6 +130,17 @@ AppButton _save(WidgetTester tester) =>
     tester.widget<AppButton>(find.byKey(BandEditView.saveButtonKey));
 
 void main() {
+  testWidgets('좁은 화면에서 키보드를 열어도 입력 중인 글자와 하단 버튼이 보인다', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.byKey(BandSnsUrlsSection.addButtonKey));
+    await checkKeyboardLayout(
+      tester,
+      fieldKey: BandSnsUrlsSection.fieldKey(0),
+      actionKey: BandEditView.saveButtonKey,
+      input: 'https://example.com/site',
+    );
+  });
+
   testWidgets('읽은 값으로 채우고 바뀐 것이 없으면 수정 완료가 꺼져 있다', (tester) async {
     await _pump(tester);
 

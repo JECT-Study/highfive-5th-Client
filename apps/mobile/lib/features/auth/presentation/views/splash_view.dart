@@ -15,7 +15,9 @@ class SplashView extends StatelessWidget {
         Theme.of(context).extension<AppColors>() ?? AppColors.concertDark;
     return ColoredBox(
       color: colors.brandCanvas,
-      child: Center(child: HighfiveBrandMark(progress: progress)),
+      child: SafeArea(
+        child: Center(child: HighfiveBrandMark(progress: progress)),
+      ),
     );
   }
 }

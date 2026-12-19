@@ -20,6 +20,12 @@ final bandJoinViewModelProvider =
       BandJoinViewModel.new,
     );
 
+/// 링크를 열 때마다 온보딩 입력·이전 초대와 분리한 상태를 사용한다.
+final bandInviteViewModelProvider = NotifierProvider.autoDispose
+    .family<BandJoinViewModel, BandJoinState, Object>(
+      (_) => BandJoinViewModel(),
+    );
+
 @freezed
 abstract class BandJoinState with _$BandJoinState {
   const factory BandJoinState({
@@ -75,6 +81,17 @@ class BandJoinViewModel extends Notifier<BandJoinState> {
     state = state.copyWith(code: code, codeFailure: null);
   }
 
+  /// 링크에서는 입력을 보정하지 않는다. 합류 응답을 놓친 경우에도 다시 조회부터 한다.
+  Future<void> previewInvite(String code) async {
+    if (state.previewing || state.joining || state.joined != null) return;
+    if (!isCompleteInviteCode(code)) {
+      state = const BandJoinState(codeFailure: BandFailureReason.invalidInput);
+      return;
+    }
+    state = BandJoinState(code: code);
+    await confirmCode();
+  }
+
   /// 밴드 시작의 "다음". 4자리 코드의 밴드를 찾아 확인 시트를 연다 (합류는 아직 안 한다).
   /// 없는 코드·이미 합류한 밴드·연결 실패면 시트를 열지 않고 입력칸 아래 안내로 보인다.
   /// 찾는 동안은 입력이 잠겨 응답이 다른 코드의 것이 되지 않는다.
@@ -88,7 +105,7 @@ class BandJoinViewModel extends Notifier<BandJoinState> {
     } on BandFailure catch (error) {
       failure = error.reason;
     } on Exception catch (error) {
-      if (kDebugMode) debugPrint('[Band] 코드로 밴드 찾기 실패: $error');
+      if (kDebugMode) debugPrint('[Band] 코드로 밴드 찾기 실패: ${error.runtimeType}');
       failure = BandFailureReason.unknown;
     }
     _expireSessionIf(failure);
@@ -120,7 +137,7 @@ class BandJoinViewModel extends Notifier<BandJoinState> {
     } on BandFailure catch (error) {
       failure = error.reason;
     } on Exception catch (error) {
-      if (kDebugMode) debugPrint('[Band] 합류 실패: $error');
+      if (kDebugMode) debugPrint('[Band] 합류 실패: ${error.runtimeType}');
       failure = BandFailureReason.unknown;
     }
     _expireSessionIf(failure);
@@ -145,7 +162,7 @@ class BandJoinViewModel extends Notifier<BandJoinState> {
 
   /// 서버가 세션을 끝냈다: 세션 ViewModel이 듣고 토큰을 지운 뒤 로그인 화면으로.
   void _expireSessionIf(BandFailureReason? failure) {
-    if (failure == BandFailureReason.userNotFound) {
+    if (ref.mounted && failure == BandFailureReason.userNotFound) {
       ref.read(bandSessionExpiryProvider).notify('USER_005');
     }
   }

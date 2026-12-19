@@ -11,6 +11,8 @@ import 'package:highfive/features/recruitments/models/recruit_post_failure.dart'
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
 import 'package:highfive/features/recruitments/presentation/views/recruit_post_detail_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_badge.dart';
+import 'package:highfive/shared/widgets/show/show_recruit_progress_card.dart';
 import 'package:highfive/shared/widgets/show/recruit_post_manage_sheet.dart';
 import 'package:highfive/shared/widgets/show/show_team_avatar.dart';
 
@@ -99,6 +101,22 @@ Future<List<String>> _pump(
 }
 
 void main() {
+  testWidgets('상세 구분선은 화면을 채우고 본문은 하단 버튼과 같은 안전 영역에 있다', (tester) async {
+    await _pump(tester, _Posts(recruitPostDetailSample()));
+    const padding = FakeViewPadding(right: 84, bottom: 34);
+    tester.view
+      ..physicalSize = const Size(466, 678)
+      ..viewPadding = padding
+      ..padding = padding;
+    addTearDown(tester.view.reset);
+    await tester.pumpAndSettle();
+    final progress = tester.getRect(find.byType(ShowRecruitProgressCard));
+    final action = tester.getRect(find.byKey(RecruitPostDetailView.inquireKey));
+    expect(progress.right, action.right);
+    expect(action.bottom, 678 - padding.bottom);
+    expect(tester.getSize(find.byType(AppSectionDivider).first).width, 466);
+  });
+
   testWidgets('다른 팀 공고: 공연 정보·참여 밴드와 찜·문의하기를 보인다 (1958:19035)', (tester) async {
     await _pump(tester, _Posts(recruitPostDetailSample()));
     await capture(tester, 'recruit_post_detail_other');

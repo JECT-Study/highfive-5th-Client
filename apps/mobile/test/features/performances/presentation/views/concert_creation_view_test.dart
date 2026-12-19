@@ -152,6 +152,36 @@ AppButton _submitButton(WidgetTester tester) =>
     tester.widget<AppButton>(find.byKey(ConcertCreationView.submitKey));
 
 void main() {
+  testWidgets('작은 화면에서 숫자 키보드가 올라와도 대관비와 만들기 버튼이 보인다', (tester) async {
+    await _open(tester, _FakeRepository(), width: 320);
+    tester.view.physicalSize = const Size(320, 568);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    final fee = find.byKey(ConcertCreationView.rentalFeeKey);
+    await _reveal(tester, fee);
+    await tester.tap(find.byKey(ConcertCreationView.rentalFeeUndecidedKey));
+    await tester.pump();
+    await tester.enterText(fee, '50000');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+
+    final submit = find.byKey(ConcertCreationView.submitKey);
+    expect(tester.getRect(submit).bottom, lessThanOrEqualTo(568 - 300));
+    expect(
+      tester.getRect(fee).bottom,
+      lessThanOrEqualTo(tester.getRect(submit).top),
+    );
+    expect(fee.hitTestable(), findsOneWidget);
+    expect(submit.hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('공연 입력 영역이 오른쪽 시스템 표시 영역을 침범하지 않는다', (tester) async {
+    tester.view.padding = const FakeViewPadding(right: 84, bottom: 34);
+    addTearDown(tester.view.resetPadding);
+    await _open(tester, _FakeRepository(), width: 466);
+    expect(tester.getRect(find.byKey(ConcertCreationView.formKey)).right, 382);
+  });
+
   setUpAll(loadCaptureFonts);
 
   testWidgets('생성 폼의 선택 항목과 미정 초기 상태를 표시한다', (tester) async {

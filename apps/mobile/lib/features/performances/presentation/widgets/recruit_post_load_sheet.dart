@@ -23,6 +23,7 @@ Future<RecruitPostLoadChoice?> showRecruitPostLoadSheet(
   required ConcertDetail concert,
 }) => showAppBottomSheet<RecruitPostLoadChoice>(
   context,
+  scrollable: true,
   builder: (_) => RecruitPostLoadSheet(concert: concert),
 );
 

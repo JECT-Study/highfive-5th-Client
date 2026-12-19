@@ -48,44 +48,46 @@ class RecruitPostCreateView extends ConsumerWidget {
           onPressed: onClose,
         ),
       ),
-      body: concertId == null
-          ? _unavailable('공연을 찾을 수 없어요. 삭제됐거나 주소가 바뀌었을 수 있어요.')
-          : switch (ref.watch(recruitPostConcertProvider(concertId))) {
-              AsyncValue(error: ApiException(code: 'CONCERT_001')) =>
-                _unavailable('공연을 찾을 수 없어요. 삭제됐거나 주소가 바뀌었을 수 있어요.'),
-              AsyncValue(error: ApiException(code: 'AUTH_005')) => _unavailable(
-                '이 공연에 참여한 팀만 볼 수 있어요.',
-              ),
-              AsyncValue(hasError: true, isLoading: false) => ErrorView(
-                message: '공연 정보를 불러오지 못했어요. 다시 시도해 주세요.',
-                actionLabel: '다시 시도',
-                onAction: () =>
-                    ref.invalidate(recruitPostConcertProvider(concertId)),
-              ),
-              AsyncValue(value: final concert?, isLoading: false) =>
-                switch (concert) {
-                  ConcertDetail(recruitment: _?) => _unavailable(
-                    '이미 모집 공고가 있는 공연이에요.',
-                  ),
-                  ConcertDetail(
-                    myPermissions: ConcertPermissions(isHostLeader: false),
-                  ) =>
-                    _unavailable('주최 팀 대표자만 모집 공고를 올릴 수 있어요.'),
-                  _ => RecruitPostForm(
-                    key: formKey,
-                    provider: recruitPostCreateProvider(concert.concertId),
-                    performDate: switch (concert.performDate) {
-                      final date? => DateTime.tryParse(date),
-                      null => null,
-                    },
-                    submitLabel: '공고 올리기',
-                    onClose: onClose,
-                    onSaved: (_) async =>
-                        onCreated(await showRecruitPostCreatedSheet(context)),
-                  ),
-                },
-              _ => const LoadingView(),
-            },
+      body: SafeArea(
+        top: false,
+        child: concertId == null
+            ? _unavailable('공연을 찾을 수 없어요. 삭제됐거나 주소가 바뀌었을 수 있어요.')
+            : switch (ref.watch(recruitPostConcertProvider(concertId))) {
+                AsyncValue(error: ApiException(code: 'CONCERT_001')) =>
+                  _unavailable('공연을 찾을 수 없어요. 삭제됐거나 주소가 바뀌었을 수 있어요.'),
+                AsyncValue(error: ApiException(code: 'AUTH_005')) =>
+                  _unavailable('이 공연에 참여한 팀만 볼 수 있어요.'),
+                AsyncValue(hasError: true, isLoading: false) => ErrorView(
+                  message: '공연 정보를 불러오지 못했어요. 다시 시도해 주세요.',
+                  actionLabel: '다시 시도',
+                  onAction: () =>
+                      ref.invalidate(recruitPostConcertProvider(concertId)),
+                ),
+                AsyncValue(value: final concert?, isLoading: false) =>
+                  switch (concert) {
+                    ConcertDetail(recruitment: _?) => _unavailable(
+                      '이미 모집 공고가 있는 공연이에요.',
+                    ),
+                    ConcertDetail(
+                      myPermissions: ConcertPermissions(isHostLeader: false),
+                    ) =>
+                      _unavailable('주최 팀 대표자만 모집 공고를 올릴 수 있어요.'),
+                    _ => RecruitPostForm(
+                      key: formKey,
+                      provider: recruitPostCreateProvider(concert.concertId),
+                      performDate: switch (concert.performDate) {
+                        final date? => DateTime.tryParse(date),
+                        null => null,
+                      },
+                      submitLabel: '공고 올리기',
+                      onClose: onClose,
+                      onSaved: (_) async =>
+                          onCreated(await showRecruitPostCreatedSheet(context)),
+                    ),
+                  },
+                _ => const LoadingView(),
+              },
+      ),
     );
   }
 

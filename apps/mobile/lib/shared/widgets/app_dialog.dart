@@ -21,6 +21,7 @@ Future<bool> showAppDialog(
   String? notice,
   bool destructive = false,
   bool raisedSurface = false,
+  bool adaptiveLayout = false,
 }) async {
   final result = await showDialog<bool>(
     context: context,
@@ -35,6 +36,7 @@ Future<bool> showAppDialog(
       cancelLabel: cancelLabel,
       destructive: destructive,
       raisedSurface: raisedSurface,
+      adaptiveLayout: adaptiveLayout,
     ),
   );
   return result ?? false;
@@ -56,6 +58,7 @@ class AppDialog extends StatelessWidget {
     this.details = const [],
     this.destructive = false,
     this.raisedSurface = false,
+    this.adaptiveLayout = false,
   });
 
   final String title;
@@ -77,6 +80,9 @@ class AppDialog extends StatelessWidget {
   final bool destructive;
   final bool raisedSurface;
 
+  /// 확대 글꼴에서도 선택지를 읽도록 버튼의 좌우 여백을 줄인다.
+  final bool adaptiveLayout;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -96,6 +102,33 @@ class AppDialog extends StatelessWidget {
           ),
         ),
     ];
+    final content = <Widget>[
+      ?icon,
+      if (!raisedSurface &&
+          notice == null &&
+          warning == null &&
+          details.isEmpty)
+        ...texts
+      else
+        Column(
+          spacing: AppDialogTokens.contentGap,
+          children: [
+            ...texts,
+            if (details.isNotEmpty) _DialogSummary(details),
+            if (warning case final warning?)
+              Text(
+                warning,
+                textAlign: TextAlign.center,
+                style: textStyles.caption1Medium.copyWith(
+                  color: colors.statusDestructive,
+                ),
+              ),
+            if (notice case final notice?)
+              _DialogNotice(notice, raisedSurface: raisedSurface),
+          ],
+        ),
+    ];
+    final buttonPadding = adaptiveLayout ? AppSpacing.x1 : null;
     return Dialog(
       insetPadding: raisedSurface ? const EdgeInsets.all(AppSpacing.x6) : null,
       backgroundColor: raisedSurface
@@ -120,30 +153,16 @@ class AppDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: AppDialogTokens.gap,
             children: [
-              ?icon,
-              if (!raisedSurface &&
-                  notice == null &&
-                  warning == null &&
-                  details.isEmpty)
-                ...texts
-              else
-                Column(
-                  spacing: AppDialogTokens.contentGap,
-                  children: [
-                    ...texts,
-                    if (details.isNotEmpty) _DialogSummary(details),
-                    if (warning case final warning?)
-                      Text(
-                        warning,
-                        textAlign: TextAlign.center,
-                        style: textStyles.caption1Medium.copyWith(
-                          color: colors.statusDestructive,
-                        ),
-                      ),
-                    if (notice case final notice?)
-                      _DialogNotice(notice, raisedSurface: raisedSurface),
-                  ],
+              // 키보드가 열리거나 내용이 길어도 버튼은 화면 안에 유지한다.
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: AppDialogTokens.gap,
+                    children: content,
+                  ),
                 ),
+              ),
               Row(
                 spacing: AppDialogTokens.buttonGap,
                 children: [
@@ -151,6 +170,7 @@ class AppDialog extends StatelessWidget {
                     Expanded(
                       child: AppButton(
                         label: cancelLabel!,
+                        horizontalPadding: buttonPadding,
                         variant: AppButtonVariant.weak,
                         onRaisedSurface: raisedSurface,
                         onPressed: () => Navigator.of(context).pop(false),
@@ -159,6 +179,7 @@ class AppDialog extends StatelessWidget {
                   Expanded(
                     child: AppButton(
                       label: confirmLabel,
+                      horizontalPadding: buttonPadding,
                       onRaisedSurface: raisedSurface,
                       variant: destructive
                           ? AppButtonVariant.danger

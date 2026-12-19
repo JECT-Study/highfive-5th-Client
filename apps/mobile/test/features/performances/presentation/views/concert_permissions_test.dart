@@ -29,6 +29,7 @@ import 'package:highfive/features/performances/presentation/providers/concert_de
 import 'package:highfive/features/performances/presentation/providers/concert_participants_providers.dart';
 import 'package:highfive/features/performances/presentation/views/concert_detail_view.dart';
 import 'package:highfive/features/performances/presentation/view_models/concert_management_view_model.dart';
+import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/features/ticketing/presentation/providers/live_ticket_page_providers.dart';
@@ -472,6 +473,43 @@ void main() {
     );
     await _capture(tester, 'ordinary-participant');
   });
+
+  for (final recruiting in [false, true]) {
+    testWidgets(
+      '주최자 화면에서 밴드와 ${recruiting ? '모집 중' : '빈 자리'} 칸은 편집 전후에도 정렬을 유지한다',
+      (tester) async {
+        await _pump(
+          tester,
+          fixture: recruiting ? _host : _host.copyWith(recruitment: null),
+        );
+        final edit = find.byKey(const ValueKey('concert_participantsEdit'));
+        final avatars = find.byType(ShowTeamAvatar);
+        expect(avatars, findsNWidgets(4));
+        await tester.ensureVisible(avatars.first);
+        await tester.pumpAndSettle();
+        List<Rect> positions() => List.generate(
+          avatars.evaluate().length,
+          (i) => tester.getRect(avatars.at(i)),
+        );
+        final before = positions();
+        expect(before.map((rect) => rect.top), everyElement(before.first.top));
+        expect(
+          before.map((rect) => rect.bottom),
+          everyElement(before.first.bottom),
+        );
+        for (var i = 1; i < before.length; i++) {
+          expect(before[i].left - before[i - 1].right, AppSpacing.x4);
+        }
+        await tester.tap(edit);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('concert_remove_9001')).hitTestable(),
+          findsOneWidget,
+        );
+        expect(positions(), before);
+      },
+    );
+  }
 
   testWidgets('주최자 편집은 참여 밴드만 빼며 취소는 목록을 보존한다', (tester) async {
     await _pump(tester);

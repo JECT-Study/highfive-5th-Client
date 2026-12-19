@@ -30,6 +30,35 @@ abstract final class AppRoutes {
   static const onboardingBandNewPhoto = '/onboarding/band/new/details/photo';
   static const onboardingBandJoin = '/onboarding/band/join';
 
+  // 초대 URL은 공유와 수신이 같은 경로를 쓴다. 가입 요청은 확인 화면에서만 한다.
+  static const bandInvite = '/invite/:code';
+  static const _invitePrefix = '/invite/';
+  static final _inviteCode = RegExp(r'^[A-Za-z0-9]{4}$');
+
+  static Uri? bandInviteUri(String host, String code) =>
+      _inviteCode.hasMatch(code)
+      ? Uri.https(host, '$_invitePrefix${code.toUpperCase()}')
+      : null;
+
+  /// 플랫폼에서 받은 HTTPS 주소, 웹의 앱 열기 버튼, 앱 내부 경로만 인정한다.
+  /// 추적용 쿼리와 프래그먼트는 인증 복원이나 API 요청에 넘기지 않는다.
+  static String? bandInviteDestination(Uri uri, String host) {
+    if (uri.userInfo.isNotEmpty || uri.hasPort) return null;
+    if (uri.hasScheme || uri.hasAuthority) {
+      final web = uri.scheme == 'https' && uri.host == host;
+      final app = uri.scheme == 'highfive' && uri.host == 'app';
+      if (!web && !app) return null;
+    }
+    if (!uri.path.startsWith(_invitePrefix)) return null;
+    final code = uri.path.substring(_invitePrefix.length);
+    return _inviteCode.hasMatch(code)
+        ? '$_invitePrefix${code.toUpperCase()}'
+        : null;
+  }
+
+  static bool isBandInvite(Uri uri) =>
+      uri.scheme == 'highfive' || uri.pathSegments.firstOrNull == 'invite';
+
   // 하단 탭
   static const home = '/home';
   static const recruit = '/recruit';

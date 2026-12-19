@@ -1,0 +1,112 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  max-width: 480px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: calc(var(--space-6) + env(safe-area-inset-top)) var(--space-5)
+    calc(var(--space-6) + env(safe-area-inset-bottom));
+  text-align: center;
+  word-break: keep-all;
+}
+
+/* 앱의 HighfiveBrandMark와 같은 세 조각을 원본 크기 비율로 배치한다. */
+.mark {
+  display: grid;
+  grid-template-columns: 15.5769fr 85.2692fr 15.5769fr;
+  column-gap: 5.86%;
+  align-items: center;
+  width: calc(var(--space-8) * 2);
+  margin: 0 auto var(--space-6);
+}
+
+.mark img {
+  display: block;
+  width: 100%;
+}
+
+.heading h1 {
+  font: var(--text-head-bold);
+}
+
+.heading p,
+.download p,
+.feedback {
+  margin-top: var(--space-2);
+  color: var(--color-label-neutral);
+  font: var(--text-body1-regular);
+  text-wrap: balance;
+}
+
+.codeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin: var(--space-8) 0 var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-xl);
+  background: var(--color-raised-surface);
+}
+
+.code {
+  display: grid;
+  gap: var(--space-1);
+  text-align: left;
+  color: var(--color-label-neutral);
+  font: var(--text-body1-medium);
+}
+
+.code strong {
+  color: var(--color-label-normal);
+  font: var(--text-head-bold);
+  letter-spacing: var(--space-1);
+  user-select: all;
+}
+
+.copy {
+  min-height: calc(var(--space-6) + var(--space-5));
+  padding-inline: var(--space-3);
+  background: var(--color-fill-strong);
+}
+
+.copy img {
+  margin: auto;
+}
+
+.open {
+  composes: button large fill from '../../../shared/ui/Button.module.css';
+  text-decoration: none;
+}
+
+.feedback {
+  min-height: var(--space-5);
+  margin: var(--space-2) 0 var(--space-4);
+}
+
+.download {
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--color-line-neutral);
+}
+
+.download h2 {
+  font: var(--text-title2-semibold);
+}
+
+.stores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.store {
+  composes: button large weak from '../../../shared/ui/Button.module.css';
+  flex: 1;
+  text-decoration: none;
+}
+
+.stores .store {
+  padding-inline: var(--space-3);
+}

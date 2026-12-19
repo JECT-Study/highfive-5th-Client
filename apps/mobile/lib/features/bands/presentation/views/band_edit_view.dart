@@ -16,6 +16,7 @@ import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
+import '../../../../shared/widgets/keyboard_layout.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/band_failure.dart';
 import '../../models/band_options.dart';
@@ -82,14 +83,16 @@ class BandEditView extends ConsumerWidget {
         if (!didPop && !saving) onClose();
       },
       child: Scaffold(
-        appBar: AppTopBar(
-          title: '밴드 프로필 수정',
-          leading: AppIconButton(
-            icon: const AppIcon(AppIcons.arrowBack),
-            tooltip: '뒤로',
-            onPressed: saving ? null : onClose,
-          ),
-        ),
+        appBar: hasCompactKeyboardLayout(context)
+            ? null
+            : AppTopBar(
+                title: '밴드 프로필 수정',
+                leading: AppIconButton(
+                  icon: const AppIcon(AppIcons.arrowBack),
+                  tooltip: '뒤로',
+                  onPressed: saving ? null : onClose,
+                ),
+              ),
         body: SafeArea(
           child: switch (status) {
             BandEditStatus.loading => const LoadingView(),

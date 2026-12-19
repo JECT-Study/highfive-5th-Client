@@ -8,6 +8,7 @@ import 'package:highfive/features/schedules/presentation/views/schedule_write_vi
 import 'package:highfive/features/schedules/presentation/widgets/schedule_date_sheet.dart';
 import 'package:highfive/features/schedules/presentation/widgets/schedule_form.dart';
 import 'package:highfive/features/schedules/presentation/widgets/schedule_time_sheet.dart';
+import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/show/calendar_day_cell.dart';
@@ -80,6 +81,65 @@ CalendarDayCell _day(WidgetTester tester, DateTime date) =>
     tester.widget<CalendarDayCell>(find.byKey(ScheduleDateSheet.dayKey(date)));
 
 void main() {
+  testWidgets('좁은 화면에서 긴 글을 입력할 때 마지막 줄과 저장 버튼이 키보드 위에 보인다', (tester) async {
+    await _pump(tester);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(404, 568)
+      ..padding = const FakeViewPadding(top: 32, right: 84, bottom: 34)
+      ..viewPadding = const FakeViewPadding(top: 32, right: 84, bottom: 34);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpAndSettle();
+    final area = find.byKey(ScheduleForm.memoKey);
+    await tester.ensureVisible(area);
+    await tester.pumpAndSettle();
+    final edit = find.descendant(of: area, matching: find.byType(EditableText));
+    await tester.showKeyboard(edit);
+
+    tester.view
+      ..padding = const FakeViewPadding(top: 32, right: 84)
+      ..viewInsets = const FakeViewPadding(bottom: 320);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(edit, List.filled(22, '리허설').join('\n'));
+    await tester.pumpAndSettle();
+    final editable = tester.state<EditableTextState>(edit);
+    final render = editable.renderEditable;
+    final local = render.getLocalRectForCaret(
+      editable.textEditingValue.selection.extent,
+    );
+    final caret = local.shift(render.localToGlobal(Offset.zero));
+    final button = find.byKey(ScheduleForm.submitKey);
+    expect(button.hitTestable(), findsOneWidget);
+    expect(tester.getRect(button).bottom, lessThanOrEqualTo(568 - 320));
+    final viewport = tester.getRect(find.byType(SingleChildScrollView).first);
+    expect(caret.top, greaterThanOrEqualTo(viewport.top));
+    expect(caret.bottom, lessThanOrEqualTo(viewport.bottom));
+    expect(caret.right, lessThanOrEqualTo(404 - 84));
+  });
+
+  testWidgets('일정 입력과 등록 버튼은 키보드가 올라와도 같은 안전 영역을 지킨다', (tester) async {
+    await _pump(tester);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(466, 678)
+      ..viewPadding = const FakeViewPadding(right: 84, bottom: 34)
+      ..padding = const FakeViewPadding(right: 84, bottom: 34);
+    await tester.pumpAndSettle();
+    final title = find.byKey(ScheduleForm.titleKey);
+    final submit = find.byKey(ScheduleForm.submitKey);
+    expect(tester.getRect(title).right, 466 - 84 - AppSpacing.x5);
+    expect(tester.getRect(submit).right, tester.getRect(title).right);
+    expect(tester.getRect(submit).bottom, 678 - 34 - AppSpacing.x5);
+    tester.view
+      ..padding = const FakeViewPadding(right: 84)
+      ..viewInsets = const FakeViewPadding(bottom: 260);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(submit).bottom, 678 - 260 - AppSpacing.x5);
+    expect(tester.getRect(submit).right, tester.getRect(title).right);
+  });
+
   testWidgets('필수 항목을 다 채워야 등록하기가 눌리고, 등록하면 닫는다', (tester) async {
     final result = await _pump(tester);
     expect(_submit(tester).onPressed, isNull);
@@ -129,6 +189,34 @@ void main() {
     );
     expect(find.byKey(ScheduleForm.teamPickerKey), findsNothing);
     expect(_submit(tester).onPressed, isNotNull);
+  });
+
+  testWidgets('시간 선택 중 화면 높이가 줄어들면 목록을 안전 영역 안에서 스크롤한다', (tester) async {
+    await _pump(tester);
+    await _tap(tester, find.byKey(ScheduleForm.startTimeKey));
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(678, 360)
+      ..viewPadding = const FakeViewPadding(left: 84, bottom: 34)
+      ..padding = const FakeViewPadding(left: 84, bottom: 34);
+    await tester.pumpAndSettle();
+    final times = find.descendant(
+      of: find.byType(ScheduleTimeSheet),
+      matching: find.byType(ListView),
+    );
+    final bounds = tester.getRect(times);
+    expect(bounds.left, greaterThanOrEqualTo(84));
+    expect(bounds.bottom, lessThanOrEqualTo(360 - 34));
+    final last = find.byKey(
+      ScheduleTimeSheet.timeKey(const ScheduleTime(23, 30)),
+    );
+    await tester.scrollUntilVisible(
+      last,
+      150,
+      scrollable: find.descendant(of: times, matching: find.byType(Scrollable)),
+    );
+    await _tap(tester, last);
+    expect(find.byType(ScheduleTimeSheet), findsNothing);
   });
 
   testWidgets('끝나는 시간이 시작보다 빠르면 안내하고 저장하지 않는다', (tester) async {
@@ -199,10 +287,38 @@ void main() {
     expect((await repository.fetchSchedule(5, id)).title, '최종 리허설');
   });
 
+  testWidgets('일정 등록 중 날짜가 지나면 이전 선택을 확인할 수 없다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.concertDark,
+        home: Scaffold(
+          body: ScheduleDateSheet(
+            today: DateTime(2026, 10, 2, 10),
+            initialDate: DateTime(2026, 10, 1),
+            allowsPastDates: false,
+          ),
+        ),
+      ),
+    );
+    expect(_day(tester, DateTime(2026, 10, 1)).selected, isFalse);
+    expect(
+      tester
+          .widget<AppButton>(find.byKey(ScheduleDateSheet.confirmKey))
+          .onPressed,
+      isNull,
+    );
+  });
+
   testWidgets('등록은 오늘 이전 날짜를 고를 수 없다 (서버가 받지 않는다)', (tester) async {
     await _pump(tester);
     await _tap(tester, find.byKey(ScheduleForm.dateKey));
 
+    expect(
+      tester
+          .widget<IconButton>(find.byKey(ScheduleDateSheet.previousMonthKey))
+          .onPressed,
+      isNull,
+    );
     expect(_day(tester, DateTime(2026, 10, 1)).onTap, isNull);
     expect(_day(tester, DateTime(2026, 10, 2)).onTap, isNotNull);
   });
@@ -223,6 +339,12 @@ void main() {
     await _pump(tester, scheduleId: id, repository: repository);
     await _tap(tester, find.byKey(ScheduleForm.dateKey));
 
+    expect(
+      tester
+          .widget<IconButton>(find.byKey(ScheduleDateSheet.previousMonthKey))
+          .onPressed,
+      isNotNull,
+    );
     expect(_day(tester, DateTime(2026, 10, 1)).onTap, isNotNull);
   });
 

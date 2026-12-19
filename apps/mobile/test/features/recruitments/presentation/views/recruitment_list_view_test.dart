@@ -12,6 +12,7 @@ import 'package:highfive/features/recruitments/presentation/views/recruitment_li
 import 'package:highfive/features/recruitments/presentation/widgets/recruit_empty_state.dart';
 import 'package:highfive/features/recruitments/presentation/widgets/recruit_post_filter_sheet.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_tab_list.dart';
 import 'package:highfive/shared/widgets/app_tag.dart';
 import 'package:highfive/shared/widgets/list/show_list_item.dart';
 
@@ -106,6 +107,36 @@ Future<void> _pump(
 }
 
 void main() {
+  testWidgets('필터와 탭, 목록은 시스템 영역이 바뀌어도 같은 너비를 쓴다', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(466, 678);
+    addTearDown(tester.view.reset);
+    await _pump(tester, FakeRecruitPostListRepository(posts: [_post(1)]));
+    for (final padding in [
+      const FakeViewPadding(right: 84, bottom: 34),
+      const FakeViewPadding(left: 84, bottom: 34),
+    ]) {
+      tester.view
+        ..viewPadding = padding
+        ..padding = padding;
+      await tester.pumpAndSettle();
+      final tabs = tester.getRect(find.byType(AppTabList));
+      final card = tester.getRect(find.byType(ShowListItem));
+      final filter = tester.getRect(
+        find.byKey(const ValueKey('recruitFilter_all')),
+      );
+      expect(tabs.left, padding.left);
+      expect(tabs.right, 466 - padding.right);
+      expect(filter.left, card.left);
+      expect(card.center.dx, tabs.center.dx);
+      expect(
+        tester.getBottomRight(find.byType(ListView)).dy,
+        678 - padding.bottom,
+      );
+    }
+  });
+
   testWidgets('공고 카드와 개수를 보인다', (tester) async {
     await _pump(
       tester,

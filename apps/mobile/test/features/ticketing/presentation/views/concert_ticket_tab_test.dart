@@ -28,9 +28,11 @@ import 'package:highfive/features/ticketing/presentation/views/concert_ticket_ta
 import 'package:highfive/features/ticketing/presentation/widgets/ticket_application_link.dart';
 import 'package:highfive/features/ticketing/presentation/widgets/concert_ticket_create_form.dart';
 import 'package:highfive/features/ticketing/presentation/widgets/live_ticket_sales_controls.dart';
+import 'package:highfive/features/ticketing/models/ticket_preview_concert.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
+import 'package:highfive/shared/widgets/app_chip.dart';
 
 import '../../../../helpers/concert_http_adapter.dart';
 import '../../../../support/capture.dart';
@@ -157,7 +159,11 @@ class _Harness {
     WidgetTester tester, {
     bool host = true,
     bool ended = false,
+    bool overview = false,
     String? date = '2030-02-17',
+    double? latitude = 37.55,
+    bool configured = true,
+    VoidCallback? onEditConcert,
   }) async {
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -174,8 +180,20 @@ class _Harness {
                     slug,
                   ),
                   concertTitle: '소음공장 합동공연',
+                  concertPlace: '작은 극장',
+                  concert: TicketPreviewConcert(
+                    address: '서울 마포구 예시로 10',
+                    coordinates: latitude == null
+                        ? null
+                        : (latitude: latitude, longitude: 126.91),
+                  ),
+                  venueMap: latitude == null || !configured
+                      ? null
+                      : SizedBox.expand(key: UniqueKey()),
+                  onEditConcert: onEditConcert,
                   concertId: 7,
                   isHostLeader: host,
+                  overview: overview,
                   endedEntrySummary: ended
                       ? const EndedEntrySummary(concertId: 7)
                       : null,
@@ -197,6 +215,21 @@ void main() {
   final start = find.byKey(const ValueKey('concertTicket_start'));
   final retry = find.byKey(const ValueKey('concertTicket_retry'));
   final published = find.byKey(const ValueKey('concertTicket_published'));
+  final tools = find.byKey(const ValueKey('concertTicket_tools'));
+  final search = find.byKey(const ValueKey('live_booking_search'));
+  Future<void> openTools(WidgetTester tester) async {
+    await tester.ensureVisible(tools);
+    await tester.pumpAndSettle();
+    await tester.tap(tools);
+    await tester.pumpAndSettle();
+  }
+
+  ResponseBody emptyBookings() => concertResponse({
+    'canManagePayment': false,
+    'canViewPhone': false,
+    'bookings': [],
+    'counts': {},
+  });
   final form = find.byType(ConcertTicketCreateForm);
   ResponseBody missing() =>
       concertResponse(null, status: 404, code: 'TICKET_001');
@@ -208,6 +241,7 @@ void main() {
     const zero = {'amount': 0, 'canceledAmount': 0, 'canceledQuantity': 0};
     final h = _Harness(
       ConcertHttpAdapter((req) {
+        if (req.path.endsWith('/bookings')) return emptyBookings();
         if (req.path.endsWith('/summary')) {
           return concertResponse({'total': zero, 'none': zero, 'bands': []});
         }
@@ -233,13 +267,15 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await h.render(tester);
+    await h.render(tester, overview: true);
     const address = 'https://ticket.example.test/t/first-page';
     await tap('concertTicket_view');
     await tap('concertTicket_share');
     expect(h.opener.opened, [address]);
     expect(h.share.messages, [address]);
     expect(h.share.origins.single?.isEmpty, isFalse);
+    await h.render(tester);
+    await openTools(tester);
     await tap('concertTicket_qr');
     final panel = find.byType(TicketApplicationLinkPanel);
     expect(
@@ -260,12 +296,14 @@ void main() {
     expect(h.share.messages, [address, address]);
     await tap('ticketLink_close');
 
+    await openTools(tester);
     await tap('concertTicket_qr');
     slug = 'new-page';
     status = 'PAUSED';
     h.container.invalidate(liveTicketPageProvider(7));
     await tester.pumpAndSettle();
     expect(panel, findsNothing);
+    await h.render(tester, overview: true);
     await tap('concertTicket_view');
     await tap('concertTicket_share');
     expect(h.opener.opened.last, 'https://ticket.example.test/t/new-page');
@@ -278,10 +316,7 @@ void main() {
     await tap('concertTicket_view');
     expect(h.opener.opened, hasLength(4));
     expect(h.adapter.requests.where((r) => r.method != 'GET'), isEmpty);
-    expect(
-      h.adapter.requests.where((r) => r.path.endsWith('/bookings')),
-      isEmpty,
-    );
+    expect(h.adapter.requests.where((r) => r.path.endsWith('/phone')), isEmpty);
   });
 
   testWidgets('열어 둔 판매 카드는 마감 시각이 지나면 GET만 다시 호출해 서버 마감을 반영한다', (tester) async {
@@ -307,7 +342,7 @@ void main() {
         });
       }),
     );
-    await h.render(tester);
+    await h.render(tester, overview: true);
     expect(reads, 1);
     expect(
       find.byKey(const ValueKey('liveTicketSales_manage')),
@@ -328,6 +363,7 @@ void main() {
     usePhoneSize(tester);
     final h = _Harness(ConcertHttpAdapter((req) => concertResponse(_page())));
     await h.render(tester);
+    await openTools(tester);
     final qr = find.byKey(const ValueKey('concertTicket_qr'));
     await tester.ensureVisible(qr);
     await tester.pumpAndSettle();
@@ -373,7 +409,7 @@ void main() {
         (req) => concertResponse({..._page(), 'slug': '../wrong'}),
       ),
     );
-    await h.render(tester);
+    await h.render(tester, overview: true);
     for (final key in ['concertTicket_view', 'concertTicket_share']) {
       expect(
         tester.widget<AppButton>(find.byKey(ValueKey(key))).onPressed,
@@ -385,10 +421,13 @@ void main() {
       find.byKey(const ValueKey('liveTicketSales_manage')),
       findsOneWidget,
     );
+    await h.render(tester);
+    await openTools(tester);
+    expect(find.byKey(const ValueKey('concertTicket_qr')), findsNothing);
     expect(h.opener.opened, isEmpty);
   });
 
-  testWidgets('개설 직후 재조회한 주소를 안내하고 돌아가면 판매 카드를 표시한다', (tester) async {
+  testWidgets('개설 직후 독립 화면에서 주소를 안내하고 돌아가면 바로 명단을 표시한다', (tester) async {
     usePhoneSize(tester, width: 375, height: 812);
     var created = false;
     final h = _Harness(
@@ -401,6 +440,7 @@ void main() {
             'created': true,
           }, status: 201);
         }
+        if (r.path.endsWith('/bookings')) return emptyBookings();
         return created
             ? concertResponse({..._page(), 'slug': 'created'})
             : missing();
@@ -433,7 +473,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(close);
     await tester.pumpAndSettle();
-    expect(published, findsOneWidget);
+    expect(published, findsNothing);
+    expect(search, findsOneWidget);
     expect(h.adapter.requests.where((r) => r.method == 'POST'), hasLength(1));
   });
 
@@ -540,6 +581,66 @@ void main() {
     expect(h.adapter.requests.map((r) => r.method), ['GET']);
   });
 
+  testWidgets('주소만 있는 공연은 정보 수정으로 연결하고 지도 설정 누락은 별도로 안내한다', (tester) async {
+    final h = _Harness(ConcertHttpAdapter((_) => missing()));
+    var edits = 0;
+    final edit = find.byKey(const ValueKey('concertTicket_editVenue'));
+    await h.render(tester, latitude: null, onEditConcert: () => edits++);
+    expect(start, findsNothing);
+    await tester.tap(edit);
+    expect(edits, 1);
+    await h.render(tester, configured: false, onEditConcert: () => edits++);
+    expect(edit, findsNothing);
+    expect(start, findsNothing);
+    expect(
+      find.byKey(const ValueKey('concertTicket_mapUnavailable')),
+      findsOneWidget,
+    );
+    expect(h.adapter.requests.map((r) => r.method), ['GET']);
+  });
+
+  testWidgets('위치가 없는 마감 공연은 재개설만 차단하고 기존 관객 명단은 유지한다', (tester) async {
+    final h = _Harness(
+      ConcertHttpAdapter(
+        (r) => switch (r.path.split('/').last) {
+          'ticket-page' => concertResponse({..._page(), 'status': 'CLOSED'}),
+          'bookings' => emptyBookings(),
+          'summary' => concertResponse({
+            'total': {'amount': 0, 'canceledAmount': 0, 'canceledQuantity': 0},
+            'none': {'amount': 0, 'canceledAmount': 0, 'canceledQuantity': 0},
+            'bands': [],
+          }),
+          _ => throw StateError('예상하지 않은 요청'),
+        },
+      ),
+    );
+    final recreate = find.byKey(const ValueKey('liveTicketSales_recreate'));
+    await h.render(tester, overview: true, latitude: null);
+    expect(recreate, findsNothing);
+    expect(
+      find.byKey(const ValueKey('concertTicket_missingVenue')),
+      findsOneWidget,
+    );
+    await h.render(tester, overview: true);
+    expect(recreate, findsOneWidget);
+    await h.render(tester, latitude: null);
+    expect(search, findsOneWidget);
+    expect(tools, findsOneWidget);
+    expect(h.adapter.requests.every((req) => req.method == 'GET'), isTrue);
+  });
+
+  testWidgets('같은 위치를 다시 그리면 작성 중인 폼을 유지하고 좌표가 바뀌면 닫는다', (tester) async {
+    final h = _Harness(ConcertHttpAdapter((_) => missing()));
+    await h.render(tester);
+    await tester.tap(start);
+    await tester.pumpAndSettle();
+    await h.render(tester);
+    expect(form, findsOneWidget);
+    await h.render(tester, latitude: 37.56);
+    expect(form, findsNothing);
+    expect(h.adapter.requests.map((r) => r.method), ['GET']);
+  });
+
   testWidgets('작성 중 대표 권한을 잃으면 폼을 닫고 회복해도 입력 상태를 재사용하지 않는다', (tester) async {
     final h = _Harness(ConcertHttpAdapter((_) => missing()));
     await h.render(tester);
@@ -623,6 +724,7 @@ void main() {
             'created': true,
           }, status: 201);
         }
+        if (r.path.endsWith('/bookings')) return emptyBookings();
         return switch (++reads) {
           1 => missing(),
           2 => concertResponse(null, status: 500, code: 'COMMON_001'),
@@ -641,13 +743,15 @@ void main() {
     expect(form, findsNothing);
     await tester.tap(retry);
     await tester.pumpAndSettle();
-    expect(published, findsOneWidget);
+    expect(published, findsNothing);
+    expect(search, findsOneWidget);
     expect(h.adapter.requests.map((r) => r.method), [
       'GET',
       'POST',
       'GET',
       'GET',
-      'GET', // 티켓 페이지가 열리면 개인정보 없는 집계만 조회한다.
+      'GET', // 명단과 집계를 동시에 조회한다.
+      'GET',
     ]);
   });
 
@@ -700,15 +804,18 @@ void main() {
       }),
     );
     await h.render(tester);
-    final toggle = find.byKey(const ValueKey('live_booking_toggle'));
-    expect(toggle, findsOneWidget);
-    expect(h.adapter.requests.map((r) => r.path), [
-      '/api/v1/concerts/7/ticket-page',
-      '/api/v1/concerts/7/ticket-page/bookings/summary',
-    ]);
+    expect(find.byKey(const ValueKey('live_booking_toggle')), findsNothing);
+    expect(published, findsNothing);
+    expect(
+      h.adapter.requests.map((r) => r.path),
+      unorderedEquals([
+        '/api/v1/concerts/7/ticket-page',
+        '/api/v1/concerts/7/ticket-page/bookings',
+        '/api/v1/concerts/7/ticket-page/bookings/summary',
+      ]),
+    );
     expect(find.byKey(const ValueKey('live_booking_summary')), findsOneWidget);
-    expect(find.byKey(const ValueKey('live_booking_search')), findsNothing);
-    await capture(tester, 'sales');
+    expect(search, findsOneWidget);
     Future<void> tap(String key) async {
       final target = find.byKey(ValueKey(key));
       await tester.ensureVisible(target);
@@ -717,11 +824,18 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tap('live_booking_toggle');
     await tester.ensureVisible(
       find.byKey(const ValueKey('live_booking_summary')),
     );
     await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<AppChip>(
+            find.byKey(const ValueKey('live_booking_filter_paymentPending')),
+          )
+          .selected,
+      isTrue,
+    );
     await capture(tester, 'bookings');
     await tap('live_booking_select_11');
     await tap('live_booking_confirm');
@@ -747,6 +861,8 @@ void main() {
         reason: path,
       );
     }
+    expect(find.byKey(const ValueKey('live_booking_revert_11')), findsNothing);
+    await tap('live_booking_filter_paid');
     expect(
       find.byKey(const ValueKey('live_booking_revert_11')),
       findsOneWidget,
@@ -754,7 +870,7 @@ void main() {
     expect(h.adapter.requests.where((r) => r.path.endsWith('/phone')), isEmpty);
   });
 
-  testWidgets('판매 권한과 입금 권한은 각각 서버 응답을 따르고 명단을 닫으면 화면에서 제거한다', (tester) async {
+  testWidgets('판매 권한과 입금 권한은 각각 서버 응답을 따르고 정보 탭에서는 명단을 닫는다', (tester) async {
     final h = _Harness(
       ConcertHttpAdapter((req) {
         final zero = {'amount': 0, 'canceledAmount': 0, 'canceledQuantity': 0};
@@ -777,26 +893,30 @@ void main() {
     );
     await h.render(tester);
     expect(find.byKey(const ValueKey('liveTicketSales_pause')), findsNothing);
-    final toggle = find.byKey(const ValueKey('live_booking_toggle'));
     final summary = find.byKey(const ValueKey('live_booking_summary'));
-    for (var i = 0; i < 2; i++) {
-      await tester.ensureVisible(toggle);
-      await tester.tap(toggle);
-      await tester.pumpAndSettle();
-      expect(summary, findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('live_booking_search')),
-        i == 0 ? findsOneWidget : findsNothing,
-      );
-    }
+    expect(summary, findsOneWidget);
+    expect(
+      tester
+          .widget<AppChip>(
+            find.byKey(const ValueKey('live_booking_filter_paid')),
+          )
+          .selected,
+      isTrue,
+    );
+    expect(search, findsOneWidget);
+    await h.render(tester, overview: true);
+    expect(summary, findsNothing);
+    expect(search, findsNothing);
+    expect(published, findsOneWidget);
     expect(h.adapter.requests.map((r) => r.method), ['GET', 'GET', 'GET']);
   });
 
-  testWidgets('집계 오류는 티켓 페이지를 유지하고 관객 명단 없이 다시 조회할 수 있다', (tester) async {
+  testWidgets('집계 오류는 관객 명단을 유지하고 집계만 다시 조회할 수 있다', (tester) async {
     var attempts = 0;
     final zero = {'amount': 0, 'canceledAmount': 0, 'canceledQuantity': 0};
     final h = _Harness(
       ConcertHttpAdapter((req) {
+        if (req.path.endsWith('/bookings')) return emptyBookings();
         if (req.path.endsWith('/summary')) {
           if (++attempts == 1) {
             return concertResponse(null, status: 500, code: 'COMMON_001');
@@ -810,16 +930,16 @@ void main() {
     final retrySummary = find.byKey(
       const ValueKey('live_booking_summary_retry'),
     );
-    expect(published, findsOneWidget);
+    expect(published, findsNothing);
+    expect(search, findsOneWidget);
     await tester.ensureVisible(retrySummary);
     await tester.tap(retrySummary);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('live_booking_summary')), findsOneWidget);
-    expect(h.adapter.requests.map((r) => r.path.split('/').last), [
-      'ticket-page',
-      'summary',
-      'summary',
-    ]);
+    expect(
+      h.adapter.requests.map((r) => r.path.split('/').last),
+      unorderedEquals(['ticket-page', 'bookings', 'summary', 'summary']),
+    );
   });
 
   testWidgets('계정 교체 후 이전 판매 변경의 콜백은 새 계정의 명단에 영향을 주지 않는다', (tester) async {
@@ -849,10 +969,6 @@ void main() {
       ),
     );
     await second.render(tester);
-    final toggle = find.byKey(const ValueKey('live_booking_toggle'));
-    await tester.ensureVisible(toggle);
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('live_booking_summary')), findsOneWidget);
     final reads = second.adapter.requests.length;
     previous();

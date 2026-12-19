@@ -37,6 +37,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:dev
 
+      - name: Play 앱 서명 지문으로 Android 앱 링크 설정 생성
+        run: node tools/generate-assetlinks.mjs
+        env:
+          PLAY_APP_SHA256: ${{ vars.PLAY_APP_SHA256 }}
+          PLAY_APP_DEV_SHA256: ${{ vars.PLAY_APP_DEV_SHA256 }}
+
       # 프로젝트 이름은 `highfive` (주소 highfive-5th-client.pages.dev와 다르다).
       # --branch를 Pages의 Production branch(develop)와 같게 해야 dev 주소에 반영된다
       - name: Cloudflare Pages에 배포

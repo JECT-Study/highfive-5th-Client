@@ -61,6 +61,26 @@ void main() {
     expect(find.byType(SplashView), findsNothing);
   });
 
+  testWidgets('스플래시 배경은 화면을 채우고 심볼은 비대칭 안전 영역 가운데에 놓인다', (tester) async {
+    tester.view
+      ..physicalSize = const Size(466, 678)
+      ..devicePixelRatio = 1
+      ..padding = const FakeViewPadding(right: 84, bottom: 34);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: SplashView()));
+    final background = find.descendant(
+      of: find.byType(SplashView),
+      matching: find.byType(ColoredBox),
+    );
+    expect(tester.getRect(background), const Rect.fromLTWH(0, 0, 466, 678));
+    final mark = find.byType(HighfiveBrandMark);
+    expect(tester.getCenter(mark), const Offset(191, 322));
+
+    tester.view.padding = const FakeViewPadding(left: 84, top: 34);
+    await tester.pump();
+    expect(tester.getCenter(mark), const Offset(275, 356));
+  });
+
   testWidgets('동작 줄이기는 완성된 로고를 보이고 시간 경과 없이 목적지를 연다', (tester) async {
     await tester.pumpWidget(_launch(reduceMotion: true));
     expect(tester.widget<SplashView>(find.byType(SplashView)).progress, 1);

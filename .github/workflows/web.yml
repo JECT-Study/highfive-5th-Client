@@ -48,5 +48,6 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: node --test tools/test-assetlinks.mjs
       - run: pnpm build
       - run: pnpm build:dev

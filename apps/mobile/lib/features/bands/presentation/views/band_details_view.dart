@@ -10,6 +10,7 @@ import '../../../../shared/widgets/app_dropdown.dart';
 import '../../../../shared/widgets/app_form_section.dart';
 import '../../../../shared/widgets/app_progress_bar.dart';
 import '../../../../shared/widgets/app_text_area.dart';
+import '../../../../shared/widgets/keyboard_layout.dart';
 import '../../models/band_options.dart';
 import '../../models/band_rules.dart';
 import '../providers/band_providers.dart';
@@ -89,14 +90,16 @@ class _BandDetailsViewState extends ConsumerState<BandDetailsView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: AppSpacing.x5),
-              const AppStepProgress(current: 3, total: 3),
-              Text(
-                '3 / 3 단계',
-                style: textStyles.caption1Regular.copyWith(
-                  color: colors.labelAlternative,
+              if (!hasCompactKeyboardLayout(context)) ...[
+                const SizedBox(height: AppSpacing.x5),
+                const AppStepProgress(current: 3, total: 3),
+                Text(
+                  '3 / 3 단계',
+                  style: textStyles.caption1Regular.copyWith(
+                    color: colors.labelAlternative,
+                  ),
                 ),
-              ),
+              ],
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(

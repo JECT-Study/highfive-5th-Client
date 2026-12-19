@@ -44,23 +44,30 @@ Future<String?> showConcertDateSheet(
   DateTime? lastDate,
   required DateTime today,
 }) {
-  final width =
-      MediaQuery.sizeOf(context).width -
-      MediaQuery.paddingOf(context).horizontal;
   return showAppBottomSheet<String>(
     context,
     backgroundColor: context.colors.raisedSurface,
-    horizontalPadding:
-        width >= 7 * CalendarDayCell.size + 2 * AppBottomSheetTokens.paddingX
-        ? AppBottomSheetTokens.paddingX
-        : AppSpacing.x1,
+    horizontalPadding: 0,
     // 짧은 화면에서는 달력만 스크롤하도록 시트 높이 안에 가둔다.
     builder: (_) => Flexible(
-      child: _ConcertDateSheet(
-        initialDate: initialDate,
-        originalDate: originalDate,
-        lastDate: lastDate,
-        today: today,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // 호출 화면이 이미 SafeArea 안이거나 열어 둔 채 화면 폭이 바뀔 수 있다.
+          const wide =
+              7 * CalendarDayCell.size + 2 * AppBottomSheetTokens.paddingX;
+          final inset = constraints.maxWidth >= wide
+              ? AppBottomSheetTokens.paddingX
+              : AppSpacing.x1;
+          return Padding(
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            child: _ConcertDateSheet(
+              initialDate: initialDate,
+              originalDate: originalDate,
+              lastDate: lastDate,
+              today: today,
+            ),
+          );
+        },
       ),
     ),
   );
@@ -84,17 +91,29 @@ class _ConcertDateSheet extends StatefulWidget {
 }
 
 class _ConcertDateSheetState extends State<_ConcertDateSheet> {
-  late String? _selected = widget.initialDate;
+  late final _today = DateUtils.dateOnly(widget.today);
+  late final _last = switch (widget.lastDate) {
+    final date? => DateUtils.dateOnly(date),
+    null => null,
+  };
+  late String? _selected = switch (widget.initialDate) {
+    final date? when _selectable(DateTime.parse(date)) => date,
+    _ => null,
+  };
   late DateTime _month = _monthOf(
-    _selected == null ? widget.today : DateTime.parse(_selected!),
+    _selected == null ? _today : DateTime.parse(_selected!),
   );
   bool _confirmed = false;
+
+  bool _selectable(DateTime date) =>
+      (!date.isBefore(_today) || _apiDate(date) == widget.originalDate) &&
+      (_last == null || !date.isAfter(_last));
 
   static DateTime _monthOf(DateTime date) => DateTime(date.year, date.month);
 
   /// 고를 수 있는 가장 이른 달. 원래 날짜가 지났으면 그 달까지 돌아갈 수 있다.
   DateTime get _firstMonth {
-    final today = _monthOf(widget.today);
+    final today = _monthOf(_today);
     final original = widget.originalDate;
     if (original == null) return today;
     final originalMonth = _monthOf(DateTime.parse(original));
@@ -113,7 +132,7 @@ class _ConcertDateSheetState extends State<_ConcertDateSheet> {
     Widget arrow({required bool previous}) {
       final enabled = previous
           ? _month.isAfter(_firstMonth)
-          : _month.isBefore(_monthOf(widget.lastDate ?? DateTime(9999, 12)));
+          : _month.isBefore(_monthOf(_last ?? DateTime(9999, 12)));
       return Material(
         color: colors.backgroundAlternative,
         shape: const CircleBorder(),
@@ -194,10 +213,7 @@ class _ConcertDateSheetState extends State<_ConcertDateSheet> {
                           for (var column = 0; column < 7; column++)
                             if (week * 7 + column - firstOffset + 1
                                 case final day when day >= 1 && day <= days)
-                              _day(
-                                context,
-                                DateTime(_month.year, _month.month, day),
-                              )
+                              _day(DateTime(_month.year, _month.month, day))
                             else
                               const CalendarDayCell.empty(),
                         ],
@@ -227,32 +243,19 @@ class _ConcertDateSheetState extends State<_ConcertDateSheet> {
     );
   }
 
-  Widget _day(BuildContext context, DateTime date) {
+  Widget _day(DateTime date) {
     final apiDate = _apiDate(date);
-    final enabled =
-        (!date.isBefore(widget.today) || apiDate == widget.originalDate) &&
-        (widget.lastDate == null || !date.isAfter(widget.lastDate!));
-    final cell = Semantics(
+    return Semantics(
       label: '${date.year}년 ${date.month}월 ${date.day}일 ${_weekday(date)}요일',
       child: CalendarDayCell(
         key: ValueKey('concertDate_$apiDate'),
         date: '${date.day}',
-        today: date == widget.today,
+        today: date == _today,
         selected: _selected == apiDate,
-        onTap: enabled ? () => setState(() => _selected = apiDate) : null,
+        onTap: _selectable(date)
+            ? () => setState(() => _selected = apiDate)
+            : null,
       ),
-    );
-    if (enabled) return cell;
-    // 공통 날짜 칸에는 고를 수 없는 모양이 없어, 이 칸에서만 기본 글자색을 비활성 색으로 바꾼다.
-    final theme = Theme.of(context);
-    return Theme(
-      data: theme.copyWith(
-        extensions: [
-          ...theme.extensions.values,
-          context.colors.copyWith(labelStrong: context.colors.labelDisable),
-        ],
-      ),
-      child: cell,
     );
   }
 }

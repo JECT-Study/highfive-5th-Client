@@ -140,6 +140,7 @@ class _LoginViewState extends ConsumerState<LoginView> {
         context,
         isDismissible: false,
         enableDrag: false,
+        scrollable: true,
         builder: (_) =>
             TermsAgreementSheet(key: next, onViewTerm: widget.onViewTerm),
       );

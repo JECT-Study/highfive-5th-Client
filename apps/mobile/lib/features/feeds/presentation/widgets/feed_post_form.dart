@@ -85,6 +85,7 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
   Future<void> _addLink() => _once(() async {
     final link = await showAppBottomSheet<String>(
       context,
+      scrollable: true,
       builder: (_) => const _LinkSheet(),
     );
     if (link == null || !mounted) return;
@@ -623,32 +624,29 @@ class _LinkSheetState extends State<_LinkSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.x4,
-        children: [
-          const AppModalHeader(title: '링크 첨부'),
-          AppTextField(
-            key: const ValueKey('feedPostForm_linkInput'),
-            controller: _controller,
-            hintText: 'https://',
-            keyboardType: TextInputType.url,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _submit(),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.x4,
+      children: [
+        const AppModalHeader(title: '링크 첨부'),
+        AppTextField(
+          key: const ValueKey('feedPostForm_linkInput'),
+          controller: _controller,
+          hintText: 'https://',
+          keyboardType: TextInputType.url,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submit(),
+        ),
+        ValueListenableBuilder(
+          valueListenable: _controller,
+          builder: (context, value, _) => AppButton(
+            key: const ValueKey('feedPostForm_linkSubmit'),
+            label: '첨부하기',
+            onPressed: value.text.trim().isEmpty ? null : _submit,
           ),
-          ValueListenableBuilder(
-            valueListenable: _controller,
-            builder: (context, value, _) => AppButton(
-              key: const ValueKey('feedPostForm_linkSubmit'),
-              label: '첨부하기',
-              onPressed: value.text.trim().isEmpty ? null : _submit,
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

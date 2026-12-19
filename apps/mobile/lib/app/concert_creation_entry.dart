@@ -103,18 +103,21 @@ class _ConcertCreationEntryState extends ConsumerState<ConcertCreationEntry> {
           onPressed: widget.onClose,
         ),
       ),
-      body: bands.when(
-        skipLoadingOnRefresh: false,
-        loading: () => const LoadingView(),
-        error: (_, _) => ErrorView(
-          message: '밴드 목록을 불러오지 못했어요.',
-          actionLabel: '다시 시도',
-          onAction: () => ref.invalidate(hostBandsProvider),
-        ),
-        data: (_) => ErrorView(
-          message: '공연을 만들 수 있는 대표 밴드가 없어요.',
-          actionLabel: '닫기',
-          onAction: widget.onClose,
+      body: SafeArea(
+        top: false,
+        child: bands.when(
+          skipLoadingOnRefresh: false,
+          loading: () => const LoadingView(),
+          error: (_, _) => ErrorView(
+            message: '밴드 목록을 불러오지 못했어요.',
+            actionLabel: '다시 시도',
+            onAction: () => ref.invalidate(hostBandsProvider),
+          ),
+          data: (_) => ErrorView(
+            message: '공연을 만들 수 있는 대표 밴드가 없어요.',
+            actionLabel: '닫기',
+            onAction: widget.onClose,
+          ),
         ),
       ),
     );

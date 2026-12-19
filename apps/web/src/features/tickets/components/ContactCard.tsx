@@ -2,8 +2,8 @@ import { Notice } from '../../../shared/ui/Notice';
 import { formatContactPhone } from '../../../shared/utils/phone';
 import type { MyTicket } from '../api/ticketsApi';
 import call from '../assets/call16.svg';
-import copyIcon from '../assets/copy16.svg';
-import { useCopy } from '../hooks/useCopy';
+import copyIcon from '../../../shared/assets/copy16.svg';
+import { useCopy } from '../../../shared/hooks/useCopy';
 import styles from './ContactCard.module.css';
 
 /** 링크 주소를 화면에 보일 때 `https://`를 뺀다 */

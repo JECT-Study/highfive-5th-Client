@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/show/calendar_day_cell.dart';
 
@@ -11,12 +12,61 @@ Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
 );
 
 void main() {
+  testWidgets('고를 수 없는 날짜는 두 테마에서 오늘·선택 강조보다 비활성 색을 우선한다', (tester) async {
+    final semantics = tester.ensureSemantics();
+    for (final theme in [AppTheme.concertDark, AppTheme.light]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: Row(
+              children: [
+                const CalendarDayCell(date: '1'),
+                const CalendarDayCell(date: '2', today: true, selected: true),
+                CalendarDayCell(date: '3', onTap: () {}),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final colors = theme.extension<AppColors>()!;
+      Color? color(String day) =>
+          tester.widget<Text>(find.text(day)).style?.color;
+      expect(color('1'), colors.labelDisable);
+      expect(color('2'), colors.labelDisable);
+      expect(color('3'), colors.labelStrong);
+      final disabled = find.byType(CalendarDayCell).at(1);
+      expect(
+        tester
+            .widget<Container>(
+              find.descendant(of: disabled, matching: find.byType(Container)),
+            )
+            .decoration,
+        isNull,
+      );
+      expect(
+        tester.getSemantics(disabled),
+        isSemantics(
+          isButton: true,
+          isEnabled: false,
+          hasEnabledState: true,
+          isSelected: false,
+          hasSelectedState: true,
+        ),
+      );
+    }
+    semantics.dispose();
+  });
+
   testWidgets('다크 테마에서 오늘 날짜를 고르기 전에도 읽을 수 있다', (tester) async {
     final theme = AppTheme.concertDark;
     await tester.pumpWidget(
       MaterialApp(
         theme: theme,
-        home: const Scaffold(body: CalendarDayCell(date: '12', today: true)),
+        home: Scaffold(
+          body: CalendarDayCell(date: '12', today: true, onTap: () {}),
+        ),
       ),
     );
     final text = tester.widget<Text>(find.text('12'));

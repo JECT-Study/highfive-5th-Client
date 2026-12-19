@@ -18,6 +18,7 @@ import '../features/bands/presentation/providers/band_profile_providers.dart';
 import '../features/bands/presentation/views/band_basics_view.dart';
 import '../features/bands/presentation/views/band_details_view.dart';
 import '../features/bands/presentation/views/band_edit_view.dart';
+import '../features/bands/presentation/views/band_invite_view.dart';
 import '../features/bands/presentation/views/band_photo_view.dart';
 import '../features/bands/presentation/views/band_profile_view.dart';
 import '../features/bands/presentation/views/band_start_view.dart';
@@ -49,6 +50,7 @@ import '../features/notifications/presentation/views/notification_permission_pro
 import '../features/notifications/presentation/views/notification_settings_section.dart';
 import '../features/performances/data/repositories/dev_mock_concert_repository.dart';
 import '../features/performances/data/repositories/host_band_repository.dart';
+import '../features/performances/models/concert_access.dart';
 import '../features/performances/models/concert_edit_form.dart';
 import '../features/performances/models/concert_genre_label.dart';
 import '../features/performances/models/concert_detail.dart';
@@ -73,6 +75,7 @@ import '../features/performances/presentation/views/concert_venue_map_preview.da
 import '../features/performances/presentation/views/concert_venue_confirmation_view.dart';
 import '../features/performances/presentation/views/concert_venue_search_view.dart';
 import '../features/performances/presentation/views/my_concerts_section.dart';
+import '../features/performances/presentation/widgets/concert_venue_map.dart';
 import '../features/recruitments/presentation/providers/recruit_post_providers.dart';
 import '../features/recruitments/presentation/views/recruit_post_create_view.dart';
 import '../features/recruitments/presentation/views/recruit_post_edit_view.dart';
@@ -278,7 +281,24 @@ GoRoute concertShowRoute({
             concertId: concert.concertId,
             concertTitle: concert.title,
             concertPlace: concert.place,
+            onEditConcert: canEdit && ConcertAccess(concert).canEdit
+                ? () => context.push<void>(AppRoutes.showEditOf(showId))
+                : null,
+            venueMap: switch ((nativeAppKey, concert.coordinates)) {
+              (final key?, final coordinates?) when key.trim().isNotEmpty =>
+                ConcertVenueMap(
+                  nativeAppKey: key,
+                  venue: ConcertVenue(
+                    name: concert.place ?? '',
+                    address: concert.address ?? '',
+                    latitude: coordinates.latitude,
+                    longitude: coordinates.longitude,
+                  ),
+                ),
+              _ => null,
+            },
             concert: TicketPreviewConcert(
+              coordinates: concert.coordinates,
               posterImageUrl: concert.posterImageUrl,
               genres: concert.genreLabels,
               address: concert.address,
@@ -989,6 +1009,8 @@ final routerProvider = Provider<GoRouter>(
     final rootNavigator = GlobalKey<NavigatorState>();
     late final GoRouter router;
     String? pendingLineup;
+    // 세션 복원·로그인·필수 온보딩 동안만 메모리에 남긴다.
+    String? pendingBandInvite;
     // 원격 및 dev fake 모두 첫 채팅 진입 전 만료를 기록한다.
     void clearConcertCreationSession() {
       if (ref.exists(concertCreationRepositoryProvider)) {
@@ -1012,6 +1034,11 @@ final routerProvider = Provider<GoRouter>(
       final nextToken = _activeSession(next)?.accessToken;
       if (previousToken != null && previousToken != nextToken) {
         pendingLineup = null;
+        pendingBandInvite = null;
+        if (AppRoutes.isBandInvite(router.routeInformationProvider.value.uri)) {
+          // 이전 계정에서 열어 둔 확인 화면을 새 초대로 다시 보관하지 않는다.
+          router.go(AppRoutes.splash);
+        }
         if (ref.exists(lineupRepositoryProvider)) {
           ref.invalidate(lineupRepositoryProvider);
         }
@@ -1055,6 +1082,30 @@ final routerProvider = Provider<GoRouter>(
           holdOnLogin: holdOnLogin(),
         );
         final destination = AppRoutes.lineupDestination(state.uri);
+        final step = _activeSession(session.value)?.nextStep;
+        final canJoin = step == NextStep.home || step == NextStep.bandStart;
+        if (AppRoutes.isBandInvite(state.uri)) {
+          pendingLineup = null;
+          final invite = AppRoutes.bandInviteDestination(
+            state.uri,
+            env.ticketWebHost,
+          );
+          // 이미 열린 확인 화면의 세션 갱신은 새 초대가 아니다.
+          if (!canJoin || pendingBandInvite != invite) {
+            pendingBandInvite = canJoin ? null : invite;
+          }
+          if (invite == null) return redirect ?? AppRoutes.home;
+          if (canJoin) return state.uri.toString() == invite ? null : invite;
+          return redirect;
+        }
+        if (destination != null) pendingBandInvite = null;
+        // 로그인·프로필 저장 후 연속으로 redirect가 호출될 수 있다.
+        // 실제 확인 화면을 만들기 전까지는 동일한 초대로 안내한다.
+        if (canJoin &&
+            pendingBandInvite != null &&
+            !(location == AppRoutes.login && redirect == null)) {
+          return pendingBandInvite;
+        }
         if (redirect != null && destination != null) {
           pendingLineup = destination;
         } else if (location != AppRoutes.login &&
@@ -1173,6 +1224,52 @@ final routerProvider = Provider<GoRouter>(
               ),
             ),
           ],
+        ),
+        GoRoute(
+          path: AppRoutes.bandInvite,
+          builder: (context, state) {
+            if (pendingBandInvite == state.uri.path) pendingBandInvite = null;
+            final code = state.pathParameters['code']!;
+            final owner = _activeSession(session.value);
+            return BandInviteView(
+              key: ValueKey(code),
+              code: code,
+              onCancel: () => context.go(
+                owner?.nextStep == NextStep.bandStart
+                    ? AppRoutes.onboardingBand
+                    : AppRoutes.home,
+              ),
+              onMembershipConfirmed: (bandId) async {
+                if (owner == null ||
+                    _activeSession(session.value)?.accessToken !=
+                        owner.accessToken) {
+                  return true;
+                }
+                if (owner.nextStep == NextStep.bandStart) {
+                  try {
+                    await ref
+                        .read(sessionProvider.notifier)
+                        .updateNextStep(NextStep.home);
+                  } catch (_) {
+                    return false;
+                  }
+                }
+                if (context.mounted &&
+                    _activeSession(session.value)?.accessToken ==
+                        owner.accessToken &&
+                    router.routeInformationProvider.value.uri.path ==
+                        state.uri.path) {
+                  ref.read(bandMembersRevisionProvider.notifier).bump();
+                  context.go(
+                    bandId == null
+                        ? AppRoutes.home
+                        : AppRoutes.bandOf('$bandId'),
+                  );
+                }
+                return true;
+              },
+            );
+          },
         ),
         GoRoute(
           path: AppRoutes.onboardingBand,

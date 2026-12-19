@@ -11,8 +11,11 @@ import 'package:highfive/features/bands/presentation/view_models/band_create_vie
 import 'package:highfive/features/bands/presentation/views/band_basics_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_chip.dart';
 import 'package:highfive/shared/widgets/app_progress_bar.dart';
 import 'package:highfive/shared/widgets/app_stepper.dart';
+
+import '../../../../helpers/keyboard_layout.dart';
 
 const BandOptions _options = (
   genres: [(code: 'ROCK', label: '록'), (code: 'ETC', label: '기타')],
@@ -76,6 +79,17 @@ Future<void> _typeName(WidgetTester tester, String name) async {
 }
 
 void main() {
+  testWidgets('좁은 화면에서 키보드를 열어도 입력 중인 글자와 하단 버튼이 보인다', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.byType(AppChip).at(_options.genres.length - 1));
+    await checkKeyboardLayout(
+      tester,
+      fieldKey: BandBasicsView.genreCustomFieldKey,
+      actionKey: BandBasicsView.nextButtonKey,
+      input: '시티팝',
+    );
+  });
+
   testWidgets('서버가 준 장르·연주 기간을 칩으로 보이고, 처음에는 다음을 누를 수 없다', (tester) async {
     await _pump(tester);
 

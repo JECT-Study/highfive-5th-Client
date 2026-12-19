@@ -46,6 +46,11 @@ runs:
         security list-keychain -d user -s "$KEYCHAIN"
 
         security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+        # 프로파일 교체 전까지는 웹의 '앱에서 열기'와 방 코드로 합류할 수 있다.
+        if ! /usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.associated-domains' "$RUNNER_TEMP/profile.plist" >/dev/null 2>&1; then
+          echo "::warning::${BUNDLE_ID} 서명 프로파일에 Associated Domains가 없어 이번 빌드에서는 초대 웹을 거쳐 앱을 엽니다."
+          /usr/libexec/PlistBuddy -c 'Delete :com.apple.developer.associated-domains' "$GITHUB_WORKSPACE/apps/mobile/ios/Runner/RunnerRelease.entitlements"
+        fi
         UUID="$(/usr/libexec/PlistBuddy -c 'Print UUID' "$RUNNER_TEMP/profile.plist")"
         NAME="$(/usr/libexec/PlistBuddy -c 'Print Name' "$RUNNER_TEMP/profile.plist")"
         mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"

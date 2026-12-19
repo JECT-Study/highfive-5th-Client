@@ -10,7 +10,7 @@ import '../../models/live_booking.dart';
 import '../view_models/live_booking_view_model.dart';
 import 'ticket_price_format.dart';
 
-/// 관객 개인정보를 조회하지 않고 티켓 관리 탭에 전체·밴드별 정산 금액을 표시한다.
+/// 명단 위에는 전체 금액을, 티켓 정보와 종료 집계에는 팀별 정산까지 표시한다.
 /// Figma `PaymentStatus` (2216:135004): 입금 확인 합계를 크게 보이고 취소분을 아래에 적는다.
 class LiveBookingSummaryCard extends ConsumerWidget {
   const LiveBookingSummaryCard({
@@ -45,12 +45,7 @@ class LiveBookingSummaryCard extends ConsumerWidget {
           data: (summary) => Padding(
             key: const ValueKey('live_booking_summary'),
             padding: compact
-                ? const EdgeInsets.fromLTRB(
-                    AppSpacing.x4,
-                    0,
-                    AppSpacing.x4,
-                    AppSpacing.x3,
-                  )
+                ? EdgeInsets.zero
                 : const EdgeInsets.all(AppSpacing.x4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -60,7 +55,7 @@ class LiveBookingSummaryCard extends ConsumerWidget {
                   spacing: AppSpacing.x2,
                   children: [
                     Text(
-                      '입금 확인',
+                      '입금확인',
                       style: text.body1Medium.copyWith(
                         color: colors.labelAlternative,
                       ),

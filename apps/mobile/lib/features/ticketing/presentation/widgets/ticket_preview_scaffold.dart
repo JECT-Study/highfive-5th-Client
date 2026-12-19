@@ -63,17 +63,19 @@ class _TicketPreviewScaffoldState extends State<TicketPreviewScaffold> {
         color: context.colors.fillNormal,
         child: SafeArea(
           top: false,
-          minimum: const EdgeInsets.fromLTRB(
-            AppSpacing.x5,
-            AppSpacing.x3,
-            AppSpacing.x5,
-            AppSpacing.x3,
-          ),
-          child: AppButton(
-            key: const ValueKey('ticketCreate_submit'),
-            label: widget.submitLabel,
-            loading: _submitting,
-            onPressed: _submitting ? null : _confirm,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.x5,
+              AppSpacing.x3,
+              AppSpacing.x5,
+              AppSpacing.x2_5,
+            ),
+            child: AppButton(
+              key: const ValueKey('ticketCreate_submit'),
+              label: widget.submitLabel,
+              loading: _submitting,
+              onPressed: _submitting ? null : _confirm,
+            ),
           ),
         ),
       ),

@@ -67,10 +67,8 @@ class LiveTicketSalesViewModel extends Notifier<AsyncValue<void>> {
     final snapshot = choices.asData?.value;
     if (choices.isLoading ||
         snapshot == null ||
-        snapshot.currentOwnerUserId == userId ||
-        !snapshot.bands.any(
-          (band) => band.members.any((member) => member.id == userId),
-        )) {
+        page.accountOwner?.userId == userId ||
+        !snapshot.selectableUserIds.contains(userId)) {
       return Future.value(false);
     }
     return _submit(

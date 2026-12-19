@@ -14,7 +14,9 @@ import 'package:highfive/features/recruitments/presentation/views/recruit_post_c
 import 'package:highfive/features/recruitments/presentation/widgets/recruit_deadline_sheet.dart';
 import 'package:highfive/features/recruitments/presentation/widgets/recruit_post_created_sheet.dart';
 import 'package:highfive/features/recruitments/presentation/widgets/recruit_post_form.dart';
+import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/error_view.dart';
 import 'package:highfive/shared/widgets/show/calendar_day_cell.dart';
 
@@ -131,6 +133,81 @@ Future<void> _fill(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('작은 화면의 키보드 위에 공고 소개의 커서와 올리기·완료 버튼을 표시한다', (tester) async {
+    const safe = FakeViewPadding(right: 84, bottom: 34, top: 24);
+    const size = Size(404, 568);
+    const keyboard = 300.0;
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = size
+      ..viewPadding = safe
+      ..padding = safe;
+    addTearDown(tester.view.reset);
+    final posts = _Posts();
+    final events = await _pump(tester, posts: posts);
+    await _fill(tester);
+    final input = find.descendant(
+      of: find.byKey(RecruitPostForm.descriptionKey),
+      matching: find.byType(EditableText),
+    );
+    final editable = tester.state<EditableTextState>(input);
+    expect(editable.widget.focusNode.hasFocus, isTrue);
+    tester.view
+      ..viewInsets = const FakeViewPadding(bottom: keyboard)
+      ..padding = const FakeViewPadding(right: 84, top: 24);
+    await tester.pumpAndSettle();
+    final description = List.filled(8, '합동공연 소개').join('\n');
+    await tester.enterText(input, description);
+    await tester.pumpAndSettle();
+    final render = editable.renderEditable;
+    final caret = render.getLocalRectForCaret(
+      editable.widget.controller.selection.extent,
+    );
+    final submit = find.byKey(RecruitPostForm.submitKey);
+    expect(
+      render.localToGlobal(caret.bottomRight).dy,
+      lessThan(tester.getTopLeft(submit).dy),
+    );
+    expect(
+      render.localToGlobal(caret.topLeft).dy,
+      greaterThan(tester.getBottomLeft(find.byType(AppTopBar)).dy),
+    );
+    expect(
+      tester.getBottomRight(submit).dy,
+      lessThanOrEqualTo(size.height - keyboard),
+    );
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(posts.drafts.single.description, description);
+    final done = find.byKey(RecruitPostCreatedSheet.backKey);
+    await tester.ensureVisible(done);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getBottomRight(done).dy,
+      lessThanOrEqualTo(size.height - keyboard),
+    );
+    await tester.tap(done);
+    await tester.pumpAndSettle();
+    expect(events, [RecruitPostCreatedAction.backToConcert]);
+  });
+
+  testWidgets('작성 입력란과 제출 버튼이 좌우 안전 영역에 맞고 하단을 한 번만 피한다', (tester) async {
+    const padding = FakeViewPadding(right: 84, bottom: 34);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(466, 678)
+      ..viewPadding = padding
+      ..padding = padding;
+    addTearDown(tester.view.reset);
+    await _pump(tester);
+    final field = tester.getRect(find.byKey(RecruitPostForm.descriptionKey));
+    final submit = tester.getRect(find.byKey(RecruitPostForm.submitKey));
+    expect(field.right, submit.right);
+    expect(field.left, submit.left);
+    expect(submit.center.dx, (466 - padding.right) / 2);
+    expect(submit.bottom, 678 - padding.bottom - AppSpacing.x5);
+  });
+
   testWidgets('서버의 팀 유형 6개를 모두 칩으로 보인다', (tester) async {
     await _pump(tester);
 

@@ -182,7 +182,8 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
       ),
       _ => null,
     },
-    body: body,
+    // 공연 요약, 탭과 탭 본문이 스크롤 위치와 관계없이 같은 너비를 쓴다.
+    body: SafeArea(top: false, child: body),
   );
 
   Widget _body(int concertId) {
@@ -383,90 +384,68 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
         SliverVisibility(
           visible: selected == ConcertPageTab.info,
           maintainState: true,
-          sliver: SliverSafeArea(
-            top: false,
-            sliver: SliverToBoxAdapter(
-              child: ConcertInfoTab(
-                detail: concert,
-                ticketOverview: selected == ConcertPageTab.info && hasTicketPage
-                    ? widget.ticketOverviewBuilder?.call(concert)
-                    : null,
-                nativeAppKey: widget.nativeAppKey,
-                onBandTap: widget.onBandTap,
-                teamDurationBuilder: widget.teamDurationBuilder,
-                onOpenReceivedInquiries: widget.onOpenReceivedInquiries,
-                onViewLineup: switch (widget.onViewLineup) {
-                  final open? => () async {
-                    await open();
-                    if (mounted && widget.concertId == concert.concertId) {
-                      ref.invalidate(
-                        concertParticipantsProvider(concert.concertId),
-                      );
-                    }
-                  },
-                  null => null,
+          sliver: SliverToBoxAdapter(
+            child: ConcertInfoTab(
+              detail: concert,
+              ticketOverview: selected == ConcertPageTab.info && hasTicketPage
+                  ? widget.ticketOverviewBuilder?.call(concert)
+                  : null,
+              nativeAppKey: widget.nativeAppKey,
+              onBandTap: widget.onBandTap,
+              teamDurationBuilder: widget.teamDurationBuilder,
+              onOpenReceivedInquiries: widget.onOpenReceivedInquiries,
+              onViewLineup: switch (widget.onViewLineup) {
+                final open? => () async {
+                  await open();
+                  if (mounted && widget.concertId == concert.concertId) {
+                    ref.invalidate(
+                      concertParticipantsProvider(concert.concertId),
+                    );
+                  }
                 },
-                onStartRecruitPost: widget.onCreateRecruitPost == null
-                    ? null
-                    : () => _startRecruitPost(concert),
-                onManageRecruitPost: switch (concert.recruitment) {
-                  final recruitment? => () => _manageRecruitPost(
-                    concert,
-                    recruitment,
-                  ),
-                  null => null,
+                null => null,
+              },
+              onStartRecruitPost: widget.onCreateRecruitPost == null
+                  ? null
+                  : () => _startRecruitPost(concert),
+              onManageRecruitPost: switch (concert.recruitment) {
+                final recruitment? => () => _manageRecruitPost(
+                  concert,
+                  recruitment,
+                ),
+                null => null,
+              },
+              onViewRecruitPost: switch ((
+                concert.recruitment,
+                widget.onViewRecruitPost,
+              )) {
+                (final recruitment?, final view?) => () async {
+                  await view(recruitment.recruitPostId);
+                  // 상세에서 마감·삭제했을 수 있어 모집 현황을 다시 읽는다.
+                  if (mounted) {
+                    ref.invalidate(concertDetailProvider(concert.concertId));
+                  }
                 },
-                onViewRecruitPost: switch ((
-                  concert.recruitment,
-                  widget.onViewRecruitPost,
-                )) {
-                  (final recruitment?, final view?) => () async {
-                    await view(recruitment.recruitPostId);
-                    // 상세에서 마감·삭제했을 수 있어 모집 현황을 다시 읽는다.
-                    if (mounted) {
-                      ref.invalidate(concertDetailProvider(concert.concertId));
-                    }
-                  },
-                  _ => null,
-                },
-              ),
+                _ => null,
+              },
             ),
           ),
         ),
         // 피드·일정 탭의 내용은 피드·일정 기능(리자 담당)이 채운다.
-        ...switch (selected) {
-          ConcertPageTab.info => const <Widget>[],
-          ConcertPageTab.feed => [
-            SliverSafeArea(
-              top: false,
-              sliver:
-                  widget.feedTabBuilder?.call(concert) ??
-                  const SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: EmptyView(message: '피드는 준비 중이에요'),
-                  ),
-            ),
-          ],
-          ConcertPageTab.tickets => [
-            SliverSafeArea(
-              top: false,
-              sliver: SliverToBoxAdapter(
-                child: widget.ticketTabBuilder?.call(concert),
+        if (selected == ConcertPageTab.feed)
+          widget.feedTabBuilder?.call(concert) ??
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: EmptyView(message: '피드는 준비 중이에요'),
               ),
-            ),
-          ],
-          ConcertPageTab.schedule => [
-            SliverSafeArea(
-              top: false,
-              sliver:
-                  widget.scheduleTabBuilder?.call(concert) ??
-                  const SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: EmptyView(message: '일정은 준비 중이에요'),
-                  ),
-            ),
-          ],
-        },
+        if (selected == ConcertPageTab.tickets)
+          SliverToBoxAdapter(child: widget.ticketTabBuilder?.call(concert)),
+        if (selected == ConcertPageTab.schedule)
+          widget.scheduleTabBuilder?.call(concert) ??
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: EmptyView(message: '일정은 준비 중이에요'),
+              ),
       ],
     );
   }

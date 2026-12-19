@@ -195,6 +195,40 @@ void main() {
     expect(repository.admissions, isEmpty);
   });
 
+  testWidgets('이름 검색 중 키보드 위에 입력 칸이 보이고 검색 후 관객을 선택할 수 있다', (tester) async {
+    final repository = _Repository();
+    await _open(tester, repository);
+    await _tap(tester, _key('scanner_search'));
+    final input = find.byType(TextField);
+    await tester.enterText(input, '한별');
+    const screen = Size(404, 568);
+    const keyboard = 300.0;
+    addTearDown(tester.view.reset);
+    tester.view
+      ..physicalSize = screen
+      ..viewPadding = const FakeViewPadding(top: 24, right: 84, bottom: 34)
+      ..padding = const FakeViewPadding(top: 24, right: 84)
+      ..viewInsets = const FakeViewPadding(bottom: keyboard);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(input.hitTestable(), findsOneWidget);
+    expect(
+      tester.getRect(input).bottom,
+      lessThanOrEqualTo(screen.height - keyboard),
+    );
+    expect(tester.getRect(input).right, lessThanOrEqualTo(screen.width - 84));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    tester.view
+      ..resetViewInsets()
+      ..padding = const FakeViewPadding(top: 24, right: 84, bottom: 34);
+    await tester.pumpAndSettle();
+    expect(repository.searches, ['한별']);
+    await _select(tester, 42);
+    expect(repository.admissions, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('판매 한도 초과 시 스캔 위에 경고를 유지하고 검색 버튼도 누를 수 있다', (tester) async {
     final repository = _Repository()..overLimit = true;
     await _open(tester, repository);

@@ -337,23 +337,20 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
             ),
           ),
         ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.x5,
-              AppSpacing.x2_5,
-              AppSpacing.x5,
-              AppSpacing.x5,
-            ),
-            child: SizedBox(
-              width: double.infinity,
-              child: AppButton(
-                key: ScheduleForm.submitKey,
-                label: widget.submitLabel,
-                loading: state.submitting,
-                onPressed: state.canSubmit ? viewModel.submit : null,
-              ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.x5,
+            AppSpacing.x2_5,
+            AppSpacing.x5,
+            AppSpacing.x5,
+          ),
+          child: SizedBox(
+            width: double.infinity,
+            child: AppButton(
+              key: ScheduleForm.submitKey,
+              label: widget.submitLabel,
+              loading: state.submitting,
+              onPressed: state.canSubmit ? viewModel.submit : null,
             ),
           ),
         ),

@@ -6,7 +6,7 @@ import '../../theme/app_typography.dart';
 /// Figma `_Day` (show). 달력의 날짜 한 칸: 보통·오늘(Current)·선택(Selected)·오늘이면서 선택·빈 칸(Null).
 ///
 /// 오늘은 [today], 고른 날은 [selected]로 알리고 둘을 함께 줄 수 있다(Figma `Current and Selected`).
-/// 어느 날을 고를지는 쓰는 쪽(ViewModel)이 정하고, 이 위젯은 눌림만 [onTap]으로 알린다.
+/// [onTap]이 없으면 오늘·선택 표시보다 비활성 상태를 우선한다.
 class CalendarDayCell extends StatelessWidget {
   const CalendarDayCell({
     super.key,
@@ -39,7 +39,12 @@ class CalendarDayCell extends StatelessWidget {
     final colors = context.colors;
     final textStyles = context.textStyles;
     // 오늘은 글자를 강조하고, 선택한 날짜는 원으로 구분한다.
+    final enabled = onTap != null;
     final (circle, text) = switch ((today, selected)) {
+      _ when !enabled => (
+        null,
+        textStyles.title1Regular.copyWith(color: colors.labelDisable),
+      ),
       (true, true) => (
         colors.accentStrong,
         textStyles.title1Bold.copyWith(color: colors.selectionForeground),
@@ -60,8 +65,8 @@ class CalendarDayCell extends StatelessWidget {
 
     return Semantics(
       button: true,
-      enabled: onTap != null,
-      selected: selected,
+      enabled: enabled,
+      selected: enabled && selected,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,

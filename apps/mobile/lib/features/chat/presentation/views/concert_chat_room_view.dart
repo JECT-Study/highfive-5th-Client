@@ -126,26 +126,32 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
     final snapshot = ref.watch(chatRoomProvider(widget.roomId));
     final command = ref.watch(chatCommandProvider);
     final repository = ref.watch(chatRepositoryProvider);
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final page = snapshot.when(
       skipLoadingOnReload: false,
-      loading: () =>
-          Scaffold(appBar: _fallbackTopBar(), body: const LoadingView()),
+      loading: () => Scaffold(
+        appBar: _fallbackTopBar(),
+        body: const SafeArea(top: false, child: LoadingView()),
+      ),
       error: (error, stack) => Scaffold(
         appBar: _fallbackTopBar(),
-        body: ErrorView(
-          message:
-              error is ChatException && error.reason == ChatFailure.forbidden
-              ? '이 대화에 참여할 권한이 없어요.'
-              : '채팅방을 불러오지 못했어요. 다시 시도해 주세요.',
-          actionLabel: '다시 시도',
-          actionKey: const ValueKey('concert_chat_retry'),
-          onAction: () => ref.invalidate(chatRoomProvider(widget.roomId)),
+        body: SafeArea(
+          top: false,
+          child: ErrorView(
+            message:
+                error is ChatException && error.reason == ChatFailure.forbidden
+                ? '이 대화에 참여할 권한이 없어요.'
+                : '채팅방을 불러오지 못했어요. 다시 시도해 주세요.',
+            actionLabel: '다시 시도',
+            actionKey: const ValueKey('concert_chat_retry'),
+            onAction: () => ref.invalidate(chatRoomProvider(widget.roomId)),
+          ),
         ),
       ),
       data: (room) {
         if (room.kind != ChatRoomKind.performance || repository == null) {
           return const Scaffold(
-            body: Center(child: Text('공연 채팅방에 참여할 수 없어요.')),
+            body: SafeArea(child: Center(child: Text('공연 채팅방에 참여할 수 없어요.'))),
           );
         }
         if (widget.showParticipants) {
@@ -215,131 +221,152 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
           body: Column(
             key: const ValueKey('concert_chat_room'),
             children: [
-              if (MediaQuery.viewInsetsOf(context).bottom == 0 &&
-                  widget.demoControls != null)
-                widget.demoControls!,
+              if (!keyboardOpen && widget.demoControls != null)
+                SafeArea(
+                  top: false,
+                  bottom: false,
+                  child: widget.demoControls!,
+                ),
               Expanded(
                 child: LayoutBuilder(
-                  builder: (context, available) => Column(
-                    children: [
-                      // Figma 1608:9330: 짧은 대화는 상단부터, 긴 대화는 최신 메시지부터 보인다.
-                      Expanded(
-                        child: ChatReadBoundary(
-                          roomId: room.id,
-                          observedRows: _bubbles,
-                          child: Align(
-                            alignment: Alignment.topCenter,
-                            child: ListView(
-                              key: const ValueKey('concert_chat_messages'),
-                              controller: _scroll,
-                              reverse: true,
-                              shrinkWrap: true,
-                              padding: const EdgeInsets.fromLTRB(
-                                AppSpacing.x5,
-                                AppSpacing.x4_5,
-                                AppSpacing.x5,
-                                AppSpacing.x5,
-                              ),
-                              // 오래된 순서로 만든 뒤 reverse 목록에 맞춰 뒤집는다.
-                              children: [
-                                ..._timeline(room).reversed,
-                                if (room.hasOlder && history.hasError)
-                                  ChatStatus(
-                                    error: history.error!,
-                                    onRetry: () => ref
-                                        .read(
-                                          chatHistoryProvider(room.id).notifier,
-                                        )
-                                        .loadOlder(),
+                  builder: (context, available) {
+                    final footerLimit = available.maxHeight * .75;
+                    return Column(
+                      children: [
+                        // Figma 1608:9330: 짧은 대화는 상단부터, 긴 대화는 최신 메시지부터 보인다.
+                        Expanded(
+                          child: SafeArea(
+                            top: false,
+                            bottom: false,
+                            child: ChatReadBoundary(
+                              roomId: room.id,
+                              observedRows: _bubbles,
+                              child: Align(
+                                alignment: Alignment.topCenter,
+                                child: ListView(
+                                  key: const ValueKey('concert_chat_messages'),
+                                  controller: _scroll,
+                                  reverse: true,
+                                  shrinkWrap: true,
+                                  padding: const EdgeInsets.fromLTRB(
+                                    AppSpacing.x5,
+                                    AppSpacing.x4_5,
+                                    AppSpacing.x5,
+                                    AppSpacing.x5,
                                   ),
-                              ],
+                                  // 오래된 순서로 만든 뒤 reverse 목록에 맞춰 뒤집는다.
+                                  children: [
+                                    ..._timeline(room).reversed,
+                                    if (room.hasOlder && history.hasError)
+                                      ChatStatus(
+                                        error: history.error!,
+                                        onRetry: () => ref
+                                            .read(
+                                              chatHistoryProvider(room.id)
+                                                  .notifier,
+                                            )
+                                            .loadOlder(),
+                                      ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      // 입력창은 키보드 위에 고정하고, 긴 안내·밴드 목록은 안에서 스크롤한다.
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxHeight: available.maxHeight * .75,
-                        ),
-                        child: ConcertChatFooter(
-                          canSend: room.access.canSend,
-                          invalid: _rejectedText != null,
-                          controls: [
-                            if (_rejectedText != null)
-                              const Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.x5,
+                        // 입력창은 키보드 위에 고정하고, 긴 안내·밴드 목록은 안에서 스크롤한다.
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: footerLimit),
+                          child: ConcertChatFooter(
+                            compact:
+                                keyboardOpen &&
+                                footerLimit <
+                                    ConcertChatFooter.heightWithNotice,
+                            canSend: room.access.canSend,
+                            invalid: _rejectedText != null,
+                            controls: [
+                              if (_rejectedText != null)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.x5,
+                                  ),
+                                  child: ChatForbiddenWordNotice(
+                                    key: ValueKey(
+                                      'concert_chat_forbidden_word',
+                                    ),
+                                  ),
                                 ),
-                                child: ChatForbiddenWordNotice(
-                                  key: ValueKey('concert_chat_forbidden_word'),
+                              if (command.error case final error?
+                                  when !(error is ChatException &&
+                                      error.reason ==
+                                          ChatFailure.forbiddenWord))
+                                ChatStatus(
+                                  key: const ValueKey(
+                                    'concert_chat_send_error',
+                                  ),
+                                  error: error,
                                 ),
-                              ),
-                            if (command.error case final error?
-                                when !(error is ChatException &&
-                                    error.reason == ChatFailure.forbiddenWord))
-                              ChatStatus(
-                                key: const ValueKey('concert_chat_send_error'),
-                                error: error,
-                              ),
-                            if (leave.hasError)
-                              ChatStatus(
-                                error: leave.error!,
-                                fallbackMessage: '채팅방에서 나가지 못했어요. 다시 시도해 주세요.',
-                                onRetry: room.access.canLeave
-                                    ? confirmLeave
-                                    : null,
-                              ),
-                          ],
-                          controller: _draft,
-                          onSend: command.isLoading
-                              ? null
-                              : () async {
-                                  if (!mounted ||
-                                      widget.roomId != room.id ||
-                                      !identical(
-                                        repository,
-                                        ref.read(chatRepositoryProvider),
-                                      )) {
-                                    return;
-                                  }
-                                  final submitted = _draft.text;
-                                  final sent = await ref
-                                      .read(chatCommandProvider.notifier)
-                                      .send(
-                                        room.id,
-                                        submitted,
-                                        expectedRevision:
-                                            room.access.roleRevision,
-                                      );
-                                  if (!mounted ||
-                                      widget.roomId != room.id ||
-                                      !identical(
-                                        repository,
-                                        ref.read(chatRepositoryProvider),
-                                      )) {
-                                    return;
-                                  }
-                                  if (!sent) {
-                                    final failure = ref
-                                        .read(chatCommandProvider)
-                                        .error;
-                                    if (failure is ChatException &&
-                                        failure.reason ==
-                                            ChatFailure.forbiddenWord) {
-                                      // Figma 2640:33091: 글은 남기고 입력창과 바로 위 안내로 알린다.
-                                      setState(() => _rejectedText = submitted);
+                              if (leave.hasError)
+                                ChatStatus(
+                                  error: leave.error!,
+                                  fallbackMessage:
+                                      '채팅방에서 나가지 못했어요. 다시 시도해 주세요.',
+                                  onRetry: room.access.canLeave
+                                      ? confirmLeave
+                                      : null,
+                                ),
+                            ],
+                            controller: _draft,
+                            onSend: command.isLoading
+                                ? null
+                                : () async {
+                                    if (!mounted ||
+                                        widget.roomId != room.id ||
+                                        !identical(
+                                          repository,
+                                          ref.read(chatRepositoryProvider),
+                                        )) {
+                                      return;
                                     }
-                                  } else if (repository.roleRevision ==
-                                          room.access.roleRevision &&
-                                      _draft.text == submitted) {
-                                    _draft.clear();
-                                  }
-                                },
+                                    final submitted = _draft.text;
+                                    final sent = await ref
+                                        .read(chatCommandProvider.notifier)
+                                        .send(
+                                          room.id,
+                                          submitted,
+                                          expectedRevision:
+                                              room.access.roleRevision,
+                                        );
+                                    if (!mounted ||
+                                        widget.roomId != room.id ||
+                                        !identical(
+                                          repository,
+                                          ref.read(chatRepositoryProvider),
+                                        )) {
+                                      return;
+                                    }
+                                    if (!sent) {
+                                      final failure = ref
+                                          .read(chatCommandProvider)
+                                          .error;
+                                      if (failure is ChatException &&
+                                          failure.reason ==
+                                              ChatFailure.forbiddenWord) {
+                                        // Figma 2640:33091: 글은 남기고 입력창과 바로 위 안내로 알린다.
+                                        setState(
+                                          () => _rejectedText = submitted,
+                                        );
+                                      }
+                                    } else if (repository.roleRevision ==
+                                            room.access.roleRevision &&
+                                        _draft.text == submitted) {
+                                      _draft.clear();
+                                    }
+                                  },
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ],
@@ -347,7 +374,10 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
         );
       },
     );
-    return AppToastInset(bottom: ConcertChatFooter.toastClearance, child: page);
+    return AppToastInset(
+      bottom: ConcertChatFooter.heightWithNotice,
+      child: page,
+    );
   }
 
   static const _roomRules = '대표자만 메시지를 보낼 수 있고, 팀원은 읽기만 해요.';

@@ -21,22 +21,19 @@ Future<LineupSong?> showManualSongForm(
   required bool allowManualCovers,
 }) => showAppBottomSheet<LineupSong>(
   context,
-  builder: (context) => Flexible(
-    child: Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SizedBox(
-        // Figma 2613:44의 612pt 시트에서 공통 손잡이와 바깥 여백을 뺀 본문.
-        height:
-            612 -
-            AppBottomSheetTokens.paddingTop -
-            AppBottomSheetTokens.handleHeight -
-            AppBottomSheetTokens.gap -
-            AppBottomSheetTokens.paddingBottom,
-        child: _ManualSongForm(
-          initialTitle: initialTitle,
-          bandName: bandName,
-          allowManualCovers: allowManualCovers,
-        ),
+  builder: (_) => Flexible(
+    child: SizedBox(
+      // Figma 2613:44의 612pt 시트에서 공통 손잡이와 바깥 여백을 뺀 본문.
+      height:
+          612 -
+          AppBottomSheetTokens.paddingTop -
+          AppBottomSheetTokens.handleHeight -
+          AppBottomSheetTokens.gap -
+          AppBottomSheetTokens.paddingBottom,
+      child: _ManualSongForm(
+        initialTitle: initialTitle,
+        bandName: bandName,
+        allowManualCovers: allowManualCovers,
       ),
     ),
   ),

@@ -15,6 +15,7 @@ Future<bool> showScheduleDeleteSheet(
 }) async =>
     await showAppBottomSheet<bool>(
       context,
+      scrollable: true,
       builder: (_) => ScheduleDeleteSheet(schedule: schedule),
     ) ??
     false;

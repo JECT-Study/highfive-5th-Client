@@ -55,7 +55,7 @@ class FeedPostWriteView extends ConsumerWidget {
         ),
         trailing: trailing,
       ),
-      body: body,
+      body: SafeArea(top: false, child: body),
     );
 
     if (concertId == null) {

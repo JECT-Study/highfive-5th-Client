@@ -30,6 +30,21 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- 초대 경로만 앱에서 받는다. 같은 호스트의 관객 티켓은 웹에 남긴다. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="dev-ticket.highfive-app.link"
+                    android:pathPrefix="/invite/"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="highfive" android:host="app"
+                    android:pathPrefix="/invite/"/>
+            </intent-filter>
         </activity>
         <!-- 카카오 로그인 리다이렉트 kakao{네이티브 앱 키}://oauth. 키는 flavor별 manifestPlaceholders (build.gradle.kts) -->
         <activity

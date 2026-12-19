@@ -48,33 +48,39 @@ class ConcertChatParticipants extends StatelessWidget {
     final colors = context.colors;
     final styles = context.textStyles;
     final memberCount = _memberCount;
-    final width =
-        (MediaQuery.sizeOf(context).width - AppSpacing.x8 - AppSpacing.x6)
-            .clamp(0.0, _maxPanelWidth)
-            .toDouble();
+    final insets = MediaQuery.paddingOf(context);
+    final safeWidth = MediaQuery.sizeOf(context).width - insets.horizontal;
+    final width = (safeWidth - AppSpacing.x8 - AppSpacing.x6)
+        .clamp(0.0, _maxPanelWidth)
+        .toDouble();
     final close = onClose ?? () => Navigator.of(context).pop();
     return Row(
       children: [
         Expanded(
-          child: Tooltip(
-            message: '참여자 닫기',
-            excludeFromSemantics: true,
-            child: Semantics(
-              label: '참여자 닫기',
-              button: true,
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(onTap: close, child: const SizedBox.expand()),
+          child: SafeArea(
+            right: false,
+            child: Tooltip(
+              message: '참여자 닫기',
+              excludeFromSemantics: true,
+              child: Semantics(
+                label: '참여자 닫기',
+                button: true,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(onTap: close, child: const SizedBox.expand()),
+                ),
               ),
             ),
           ),
         ),
         Drawer(
-          width: width,
+          // 닫기 영역은 왼쪽, 패널은 오른쪽의 시스템 여백만 책임진다.
+          width: width + insets.right,
           backgroundColor: colors.fillNormal,
           shape: const RoundedRectangleBorder(),
           elevation: 0,
           child: SafeArea(
+            left: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.x5,

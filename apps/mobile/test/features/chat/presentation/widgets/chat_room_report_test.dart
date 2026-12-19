@@ -103,6 +103,45 @@ void main() {
     expect(find.text('신고가 접수됐어요.'), findsOneWidget);
   });
 
+  testWidgets('좁은 화면에서 긴 신고 사유의 커서가 키보드 위에 있고 제출까지 스크롤된다', (tester) async {
+    final repository = _Reports();
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(404, 568)
+      ..padding = const FakeViewPadding(top: 24, right: 84, bottom: 34)
+      ..viewPadding = const FakeViewPadding(top: 24, right: 84, bottom: 34);
+    addTearDown(tester.view.reset);
+    await open(tester, repository);
+    final other = reason(ChatReportReason.etc);
+    await tester.ensureVisible(other);
+    await tester.tap(other);
+    await tester.pumpAndSettle();
+    final input = find.byType(TextField);
+    await tester.ensureVisible(input);
+    await tester.showKeyboard(input);
+    tester.view
+      ..padding = const FakeViewPadding(top: 24, right: 84)
+      ..viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    final detail = List.filled(7, '신고 사유를 작성합니다.').join('\n');
+    await tester.enterText(input, detail);
+    await tester.pumpAndSettle();
+    final state = tester.state<EditableTextState>(find.byType(EditableText));
+    final render = state.renderEditable;
+    final cursor = render
+        .getLocalRectForCaret(state.textEditingValue.selection.extent)
+        .shift(render.localToGlobal(Offset.zero));
+    expect(cursor.top, greaterThanOrEqualTo(24));
+    expect(cursor.bottom, lessThanOrEqualTo(568 - 300));
+    expect(cursor.right, lessThanOrEqualTo(404 - 84));
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(submit).bottom, lessThanOrEqualTo(568 - 300));
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(repository.reports, [('42', ChatReportReason.etc, detail)]);
+  });
+
   testWidgets('기타는 내용을 적어야 제출하고 앞뒤 공백을 뺀 내용을 보낸다', (tester) async {
     final repository = _Reports();
     await open(tester, repository);

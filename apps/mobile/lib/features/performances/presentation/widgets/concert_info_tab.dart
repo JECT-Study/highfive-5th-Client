@@ -74,6 +74,7 @@ class ConcertInfoTab extends StatelessWidget {
     final coordinates = detail.coordinates;
     final mapKey = nativeAppKey;
     final ended = detail.status == ConcertStatus.ended;
+    final hasTicketOverview = !ended && ticketOverview != null;
     final canManage = ConcertAccess(detail).canManage;
     final onStartRecruitPost = this.onStartRecruitPost;
     return Column(
@@ -95,7 +96,12 @@ class ConcertInfoTab extends StatelessWidget {
                   onViewRecruitPost != null ||
                   onOpenReceivedInquiries != null))
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.x5,
+                0,
+                AppSpacing.x5,
+                AppSpacing.x3,
+              ),
               child: Wrap(
                 spacing: AppSpacing.x2,
                 runSpacing: AppSpacing.x1,
@@ -153,11 +159,19 @@ class ConcertInfoTab extends StatelessWidget {
               ],
             ),
           ),
+        if (hasTicketOverview)
+          Divider(
+            key: const ValueKey('concertInfo_ticketDivider'),
+            height: AppSpacing.x2_5,
+            thickness: AppSpacing.x2_5,
+            color: context.colors.fillStrong,
+          ),
         ConcertSection(
           title: '공연 정보',
+          compact: hasTicketOverview,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppSpacing.x2_5,
+            spacing: hasTicketOverview ? AppSpacing.x1_5 : AppSpacing.x2_5,
             children: [
               ShowHeaderInfoRow(
                 label: '날짜',

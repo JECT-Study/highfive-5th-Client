@@ -29,6 +29,7 @@ class AppButton extends StatelessWidget {
     this.icon,
     this.iconGap,
     this.iconSize,
+    this.horizontalPadding,
     this.onRaisedSurface = false,
     this.loading = false,
   });
@@ -46,6 +47,9 @@ class AppButton extends StatelessWidget {
 
   /// 아이콘 크기. 없으면 크기별 토큰 값이다. 화면 시안이 다를 때만 넘긴다.
   final double? iconSize;
+
+  /// 한 줄에 버튼을 나란히 놓을 때 필요한 최소 좌우 여백. 기본은 크기별 토큰이다.
+  final double? horizontalPadding;
 
   /// 강조된 다크 시트와 팝업에서 보조 버튼과 바탕을 구분한다.
   final bool onRaisedSurface;
@@ -119,7 +123,10 @@ class AppButton extends StatelessWidget {
             child: SizedBox(
               height: metrics.height,
               child: Padding(
-                padding: metrics.padding,
+                padding: metrics.padding.copyWith(
+                  left: horizontalPadding,
+                  right: horizontalPadding,
+                ),
                 // 높이가 정해지지 않은 크기(floating)는 내용 높이만큼만 차지한다.
                 // 아니면 Scaffold의 floatingActionButton 자리처럼 느슨한 제약에서 세로로 늘어난다.
                 child: Center(

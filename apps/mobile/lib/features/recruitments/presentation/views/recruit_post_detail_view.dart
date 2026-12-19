@@ -93,25 +93,26 @@ class _RecruitPostDetailViewState extends ConsumerState<RecruitPostDetailView> {
           onPressed: widget.onBack,
         ),
       ),
-      body: switch (state) {
-        null => _missing(),
-        RecruitPostDetailState(:final post?) => _Body(
-          post: post,
-          onOpenBand: widget.onOpenBand,
-        ),
-        RecruitPostDetailState(
-          loadFailure: RecruitPostFailureReason.postMissing,
-        ) =>
-          _missing(),
-        RecruitPostDetailState(loadFailure: _?) => ErrorView(
-          message: '공고를 불러오지 못했어요. 다시 시도해 주세요.',
-          actionLabel: '다시 시도',
-          onAction: () => ref
-              .read(recruitPostDetailProvider(recruitPostId!).notifier)
-              .reload(),
-        ),
-        _ => const LoadingView(),
-      },
+      body: post != null
+          ? _Body(post: post, onOpenBand: widget.onOpenBand)
+          : SafeArea(
+              top: false,
+              child: switch (state) {
+                null => _missing(),
+                RecruitPostDetailState(
+                  loadFailure: RecruitPostFailureReason.postMissing,
+                ) =>
+                  _missing(),
+                RecruitPostDetailState(loadFailure: _?) => ErrorView(
+                  message: '공고를 불러오지 못했어요. 다시 시도해 주세요.',
+                  actionLabel: '다시 시도',
+                  onAction: () => ref
+                      .read(recruitPostDetailProvider(recruitPostId!).notifier)
+                      .reload(),
+                ),
+                _ => const LoadingView(),
+              },
+            ),
       bottomNavigationBar: post == null
           ? null
           : _BottomBar(
@@ -285,17 +286,22 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.x5,
-        AppSpacing.x5,
-        AppSpacing.x5,
-        AppSpacing.x6,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: spacing,
-        children: children,
+    // 포스터와 구분선은 화면 끝까지 그리되 본문은 하단 버튼과 같은 좌우 여백을 쓴다.
+    return SafeArea(
+      top: false,
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.x5,
+          AppSpacing.x5,
+          AppSpacing.x5,
+          AppSpacing.x6,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: spacing,
+          children: children,
+        ),
       ),
     );
   }
