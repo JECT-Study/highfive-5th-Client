@@ -71,3 +71,9 @@ QA 상태: 자동 검증과 렌더링 확인 통과. 운영 준비: 커밋 전.
 - 디자이너 확인 6개 (`docs/design-tokens.md` v4 대조 절).
 - 같은 원인 후속(추정, 이번 섹션 밖): `AppTextArea`는 OutlineInputBorder gapPadding 때문에 글자가 18로 추정되고, `AppDropdown`·`AppFilterChip`은 테두리가 여백에 포함되지 않는다. Figma 값을 확인한 뒤 맞춘다.
 - Input `Fill/서브텍스트`·`2Fill` variant, 밴드 합동공연 Dark 팔레트, Accent.
+
+## 2026-12-19 · 시작 화면에서 앱 이름 제거
+
+요청에 따라 첫 실행과 세션 복원 중에는 가운데 심볼만 표시한다. `StartupSplash`의 2초 모션과 동작 줄이기 처리는 유지했다. `SplashView`에서 앱 이름을 그리던 분기만 제거해 홈 상단의 워드마크는 그대로 둔다.
+
+포맷과 import 방향 검사, 정적 분석, 모바일 테스트 3,221개가 통과했다. `startup_splash_test.dart`에서 모션 전후와 세션 복원, 동작 줄이기를 확인했다. iPhone 18 Pro 시뮬레이터에서도 앱을 완전히 종료한 상태에서 실행해 로고만 보이는 것을 확인했다. 앱 이름이 다시 보이면 네이티브 시작 화면, `StartupSplash`, 세션 복원용 `SplashView` 순서로 확인한다. 사용자 직접 확인과 배포는 아직 진행하지 않았다.

@@ -58,7 +58,7 @@ flutter:
     - assets/brand/
   # Pretendard 1.3.9 (SIL OFL 1.1, assets/fonts/pretendard/LICENSE.txt). 디자인에 쓰는 굵기만 넣는다.
   fonts:
-    # 시작 모션의 고정 워드마크 다섯 글자만 포함한 Noto Sans KR Bold (SIL OFL 1.1).
+    # 홈 상단 워드마크 다섯 글자만 포함한 Noto Sans KR Bold (SIL OFL 1.1).
     - family: HighfiveWordmark
       fonts:
         - asset: assets/fonts/highfive-wordmark/HighfiveWordmark.otf

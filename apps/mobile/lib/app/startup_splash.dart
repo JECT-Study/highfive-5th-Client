@@ -56,8 +56,7 @@ class _StartupSplashState extends State<StartupSplash>
         if (!_finished)
           AnimatedBuilder(
             animation: _motion,
-            builder: (context, _) =>
-                SplashView(progress: _motion.value, showAppName: true),
+            builder: (context, _) => SplashView(progress: _motion.value),
           ),
       ],
     );
