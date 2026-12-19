@@ -1,9 +1,6 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../../../../shared/theme/app_colors.dart';
-import '../../../../shared/theme/app_component_tokens.dart';
 import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
@@ -97,18 +94,7 @@ class _ConcertVenueConfirmationViewState
                 child: ColoredBox(
                   color: context.colors.fillStrong,
                   child: SingleChildScrollView(
-                    child: AppBottomSheet(
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          bottom: math.max(
-                            0,
-                            MediaQuery.paddingOf(context).bottom -
-                                AppBottomSheetTokens.paddingBottom,
-                          ),
-                        ),
-                        child: _buildForm(context),
-                      ),
-                    ),
+                    child: AppBottomSheet(child: _buildForm(context)),
                   ),
                 ),
               ),
