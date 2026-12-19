@@ -12,7 +12,7 @@ import type { MyTicket, TicketPage } from '../api/ticketsApi';
 import circleCheck from '../assets/circleCheck32.svg';
 import clock from '../assets/clock32.svg';
 import xCircle from '../assets/xCircle32.svg';
-import { useCopy } from '../hooks/useCopy';
+import { useCopy } from '../../../shared/hooks/useCopy';
 import { ContactCard } from './ContactCard';
 import styles from './MyTicketView.module.css';
 import { QrTicketCard } from './QrTicketCard';

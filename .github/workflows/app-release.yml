@@ -76,6 +76,7 @@ jobs:
           bundle exec fastlane android upload_internal \
             aab:"build/app/outputs/bundle/${FLAVOR}Release/app-${FLAVOR}-release.aab" \
             package_name:"$APP_ID"
+          bundle exec ruby -r ./fastlane/play_app_links.rb -e 'PlayAppLinks.report(ENV.fetch("APP_ID"), Integer(ENV.fetch("BUILD_NUMBER")))'
 
   ios:
     runs-on: xcode-27 # iOS SDK 27 이상으로 빌드해야 iPhone 신형 기기에서 호환 모드(화면 잘림)로 뜨지 않는다

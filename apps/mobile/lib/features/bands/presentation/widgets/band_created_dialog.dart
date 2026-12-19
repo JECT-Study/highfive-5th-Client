@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/widgets/onboarding/onboarding_popup.dart';
 import '../../models/created_band.dart';
-import '../providers/band_providers.dart';
+import 'band_invite_share.dart';
 
 /// 밴드를 만든 뒤 방 코드를 알려 주는 팝업을 띄운다 (Figma 온보딩 `popup`, 기능명세서 4 "결과").
 /// 바깥 누르기·뒤로 가기로 닫히지 않고 "다음"으로만 닫힌다 (닫히면 홈으로 간다).
@@ -31,10 +31,6 @@ class BandCreatedPopup extends ConsumerStatefulWidget {
 
   final CreatedBand band;
 
-  /// 공유 시트에 넘기는 글. 기획 문구가 없어 Figma 안내 문구에 맞췄다.
-  static String shareText(CreatedBand band) =>
-      "highfive에서 '${band.name}' 밴드에 합류해 주세요! 방 코드 ${band.inviteCode}";
-
   @override
   ConsumerState<BandCreatedPopup> createState() => _BandCreatedPopupState();
 }
@@ -48,17 +44,12 @@ class _BandCreatedPopupState extends ConsumerState<BandCreatedPopup> {
     if (mounted) setState(() => _copied = true);
   }
 
-  Future<void> _share() async {
-    final box = context.findRenderObject() as RenderBox?;
-    await ref
-        .read(shareSheetProvider)
-        .shareText(
-          BandCreatedPopup.shareText(widget.band),
-          origin: box == null
-              ? null
-              : box.localToGlobal(Offset.zero) & box.size,
-        );
-  }
+  Future<void> _share() => shareBandInvite(
+    context,
+    ref,
+    name: widget.band.name,
+    code: widget.band.inviteCode,
+  );
 
   @override
   Widget build(BuildContext context) {

@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["Q4E6NKD9VN.com.ject.highfive", "Q4E6NKD9VN.com.ject.highfive.dev"],
+        "components": [{ "/": "/invite/????" }]
+      }
+    ]
+  }
+}

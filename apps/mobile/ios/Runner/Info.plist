@@ -27,6 +27,12 @@
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>highfive</string>
+			</array>
+		</dict>
+		<dict>
 			<!-- 카카오 로그인 리다이렉트 kakao{네이티브 앱 키}://oauth. 키는 빌드 설정 KAKAO_NATIVE_APP_KEY (dev: Dev 키, prod: Default 키) -->
 			<key>CFBundleURLSchemes</key>
 			<array>

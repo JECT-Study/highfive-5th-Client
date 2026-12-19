@@ -10,7 +10,7 @@ import type { BookingResult, BookingStatus } from '../api/ticketsApi';
 import { readCompletion } from '../applyCompletion';
 import check from '../assets/check60.svg';
 import { TopBar } from '../components/TopBar';
-import { useCopy } from '../hooks/useCopy';
+import { useCopy } from '../../../shared/hooks/useCopy';
 import styles from './TicketCompletePage.module.css';
 
 const statusLabel: Partial<Record<BookingStatus, string>> = {

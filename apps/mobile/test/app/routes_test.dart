@@ -7,6 +7,37 @@ String fill(String pattern, Map<String, String> params) =>
     pattern.replaceAllMapped(RegExp(r':(\w+)'), (m) => params[m[1]]!);
 
 void main() {
+  test('앱과 웹은 동일한 방 코드를 사용하고 외부 도메인·비정상 경로를 거른다', () {
+    const host = 'dev-ticket.highfive-app.link';
+    String? parse(String value) =>
+        AppRoutes.bandInviteDestination(Uri.parse(value), host);
+    for (final flavor in Flavor.values) {
+      final env = AppEnv.forFlavorName(flavor.name);
+      expect(
+        AppRoutes.bandInviteUri(env.ticketWebHost, '4z4f').toString(),
+        'https://$host/invite/4Z4F',
+      );
+    }
+    for (final prefix in ['', 'https://$host', 'highfive://app']) {
+      expect(parse('$prefix/invite/4z4f?from=share#section'), '/invite/4Z4F');
+    }
+    for (final code in ['', '123', '12345', 'AB_C', 'ㄱ123', 'AB/C', 'AB12/']) {
+      expect(AppRoutes.bandInviteUri(host, code), isNull);
+      expect(parse('/invite/$code'), isNull);
+    }
+    for (final prefix in [
+      'http://$host',
+      'https://bad.test',
+      '//$host',
+      'https://user@$host',
+      'https://$host:8080',
+      'highfive://other',
+    ]) {
+      expect(parse('$prefix/invite/4Z4F'), isNull);
+    }
+    expect(parse('/t/ABCD'), isNull);
+  });
+
   test('티켓 링크는 웹 신청 페이지와 같은 경로를 쓰고 공연별 slug만 바뀐다', () {
     for (final flavor in Flavor.values) {
       final env = AppEnv.forFlavorName(flavor.name);

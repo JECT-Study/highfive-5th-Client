@@ -5,7 +5,7 @@ import { formatContactPhone } from '../../../shared/utils/phone';
 import type { TicketPage } from '../api/ticketsApi';
 import copyIcon from '../assets/copy18.svg';
 import enter from '../assets/enter18.svg';
-import { useCopy } from '../hooks/useCopy';
+import { useCopy } from '../../../shared/hooks/useCopy';
 import styles from './HostContactSheet.module.css';
 
 function isKakaoOpenChat(link: string): boolean {

@@ -23,7 +23,12 @@ Future<List<String>> _pump(WidgetTester tester, _FakeShareSheet share) async {
   final closed = <String>[];
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [shareSheetProvider.overrideWithValue(share)],
+      overrides: [
+        shareSheetProvider.overrideWithValue(share),
+        bandInviteUriProvider.overrideWithValue(
+          (code) => Uri.https('example.test', '/invite/$code'),
+        ),
+      ],
       child: MaterialApp(
         theme: AppTheme.light,
         home: Builder(
@@ -103,7 +108,8 @@ void main() {
     await tester.pump();
 
     expect(share.shared, hasLength(1));
-    expect(share.shared.single, contains('A7K2'));
+    expect(share.shared.single, contains('https://example.test/invite/A7K2'));
+    expect('A7K2'.allMatches(share.shared.single), hasLength(2));
   });
 
   testWidgets('바깥을 눌러도 닫히지 않고, 다음을 누르면 닫힌다', (tester) async {

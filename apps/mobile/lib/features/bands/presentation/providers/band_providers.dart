@@ -39,6 +39,12 @@ final bandUploadRepositoryProvider = Provider<UploadRepository>(
 /// 시스템 공유 시트 연결 Provider (방 코드 공유). 테스트는 overrides로 바꿔 끼운다.
 final shareSheetProvider = Provider<ShareSheet>((ref) => getIt<ShareSheet>());
 
+/// 앱이 라우팅 설정을 연결한다. 앱 바깥의 위젯 미리보기에서는 코드만 공유한다.
+final bandInviteUriProvider = Provider<Uri? Function(String)>(
+  (_) =>
+      (_) => null,
+);
+
 /// 장르·포지션·연주 기간·지역 선택지 (`GET /api/v1/codes`). 밴드 정보 화면이 열릴 때 읽는다.
 /// 저장소가 캐시하므로 다시 열어도 서버에 다시 묻지 않는다. 실패하면 화면이 "다시 시도"를 보인다.
 final bandOptionsProvider = FutureProvider.autoDispose<BandOptions>(

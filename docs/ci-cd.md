@@ -64,6 +64,15 @@ develop push → 웹 dev 자동 배포 (Cloudflare Pages)
 
 **prod를 만들 때.** Pages 프로젝트를 하나 더 만들고 Production branch는 `main`, Build command는 `pnpm build`(`.env.production`)로 한다. 그 전에 `.env.production`의 임시 API 주소(`api.highfive.example`)를 실제 prod API 주소로 바꾼다.
 
+### 밴드 초대 링크 검증
+
+두 앱이 같은 서버를 쓰는 동안 `dev-ticket.highfive-app.link/invite/`만 앱에 연결한다. 관객 티켓 `/t/`는 웹에서 연다. 웹을 먼저 배포한 뒤 앱을 배포한다. 호스트 변경 시 Flutter의 `AppEnv.ticketWebHost`, Android의 intent filter와 iOS 두 entitlements의 도메인을 함께 바꾼다.
+
+1. iOS는 두 App ID에서 Associated Domains를 활성화하고 갱신한 배포 프로파일을 등록한다. 서명 단계에서 권한이 빠져 있으면 해당 CI 빌드에서만 도메인 권한을 제거하고 경고한다. 이 경우 웹에서 **앱에서 열기**를 누르면 된다.
+2. Android는 Play Console의 **앱 서명 키 인증서** SHA-256을 GitHub Actions 저장소 변수 `PLAY_APP_SHA256`(운영), `PLAY_APP_DEV_SHA256`(개발)에 각각 설정한다. 내부 테스트 업로드 후 Fastlane이 Play의 해당 버전 generatedApks에서 공개 서명 지문만 확인한다. 조회 실패나 서명 키 교체로 여러 지문이 나오면 Play Console에서 대조한다. 업로드·디버그 인증서를 쓰지 않는다. 웹 배포 시 `node tools/generate-assetlinks.mjs`가 설정된 패키지만 등록한다. 변수가 없으면 경고하고 형식이 잘못되면 배포를 중단한다.
+3. 배포 후 `/.well-known/apple-app-site-association`과 `/.well-known/assetlinks.json`을 같은 호스트에서 확인한다. 둘 다 리다이렉트 없이 HTTP 200과 JSON으로 응답해야 한다. 해당 앱 ID와 인증서 지문이 있는지 확인한다.
+4. 기기에 확인할 앱 한 가지를 설치하고 메시지에서 유효한 초대 주소를 누른다. 앱 종료·실행 중, 로그인 전·후에 합류 확인이 한 번만 뜨는지 확인한다. 미설치 상태에서는 웹의 코드 복사와 스토어 이동을 확인한다. 설치 후 초대 링크를 다시 누른다. 웹의 **앱에서 열기**는 `highfive://app/invite/K7QX` 형식을 쓴다.
+
 ## GitHub 설정
 
 ### 1. Repository secrets

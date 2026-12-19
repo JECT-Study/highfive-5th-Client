@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/models/next_step.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
+import '../features/bands/presentation/providers/band_providers.dart';
 import '../features/notifications/presentation/providers/notification_providers.dart';
 import '../features/performances/presentation/providers/concert_creation_providers.dart';
 import '../shared/theme/app_theme.dart';
@@ -44,6 +45,9 @@ class HighfiveApp extends ConsumerWidget {
         if (pushAvailable) child = PushSessionBinding(child: child);
         child = ProviderScope(
           overrides: [
+            bandInviteUriProvider.overrideWithValue(
+              (code) => AppRoutes.bandInviteUri(env.ticketWebHost, code),
+            ),
             concertCreationSessionProvider.overrideWith((ref) {
               final session = ref.watch(sessionProvider);
               return ref.watch(chatSessionGateProvider) &&
