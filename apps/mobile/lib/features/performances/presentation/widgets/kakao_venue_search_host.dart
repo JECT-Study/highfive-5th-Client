@@ -26,15 +26,7 @@ class _KakaoVenueSearchHostState extends ConsumerState<KakaoVenueSearchHost> {
     widget.javascriptAppKey,
   );
 
-  Future<VenueSearchPage> _search(String query, int page) async {
-    try {
-      final response = await _session.search(query, page);
-      return response.toModel();
-    } catch (_) {
-      // 플랫폼 예외·잘못된 SDK 응답 모두 화면의 재시도 동작으로 연결한다.
-      throw Exception('공연장 검색에 실패했습니다.');
-    }
-  }
+  late final _search = createVenueSearch(_session);
 
   @override
   void dispose() {
