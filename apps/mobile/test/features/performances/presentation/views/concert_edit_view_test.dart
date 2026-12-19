@@ -207,6 +207,83 @@ Future<void> _saveTitle(
 }
 
 void main() {
+  testWidgets('장소명과 주소 모두 읽기 전용이고 어느 칸을 눌러도 검색을 연다', (tester) async {
+    var searches = 0;
+    await _open(
+      tester,
+      searchVenue: () async {
+        searches++;
+        return null;
+      },
+    );
+    for (final name in ['place', 'address']) {
+      final field = _text(tester, name);
+      expect(field.readOnly, isTrue);
+      expect(field.onChanged, isNull);
+      final before = searches;
+      await tester.tap(_field(name));
+      await tester.pumpAndSettle();
+      expect(searches, before + 1);
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(_text(tester, 'place').controller!.text, _sample.place);
+      expect(_text(tester, 'address').controller!.text, _sample.address);
+      expect(_save(tester).onPressed, isNull);
+    }
+  });
+
+  testWidgets('미정 해제는 검색으로 이어지고 선택 전에는 장소나 주소가 채워지지 않는다', (tester) async {
+    final repository = FakeConcertEditRepository(
+      concerts: [_sample.copyWith(place: null, address: null, region: null)],
+    );
+    const selection = ConcertVenue(name: '새 공연장', address: '서울 마포구 1');
+    final results = <ConcertVenue?>[null, selection];
+    await _open(
+      tester,
+      repository: repository,
+      searchVenue: () async => results.removeAt(0),
+    );
+    final checkbox = _undecided('공연 장소');
+    await tester.tap(checkbox);
+    await tester.pumpAndSettle();
+    expect(results, hasLength(1));
+    expect(tester.widget<AppCheckbox>(checkbox).checked, isTrue);
+    expect(_save(tester).onPressed, isNull);
+    await tester.tap(_field('address'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppCheckbox>(checkbox).checked, isFalse);
+    expect(_text(tester, 'place').controller!.text, selection.name);
+    expect(_text(tester, 'address').controller!.text, selection.address);
+    await tester.tap(checkbox);
+    await tester.pumpAndSettle();
+    expect(_text(tester, 'place').controller!.text, isEmpty);
+    expect(_text(tester, 'address').controller!.text, isEmpty);
+    expect(_save(tester).onPressed, isNull);
+  });
+
+  testWidgets('기존 장소를 미정으로 저장하면 장소명·주소·좌표·지역을 함께 비운다', (tester) async {
+    final repository = FakeConcertEditRepository(
+      concerts: [
+        _sample.copyWith(coordinates: (latitude: 37.55, longitude: 126.92)),
+      ],
+    );
+    await _open(
+      tester,
+      repository: repository,
+      searchVenue: () async => fail('미정으로 바꿀 때 검색을 열지 않는다'),
+    );
+    await tester.tap(_undecided('공연 장소'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('concertEdit_save')));
+    await tester.pumpAndSettle();
+    await tester.tap(_popupButtons().last);
+    await tester.pumpAndSettle();
+    final saved = await repository.fetchDetail(12);
+    expect(saved.place, isNull);
+    expect(saved.address, isNull);
+    expect(saved.coordinates, isNull);
+    expect(saved.region, isNull);
+  });
+
   testWidgets('장소 검색을 취소하면 기존 값이 유지되고 선택하면 이름과 전체 주소가 함께 바뀐다', (tester) async {
     ConcertVenue? result;
     final repository = FakeConcertEditRepository();
@@ -240,6 +317,8 @@ void main() {
     await tester.tap(_popupButtons().last);
     await tester.pumpAndSettle();
     final saved = await repository.fetchDetail(12);
+    expect(saved.place, result.name);
+    expect(saved.address, result.address);
     expect(saved.coordinates, result.coordinates);
     expect(saved.region, result.region);
   });
