@@ -4,6 +4,7 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/widgets/show/show_lineup_item.dart';
 import '../../models/concert_participant.dart';
 import 'concert_section.dart';
+import 'concert_thumbnail.dart';
 
 /// 목록 응답으로 곡 요약을 그리고, 사용자가 선택한 팀의 연주 시간만 불러온다.
 class ConcertSetlistPreview extends StatefulWidget {
@@ -42,10 +43,7 @@ class _ConcertSetlistPreviewState extends State<ConcertSetlistPreview> {
                   if (durationBuilder != null && count > 0)
                     _expandedBandId == team.bandId ? '연주 시간 접기' : '연주 시간 확인',
                 ],
-                image: switch (team.profileImageUrl) {
-                  final url? => NetworkImage(url),
-                  null => null,
-                },
+                image: concertBandThumbnail(context, team.profileImageUrl),
                 setList: team.setlistPreview,
                 setListMoreLabel: count > team.setlistPreview.length
                     ? '+${count - team.setlistPreview.length}'

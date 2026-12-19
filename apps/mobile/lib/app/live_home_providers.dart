@@ -6,7 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/error/app_exception.dart';
 import '../features/entry/models/live_entry.dart';
 import '../features/lineup/presentation/providers/lineup_providers.dart';
+import '../features/performances/models/concert_access.dart';
+import '../features/performances/models/concert_status.dart';
 import '../features/performances/models/my_concert.dart';
+import '../features/performances/models/recruitment_status.dart';
+import '../features/performances/presentation/providers/concert_detail_providers.dart';
 import '../features/performances/presentation/providers/my_concerts_providers.dart';
 import '../features/schedules/models/concert_schedule.dart';
 import '../features/schedules/models/schedule_failure.dart';
@@ -27,11 +31,14 @@ class LiveHomeOperations {
     required this.type,
     required this.statusLabel,
     this.bands = const [],
+    this.teamCount,
+    this.recruiting = false,
     this.stats = const [],
     this.nextSchedule,
     this.canOpenTickets = false,
     this.canOpenEntry = false,
     this.needsDayEntry = false,
+    this.salesStatus,
     this.accessLost = false,
     this.exceededSalesLimit,
     this.notice,
@@ -40,11 +47,14 @@ class LiveHomeOperations {
   final HomeShowCardType type;
   final String statusLabel;
   final List<HomeShowBand> bands;
+  final int? teamCount;
+  final bool recruiting;
   final List<HomeShowStat> stats;
   final HomeShowStat? nextSchedule;
   final bool canOpenTickets;
   final bool canOpenEntry;
   final bool needsDayEntry;
+  final TicketSalesStatus? salesStatus;
   final bool accessLost;
   final int? exceededSalesLimit;
   final String? notice;
@@ -79,6 +89,7 @@ class LiveHomeOperations {
       type: type,
       statusLabel: statusLabel,
       needsDayEntry: true,
+      salesStatus: salesStatus,
       canOpenTickets: canOpenTickets,
       canOpenEntry: verified != null,
       stats: [
@@ -115,6 +126,7 @@ final liveHomeOperationsProvider = FutureProvider.autoDispose
       dependencies: [
         liveTicketPageRepositoryProvider,
         lineupRepositoryProvider,
+        concertRepositoryProvider,
         bookingManagementRepositoryProvider,
         scheduleRepositoryProvider,
         myConcertsClockProvider,
@@ -136,9 +148,7 @@ const _dayWithoutTickets = LiveHomeOperations(
 
 bool _lostAccess(Object? error) =>
     _concertUnavailable(error) ||
-    (error is ApiException &&
-        error.statusCode == 403 &&
-        error.code == 'AUTH_005');
+    (error is ApiException && error.statusCode == 403);
 
 // 명단의 403은 명단 접근 거절만 확정한다. 입장 권한은 입장 현황 응답을 따른다.
 bool _concertUnavailable(Object? error) => switch (error) {
@@ -171,13 +181,32 @@ Future<LiveHomeOperations> _load(Ref ref, LiveHomeQuery query) async {
     if (day) {
       return _dayWithoutTickets;
     }
-    final repository = ref.watch(lineupRepositoryProvider);
-    final lineup = await AsyncValue.guard(() => repository.getLineup(id));
-    if (_lostAccess(lineup.error)) return _unavailable;
+    final lineups = ref.watch(lineupRepositoryProvider);
+    final concerts = ref.watch(concertRepositoryProvider);
+    final (lineup, detail) = await (
+      AsyncValue.guard(() => lineups.getLineup(id)),
+      AsyncValue.guard(() => concerts.fetchDetail(id)),
+    ).wait;
+    final concert = detail.value;
+    if (!ref.mounted ||
+        _lostAccess(lineup.error) ||
+        _lostAccess(detail.error) ||
+        (concert != null &&
+            (concert.concertId != id || concert.myBandIds.isEmpty))) {
+      return _unavailable;
+    }
+    // 주최 밴드 소속만으로 개설 권한을 추정하지 않는다. 빈자리는 서버가 계산한다.
     return LiveHomeOperations(
       type: HomeShowCardType.ticket,
-      statusLabel: '티켓 판매 전',
-      canOpenTickets: true,
+      // Figma 2217:123799의 개설 전 배지다. 생성·신청 가능 여부는 문구로 판정하지 않는다.
+      statusLabel: '티켓 판매 중',
+      canOpenTickets: concert != null && ConcertAccess(concert).canManage,
+      teamCount: lineup.value?.teams.length,
+      recruiting:
+          (lineup.value?.emptySlotCount ?? 0) > 0 &&
+          (concert?.status == ConcertStatus.recruiting ||
+              concert?.status == ConcertStatus.preparing) &&
+          concert?.recruitment?.status == RecruitmentStatus.recruiting,
       bands: [
         if (lineup.value case final result?)
           for (final team in result.teams)
@@ -191,7 +220,11 @@ Future<LiveHomeOperations> _load(Ref ref, LiveHomeQuery query) async {
               },
             ),
       ],
-      notice: lineup.hasError ? '참여 밴드를 불러오지 못했어요.' : null,
+      notice: detail.hasError
+          ? '운영 정보를 불러오지 못했어요.'
+          : lineup.hasError
+          ? '참여 밴드를 불러오지 못했어요.'
+          : null,
     );
   }
 
@@ -209,17 +242,17 @@ Future<LiveHomeOperations> _load(Ref ref, LiveHomeQuery query) async {
   if (day) {
     return LiveHomeOperations(
       type: HomeShowCardType.dDay,
-      statusLabel: page.status == TicketSalesStatus.open
-          ? '공연 당일'
-          : '공연 당일 · $status',
+      statusLabel: '공연 당일',
       canOpenTickets: true,
       needsDayEntry: true,
+      salesStatus: page.status,
     );
   }
 
   final bookings = ref.watch(bookingManagementRepositoryProvider);
   final schedules = ref.watch(scheduleRepositoryProvider);
-  final (counts, month) = await (
+  final lineups = ref.watch(lineupRepositoryProvider);
+  final (counts, month, lineup) = await (
     AsyncValue.guard(() async {
       // 필터와 관계없이 counts는 전체 상태별 건수다. 전체 관객 명단은 요청하지 않는다.
       final list = await bookings.list(
@@ -229,9 +262,11 @@ Future<LiveHomeOperations> _load(Ref ref, LiveHomeQuery query) async {
       return _bookingStats(list.counts);
     }),
     AsyncValue.guard(() => schedules.fetchSchedules(id, query.today)),
+    AsyncValue.guard(() => lineups.getLineup(id)),
   ).wait;
   if (!ref.mounted ||
       _lostAccess(counts.error) ||
+      _lostAccess(lineup.error) ||
       _lostMonthlyAccess(month.error)) {
     return _unavailable;
   }
@@ -242,14 +277,16 @@ Future<LiveHomeOperations> _load(Ref ref, LiveHomeQuery query) async {
     type: HomeShowCardType.summary,
     statusLabel: _ticketMissing(counts.error) ? '티켓 미개설' : status,
     canOpenTickets: true,
+    teamCount: lineup.value?.teams.length,
     stats: counts.value ?? const [],
     nextSchedule: month.hasError
         ? null
         : (
-            label: '이번 달 다음 일정',
+            label: '다음 일정',
             value: schedule == null
                 ? '일정 없음'
-                : '${schedule.date.month}.${schedule.date.day} ${schedule.title}',
+                : '${schedule.date.month.toString().padLeft(2, '0')}.'
+                      '${schedule.date.day.toString().padLeft(2, '0')} ${schedule.title}',
           ),
     notice: switch ((counts.hasError, month.hasError)) {
       (true, true) => '신청 현황과 일정을 불러오지 못했어요.',
@@ -270,8 +307,8 @@ List<HomeShowStat> _bookingStats(Map<LiveBookingStatus, int> counts) {
     applications += count;
   }
   return [
-    (label: '신청', value: '$applications건'),
-    (label: '입금 대기', value: '${counts[LiveBookingStatus.paymentPending]}건'),
+    (label: '신청', value: '$applications'),
+    (label: '입금 대기', value: '${counts[LiveBookingStatus.paymentPending]}'),
   ];
 }
 

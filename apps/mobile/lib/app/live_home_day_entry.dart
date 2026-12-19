@@ -77,8 +77,14 @@ abstract class _DayPoll<T> extends Notifier<AsyncValue<T>> {
 
   Future<T> Function()? request();
 
+  Future<void> Function()? _poll;
+
+  // 수동 갱신도 주기 조회와 같은 중복 방지·세션 검사를 사용한다.
+  Future<void> refresh() => _poll?.call() ?? Future.value();
+
   @override
   AsyncValue<T> build() {
+    _poll = null;
     final scope = ref;
     final load = request();
     if (load == null) return const AsyncLoading();
@@ -118,15 +124,18 @@ abstract class _DayPoll<T> extends Notifier<AsyncValue<T>> {
       state = next;
     }
 
-    void start() {
-      active = true;
-      generation++;
+    void schedule() {
       timer?.cancel();
       timer = Timer.periodic(
         const Duration(seconds: 30),
         (_) => unawaited(poll()),
       );
-      scheduleMicrotask(poll);
+    }
+
+    void start() {
+      active = true;
+      generation++;
+      schedule();
     }
 
     void stop() {
@@ -134,10 +143,16 @@ abstract class _DayPoll<T> extends Notifier<AsyncValue<T>> {
       timer?.cancel();
     }
 
+    _poll = () async {
+      if (!canPoll()) return;
+      if (timer?.isActive != true) schedule();
+      await poll();
+    };
     ref.onCancel(stop);
     ref.onResume(start);
     ref.onDispose(stop);
     start();
+    scheduleMicrotask(poll);
     return const AsyncLoading();
   }
 }

@@ -260,7 +260,18 @@ void main() {
     expect(opened, [2]);
     expect(repository.requests, unorderedEquals([(_ongoing, 1), (_past, 1)]));
 
+    final previous = tester.element(find.byKey(MyConcertsSection.cardKey(2)));
+    final reply = repository.pending[(_ongoing, 1)] =
+        Completer<MyConcertPage>();
     closed.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(MyConcertsSection.loadingKey), findsNothing);
+    expect(
+      tester.element(find.byKey(MyConcertsSection.cardKey(2))),
+      same(previous),
+    );
+    reply.complete(repository.pages[(_ongoing, 1)]!);
     await tester.pumpAndSettle();
 
     expect(

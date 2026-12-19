@@ -10,8 +10,13 @@ import 'package:highfive/features/entry/presentation/providers/live_entry_provid
 import 'package:highfive/features/lineup/data/repositories/lineup_repository.dart';
 import 'package:highfive/features/lineup/models/lineup.dart';
 import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
+import 'package:highfive/features/performances/data/repositories/concert_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
+import 'package:highfive/features/performances/models/concert_detail.dart';
 import 'package:highfive/features/performances/models/concert_status.dart';
 import 'package:highfive/features/performances/models/my_concert.dart';
+import 'package:highfive/features/performances/models/recruitment_status.dart';
+import 'package:highfive/features/performances/presentation/providers/concert_detail_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/my_concerts_providers.dart';
 import 'package:highfive/features/schedules/data/repositories/schedule_repository.dart';
 import 'package:highfive/features/schedules/models/concert_schedule.dart';
@@ -84,9 +89,22 @@ class _Reads
         LiveEntryRepository,
         BookingManagementRepository,
         ScheduleRepository,
+        ConcertRepository,
         LineupRepository {
   final calls = <String>[];
   LiveTicketPage? page;
+  ConcertDetail detail = FakeConcertRepository.sample.copyWith(
+    concertId: _concert.concertId,
+    status: ConcertStatus.preparing,
+    myPermissions: const ConcertPermissions(
+      isHostLeader: true,
+      isTeamLeader: true,
+    ),
+  );
+  int emptySlotCount = 1;
+  Object? detailFailure;
+  Object? lineupFailure;
+  Completer<void>? pendingLineup;
   Completer<LiveEntryStatus>? pendingStatus;
   Object? entryFailure;
   Object? ticketFailure;
@@ -140,10 +158,19 @@ class _Reads
   }
 
   @override
+  Future<ConcertDetail> fetchDetail(int concertId) async {
+    calls.add('detail/$concertId');
+    if (detailFailure case final error?) throw error;
+    return detail;
+  }
+
+  @override
   Future<Lineup> getLineup(int concertId) async {
     calls.add('lineup/$concertId');
-    return const Lineup(
-      teams: [
+    if (pendingLineup case final pending?) await pending.future;
+    if (lineupFailure case final error?) throw error;
+    return Lineup(
+      teams: const [
         LineupTeam(
           concertTeamId: 12,
           lineupOrder: null,
@@ -159,7 +186,7 @@ class _Reads
           setlistTotalCount: 0,
         ),
       ],
-      emptySlotCount: 1,
+      emptySlotCount: emptySlotCount,
     );
   }
 
@@ -195,6 +222,7 @@ void main() {
         liveTicketPageRepositoryProvider.overrideWithValue(reads),
         liveEntryRepositoryProvider.overrideWithValue(reads),
         lineupRepositoryProvider.overrideWithValue(reads),
+        concertRepositoryProvider.overrideWithValue(reads),
         bookingManagementRepositoryProvider.overrideWithValue(reads),
         scheduleRepositoryProvider.overrideWithValue(reads),
         myConcertsClockProvider.overrideWithValue(() => now),
@@ -211,14 +239,108 @@ void main() {
     return container.read(provider.future);
   }
 
-  test('미개설 공연에서는 라인업을 읽고 신청·입장 수치를 만들지 않는다', () async {
-    final result = await read(_concert);
-    expect(reads.calls, ['ticket/78', 'lineup/78']);
+  test('미개설 공연은 라인업과 상세를 함께 조회하고 참여 팀만 센다', () async {
+    final pending = reads.pendingLineup = Completer<void>();
+    final future = read(_concert.copyWith(isHost: true));
+    await container.pump();
+    expect(reads.calls, ['ticket/78', 'lineup/78', 'detail/78']);
+    pending.complete();
+    final result = await future;
     expect(result.type, HomeShowCardType.ticket);
     expect(result.bands.single.name, '서버 밴드');
+    expect(result.teamCount, 1);
+    expect(result.recruiting, isTrue);
     expect(result.canOpenTickets, isTrue);
     expect(result.canOpenEntry, isFalse);
     expect(result.stats, isEmpty);
+  });
+  test('개설 전과 판매 중 배지가 같아도 표시할 동작과 판매 상태는 독립적이다', () async {
+    final before = await read(_concert.copyWith(isHost: true));
+    reads.page = _page(TicketSalesStatus.open);
+    final selling = await read(
+      _concert.copyWith(status: ConcertStatus.selling, isHost: false),
+    );
+    expect(before.statusLabel, selling.statusLabel);
+    expect(before.type, HomeShowCardType.ticket);
+    expect(before.salesStatus, isNull);
+    expect(selling.type, HomeShowCardType.summary);
+    expect(selling.stats, isNotEmpty);
+  });
+
+  test('주최 밴드의 일반 팀원은 모집 중이어도 개설 버튼을 받지 않는다', () async {
+    reads.detail = reads.detail.copyWith(
+      myPermissions: const ConcertPermissions(
+        isHostLeader: false,
+        isTeamLeader: false,
+      ),
+    );
+    final result = await read(_concert.copyWith(isHost: true));
+    expect(result.canOpenTickets, isFalse);
+    expect(result.recruiting, isTrue);
+  });
+  test('모집 공고가 열려 있어도 서버 빈자리가 없으면 모집 안내를 표시하지 않는다', () async {
+    reads.emptySlotCount = 0;
+    final result = await read(
+      _concert.copyWith(status: ConcertStatus.recruiting),
+    );
+    expect(result.recruiting, isFalse);
+    expect(result.teamCount, 1);
+  });
+  test('내 공연 목록이 모집 중이어도 상세 공고가 마감이면 모집 안내를 숨긴다', () async {
+    reads.detail = reads.detail.copyWith(
+      recruitment: reads.detail.recruitment!.copyWith(
+        status: RecruitmentStatus.closed,
+      ),
+    );
+    final result = await read(
+      _concert.copyWith(status: ConcertStatus.recruiting),
+    );
+    expect(result.recruiting, isFalse);
+  });
+  test('상세 권한을 확인하지 못하면 이미 확인한 참여 팀만 표시한다', () async {
+    reads.detailFailure = const NetworkException();
+    final result = await read(_concert.copyWith(isHost: true));
+    expect(result.canOpenTickets, isFalse);
+    expect(result.recruiting, isFalse);
+    expect(result.bands, hasLength(1));
+    expect(result.notice, isNotNull);
+  });
+  test('참여 밴드가 없는 상세 응답이면 라인업 정보와 동작도 폐기한다', () async {
+    reads.detail = reads.detail.copyWith(myBandIds: []);
+    final result = await read(_concert);
+    expect(result.accessLost, isTrue);
+    expect(result.bands, isEmpty);
+    expect(result.canOpenTickets, isFalse);
+  });
+  for (final failure in const [
+    ApiException(statusCode: 401),
+    ApiException(statusCode: 403),
+    ApiException(statusCode: 404, code: 'CONCERT_001'),
+  ]) {
+    test('미개설 상세에서 ${failure.statusCode} 응답이면 참여 팀과 개설 동작을 숨긴다', () async {
+      reads.detailFailure = failure;
+      final result = await read(_concert);
+      expect(result.accessLost, isTrue);
+      expect(result.bands, isEmpty);
+      expect(result.canOpenTickets, isFalse);
+    });
+    test('판매 중 라인업에서 ${failure.statusCode} 응답이면 다른 집계도 숨긴다', () async {
+      reads.page = _page(TicketSalesStatus.open);
+      reads.lineupFailure = failure;
+      final result = await read(_concert);
+      expect(result.accessLost, isTrue);
+      expect(result.stats, isEmpty);
+      expect(result.nextSchedule, isNull);
+      expect(result.teamCount, isNull);
+    });
+  }
+  test('판매 중 팀 수만 읽지 못해도 신청 현황과 다음 일정은 보인다', () async {
+    reads.page = _page(TicketSalesStatus.open);
+    reads.lineupFailure = const NetworkException();
+    final result = await read(_concert);
+    expect(result.teamCount, isNull);
+    expect(result.stats.map((item) => item.value), ['7', '2']);
+    expect(result.nextSchedule?.value, '12.08 남은 일정');
   });
   test('취소를 뺀 신청 건수와 대기 건수, 한국 시각 기준 이달의 다음 일정을 표시한다', () async {
     reads.page = _page(TicketSalesStatus.paused);
@@ -227,10 +349,12 @@ void main() {
       'ticket/78',
       'bookings/78/PAYMENT_PENDING',
       'schedule/78/12',
+      'lineup/78',
     ]);
     expect(result.type, HomeShowCardType.summary);
     expect(result.statusLabel, contains('일시중지'));
-    expect(result.stats.map((value) => value.value), ['7건', '2건']);
+    expect(result.teamCount, 1);
+    expect(result.stats.map((value) => value.value), ['7', '2']);
     expect(result.nextSchedule?.value, contains('남은 일정'));
     expect(result.notice, isNull);
     expect(result.canOpenEntry, isFalse);
@@ -248,7 +372,7 @@ void main() {
     reads.scheduleFailure = const ScheduleFailure(ScheduleFailureReason.failed);
     final result = await read(_concert);
     expect(result.canOpenTickets, isTrue);
-    expect(result.stats.map((value) => value.value), ['7건', '2건']);
+    expect(result.stats.map((value) => value.value), ['7', '2']);
     expect(result.nextSchedule, isNull);
     expect(result.notice, isNotNull);
   });
@@ -277,6 +401,27 @@ void main() {
     expect(result.nextSchedule, isNotNull);
   });
 
+  test('공연 당일에는 개설 여부만 확인하고 판매 상태와 관계없이 같은 당일 배지를 쓴다', () async {
+    final today = _concert.copyWith(performDate: '2026-12-08');
+    final missing = await read(today);
+    expect(missing.needsDayEntry, isFalse);
+    expect(missing.salesStatus, isNull);
+    final labels = <String>{};
+    for (final status in TicketSalesStatus.values) {
+      reads.page = _page(status);
+      final card = await read(today.copyWith(concertId: 80 + status.index));
+      labels.add(card.statusLabel);
+      expect(card.salesStatus, status);
+      expect(card.needsDayEntry, isTrue);
+    }
+    expect(labels, hasLength(1));
+    expect(labels, isNot(contains(missing.statusLabel)));
+    expect(reads.calls, [
+      'ticket/78',
+      for (final status in TicketSalesStatus.values)
+        'ticket/${80 + status.index}',
+    ]);
+  });
   test('판매 마감이어도 당일 현황 권한을 확인하고 실제 입장 버튼을 연다', () async {
     reads.page = _page(TicketSalesStatus.closed);
     final base = await read(_concert.copyWith(performDate: '2026-12-08'));
@@ -299,7 +444,8 @@ void main() {
       containsAll(['ticket/78', 'entry/78', 'bookings/78/PAYMENT_PENDING']),
     );
     expect(result.type, HomeShowCardType.dDay);
-    expect(result.statusLabel, contains('마감'));
+    expect(result.salesStatus, TicketSalesStatus.closed);
+    expect(result.statusLabel, base.statusLabel);
     expect(result.stats.first, (label: '입장 예정', value: '13명'));
     expect(result.stats[1], (label: '입금 대기', value: '5명'));
     expect(result.stats.last, (label: '입장 완료', value: '4명'));
