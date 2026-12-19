@@ -62,6 +62,10 @@
 
 검색은 등록된 `http://localhost` 출처에서 카카오맵 JavaScript SDK의 `Places.keywordSearch`를 호출한다. 앱 설정에는 JavaScript 앱 키를 사용한다. 검색 오류가 계속되면 네트워크, 카카오맵 사용 설정, JavaScript 키의 등록 도메인을 확인한다. [카카오 장소 키워드 검색](https://apis.map.kakao.com/web/documentation/#services_Places_keywordSearch)
 
+공연 생성·수정에서 장소를 검색하면 첫 페이지에 한해 입력어와 ‘입력어 공연장’을 동시에 검색한다. 이미 ‘공연장’이 들어 있으면 한 번만 호출한다. 카카오 분류에 ‘공연장’이 있는 장소를 먼저 보여 주고 일반 검색의 나머지 장소도 유지한다. 추가 검색이 실패하거나 일반 응답 후 1초를 넘기면 일반 결과만 사용한다.
+
+더보기는 원래 검색의 다음 페이지를 사용한다. 카카오 장소 ID로 중복을 제거하며 ID가 없으면 이름·주소·좌표를 함께 비교한다. 두 검색을 합쳤을 때 검색 결과 수는 지금까지 불러온 고유 장소 수다.
+
 Android와 iOS의 dev 빌드에서 왼쪽 위 **DEV 띠를 길게 누른 뒤 → DEV · 공연장 지도**를 열면 홍대 일대의 카카오 지도를 확인할 수 있다. 지도 화면을 열 때 해당 flavor의 기존 카카오 네이티브 앱 키로 초기화한다. 기기 위치 권한은 필요하지 않다. [카카오맵 설정](https://developers.kakao.com/docs/latest/ko/kakaomap/common)
 
 Android는 ARM 기기나 ARM64 에뮬레이터에서 확인한다. 인증 오류가 나면 사용한 flavor의 네이티브 앱 키에 Android 패키지명과 **설치된 APK의 서명 키 해시**가 함께 등록되어 있는지 확인한다. 로컬 디버그와 Play 배포 앱은 서명이 다를 수 있다. [Android 키 해시](https://developers.kakao.com/docs/latest/ko/android/getting-started#before-you-begin-add-key-hash)

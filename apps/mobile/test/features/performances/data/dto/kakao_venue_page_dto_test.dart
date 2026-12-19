@@ -7,6 +7,8 @@ void main() {
       'status': 'OK',
       'items': [
         {
+          'id': '123',
+          'category_name': '문화,예술 > 문화시설 > 공연장,연극극장',
           'place_name': '공연장',
           'address_name': '마포구 지번',
           'road_address_name': '마포구 도로명',
@@ -21,25 +23,25 @@ void main() {
       ],
       'totalCount': 20,
       'hasNext': true,
-    }).toModel();
+    });
 
-    expect(page.items.first.address, '마포구 도로명');
-    expect(page.items.first.latitude, 37.54);
-    expect(page.items.first.longitude, 126.92);
-    expect(page.items.last.address, '다른 지번');
-    expect(page.items.last.latitude, isNull);
+    expect(page.items.first.id, '123');
+    expect(page.items.first.isVenue, isTrue);
+    expect(page.items.first.venue.address, '마포구 도로명');
+    expect(page.items.first.venue.latitude, 37.54);
+    expect(page.items.first.venue.longitude, 126.92);
+    expect(page.items.last.isVenue, isFalse);
+    expect(page.items.last.venue.address, '다른 지번');
+    expect(page.items.last.venue.latitude, isNull);
     expect(page.totalCount, 20);
     expect(page.hasNext, isTrue);
   });
 
   test('결과 없음과 카카오 서비스 오류를 구분한다', () {
-    final page = KakaoVenuePageDto({'status': 'ZERO_RESULT'}).toModel();
+    final page = KakaoVenuePageDto({'status': 'ZERO_RESULT'});
     expect(page.items, isEmpty);
     expect(page.hasNext, isFalse);
     expect(page.totalCount, 0);
-    expect(
-      () => KakaoVenuePageDto({'status': 'ERROR'}).toModel(),
-      throwsFormatException,
-    );
+    expect(() => KakaoVenuePageDto({'status': 'ERROR'}), throwsFormatException);
   });
 }
