@@ -9,6 +9,11 @@ abstract interface class ConcertChatLookup {
   Future<String> findConcertRoom(int concertId);
 }
 
+/// 서버 알림을 받거나 앱에 복귀했을 때 열려 있는 대화만 보충한다.
+abstract interface class ChatActivityRefresh {
+  void refreshOpenChats({int? roomId});
+}
+
 /// 한 로그인 수명에 묶인 핸들. 서버 계약은 docs/api/chat.md.
 /// 권한은 서버가 방마다 알려 준 값([ChatRoom.access]·[ChatRoom.viewer])만 쓰고,
 /// 인증 토큰에서 역할을 추론하지 않는다.

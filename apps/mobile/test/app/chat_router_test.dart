@@ -24,6 +24,7 @@ import 'package:highfive/features/chat/presentation/widgets/chat_status.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/core/network/session_expiry.dart';
+import 'package:highfive/features/home/presentation/providers/home_providers.dart';
 import 'package:highfive/features/my_page/presentation/views/settings_view.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
@@ -43,9 +44,13 @@ import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
 import 'package:highfive/shared/widgets/app_bottom_nav_bar.dart';
 import 'package:highfive/shared/widgets/app_tab_list.dart';
+import 'package:highfive/shared/widgets/message/chat_top_bar.dart';
+import 'package:highfive/shared/widgets/message/message_bubble.dart';
+import 'package:highfive/shared/widgets/message/message_input_bar.dart';
 import 'package:highfive/shared/widgets/message/post_link_bar.dart';
 
 import '../features/chat/data/chat_api_stub.dart';
+import '../features/recruitments/fake_recruit_post_list_repository.dart';
 import '../helpers/recruit_post_detail_sample.dart';
 
 class _Posts extends Fake implements RecruitPostRepository {
@@ -71,6 +76,9 @@ void main() {
       FakeConcertRepository(),
       FakeConcertParticipantsRepository(),
     ),
+  );
+  final homePosts = homeRecruitPostRepositoryProvider.overrideWith(
+    (_) => FakeRecruitPostListRepository(),
   );
   Future<ProviderContainer> startRemote(
     WidgetTester tester,
@@ -101,6 +109,7 @@ void main() {
           ),
           sessionProvider.overrideWith(_Session.new),
           sessionExpiryProvider.overrideWithValue(expiry),
+          homePosts,
           chatRepositoryFactoryProvider.overrideWithValue(() => repository),
           ...overrides,
         ],
@@ -228,6 +237,75 @@ void main() {
       expect(router.state.matchedLocation, AppRoutes.chatRoomOf('3'));
     });
   }
+
+  testWidgets('새 공고 문의의 첫 전송 중 공고로 돌아갔다가 재입장해도 한 번만 보인다', (tester) async {
+    const create = 'POST /api/v1/chat-rooms/inquiries';
+    const history = 'GET /api/v1/chat-rooms/3/messages';
+    const send = 'POST /api/v1/chat-rooms/3/messages';
+    const content = '첫 공연 문의';
+    final api = ChatApiStub()
+      ..reply('GET /api/v1/chat-rooms', {'content': [], 'hasNext': false})
+      ..reply(create, {'chatRoomId': 3, 'created': true}, status: 201)
+      ..reply(create, {'chatRoomId': 3, 'created': false})
+      ..reply('GET /api/v1/chat-rooms/3', chatDetailJson())
+      ..reply(history, chatPageJson([]))
+      ..reply('PATCH /api/v1/chat-rooms/3/read', null);
+    final pending = api.hold(send);
+    final container = await startRemote(
+      tester,
+      api,
+      overrides: [
+        recruitPostRepositoryProvider.overrideWithValue(_Posts()),
+        hostBandRepositoryProvider.overrideWithValue(
+          const FakeHostBandRepository(
+            bands: [HostBand.authenticated(id: 2, name: '대표 밴드')],
+          ),
+        ),
+      ],
+    );
+    final router = container.read(routerProvider);
+    final post = AppRoutes.recruitDetailOf('11');
+    router.go(post);
+    await tester.pumpAndSettle();
+    Future<void> inquire() async {
+      await tester.tap(find.byKey(RecruitPostDetailView.inquireKey));
+      await tester.pumpAndSettle();
+      expect(router.state.matchedLocation, AppRoutes.chatRoomOf('3'));
+    }
+
+    await inquire();
+    final input = find.byType(MessageInputBar);
+    await tester.enterText(
+      find.descendant(of: input, matching: find.byType(TextField)),
+      content,
+    );
+    await tester.pump();
+    await tester.tap(
+      find.byTooltip(tester.widget<MessageInputBar>(input).sendLabel),
+    );
+    await tester.pump(Duration.zero);
+    expect(api.requestsTo(send).single.data, {'content': content});
+    final bar = tester.widget<ChatTopBar>(find.byType(ChatTopBar));
+    await tester.tap(find.byTooltip(bar.backTooltip));
+    await tester.pumpAndSettle();
+    expect(router.state.matchedLocation, post);
+
+    await inquire();
+    expect(find.byType(MessageBubble), findsNothing);
+    final message = chatMessageJson(10, content: content);
+    api.reply(history, {
+      ...chatPageJson([]),
+      'messages': [message],
+    });
+    pending.complete(message);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<MessageBubble>(find.byType(MessageBubble)).message,
+      content,
+    );
+    expect(api.requestsTo(send), hasLength(1));
+    expect(api.requestsTo(create), hasLength(2));
+  });
 
   for (final systemBack in [false, true]) {
     testWidgets('공고에서 연 문의방은 ${systemBack ? '시스템' : '앱바'} 뒤로 가면 같은 공고로 돌아간다', (
@@ -521,6 +599,7 @@ void main() {
       ProviderScope(
         overrides: [
           concertScope,
+          homePosts,
           appEnvProvider.overrideWithValue(
             const AppEnv(
               flavor: Flavor.dev,
@@ -559,6 +638,7 @@ void main() {
       ProviderScope(
         overrides: [
           concertScope,
+          homePosts,
           appEnvProvider.overrideWithValue(
             const AppEnv(
               flavor: Flavor.dev,
@@ -595,6 +675,7 @@ void main() {
       ProviderScope(
         overrides: [
           concertScope,
+          homePosts,
           appEnvProvider.overrideWithValue(
             const AppEnv(
               flavor: Flavor.dev,

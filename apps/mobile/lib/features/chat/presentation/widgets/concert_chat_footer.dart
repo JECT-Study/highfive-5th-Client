@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_component_tokens.dart';
 import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/message/message_input_bar.dart';
@@ -10,6 +11,15 @@ import '../../../../shared/widgets/message/message_input_bar.dart';
 /// 권한은 저장소가 계산하고 화면은 그 결과만 표시한다.
 /// Figma 2216:138342 / 2216:138380: 팀원에게는 읽기 전용 안내를 표시한다.
 class ConcertChatFooter extends StatelessWidget {
+  // 좁은 화면에서 두 줄로 접히는 안내와 입력창 위에 토스트를 띄운다.
+  static const _guidanceGap = AppSpacing.x7_5;
+  static const toastClearance =
+      AppInputTokens.height +
+      AppInputTokens.concertComposerBottomPadding +
+      _guidanceGap +
+      AppNoticeTokens.paddingY * 2 +
+      AppFontSize.body1 * AppLineHeight.body1 * 2;
+
   const ConcertChatFooter({
     super.key,
     required this.canSend,
@@ -50,7 +60,7 @@ class ConcertChatFooter extends StatelessWidget {
                       AppSpacing.x5,
                       0,
                       AppSpacing.x5,
-                      canSend ? AppSpacing.x7_5 : AppSpacing.x4,
+                      canSend ? _guidanceGap : AppSpacing.x4,
                     ),
                     child: AppNotice(
                       key: canSend

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
@@ -125,7 +126,7 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
     final snapshot = ref.watch(chatRoomProvider(widget.roomId));
     final command = ref.watch(chatCommandProvider);
     final repository = ref.watch(chatRepositoryProvider);
-    return snapshot.when(
+    final page = snapshot.when(
       skipLoadingOnReload: false,
       loading: () =>
           Scaffold(appBar: _fallbackTopBar(), body: const LoadingView()),
@@ -346,6 +347,7 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
         );
       },
     );
+    return AppToastInset(bottom: ConcertChatFooter.toastClearance, child: page);
   }
 
   static const _roomRules = '대표자만 메시지를 보낼 수 있고, 팀원은 읽기만 해요.';
