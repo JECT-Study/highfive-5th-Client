@@ -82,6 +82,8 @@ ChatBlockTargetDto _$ChatBlockTargetDtoFromJson(Map<String, dynamic> json) =>
     ChatBlockTargetDto(
       bandName: json['bandName'] as String?,
       nickname: json['nickname'] as String?,
+      userId: ChatBlockTargetDto._identity(json['userId']),
+      bandId: ChatBlockTargetDto._identity(json['bandId']),
     );
 
 ChatLastMessageDto _$ChatLastMessageDtoFromJson(Map<String, dynamic> json) =>

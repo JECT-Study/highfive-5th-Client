@@ -554,8 +554,8 @@ class FakeChatRepository implements ChatRepository {
     String? detail,
   }) async {
     _room(roomId);
-    if (reason == ChatReportReason.etc && (detail?.trim() ?? '').isEmpty) {
-      throw const ChatException(ChatFailure.reportDetailRequired);
+    if (reason.prepareDetail(detail).failure case final failure?) {
+      throw ChatException(failure);
     }
   }
 

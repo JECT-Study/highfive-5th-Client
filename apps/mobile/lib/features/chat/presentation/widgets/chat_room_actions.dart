@@ -79,7 +79,8 @@ Future<void> showChatRoomActions(
                   leading: const AppIcon(AppIcons.report),
                   onTap: () => pick(_Action.report),
                 ),
-                if (current.blockTarget != null && onBlocked != null)
+                if (current.blockTarget?.hasValidIdentity == true &&
+                    onBlocked != null)
                   _RoomActionRow(
                     key: const ValueKey('chat_room_menu_block'),
                     concert: concert,
@@ -140,7 +141,9 @@ Future<void> showChatRoomActions(
       );
     case _Action.block:
       final target = latest.blockTarget;
-      if (target == null || onBlocked == null) return;
+      if (target == null || !target.hasValidIdentity || onBlocked == null) {
+        return;
+      }
       await _block(
         context,
         ref,
@@ -173,6 +176,19 @@ Future<void> _block(
     raisedSurface: true,
   );
   if (!confirmed || !context.mounted || !stillHere()) return;
+  final latest = ref.read(chatRoomProvider(roomId)).asData?.value;
+  final current = latest?.blockTarget;
+  if (latest?.id != roomId ||
+      latest?.kind != ChatRoomKind.inquiry ||
+      !target.hasValidIdentity ||
+      current?.hasValidIdentity != true ||
+      current?.userId != target.userId ||
+      current?.bandId != target.bandId ||
+      current?.bandName != target.bandName ||
+      current?.nickname != target.nickname) {
+    showAppToast(context, '차단 대상 정보를 확인할 수 없어요. 다시 확인해 주세요.');
+    return;
+  }
   final moderation = chatModerationProvider(roomId);
   final blocked = await ref.read(moderation.notifier).block();
   if (!context.mounted || !stillHere()) return;

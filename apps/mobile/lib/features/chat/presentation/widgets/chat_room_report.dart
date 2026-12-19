@@ -92,6 +92,8 @@ class _ReportSheetState extends State<_ReportSheet> {
               reasonController: reason == ChatReportReason.etc ? _detail : null,
               reasonHintText: '(필수)구체적인 사유를 자세히 적어 주세요.',
               reasonMaxLength: ChatReportReason.detailMaxLength,
+              reasonLength: (text) =>
+                  ChatReportReason.normalizedDetail(text).length,
             ),
         ],
       ),
@@ -99,17 +101,15 @@ class _ReportSheetState extends State<_ReportSheet> {
         valueListenable: _detail,
         builder: (context, value, _) {
           final reason = _reason;
-          final detail = value.text.trim();
-          final missingDetail =
-              reason == ChatReportReason.etc && detail.isEmpty;
+          final prepared = reason?.prepareDetail(value.text);
           return AppButton(
             key: const ValueKey('chat_report_submit'),
             label: '신고 제출',
-            onPressed: reason == null || missingDetail
+            onPressed: reason == null || prepared?.failure != null
                 ? null
                 : () => Navigator.pop<_Report>(context, (
                     reason: reason,
-                    detail: reason == ChatReportReason.etc ? detail : null,
+                    detail: prepared?.detail,
                   )),
           );
         },

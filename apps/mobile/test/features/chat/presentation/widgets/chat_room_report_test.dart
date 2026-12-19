@@ -10,6 +10,7 @@ import 'package:highfive/features/chat/presentation/widgets/chat_room_report.dar
 import 'package:highfive/features/chat/presentation/widgets/chat_status.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_notice.dart';
 import 'package:highfive/shared/widgets/message/report_item.dart';
 
 class _Reports extends Fake implements ChatRepository {
@@ -78,6 +79,74 @@ void main() {
   }
 
   AppButton button(WidgetTester tester) => tester.widget<AppButton>(submit);
+
+  testWidgets('기타 사유의 길이 표시와 제출 제한이 공백과 이모지를 같은 기준으로 센다', (tester) async {
+    final repository = _Reports();
+    await open(tester, repository);
+    await tester.tap(reason(ChatReportReason.etc));
+    await tester.pump();
+    final controller = tester
+        .widget<TextField>(find.byType(TextField))
+        .controller!;
+    final detail = '  ${'😀' * 51}  ';
+    await tester.enterText(find.byType(TextField), detail);
+    await tester.pump();
+
+    expect(button(tester).onPressed, isNull);
+    final over = find.text(
+      '${detail.trim().length}/${ChatReportReason.detailMaxLength}',
+    );
+    expect(over, findsOneWidget);
+    expect(tester.getSemantics(over), isSemantics(isLiveRegion: true));
+    expect(find.byType(AppNotice), findsNothing);
+    expect(controller.text, detail);
+    expect(repository.reports, isEmpty);
+
+    final valid = '😀' * 50;
+    await tester.enterText(find.byType(TextField), valid);
+    await tester.pump();
+    expect(over, findsNothing);
+    expect(
+      find.text('${valid.length}/${ChatReportReason.detailMaxLength}'),
+      findsOneWidget,
+    );
+    expect(button(tester).onPressed, isNotNull);
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(repository.reports, [('42', ChatReportReason.etc, valid)]);
+  });
+
+  for (final length in [100, 101]) {
+    testWidgets('컨트롤러의 한글 $length 자는 길이 경계에 맞게 제출한다', (tester) async {
+      final repository = _Reports();
+      await open(tester, repository);
+      await tester.tap(reason(ChatReportReason.etc));
+      await tester.pump();
+      final controller = tester
+          .widget<TextField>(find.byType(TextField))
+          .controller!;
+      final detail = '가' * length;
+      controller.value = TextEditingValue(
+        text: detail,
+        selection: TextSelection.collapsed(offset: detail.length),
+        composing: TextRange(start: detail.length - 1, end: detail.length),
+      );
+      await tester.pump();
+
+      if (length == 100) {
+        expect(button(tester).onPressed, isNotNull);
+        await tester.ensureVisible(submit);
+        await tester.tap(submit);
+        await tester.pumpAndSettle();
+        expect(repository.reports, [('42', ChatReportReason.etc, detail)]);
+      } else {
+        expect(button(tester).onPressed, isNull);
+        expect(repository.reports, isEmpty);
+        expect(controller.text, detail);
+      }
+    });
+  }
 
   testWidgets('사유를 하나 고른 뒤에만 제출하고, 접수되면 안내한다', (tester) async {
     final repository = _Reports();
