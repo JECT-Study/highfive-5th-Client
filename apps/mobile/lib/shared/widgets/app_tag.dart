@@ -22,18 +22,22 @@ class AppTag extends StatelessWidget {
     this.style = AppTagStyle.neutral,
     this.size = AppTagSize.small,
     this.backgroundColor,
+    this.foregroundColor,
+    this.borderColor,
   });
 
   final String label;
   final AppTagStyle style;
   final AppTagSize size;
   final Color? backgroundColor;
+  final Color? foregroundColor;
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textStyles = context.textStyles;
-    final (background, foreground, border) = switch (style) {
+    final (background, foreground, defaultBorder) = switch (style) {
       AppTagStyle.neutral => (colors.fillStrong, colors.labelNormal, null),
       AppTagStyle.filled => (colors.labelNormal, colors.onEmphasis, null),
       AppTagStyle.outlined => (
@@ -42,6 +46,7 @@ class AppTag extends StatelessWidget {
         colors.labelNormal,
       ),
     };
+    final border = borderColor ?? defaultBorder;
     final text = switch (size) {
       AppTagSize.small => textStyles.tag2,
       AppTagSize.medium => textStyles.tag1,
@@ -61,7 +66,7 @@ class AppTag extends StatelessWidget {
         ),
         child: Text(
           label,
-          style: text.copyWith(color: foreground),
+          style: text.copyWith(color: foregroundColor ?? foreground),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),

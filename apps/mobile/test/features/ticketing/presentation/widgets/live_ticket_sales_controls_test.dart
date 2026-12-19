@@ -15,6 +15,8 @@ import 'package:highfive/features/ticketing/presentation/view_models/live_ticket
 import 'package:highfive/features/ticketing/presentation/widgets/concert_ticket_create_form.dart';
 import 'package:highfive/features/ticketing/presentation/widgets/live_ticket_sales_controls.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_dialog.dart';
 import 'package:highfive/shared/widgets/app_list_row.dart';
 
 class _PageRepository extends Fake implements LiveTicketPageRepository {
@@ -120,7 +122,16 @@ void main() {
     addTearDown(container.dispose);
   });
 
-  Finder action(String id) => find.byKey(ValueKey('liveTicketSales_$id'));
+  Finder action(String id) {
+    if (id == 'confirm' || id == 'cancel') {
+      final buttons = find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.byType(AppButton),
+      );
+      return id == 'confirm' ? buttons.last : buttons.first;
+    }
+    return find.byKey(ValueKey('liveTicketSales_$id'));
+  }
 
   Future<void> mount(
     WidgetTester tester, {
@@ -145,6 +156,10 @@ void main() {
                   return LiveTicketSalesControls(
                     concertId: 3,
                     page: page,
+                    applicationUri: Uri.https(
+                      'ticket.example.test',
+                      '/t/${page.slug}',
+                    ),
                     concertTitle: '한겨울 합동공연',
                     concertPlace: '겨울 공연장',
                     loadPreviewBands: loadPreviewBands,
@@ -163,10 +178,11 @@ void main() {
   }
 
   Future<void> tap(WidgetTester tester, String id) async {
+    if (['close', 'pause', 'resume'].contains(id)) await tap(tester, 'manage');
     final finder = action(id);
     await tester.ensureVisible(finder);
     await tester.tap(finder);
-    await tester.pump();
+    await tester.pumpAndSettle();
   }
 
   testWidgets('참여자에게 담당자만 보이고 후보 조회는 발생하지 않는다', (tester) async {
@@ -190,8 +206,9 @@ void main() {
     sales.gate = Completer<void>();
     final confirm = action('confirm');
     await tester.ensureVisible(confirm);
-    await tester.tap(confirm);
-    await tester.tap(confirm);
+    final point = tester.getCenter(confirm);
+    await tester.tapAt(point);
+    await tester.tapAt(point);
     await tester.pump();
     expect(sales.writes, [TicketSalesAction.close]);
     expect(changes, 1);
@@ -201,6 +218,18 @@ void main() {
     expect(changes, 2);
     expect(action('recreate'), findsOneWidget);
     expect(action('close'), findsNothing);
+  });
+
+  testWidgets('일시중지는 확인 후 전송하고 재개는 서버의 변경된 상태에서만 가능하다', (tester) async {
+    await mount(tester);
+    await tap(tester, 'pause');
+    expect(sales.writes, isEmpty);
+    pages.page = _page(status: TicketSalesStatus.paused);
+    await tap(tester, 'confirm');
+    expect(sales.writes, [TicketSalesAction.pause]);
+    pages.page = _page();
+    await tap(tester, 'resume');
+    expect(sales.writes, [TicketSalesAction.pause, TicketSalesAction.resume]);
   });
 
   testWidgets('팀별 후보에서 현 담당자는 비활성이고 교체는 확인 후 전송한다', (tester) async {
@@ -255,8 +284,20 @@ void main() {
     await mount(tester);
     await tap(tester, 'recreate');
     expect(find.byType(ConcertTicketCreateForm), findsNothing);
-    expect(find.textContaining('신청 4매'), findsOneWidget);
-    expect(find.textContaining('입금 확인 2매'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.textContaining('신청 4매'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.textContaining('입금 확인 2매'),
+      ),
+      findsOneWidget,
+    );
     await tap(tester, 'confirm');
     final form = tester.widget<ConcertTicketCreateForm>(
       find.byType(ConcertTicketCreateForm),
@@ -305,6 +346,7 @@ void main() {
     }
     Future<void> next() async {
       await tester.ensureVisible(field('next'));
+      await tester.pumpAndSettle();
       await tester.tap(field('next'));
       await tester.pumpAndSettle();
     }
@@ -327,6 +369,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(sales.drafts.single.salesLimit, 72);
     expect(sales.drafts.single.price, isNull);
+    await tap(tester, 'manage');
     expect(action('resume'), findsOneWidget);
     expect(action('recreate'), findsNothing);
   });

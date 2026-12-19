@@ -14,6 +14,7 @@ class LiveTicketPage {
     required this.canManage,
     required this.autoClosesAt,
     required this.cancelDeadline,
+    this.concertTitle,
     this.intro,
     this.notice,
     this.accountOwner,
@@ -33,6 +34,9 @@ class LiveTicketPage {
   final String? intro;
   final String? notice;
   final LiveTicketOwner? accountOwner;
+
+  /// 개설 후에 공연을 수정해도 관객 웹에는 개설 당시 제목이 표시된다.
+  final String? concertTitle;
 }
 
 class LiveTicketOwner {

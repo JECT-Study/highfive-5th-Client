@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/cupertino.dart' show CupertinoPicker;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,13 +25,14 @@ import 'package:highfive/features/performances/presentation/providers/concert_ed
 import 'package:highfive/features/performances/presentation/providers/concert_management_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_poster_picker_provider.dart';
 import 'package:highfive/features/performances/presentation/views/concert_edit_view.dart';
-import 'package:highfive/features/performances/presentation/widgets/concert_date_sheet.dart';
+import 'package:highfive/shared/widgets/show/concert_date_sheet.dart';
 import 'package:highfive/features/uploads/data/repositories/upload_repository.dart';
 import 'package:highfive/features/uploads/models/upload_purpose.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_chip.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
+import 'package:highfive/shared/widgets/app_dropdown.dart';
 import 'package:highfive/shared/widgets/app_selection_controls.dart';
 import 'package:highfive/shared/widgets/app_stepper.dart';
 import 'package:highfive/shared/widgets/app_text_field.dart';
@@ -646,7 +648,22 @@ void main() {
     expect(_text(tester, 'rentalFee').controller!.text, '500,000');
     // 상세의 시간이 미정(null)이라 체크된 채로 시작하고 입력칸은 꺼져 있다.
     expect(tester.widget<AppCheckbox>(_undecided('공연 시간')).checked, isTrue);
-    expect(_text(tester, 'startTime').enabled, isFalse);
+    expect(
+      tester
+          .widget<AppDropdown>(
+            find.byKey(const ValueKey('concertEdit_startTime')),
+          )
+          .onTap,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<AppDropdown>(
+            find.byKey(const ValueKey('concertEdit_endTime')),
+          )
+          .onTap,
+      isNull,
+    );
     expect(
       tester
           .widget<AppChip>(find.byKey(const ValueKey('concertEdit_genre_ROCK')))
@@ -792,13 +809,32 @@ void main() {
     expect(find.byKey(const ValueKey('concertEdit_title_error')), findsNothing);
   });
 
-  testWidgets('시간을 하나만 적으면 시간 칸 오류로 저장을 막는다', (tester) async {
+  testWidgets('키보드 없이 시각을 고르며 하나만 선택하면 저장을 막는다', (tester) async {
     await _open(tester);
 
     await tester.tap(_undecided('공연 시간'));
     await tester.pump();
-    await tester.enterText(_field('startTime'), '19:00');
-    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('concertEdit_startTime')));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.tap(find.byKey(const ValueKey('appTime_confirm')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<AppDropdown>(
+            find.byKey(const ValueKey('concertEdit_startTime')),
+          )
+          .value,
+      isNotNull,
+    );
+    expect(
+      tester
+          .widget<AppDropdown>(
+            find.byKey(const ValueKey('concertEdit_endTime')),
+          )
+          .value,
+      isNull,
+    );
     await tester.tap(find.byKey(const ValueKey('concertEdit_save')));
     await tester.pumpAndSettle();
 
@@ -807,6 +843,42 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(ShowConfirmPopup), findsNothing);
+  });
+
+  testWidgets('같은 시간 선택기로 공연 시작과 자정 이후 종료를 골라 초 단위 서버 형식으로 저장한다', (
+    tester,
+  ) async {
+    final repository = FakeConcertEditRepository(concerts: [_sample]);
+    await _open(tester, repository: repository);
+    await tester.tap(_undecided('공연 시간'));
+    await tester.pumpAndSettle();
+    Future<void> setTime(String name, int hour, int minute) async {
+      final field = find.byKey(ValueKey('concertEdit_$name'));
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isFalse);
+      for (final (key, value) in [('hour', hour), ('minute', minute)]) {
+        final wheel = tester.widget<CupertinoPicker>(
+          find.byKey(ValueKey('appTime_$key')),
+        );
+        wheel.scrollController!.jumpToItem(value);
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('appTime_confirm')));
+      await tester.pumpAndSettle();
+    }
+
+    await setTime('startTime', 22, 17);
+    await setTime('endTime', 0, 5);
+    await tester.tap(find.byKey(const ValueKey('concertEdit_save')));
+    await tester.pumpAndSettle();
+    await tester.tap(_popupButtons().last);
+    await tester.pumpAndSettle();
+    final updated = await repository.fetchDetail(12);
+    expect(updated.startTime, '22:17:00');
+    expect(updated.endTime, '00:05:00');
   });
 
   testWidgets('미정을 켜면 칸을 끄되 값은 남기고, 저장하면 null을 보낸다', (tester) async {

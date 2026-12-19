@@ -9,6 +9,8 @@ import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_dialog.dart';
+import '../../../../shared/widgets/app_dropdown.dart';
+import '../../../../shared/widgets/app_time_sheet.dart';
 import '../../../../shared/widgets/app_form_section.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_notice.dart';
@@ -34,7 +36,7 @@ import '../providers/concert_edit_providers.dart';
 import '../providers/concert_poster_picker_provider.dart';
 import '../view_models/concert_edit_view_model.dart';
 import '../view_models/concert_management_view_model.dart';
-import '../widgets/concert_date_sheet.dart';
+import '../../../../shared/widgets/show/concert_date_sheet.dart';
 import '../widgets/concert_delete_button.dart';
 import '../widgets/concert_management_feedback.dart';
 import '../widgets/concert_poster_input.dart';
@@ -404,8 +406,6 @@ class _EditFormState extends ConsumerState<_EditForm> {
     text: _form.genreCustomName,
   );
   late final _date = TextEditingController(text: _dateText);
-  late final _start = TextEditingController(text: _form.startTime);
-  late final _end = TextEditingController(text: _form.endTime);
   late final _place = TextEditingController(text: _form.place);
   late final _address = TextEditingController(text: _form.address);
   late final _rentalFee = TextEditingController(text: _commas(_form.rentalFee));
@@ -450,8 +450,6 @@ class _EditFormState extends ConsumerState<_EditForm> {
       _title,
       _genreCustomName,
       _date,
-      _start,
-      _end,
       _place,
       _address,
       _rentalFee,
@@ -477,6 +475,34 @@ class _EditFormState extends ConsumerState<_EditForm> {
       _serverReasons.remove(ConcertEditField.genreCustomName);
     }
   });
+
+  Future<void> _pickTime({required bool start}) async {
+    if (_busy || _form.timeUndecided) return;
+    final value = start ? _form.startTime : _form.endTime;
+    final base = !start && value.isEmpty ? _form.startTime : value;
+    final parsed = DateTime.tryParse('2000-01-01T$base');
+    final initial = parsed == null
+        ? const TimeOfDay(hour: 18, minute: 0)
+        : TimeOfDay.fromDateTime(parsed);
+    _busy = true;
+    try {
+      final picked = await showAppTimeSheet(
+        context,
+        title: start ? '공연 시작 시간' : '공연 종료 시간',
+        initialTime: initial,
+      );
+      if (picked == null || !mounted || _form.timeUndecided) return;
+      _edit(ConcertEditField.time, () {
+        if (start) {
+          _form.startTime = appTimeLabel(picked);
+        } else {
+          _form.endTime = appTimeLabel(picked);
+        }
+      });
+    } finally {
+      _busy = false;
+    }
+  }
 
   Future<void> _pickDate() async {
     if (_busy) return;
@@ -758,17 +784,15 @@ class _EditFormState extends ConsumerState<_EditForm> {
           Row(
             children: [
               Expanded(
-                child: AppTextField(
+                child: AppDropdown(
                   key: const ValueKey('concertEdit_startTime'),
-                  controller: _start,
-                  enabled: !locked && !_form.timeUndecided,
+                  filled: true,
                   invalid: _issues.containsKey(ConcertEditField.time),
-                  hintText: '00:00',
-                  keyboardType: TextInputType.datetime,
-                  onChanged: (value) => _edit(
-                    ConcertEditField.time,
-                    () => _form.startTime = value,
-                  ),
+                  value: _form.startTime.isEmpty ? null : _form.startTime,
+                  hintText: '시작',
+                  onTap: locked || _form.timeUndecided
+                      ? null
+                      : () => _pickTime(start: true),
                 ),
               ),
               Padding(
@@ -783,15 +807,15 @@ class _EditFormState extends ConsumerState<_EditForm> {
                 ),
               ),
               Expanded(
-                child: AppTextField(
+                child: AppDropdown(
                   key: const ValueKey('concertEdit_endTime'),
-                  controller: _end,
-                  enabled: !locked && !_form.timeUndecided,
+                  filled: true,
                   invalid: _issues.containsKey(ConcertEditField.time),
-                  hintText: '00:00',
-                  keyboardType: TextInputType.datetime,
-                  onChanged: (value) =>
-                      _edit(ConcertEditField.time, () => _form.endTime = value),
+                  value: _form.endTime.isEmpty ? null : _form.endTime,
+                  hintText: '종료',
+                  onTap: locked || _form.timeUndecided
+                      ? null
+                      : () => _pickTime(start: false),
                 ),
               ),
             ],
@@ -1147,9 +1171,9 @@ String _issueText(ConcertEditField field, ConcertEditIssue issue) => switch ((
     '장르 이름은 한글, 영문, 숫자 1~$customNameMaxLength자로 입력해 주세요.',
   (_, ConcertEditIssue.pastDate) => '오늘 이후 날짜를 골라 주세요.',
   (_, ConcertEditIssue.beforeRecruitDeadline) => '모집 공고 마감일보다 이른 날짜는 고를 수 없어요.',
-  (ConcertEditField.time, ConcertEditIssue.empty) => '시작 시간과 종료 시간을 입력해 주세요.',
-  (_, ConcertEditIssue.timePair) => '시작 시간과 종료 시간을 함께 입력해 주세요.',
-  (_, ConcertEditIssue.timeFormat) => '시간을 00:00 형식으로 입력해 주세요.',
+  (ConcertEditField.time, ConcertEditIssue.empty) => '시작 시간과 종료 시간을 선택해 주세요.',
+  (_, ConcertEditIssue.timePair) => '시작 시간과 종료 시간을 함께 선택해 주세요.',
+  (_, ConcertEditIssue.timeFormat) => '시간을 다시 선택해 주세요.',
   (ConcertEditField.place, ConcertEditIssue.empty) => '공연 장소를 입력해 주세요.',
   (ConcertEditField.place, ConcertEditIssue.tooLong) => '장소는 100자까지 입력할 수 있어요.',
   (ConcertEditField.address, ConcertEditIssue.tooLong) =>

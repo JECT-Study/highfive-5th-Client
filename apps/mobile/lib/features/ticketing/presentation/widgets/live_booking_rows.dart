@@ -14,8 +14,8 @@ extension LiveBookingStatusLabel on LiveBookingStatus {
   String get label => switch (this) {
     LiveBookingStatus.paymentPending => '입금 대기',
     LiveBookingStatus.paid => '입금 완료',
-    LiveBookingStatus.onsite => '현장 신청',
-    LiveBookingStatus.entered => '입장 완료',
+    LiveBookingStatus.onsite => '현장',
+    LiveBookingStatus.entered => '입장',
     LiveBookingStatus.canceled => '취소',
   };
 }

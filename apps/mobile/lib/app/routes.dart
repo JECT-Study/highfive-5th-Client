@@ -75,6 +75,13 @@ abstract final class AppRoutes {
   static String settingsTermOf(String code) => '/settings/terms/$code';
   static const notifications = '/notifications';
 
+  /// 관객 웹의 routes.ticketPage와 동일한 공개 신청 경로다.
+  /// 응답 값을 URL 전체로 열지 않고, 유효한 단일 경로 조각만 허용한다.
+  static Uri? ticketApplicationUri(String host, String slug) {
+    if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(slug)) return null;
+    return Uri.https(host, '/t/$slug');
+  }
+
   // 합동공연
   static const showNew = '/shows/new';
   static const venueSearchSegment = 'place';

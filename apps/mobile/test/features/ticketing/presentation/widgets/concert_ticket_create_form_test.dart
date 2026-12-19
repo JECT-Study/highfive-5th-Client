@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoPicker;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/ticketing/models/live_ticket_page.dart';
@@ -7,6 +8,7 @@ import 'package:highfive/features/ticketing/models/ticket_preview_concert.dart';
 import 'package:highfive/features/ticketing/presentation/widgets/concert_ticket_create_form.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_dropdown.dart';
 import 'package:highfive/shared/widgets/app_text_field.dart';
 
 Finder _key(String id) => find.byKey(ValueKey('ticketCreate_$id'));
@@ -63,10 +65,28 @@ Future<void> _pickDeadline(
   TimeOfDay time,
 ) async {
   await _tap(tester, 'cancelDeadline');
-  Navigator.of(tester.element(find.byType(DatePickerDialog))).pop(day);
+  final date = day.toIso8601String().split('T').first;
+  await tester.tap(find.byKey(ValueKey('concertDate_$date')));
   await tester.pumpAndSettle();
-  Navigator.of(tester.element(find.byType(TimePickerDialog))).pop(time);
+  await tester.tap(find.byKey(const ValueKey('concertDate_confirm')));
   await tester.pumpAndSettle();
+  expect(find.byType(TimePickerDialog), findsNothing);
+  await _tap(tester, 'cancelTime');
+  expect(tester.testTextInput.isVisible, isFalse);
+  final confirm = find.byKey(const ValueKey('appTime_confirm'));
+  for (final (key, value) in [('hour', time.hour), ('minute', time.minute)]) {
+    final picker = tester.widget<CupertinoPicker>(
+      find.byKey(ValueKey('appTime_$key')),
+    );
+    picker.scrollController!.jumpToItem(value);
+  }
+  await tester.pumpAndSettle();
+  await tester.tap(confirm);
+  await tester.pumpAndSettle();
+  expect(
+    tester.widget<AppDropdown>(_key('cancelTime')).value,
+    '${time.hour}:${time.minute}',
+  );
 }
 
 void main() {
@@ -98,6 +118,30 @@ void main() {
     expect(_key('error_policy'), findsOneWidget);
     expect(_key('submit'), findsNothing);
     expect(calls, isEmpty);
+  });
+
+  testWidgets('문의 휴대폰은 숫자만 쳐도 자동으로 구분되고 미리보기와 저장까지 유지된다', (tester) async {
+    final calls = <LiveTicketPageDraft>[];
+    await tester.pumpWidget(_app(calls.add));
+    await _paymentFields(tester);
+    await _tap(tester, 'next');
+    await _tap(tester, 'next');
+
+    const phone = 'contactPhone';
+    const displayed = '010-0000-0000';
+    final controller = tester.widget<AppTextField>(_key(phone)).controller!;
+    await _enter(tester, phone, '0100000000');
+    expect(controller.text, '010-0000-000');
+    await _tap(tester, 'policy');
+    await _tap(tester, 'next');
+    expect(_key('error_contactPhone'), findsOneWidget);
+    await _enter(tester, phone, '01000000000');
+    expect(controller.text, displayed);
+    await _tap(tester, 'next');
+    expect(find.textContaining(displayed), findsWidgets);
+    await _tap(tester, 'submit');
+    expect(calls.single.contactPhone, displayed);
+    expect(calls.single.accountNumber, '321-765');
   });
 
   testWidgets('이전 단계에서 수정한 내용이 유료 미리보기와 최종 요청에 반영된다', (tester) async {
@@ -333,6 +377,25 @@ void main() {
     await _tap(tester, 'submit');
     expect(calls.single.cancelDeadline, start);
     expect(calls.single.cancelDeadline!.isUtc, isTrue);
+  });
+
+  testWidgets('마감을 초기화하면 공연 시작 시각으로 돌아가고 서버 기본값을 사용한다', (tester) async {
+    final day = DateTime.now().toUtc().add(const Duration(days: 2));
+    final start = DateTime.utc(day.year, day.month, day.day, 12, 30);
+    final calls = <LiveTicketPageDraft>[];
+    await tester.pumpWidget(_app(calls.add, start: start));
+    await _paymentFields(tester);
+    await _pickDeadline(tester, day, const TimeOfDay(hour: 18, minute: 45));
+    await _tap(tester, 'resetDeadline');
+    expect(tester.widget<AppDropdown>(_key('cancelTime')).value, '21:30');
+    expect(_key('resetDeadline'), findsNothing);
+    await _tap(tester, 'next');
+    await _tap(tester, 'next');
+    await _enter(tester, 'contactLink', 'https://example.invalid');
+    await _tap(tester, 'policy');
+    await _tap(tester, 'next');
+    await _tap(tester, 'submit');
+    expect(calls.single.cancelDeadline, isNull);
   });
 
   testWidgets('입력 폼이 계정 변경으로 사라지면 기존 미리보기와 제출도 닫힌다', (tester) async {

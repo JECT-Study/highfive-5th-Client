@@ -10,6 +10,7 @@ import '../core/di/locator.dart';
 import '../core/network/auth_interceptor.dart';
 import '../core/network/dio_client.dart';
 import '../core/network/session_expiry.dart';
+import '../core/sdk/image_gallery.dart';
 import '../core/sdk/link_opener.dart';
 import '../core/sdk/photo_picker.dart';
 import '../core/sdk/share_sheet.dart';
@@ -160,6 +161,7 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
       () => BandJoinRepository(getIt<BandService>(), getIt<BandRepository>()),
     )
     ..registerLazySingleton(() => PhotoPicker(ImagePicker()))
+    ..registerLazySingleton(ImageGallery.new)
     ..registerLazySingleton(ShareSheet.new)
     ..registerLazySingleton(
       () => UploadService(getIt<Dio>(), createStorageDio()),

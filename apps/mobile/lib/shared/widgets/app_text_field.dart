@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_component_tokens.dart';
@@ -37,6 +38,7 @@ class AppTextField extends StatefulWidget {
     this.prefix,
     this.suffix,
     this.keyboardType,
+    this.inputFormatters,
     this.textInputAction,
     this.obscureText = false,
     this.onChanged,
@@ -61,6 +63,7 @@ class AppTextField extends StatefulWidget {
   final Widget? prefix;
   final Widget? suffix;
   final TextInputType? keyboardType;
+  final List<TextInputFormatter>? inputFormatters;
   final TextInputAction? textInputAction;
   final bool obscureText;
   final ValueChanged<String>? onChanged;
@@ -142,6 +145,7 @@ class _AppTextFieldState extends State<AppTextField> {
       readOnly: widget.readOnly,
       onTap: widget.onTap,
       keyboardType: widget.keyboardType,
+      inputFormatters: widget.inputFormatters,
       textInputAction: widget.textInputAction,
       obscureText: widget.obscureText,
       onChanged: widget.onChanged,

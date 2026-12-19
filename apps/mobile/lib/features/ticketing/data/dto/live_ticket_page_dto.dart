@@ -31,6 +31,7 @@ Map<String, Object?> ticketPageRequest(LiveTicketPageDraft draft) {
 LiveTicketPage ticketPageFromJson(Map<String, dynamic> data) {
   try {
     final owner = data['accountOwner'] as Map<String, dynamic>?;
+    final concert = data['concert'] as Map<String, dynamic>?;
     final id = data['ticketPageId'] as int;
     final slug = data['slug'] as String;
     final price = data['price'] as int?;
@@ -39,6 +40,7 @@ LiveTicketPage ticketPageFromJson(Map<String, dynamic> data) {
     }
     return LiveTicketPage(
       ticketPageId: id,
+      concertTitle: _optional(concert?['title'] as String?),
       slug: slug,
       status: switch (data['status']) {
         'SELLING' => TicketSalesStatus.open,

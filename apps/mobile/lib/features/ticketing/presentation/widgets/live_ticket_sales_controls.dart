@@ -16,8 +16,10 @@ import '../../models/ticket_sales_status.dart';
 import '../../models/ticket_preview_concert.dart';
 import '../view_models/live_ticket_sales_view_model.dart';
 import 'concert_ticket_create_form.dart';
+import 'ticket_sales_card.dart';
+import 'ticket_sales_menu.dart';
 
-enum _Panel { menu, pause, close, recreate, form, owners }
+enum _Panel { menu, form, owners }
 
 /// 공연 세션 안에서 열린 티켓 페이지에 대해서만 판매와 입금 확인 담당자를 관리한다.
 class LiveTicketSalesControls extends ConsumerStatefulWidget {
@@ -25,6 +27,10 @@ class LiveTicketSalesControls extends ConsumerStatefulWidget {
     super.key,
     required this.concertId,
     required this.page,
+    required this.applicationUri,
+    this.footer,
+    this.showOwner = true,
+    this.showCard = true,
     this.concertTitle,
     this.concertPlace,
     this.concert = const TicketPreviewConcert(),
@@ -36,6 +42,12 @@ class LiveTicketSalesControls extends ConsumerStatefulWidget {
 
   final int concertId;
   final LiveTicketPage page;
+  final Uri? applicationUri;
+
+  /// 명단·QR을 열면서 작성 중인 재개설 폼이 사라지지 않도록 기본 화면에서만 보인다.
+  final Widget? footer;
+  final bool showOwner;
+  final bool showCard;
   final String? concertTitle;
   final String? concertPlace;
   final TicketPreviewConcert concert;
@@ -53,6 +65,7 @@ class _LiveTicketSalesControlsState
     extends ConsumerState<LiveTicketSalesControls> {
   _Panel _panel = _Panel.menu;
   bool _sending = false;
+  bool _choosing = false;
 
   @override
   void didUpdateWidget(LiveTicketSalesControls oldWidget) {
@@ -74,10 +87,52 @@ class _LiveTicketSalesControlsState
   bool get _canRecreate => _concertStart?.isAfter(DateTime.now()) == true;
 
   void _open(_Panel panel) => setState(() {
-    _panel = (panel == _Panel.recreate || panel == _Panel.form) && !_canRecreate
-        ? _Panel.menu
-        : panel;
+    _panel = panel == _Panel.form && !_canRecreate ? _Panel.menu : panel;
   });
+
+  bool _stillCurrent(LiveTicketPage page) =>
+      mounted &&
+      identical(page, widget.page) &&
+      page.canManage &&
+      ModalRoute.isCurrentOf(context) != false &&
+      TickerMode.valuesOf(context).enabled;
+
+  Future<void> _manage() async {
+    if (_choosing || _sending) return;
+    final page = widget.page;
+    _choosing = true;
+    try {
+      final action = await showTicketSalesMenu(context, page);
+      if (action == null || !_stillCurrent(page)) return;
+      if (action != TicketSalesAction.resume) {
+        if (!mounted ||
+            !await confirmSalesChange(context, action) ||
+            !_stillCurrent(page)) {
+          return;
+        }
+      }
+      await _submit(
+        () => ref
+            .read(liveTicketSalesProvider(widget.concertId).notifier)
+            .change(page, action),
+      );
+    } finally {
+      _choosing = false;
+    }
+  }
+
+  Future<void> _recreate() async {
+    if (_choosing || _sending || !_canRecreate) return;
+    final page = widget.page;
+    _choosing = true;
+    try {
+      if (await confirmRecreate(context, page) && _stillCurrent(page)) {
+        _open(_Panel.form);
+      }
+    } finally {
+      _choosing = false;
+    }
+  }
 
   Future<void> _submit(Future<bool> Function() command) async {
     final scope = liveTicketSalesProvider(widget.concertId);
@@ -104,30 +159,60 @@ class _LiveTicketSalesControlsState
     final owner = page.accountOwner;
     final ownerName = owner?.nickname ?? '이름 미등록';
     final bands = owner?.bandNames.join(', ') ?? '';
-    final ownerSummary = Text(
-      owner == null
-          ? '계좌 주인 미지정'
-          : '계좌 주인 · $ownerName${bands.isEmpty ? '' : ' ($bands)'}',
-      style: context.textStyles.body1SemiBold,
-    );
-    if (!page.canManage) return ownerSummary;
     final provider = liveTicketSalesProvider(widget.concertId);
-    final state = ref.watch(provider);
+    final state = page.canManage
+        ? ref.watch(provider)
+        : const AsyncData<void>(null);
     final busy = state.isLoading || _sending;
-    final model = ref.read(provider.notifier);
     final concertStart = _concertStart;
-    Widget button(
-      String label,
-      String id,
-      VoidCallback action, {
-      AppButtonVariant variant = AppButtonVariant.weak,
-    }) => AppButton(
-      key: ValueKey('liveTicketSales_$id'),
-      label: label,
-      onPressed: busy ? null : action,
-      variant: variant,
+    final cancel = AppButton(
+      key: const ValueKey('liveTicketSales_cancel'),
+      label: '취소',
+      variant: AppButtonVariant.weak,
+      onPressed: busy ? null : () => _open(_Panel.menu),
     );
-    final cancel = button('취소', 'cancel', () => _open(_Panel.menu));
+    final ownerSummary = Row(
+      key: const ValueKey('liveTicketSales_owner'),
+      spacing: AppSpacing.x2,
+      children: [
+        Text(
+          '계좌 주인',
+          style: context.textStyles.caption1Medium.copyWith(
+            color: context.colors.labelAlternative,
+          ),
+        ),
+        Expanded(
+          child: Text(
+            owner == null
+                ? '미지정'
+                : '$ownerName${bands.isEmpty ? '' : ' · $bands'}',
+            style: context.textStyles.caption1Medium.copyWith(
+              color: context.colors.labelAlternative,
+            ),
+          ),
+        ),
+        if (page.canManage)
+          TextButton(
+            key: const ValueKey('liveTicketSales_owners'),
+            onPressed: busy ? null : () => _open(_Panel.owners),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  owner == null ? '지정하기' : '변경하기',
+                  style: context.textStyles.caption1Medium.copyWith(
+                    color: context.colors.labelNormal,
+                  ),
+                ),
+                const RotatedBox(
+                  quarterTurns: 2,
+                  child: AppIcon(AppIcons.chevronLeft, size: AppSpacing.x4),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.x3,
@@ -149,65 +234,31 @@ class _LiveTicketSalesControlsState
               _ => '변경 결과를 확인하지 못했어요. 현재 판매 상태와 계좌 주인을 확인해 주세요.',
             },
           ),
-        if (busy) const LoadingView(),
+        if (busy && !widget.showCard) const LoadingView(),
         ...switch (_panel) {
           _Panel.menu => [
-            if (page.status == TicketSalesStatus.open)
-              button('판매 일시중지', 'pause', () => _open(_Panel.pause))
-            else if (page.status == TicketSalesStatus.paused)
-              button(
-                '판매 재개',
-                'resume',
-                () =>
-                    _submit(() => model.change(page, TicketSalesAction.resume)),
-              )
-            else if (concertStart == null)
-              const AppNotice(message: '공연 날짜와 시작 시간을 정하면 티켓을 다시 열 수 있어요.')
-            else if (!_canRecreate)
-              const AppNotice(message: '공연이 시작되어 새 티켓 신청 페이지를 만들 수 없어요.')
-            else
-              button('신청 페이지 다시 만들기', 'recreate', () => _open(_Panel.recreate)),
-            if (page.status != TicketSalesStatus.closed)
-              button('판매 마감', 'close', () => _open(_Panel.close)),
-            ownerSummary,
-            button(
-              owner == null ? '계좌 주인 지정' : '계좌 주인 변경',
-              'owners',
-              () => _open(_Panel.owners),
-            ),
-          ],
-          _Panel.pause || _Panel.close => [
-            AppNotice(
-              message: _panel == _Panel.pause
-                  ? '판매를 잠시 멈출까요? 나중에 다시 열 수 있어요.'
-                  : '판매를 마감할까요? 이 링크에서는 새 티켓 신청을 받을 수 없어요.',
-            ),
-            button(
-              _panel == _Panel.pause ? '일시중지하기' : '마감하기',
-              'confirm',
-              () => _submit(
-                () => model.change(
-                  page,
-                  _panel == _Panel.pause
-                      ? TicketSalesAction.pause
-                      : TicketSalesAction.close,
-                ),
+            if (widget.showCard)
+              TicketSalesCard(
+                page: page,
+                uri: widget.applicationUri,
+                busy: busy,
+                onManage:
+                    page.canManage && page.status != TicketSalesStatus.closed
+                    ? _manage
+                    : null,
+                onRecreate: page.canManage && _canRecreate ? _recreate : null,
               ),
-              variant: _panel == _Panel.pause
-                  ? AppButtonVariant.fill
-                  : AppButtonVariant.danger,
-            ),
-            cancel,
-          ],
-          _Panel.recreate => [
-            AppNotice(
-              type: AppNoticeType.warning,
-              message:
-                  '다시 만들면 기존 링크가 만료되고 기존 신청과 입금 내역은 새 페이지로 옮겨지지 않아요.'
-                  '\n현재 신청 ${page.appliedCount}매 · 입금 확인 ${page.paidCount}매',
-            ),
-            button('새 티켓 정보 입력', 'confirm', () => _open(_Panel.form)),
-            cancel,
+            if (widget.showOwner) ownerSummary,
+            if (widget.showCard &&
+                page.canManage &&
+                page.status == TicketSalesStatus.closed &&
+                !_canRecreate)
+              AppNotice(
+                message: concertStart == null
+                    ? '공연 날짜와 시작 시간을 정하면 티켓을 다시 열 수 있어요.'
+                    : '공연이 시작되어 새 티켓 신청 페이지를 만들 수 없어요.',
+              ),
+            ?widget.footer,
           ],
           _Panel.form => [
             ConcertTicketCreateForm(
@@ -224,7 +275,9 @@ class _LiveTicketSalesControlsState
                   _open(_Panel.menu);
                   return;
                 }
-                await _submit(() => model.recreate(page, draft));
+                await _submit(
+                  () => ref.read(provider.notifier).recreate(page, draft),
+                );
               },
             ),
             cancel,
@@ -233,7 +286,9 @@ class _LiveTicketSalesControlsState
             _OwnerPicker(
               concertId: widget.concertId,
               busy: busy,
-              onSelect: (id) => _submit(() => model.changeOwner(page, id)),
+              onSelect: (id) => _submit(
+                () => ref.read(provider.notifier).changeOwner(page, id),
+              ),
             ),
             cancel,
           ],

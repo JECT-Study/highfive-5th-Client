@@ -1,9 +1,10 @@
 import { useId, useState } from 'react';
 import { Chip } from '../../../shared/ui/Chip';
 import { TextField } from '../../../shared/ui/TextField';
-import { formatPhone, isMobilePhone } from '../../../shared/utils/phone';
+import { isMobilePhone } from '../../../shared/utils/phone';
 import type { PayType, TicketPage } from '../api/ticketsApi';
 import { isFree, type ApplyForm } from '../applyForm';
+import { MobilePhoneField } from './MobilePhoneField';
 import { QuantityStepper } from './QuantityStepper';
 import styles from './ApplyStep.module.css';
 
@@ -66,16 +67,12 @@ export function InfoStep({
         <label className={[styles.label, styles.spaced].join(' ')} htmlFor={phoneId}>
           연락처
         </label>
-        <TextField
+        <MobilePhoneField
           id={phoneId}
-          type="tel"
-          inputMode="numeric"
-          autoComplete="tel"
-          placeholder="010-0000-0000"
           value={form.phone}
           invalid={phoneInvalid}
           aria-describedby={phoneInvalid ? phoneErrorId : undefined}
-          onChange={(event) => onChange({ phone: formatPhone(event.target.value) })}
+          onChange={(phone) => onChange({ phone })}
           onBlur={() => setPhoneTouched(true)}
         />
         {phoneInvalid && (

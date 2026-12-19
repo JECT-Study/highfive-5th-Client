@@ -13,6 +13,7 @@ class AppEnv {
   const AppEnv({
     required this.flavor,
     required this.apiBaseUrl,
+    this.ticketWebHost = devTicketWebHost,
     required this.kakaoNativeAppKey,
     this.kakaoMapJavascriptKey = '797d6db4c8c8228ebdd523d8a77317d5',
     required this.googleIosClientId,
@@ -77,6 +78,11 @@ class AppEnv {
   /// 비어 있으면 끈다. `--dart-define=MOCK_ACCOUNT=solo`처럼 켜고, prod에서는 이 값과 무관하게 끈다.
   final String accountMock;
   final String apiBaseUrl;
+
+  /// 두 flavor 모두 dev API를 쓰는 동안 같은 공개 티켓 웹을 사용한다.
+  /// 운영 API 전환 시 해당 서버에서 발급한 slug를 받는 웹 호스트도 함께 바꾼다.
+  static const devTicketWebHost = 'dev-ticket.highfive-app.link';
+  final String ticketWebHost;
 
   /// 카카오 네이티브 앱 키. 같은 값이 네이티브 설정에도 있다 (iOS 빌드 설정
   /// `KAKAO_NATIVE_APP_KEY`, Android `build.gradle.kts`의 `manifestPlaceholders`). 바꿀 때 셋 다 바꾼다.

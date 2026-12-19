@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 
-import '../../../../shared/theme/app_colors.dart';
-import '../../../../shared/theme/app_component_tokens.dart';
-import '../../../../shared/theme/app_spacing.dart';
-import '../../../../shared/theme/app_typography.dart';
-import '../../../../shared/widgets/app_bottom_sheet.dart';
-import '../../../../shared/widgets/app_button.dart';
-import '../../../../shared/widgets/app_icon.dart';
-import '../../../../shared/widgets/app_top_bar.dart';
-import '../../../../shared/widgets/show/calendar_day_cell.dart';
-import '../../../../shared/widgets/show/calendar_week_row.dart';
+import '../../theme/app_colors.dart';
+import '../../theme/app_component_tokens.dart';
+import '../../theme/app_spacing.dart';
+import '../../theme/app_typography.dart';
+import '../app_bottom_sheet.dart';
+import '../app_button.dart';
+import '../app_icon.dart';
+import '../app_top_bar.dart';
+import 'calendar_day_cell.dart';
+import 'calendar_week_row.dart';
 
 const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
 
@@ -34,12 +34,14 @@ String concertShortDateLabel(String date) {
 
 /// 공연 날짜를 고르는 달력 시트. 확인하면 고른 날짜(`yyyy-MM-dd`), 닫으면 null을 돌려준다.
 ///
+/// [lastDate]가 있으면 그 날까지만 선택 가능하다.
 /// 서울 기준 [today]보다 이전 날짜는 고를 수 없다. 단, 원래 날짜([originalDate])는 지났어도
 /// 다시 고를 수 있다 (명세: 날짜를 바꾸지 않으면 지난 공연도 다른 정보를 고칠 수 있다).
 Future<String?> showConcertDateSheet(
   BuildContext context, {
   required String? initialDate,
-  required String? originalDate,
+  String? originalDate,
+  DateTime? lastDate,
   required DateTime today,
 }) {
   final width =
@@ -47,6 +49,7 @@ Future<String?> showConcertDateSheet(
       MediaQuery.paddingOf(context).horizontal;
   return showAppBottomSheet<String>(
     context,
+    backgroundColor: context.colors.raisedSurface,
     horizontalPadding:
         width >= 7 * CalendarDayCell.size + 2 * AppBottomSheetTokens.paddingX
         ? AppBottomSheetTokens.paddingX
@@ -56,6 +59,7 @@ Future<String?> showConcertDateSheet(
       child: _ConcertDateSheet(
         initialDate: initialDate,
         originalDate: originalDate,
+        lastDate: lastDate,
         today: today,
       ),
     ),
@@ -66,11 +70,13 @@ class _ConcertDateSheet extends StatefulWidget {
   const _ConcertDateSheet({
     required this.initialDate,
     required this.originalDate,
+    required this.lastDate,
     required this.today,
   });
 
   final String? initialDate;
   final String? originalDate;
+  final DateTime? lastDate;
   final DateTime today;
 
   @override
@@ -107,7 +113,7 @@ class _ConcertDateSheetState extends State<_ConcertDateSheet> {
     Widget arrow({required bool previous}) {
       final enabled = previous
           ? _month.isAfter(_firstMonth)
-          : !(_month.year == 9999 && _month.month == 12);
+          : _month.isBefore(_monthOf(widget.lastDate ?? DateTime(9999, 12)));
       return Material(
         color: colors.backgroundAlternative,
         shape: const CircleBorder(),
@@ -224,7 +230,8 @@ class _ConcertDateSheetState extends State<_ConcertDateSheet> {
   Widget _day(BuildContext context, DateTime date) {
     final apiDate = _apiDate(date);
     final enabled =
-        !date.isBefore(widget.today) || apiDate == widget.originalDate;
+        (!date.isBefore(widget.today) || apiDate == widget.originalDate) &&
+        (widget.lastDate == null || !date.isAfter(widget.lastDate!));
     final cell = Semantics(
       label: '${date.year}년 ${date.month}월 ${date.day}일 ${_weekday(date)}요일',
       child: CalendarDayCell(

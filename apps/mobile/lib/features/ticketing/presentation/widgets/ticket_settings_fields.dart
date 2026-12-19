@@ -237,6 +237,7 @@ class TicketSettingsFields extends StatelessWidget {
     final now = DateTime.now();
     final date = await showDatePicker(
       context: context,
+      initialEntryMode: DatePickerEntryMode.calendarOnly,
       useRootNavigator: false,
       initialDate: initial != null && initial.isAfter(now) ? initial : now,
       firstDate: DateTime(now.year, now.month, now.day),
@@ -245,6 +246,7 @@ class TicketSettingsFields extends StatelessWidget {
     if (date == null || !context.mounted) return null;
     final time = await showTimePicker(
       context: context,
+      initialEntryMode: TimePickerEntryMode.dialOnly,
       useRootNavigator: false,
       initialTime: TimeOfDay.fromDateTime(initial ?? now),
     );

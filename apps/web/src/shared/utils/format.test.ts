@@ -8,7 +8,7 @@ import {
   formatTime,
 } from './formatDate';
 import { formatMoney } from './formatMoney';
-import { formatPhone, isMobilePhone, phoneDigits } from './phone';
+import { formatContactPhone, formatPhone, isMobilePhone, phoneDigits } from './phone';
 
 describe('formatDate', () => {
   it('서버 날짜를 요일과 함께 보여준다', () => {
@@ -41,6 +41,9 @@ describe('phone', () => {
   it('입력 중인 번호에 하이픈을 넣는다', () => {
     expect(formatPhone('010')).toBe('010');
     expect(formatPhone('0101234')).toBe('010-1234');
+    expect(formatPhone('0101234567')).toBe('010-1234-567');
+    expect(formatPhone('+82 10 1234 5678')).toBe('010-1234-5678');
+    expect(formatPhone('+82 (0)10-1234-5678')).toBe('010-1234-5678');
     expect(formatPhone('01012345678')).toBe('010-1234-5678');
     expect(formatPhone('0111234567')).toBe('011-123-4567');
     expect(formatPhone('010-1234-56789')).toBe('010-1234-5678');
@@ -48,6 +51,13 @@ describe('phone', () => {
 
   it('숫자만 남긴다', () => {
     expect(phoneDigits('010-1234-5678')).toBe('01012345678');
+  });
+
+  it('주최 측 유선·대표번호를 구분하고 긴 안심번호를 자르지 않는다', () => {
+    expect(formatContactPhone('021234567')).toBe('02-123-4567');
+    expect(formatContactPhone('0212345678')).toBe('02-1234-5678');
+    expect(formatContactPhone('15881234')).toBe('1588-1234');
+    expect(formatContactPhone('0507-1234-5678')).toBe('0507-1234-5678');
   });
 
   it('휴대폰 번호 형식만 통과시킨다', () => {

@@ -14,6 +14,7 @@ import '../../../../shared/widgets/loading_view.dart';
 import '../../../../shared/widgets/show/recruit_post_manage_sheet.dart';
 import '../../../recruitments/models/recruit_post_failure.dart';
 import '../../models/concert_detail.dart';
+import '../../models/concert_status.dart';
 import '../../models/recruitment_status.dart';
 import '../providers/concert_detail_providers.dart';
 import '../providers/concert_participants_providers.dart';
@@ -61,6 +62,7 @@ class ConcertDetailView extends ConsumerStatefulWidget {
     this.scheduleTabBuilder,
     this.onAddSchedule,
     this.ticketTabBuilder,
+    this.ticketOverviewBuilder,
     this.initialTab = ConcertPageTab.info,
     this.clock,
   });
@@ -109,6 +111,9 @@ class ConcertDetailView extends ConsumerStatefulWidget {
 
   /// 현재 공연의 티켓 관리 화면. 예시 공연에는 실제 티켓 요청을 연결하지 않는다.
   final Widget Function(ConcertDetail concert)? ticketTabBuilder;
+
+  /// 판매가 시작된 공연의 정보 탭 카드. 명단·계좌 정보는 요청하지 않는다.
+  final Widget Function(ConcertDetail concert)? ticketOverviewBuilder;
 
   /// 홈의 티켓 관리 바로가기에서 들어오면 티켓 탭을 먼저 연다.
   final ConcertPageTab initialTab;
@@ -341,6 +346,11 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
           tab,
     ];
     final selected = tabs.contains(_tab) ? _tab : ConcertPageTab.info;
+    final hasTicketPage = const {
+      ConcertStatus.selling,
+      ConcertStatus.salePaused,
+      ConcertStatus.saleClosed,
+    }.contains(concert.status);
     return CustomScrollView(
       slivers: [
         SliverPadding(
@@ -361,6 +371,9 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
         ),
         SliverToBoxAdapter(
           child: AppTabList(
+            style: hasTicketPage
+                ? AppTabListStyle.subtle
+                : AppTabListStyle.standard,
             labels: [for (final tab in tabs) tab.label],
             selectedIndex: tabs.indexOf(selected),
             onSelected: (index) => setState(() => _tab = tabs[index]),
@@ -375,6 +388,9 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
             sliver: SliverToBoxAdapter(
               child: ConcertInfoTab(
                 detail: concert,
+                ticketOverview: selected == ConcertPageTab.info && hasTicketPage
+                    ? widget.ticketOverviewBuilder?.call(concert)
+                    : null,
                 nativeAppKey: widget.nativeAppKey,
                 onBandTap: widget.onBandTap,
                 teamDurationBuilder: widget.teamDurationBuilder,

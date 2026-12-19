@@ -51,6 +51,7 @@ import '../features/performances/data/repositories/dev_mock_concert_repository.d
 import '../features/performances/data/repositories/host_band_repository.dart';
 import '../features/performances/models/concert_edit_form.dart';
 import '../features/performances/models/concert_genre_label.dart';
+import '../features/performances/models/concert_detail.dart';
 import '../features/performances/models/concert_status.dart';
 import '../features/performances/models/concert_venue.dart';
 import '../features/performances/models/host_band.dart';
@@ -94,6 +95,7 @@ import 'concert_chat_entry.dart';
 import 'concert_creation_entry.dart';
 import 'dev_home_demo.dart';
 import 'dev_mock_concert_session.dart';
+import 'env.dart';
 import 'lineup_route_scope.dart';
 import 'live_home_operations_section.dart';
 import 'main_shell.dart';
@@ -238,6 +240,7 @@ final _ticketPreviewBandsLoaderProvider = Provider.autoDispose
 /// 스택에 이전 화면이 없으면(`go`로 바로 연 경우 등) 상단 버튼과 시스템 뒤로 가기 모두 홈으로 간다.
 GoRoute concertShowRoute({
   String? nativeAppKey,
+  String ticketWebHost = AppEnv.devTicketWebHost,
   bool usesConcertMock = false,
   bool usesChatFake = false,
 }) => GoRoute(
@@ -251,6 +254,45 @@ GoRoute concertShowRoute({
     );
     final isMockConcert =
         usesConcertMock && concertId == DevMockConcertRepository.mockConcertId;
+    Widget ticketSection(ConcertDetail concert, {required bool overview}) =>
+        Consumer(
+          builder: (context, ref, _) => ConcertTicketTab(
+            applicationUriFor: (slug) =>
+                AppRoutes.ticketApplicationUri(ticketWebHost, slug),
+            overview: overview,
+            onCreated: () =>
+                ref.invalidate(concertDetailProvider(concert.concertId)),
+            endedEntrySummary: concert.status == ConcertStatus.ended
+                ? EndedEntrySummary(concertId: concert.concertId)
+                : null,
+            onOpenEntry:
+                hasRoutePath(
+                  GoRouter.of(context).configuration,
+                  AppRoutes.showEntry,
+                )
+                ? () async {
+                    await context.push<void>(AppRoutes.showEntryOf(showId));
+                  }
+                : null,
+            key: ValueKey(concert.concertId),
+            concertId: concert.concertId,
+            concertTitle: concert.title,
+            concertPlace: concert.place,
+            concert: TicketPreviewConcert(
+              posterImageUrl: concert.posterImageUrl,
+              genres: concert.genreLabels,
+              address: concert.address,
+              endTime: concert.endTime,
+            ),
+            loadPreviewBands: ref.watch(
+              _ticketPreviewBandsLoaderProvider(concert.concertId),
+            ),
+            isHostLeader: concert.myPermissions.isHostLeader,
+            performDate: concert.performDate,
+            startTime: concert.startTime,
+          ),
+        );
+
     void goHome() => context.go(AppRoutes.home);
     Future<bool> back() async {
       if (ModalRoute.of(context)?.isCurrent != true) return false;
@@ -335,40 +377,10 @@ GoRoute concertShowRoute({
             : null,
         ticketTabBuilder: concertId == null || isMockConcert
             ? null
-            : (concert) => Consumer(
-                builder: (context, ref, _) => ConcertTicketTab(
-                  endedEntrySummary: concert.status == ConcertStatus.ended
-                      ? EndedEntrySummary(concertId: concert.concertId)
-                      : null,
-                  onOpenEntry:
-                      hasRoutePath(
-                        GoRouter.of(context).configuration,
-                        AppRoutes.showEntry,
-                      )
-                      ? () async {
-                          await context.push<void>(
-                            AppRoutes.showEntryOf(showId),
-                          );
-                        }
-                      : null,
-                  key: ValueKey(concert.concertId),
-                  concertId: concert.concertId,
-                  concertTitle: concert.title,
-                  concertPlace: concert.place,
-                  concert: TicketPreviewConcert(
-                    posterImageUrl: concert.posterImageUrl,
-                    genres: concert.genreLabels,
-                    address: concert.address,
-                    endTime: concert.endTime,
-                  ),
-                  loadPreviewBands: ref.watch(
-                    _ticketPreviewBandsLoaderProvider(concert.concertId),
-                  ),
-                  isHostLeader: concert.myPermissions.isHostLeader,
-                  performDate: concert.performDate,
-                  startTime: concert.startTime,
-                ),
-              ),
+            : (concert) => ticketSection(concert, overview: false),
+        ticketOverviewBuilder: concertId == null || isMockConcert
+            ? null
+            : (concert) => ticketSection(concert, overview: true),
         scheduleTabBuilder: (concert) => ScheduleTab(
           concertId: concert.concertId,
           onOpenSchedule:
@@ -1722,6 +1734,7 @@ final routerProvider = Provider<GoRouter>(
         concertEntryRoute(usesConcertMock: env.usesConcertMock),
         concertShowRoute(
           nativeAppKey: env.kakaoNativeAppKey,
+          ticketWebHost: env.ticketWebHost,
           usesConcertMock: env.usesConcertMock,
           usesChatFake: env.isDev && env.chatFakeEnabled,
         ),

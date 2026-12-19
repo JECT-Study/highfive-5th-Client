@@ -87,6 +87,7 @@ import 'package:highfive/features/performances/presentation/views/concert_band_p
 import 'package:highfive/features/performances/presentation/views/my_concerts_section.dart';
 import 'package:highfive/features/performances/models/concert_detail.dart';
 import 'package:highfive/features/performances/presentation/view_models/concert_management_view_model.dart';
+import 'package:highfive/features/ticketing/presentation/providers/live_ticket_page_providers.dart';
 import 'package:highfive/shared/widgets/show/show_confirm_popup.dart';
 import 'package:highfive/shared/widgets/show/show_team_avatar.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_page_header.dart';
@@ -121,6 +122,7 @@ import '../support/capture.dart';
 import '../features/chat/data/chat_api_stub.dart';
 import '../features/recruitments/fake_recruit_favorite_repository.dart';
 import '../features/recruitments/fake_recruit_post_list_repository.dart';
+import '../helpers/fake_public_ticket_page_repository.dart';
 import '../helpers/recruit_post_detail_sample.dart';
 
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
@@ -382,6 +384,9 @@ Future<void> _start(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        liveTicketPageRepositoryProvider.overrideWithValue(
+          const FakePublicTicketPageRepository(),
+        ),
         if (venueSearch != null)
           kakaoVenueSearchFactoryProvider.overrideWithValue(venueSearch),
         sessionConcertRepositoryProvider.overrideWith((ref) {
