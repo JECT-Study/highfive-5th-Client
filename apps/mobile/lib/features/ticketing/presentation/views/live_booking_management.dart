@@ -156,7 +156,7 @@ class _Management extends ConsumerWidget {
             Expanded(
               child: Text('관객 명단', style: context.textStyles.title2SemiBold),
             ),
-            // Figma 아이콘 세트에 새로고침 아이콘이 없어 공연 입장 관리의 '현황 새로고침'처럼 글자 버튼으로 둔다.
+            // Figma 아이콘 세트에 새로고침 아이콘이 없어 글자 버튼으로 둔다.
             AppButton(
               key: const ValueKey('live_booking_refresh'),
               label: '새로고침',

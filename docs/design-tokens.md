@@ -126,6 +126,7 @@ Pink·Blue는 Figma 라이트 팔레트의 브랜드 색이고 Gray-800은 기�
 | 부가 정보·시각 | `labelSupporting` | `#6E6E73` | `#BFBFC0` |
 | 강조 표면 (채팅 말풍선 등) | `fillEmphasis` | `#E8E8EA` | `#302F34` |
 | 두 종류의 색상 태그 바탕 (보낸 문의 / 받은 문의) | `primaryTintSurface` / `secondaryTintSurface` | `pink.50` / `blue.50` | `#2E4201` / `#4E0E75` |
+| [관객 검색](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2217-123675)·[스캔 결과](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2217-124734)의 입장 가능 배지 바탕 / 글자 | `entryAvailableSurface` / `entryAvailableLabel` | `purple.200` / `purple.900` | `#E3C6FF` / `#350551` |
 | 채팅 입력창 바탕 / 테두리 / 안내 글자 | `inputSurface` / `inputBorder` / `inputPlaceholder` | 흰색 / `#D9D9D9` / `#6E6E73` | `#1A1A1D` / `#1A1A1D` / `#6E6E73` |
 | 입력·칩 테두리 | `controlBorder` | `#D9D9D9` | `#222125` |
 | 보조 버튼 테두리 / 글자 | `weakActionBorder` / `weakActionForeground` | `#E8E8EA` / `#47484C` | `#222125` / `#BFBFC0` |

@@ -8,6 +8,7 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/show/show_top_bar.dart';
 import '../../models/live_entry.dart';
 
@@ -21,6 +22,7 @@ class LiveEntryScanSurface extends StatelessWidget {
     required this.invalid,
     required this.onClose,
     required this.onSearch,
+    this.paused = false,
   });
 
   final Widget camera;
@@ -29,13 +31,26 @@ class LiveEntryScanSurface extends StatelessWidget {
   final bool invalid;
   final VoidCallback onClose;
   final VoidCallback? onSearch;
+  final bool paused;
+
+  // Figma 2217:124685는 다크 테마에서도 카메라 주변만 밝은 반전 화면이다.
+  static const _dark = AppColors.concertDark;
+  static final _colors = AppColors.light.copyWith(
+    fillEmphasis: _dark.labelNormal,
+    labelAlternative: _dark.brandCanvas,
+    actionFill: _dark.backgroundAlternative,
+    actionForeground: _dark.labelNormal,
+  );
+  static final _theme = AppTheme.light.copyWith(
+    extensions: [_colors, AppTextStyles.standard],
+  );
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.light;
+    final colors = _colors;
     final text = context.textStyles;
     return Theme(
-      data: AppTheme.light,
+      data: _theme,
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.dark,
         child: Scaffold(
@@ -62,7 +77,16 @@ class LiveEntryScanSurface extends StatelessWidget {
                       child: Column(
                         children: [
                           _EntryCount(status: status),
-                          const SizedBox(height: AppSpacing.x8 + AppSpacing.x5),
+                          if (status.overLimit) ...[
+                            const SizedBox(height: AppSpacing.x3),
+                            AppNotice(
+                              message: '판매 한도 ${status.salesLimit}매를 초과했어요.',
+                              type: AppNoticeType.warning,
+                            ),
+                          ],
+                          const SizedBox(
+                            height: AppSpacing.x8 + AppSpacing.x4_5,
+                          ),
                           // Figma 스캔 프레임 SVG 고유 크기. 좁은 화면에서는 비율을 유지한다.
                           ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 253),
@@ -80,7 +104,7 @@ class LiveEntryScanSurface extends StatelessWidget {
                                         AppRadius.xl,
                                       ),
                                       child: ColoredBox(
-                                        color: colors.backgroundAlternative,
+                                        color: _dark.labelDisable,
                                         child: camera,
                                       ),
                                     ),
@@ -105,7 +129,7 @@ class LiveEntryScanSurface extends StatelessWidget {
                             child: Text(
                               invalid
                                   ? '입장권 QR 하나만 화면에 비춰 주세요.'
-                                  : '관객의 티켓 QR을 네모 안에 맞춰 주세요.',
+                                  : '관객의 티켓 QR을 네모 안에 맞춰주세요',
                               textAlign: TextAlign.center,
                               style: text.body1SemiBold.copyWith(
                                 color: colors.brandCanvas,
@@ -114,22 +138,33 @@ class LiveEntryScanSurface extends StatelessWidget {
                           ),
                           const SizedBox(height: AppSpacing.x2_5),
                           Text(
-                            '인식하면 1명이 입장하고 관객 정보가 떠요.\n현장 결제는 스캔 전에 신청 전체 입금액을 확인해 주세요.',
+                            '인식되면 1명이 입장하고 관객 정보가 떠요.\n현장 결제는 스캔 전에 전체 입금액을 확인해 주세요.',
                             textAlign: TextAlign.center,
                             style: text.caption1Regular.copyWith(
-                              color: colors.labelNeutral,
+                              color: colors.brandCanvas,
                             ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                  if (onSearch != null)
-                    AppButton(
-                      key: const ValueKey('live_entry_scanner_search'),
-                      label: '이름, 전화번호로 찾기',
-                      onPressed: onSearch,
+                  Padding(
+                    padding: EdgeInsets.only(
+                      bottom:
+                          Theme.of(context).platform == TargetPlatform.android
+                          ? AppSpacing.x2
+                          : 0,
                     ),
+                    child: onSearch == null && !paused
+                        ? const AppNotice(
+                            message: '관객 명단을 조회할 권한이 없어요. QR로 입장해 주세요.',
+                          )
+                        : AppButton(
+                            key: const ValueKey('live_entry_scanner_search'),
+                            label: '이름, 전화번호로 찾기',
+                            onPressed: onSearch,
+                          ),
+                  ),
                 ],
               ),
             ),
@@ -156,7 +191,7 @@ class _EntryCount extends StatelessWidget {
       excludeSemantics: true,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: colors.labelNeutral,
+          color: AppColors.concertDark.labelDisable,
           borderRadius: BorderRadius.circular(AppRadius.full),
         ),
         child: Padding(
@@ -170,8 +205,24 @@ class _EntryCount extends StatelessWidget {
               children: [
                 const TextSpan(text: '입장 '),
                 TextSpan(text: '${status.enteredCount}', style: count),
-                const TextSpan(text: '  /  입금 확인 '),
-                TextSpan(text: '${status.confirmedCount}', style: count),
+                TextSpan(
+                  text: '  /  ',
+                  style: label.copyWith(
+                    color: AppColors.concertDark.labelNeutral,
+                  ),
+                ),
+                TextSpan(
+                  text: '입금 확인 ',
+                  style: label.copyWith(
+                    color: AppColors.concertDark.labelSupporting,
+                  ),
+                ),
+                TextSpan(
+                  text: '${status.confirmedCount}',
+                  style: count.copyWith(
+                    color: AppColors.concertDark.labelSupporting,
+                  ),
+                ),
               ],
             ),
             textAlign: TextAlign.center,

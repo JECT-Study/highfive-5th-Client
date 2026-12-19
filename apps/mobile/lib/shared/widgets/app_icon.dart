@@ -43,6 +43,10 @@ enum AppIcons {
     'assets/icons/check_circle.svg',
     keepsOwnColors: true,
   ), // check (20)
+  entryCheckCircle(
+    'assets/icons/entry_check_circle.svg',
+    keepsOwnColors: true,
+  ), // 현장 입장 완료 알림 · 밝은 check (20)
   add20('assets/icons/add_20.svg'), // add20 (20)
   deleteFill('assets/icons/delete_fill.svg'), // DeleteFill (20)
   megaphone('assets/icons/megaphone.svg'), // Megaphone (20)

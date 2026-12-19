@@ -14,8 +14,9 @@ class QrDetailRow extends StatelessWidget {
     required this.phone,
     required this.detail,
     this.tagLabel,
+    this.badge,
     this.onTap,
-  });
+  }) : assert(tagLabel == null || badge == null);
 
   static const _arrowSize = 20.0; // Figma: arrow 20
 
@@ -27,6 +28,9 @@ class QrDetailRow extends StatelessWidget {
 
   /// 오른쪽 진한 태그 (예: 남은 2명). 없으면 숨긴다.
   final String? tagLabel;
+
+  /// 입금 대기 등 상태에 따라 다른 모양의 태그를 쓰는 경우 [tagLabel] 대신 제공한다.
+  final Widget? badge;
   final VoidCallback? onTap;
 
   @override
@@ -53,20 +57,18 @@ class QrDetailRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: AppSpacing.x1,
                   children: [
-                    // 이름과 전화번호를 한 줄로 잇는다. 폭이 모자라면 줄 끝에서 줄임표로 자른다.
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(text: name),
-                          const WidgetSpan(
-                            child: SizedBox(width: AppSpacing.x2_5),
-                          ),
-                          TextSpan(text: phone),
-                        ],
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: primary,
+                    // 동명이인을 구분하는 끝 네 자리는 긴 이름 뒤에서도 잘리지 않아야 한다.
+                    Wrap(
+                      spacing: AppSpacing.x2_5,
+                      children: [
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: primary,
+                        ),
+                        Text(phone, style: primary),
+                      ],
                     ),
                     Text(
                       detail,
@@ -79,7 +81,9 @@ class QrDetailRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (tagLabel != null)
+              if (badge case final status?)
+                status
+              else if (tagLabel != null)
                 AppTag(
                   label: tagLabel,
                   style: AppTagStyle.filled,
