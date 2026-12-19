@@ -339,247 +339,272 @@ class _ConcertCreationViewState extends ConsumerState<ConcertCreationView> {
           ),
         ),
         // 폼이 짧아 한 번에 그린다. 첫 오류 칸으로 옮길 때 화면 밖 칸도 찾을 수 있다.
-        body: SingleChildScrollView(
-          key: ConcertCreationView.formKey,
-          // iOS 숫자 키패드에는 닫기 키가 없고 하단 버튼이 키보드에 가려진다. 폼을 끌면 키보드를 닫는다.
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        body: SafeArea(
+          top: false,
+          // 키보드가 본문을 줄일 때 만들기 버튼은 보이도록 두고 폼만 스크롤한다.
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              group('필수 정보', top: AppSpacing.x1_5),
-              item(
-                field: ConcertDraftField.title,
-                AppFormSection(
-                  title: '공연 제목',
-                  children: [
-                    AppTextField(
-                      key: ConcertCreationView.titleKey,
-                      controller: _title,
-                      hintText: '예: 소음공장 합동공연',
-                      enabled: editable,
-                      invalid: errors.containsKey(ConcertDraftField.title),
-                      textInputAction: TextInputAction.done,
-                    ),
-                    ?errorText(ConcertDraftField.title),
-                  ],
-                ),
-              ),
-              item(
-                field: ConcertDraftField.genres,
-                AppFormSection(
-                  title: '연주 장르',
-                  children: [
-                    AppChipGroup(
-                      labels: [
-                        for (final genre in ConcertGenre.values) genre.label,
-                      ],
-                      selectedIndexes: {
-                        for (final genre in _genres) genre.index,
-                      },
-                      onTap: editable
-                          ? (index) => setState(() {
-                              final genre = ConcertGenre.values[index];
-                              if (!_genres.remove(genre)) {
-                                _genres.add(genre);
-                              } else if (genre == ConcertGenre.etc) {
-                                _genreCustomName.clear();
-                              }
-                            })
-                          : null,
-                    ),
-                    if (_genres.contains(ConcertGenre.etc))
-                      AppTextField(
-                        key: ConcertCreationView.genreCustomNameKey,
-                        controller: _genreCustomName,
-                        hintText: '장르 이름을 입력해 주세요',
-                        textInputAction: TextInputAction.done,
-                        enabled: editable,
-                        invalid:
-                            genreError == ConcertDraftError.invalidCustomGenre,
-                        onChanged: checkGenres ? (_) => setState(() {}) : null,
+              Expanded(
+                child: SingleChildScrollView(
+                  key: ConcertCreationView.formKey,
+                  // iOS 숫자 키패드에는 닫기 키가 없어 폼을 끌면 키보드를 닫는다.
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      group('필수 정보', top: AppSpacing.x1_5),
+                      item(
+                        field: ConcertDraftField.title,
+                        AppFormSection(
+                          title: '공연 제목',
+                          children: [
+                            AppTextField(
+                              key: ConcertCreationView.titleKey,
+                              controller: _title,
+                              hintText: '예: 소음공장 합동공연',
+                              enabled: editable,
+                              invalid: errors.containsKey(
+                                ConcertDraftField.title,
+                              ),
+                              textInputAction: TextInputAction.done,
+                            ),
+                            ?errorText(ConcertDraftField.title),
+                          ],
+                        ),
                       ),
-                    ?errorText(ConcertDraftField.genres),
-                  ],
-                ),
-              ),
-              item(
-                field: ConcertDraftField.performDate,
-                AppFormSection(
-                  title: '공연 날짜',
-                  children: [
-                    AppTextField(
-                      key: ConcertCreationView.performDateKey,
-                      controller: _performDateLabel,
-                      hintText: '공연 날짜를 골라 주세요',
-                      readOnly: true,
-                      onTap: editable ? _pickPerformDate : null,
-                      enabled: editable,
-                      invalid: errors.containsKey(
-                        ConcertDraftField.performDate,
+                      item(
+                        field: ConcertDraftField.genres,
+                        AppFormSection(
+                          title: '연주 장르',
+                          children: [
+                            AppChipGroup(
+                              labels: [
+                                for (final genre in ConcertGenre.values)
+                                  genre.label,
+                              ],
+                              selectedIndexes: {
+                                for (final genre in _genres) genre.index,
+                              },
+                              onTap: editable
+                                  ? (index) => setState(() {
+                                      final genre = ConcertGenre.values[index];
+                                      if (!_genres.remove(genre)) {
+                                        _genres.add(genre);
+                                      } else if (genre == ConcertGenre.etc) {
+                                        _genreCustomName.clear();
+                                      }
+                                    })
+                                  : null,
+                            ),
+                            if (_genres.contains(ConcertGenre.etc))
+                              AppTextField(
+                                key: ConcertCreationView.genreCustomNameKey,
+                                controller: _genreCustomName,
+                                hintText: '장르 이름을 입력해 주세요',
+                                textInputAction: TextInputAction.done,
+                                enabled: editable,
+                                invalid:
+                                    genreError ==
+                                    ConcertDraftError.invalidCustomGenre,
+                                onChanged: checkGenres
+                                    ? (_) => setState(() {})
+                                    : null,
+                              ),
+                            ?errorText(ConcertDraftField.genres),
+                          ],
+                        ),
                       ),
-                    ),
-                    ?errorText(ConcertDraftField.performDate),
-                  ],
-                ),
-              ),
-              // Figma `InputCount`: 위 12, 아래 32.
-              item(
-                field: ConcertDraftField.recruitTeamCount,
-                bottom: AppSpacing.x8,
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: AppSpacing.x2,
-                  children: [
-                    Row(
-                      spacing: AppSpacing.x2_5,
-                      children: [
-                        Expanded(
+                      item(
+                        field: ConcertDraftField.performDate,
+                        AppFormSection(
+                          title: '공연 날짜',
+                          children: [
+                            AppTextField(
+                              key: ConcertCreationView.performDateKey,
+                              controller: _performDateLabel,
+                              hintText: '공연 날짜를 골라 주세요',
+                              readOnly: true,
+                              onTap: editable ? _pickPerformDate : null,
+                              enabled: editable,
+                              invalid: errors.containsKey(
+                                ConcertDraftField.performDate,
+                              ),
+                            ),
+                            ?errorText(ConcertDraftField.performDate),
+                          ],
+                        ),
+                      ),
+                      // Figma `InputCount`: 위 12, 아래 32.
+                      item(
+                        field: ConcertDraftField.recruitTeamCount,
+                        bottom: AppSpacing.x8,
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: AppSpacing.x2,
+                          children: [
+                            Row(
+                              spacing: AppSpacing.x2_5,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    spacing: AppSpacing.x1,
+                                    children: [
+                                      Text(
+                                        '모집 팀 수',
+                                        style: textStyles.body1Medium.copyWith(
+                                          color: colors.labelNormal,
+                                        ),
+                                      ),
+                                      Text(
+                                        '우리 팀 제외',
+                                        style: textStyles.caption1Regular
+                                            .copyWith(
+                                              color: colors.labelAlternative,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                AppStepper(
+                                  valueLabel: '$_recruitTeamCount팀',
+                                  onDecrement:
+                                      editable &&
+                                          _recruitTeamCount >
+                                              ConcertDraft.minRecruitTeamCount
+                                      ? () =>
+                                            setState(() => _recruitTeamCount--)
+                                      : null,
+                                  onIncrement: editable
+                                      ? () =>
+                                            setState(() => _recruitTeamCount++)
+                                      : null,
+                                ),
+                              ],
+                            ),
+                            ?errorText(ConcertDraftField.recruitTeamCount),
+                          ],
+                        ),
+                      ),
+                      const AppSectionDivider(),
+                      group('선택 정보', top: AppSpacing.x6),
+                      item(
+                        ConcertPosterInput(
+                          enabled: editable,
+                          previewOnly: widget.hostBand.isFixture,
+                          photo: _poster,
+                          onSelected: (photo) =>
+                              setState(() => _poster = photo),
+                        ),
+                      ),
+                      item(
+                        field: ConcertDraftField.venue,
+                        _UndecidedSection(
+                          title: '공연 장소',
+                          checkboxKey: ConcertCreationView.venueUndecidedKey,
+                          undecided: _venue == null,
+                          onUndecidedChanged: editable
+                              ? (undecided) {
+                                  if (undecided) {
+                                    _setVenue(null);
+                                  } else {
+                                    unawaited(_pickVenue());
+                                  }
+                                }
+                              : null,
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: AppSpacing.x1,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: AppSpacing.x2,
                             children: [
-                              Text(
-                                '모집 팀 수',
-                                style: textStyles.body1Medium.copyWith(
-                                  color: colors.labelNormal,
+                              AppTextField(
+                                key: ConcertCreationView.venueKey,
+                                controller: _venueLabel,
+                                hintText: '공연 장소를 검색해 주세요',
+                                subtext: _venue?.address.isNotEmpty == true
+                                    ? _venue!.address
+                                    : null,
+                                readOnly: true,
+                                enabled: editable,
+                                onTap: editable ? _pickVenue : null,
+                                invalid:
+                                    errors.containsKey(
+                                      ConcertDraftField.venue,
+                                    ) &&
+                                    ConcertDraft.validateVenue(_venue) != null,
+                                suffix: Transform.flip(
+                                  flipX: true,
+                                  child: AppIcon(
+                                    AppIcons.chevronLeft,
+                                    size: _chevronSize,
+                                    color: colors.labelAssistive,
+                                  ),
                                 ),
                               ),
-                              Text(
-                                '우리 팀 제외',
-                                style: textStyles.caption1Regular.copyWith(
-                                  color: colors.labelAlternative,
-                                ),
-                              ),
+                              ?errorText(ConcertDraftField.venue),
                             ],
                           ),
                         ),
-                        AppStepper(
-                          valueLabel: '$_recruitTeamCount팀',
-                          onDecrement:
-                              editable &&
-                                  _recruitTeamCount >
-                                      ConcertDraft.minRecruitTeamCount
-                              ? () => setState(() => _recruitTeamCount--)
+                      ),
+                      item(
+                        field: ConcertDraftField.rentalFee,
+                        _UndecidedSection(
+                          title: '전체 대관비',
+                          checkboxKey:
+                              ConcertCreationView.rentalFeeUndecidedKey,
+                          undecided: _rentalFeeUndecided,
+                          onUndecidedChanged: editable
+                              ? (undecided) => setState(
+                                  () => _rentalFeeUndecided = undecided,
+                                )
                               : null,
-                          onIncrement: editable
-                              ? () => setState(() => _recruitTeamCount++)
-                              : null,
-                        ),
-                      ],
-                    ),
-                    ?errorText(ConcertDraftField.recruitTeamCount),
-                  ],
-                ),
-              ),
-              const AppSectionDivider(),
-              group('선택 정보', top: AppSpacing.x6),
-              item(
-                ConcertPosterInput(
-                  enabled: editable,
-                  previewOnly: widget.hostBand.isFixture,
-                  photo: _poster,
-                  onSelected: (photo) => setState(() => _poster = photo),
-                ),
-              ),
-              item(
-                field: ConcertDraftField.venue,
-                _UndecidedSection(
-                  title: '공연 장소',
-                  checkboxKey: ConcertCreationView.venueUndecidedKey,
-                  undecided: _venue == null,
-                  onUndecidedChanged: editable
-                      ? (undecided) {
-                          if (undecided) {
-                            _setVenue(null);
-                          } else {
-                            unawaited(_pickVenue());
-                          }
-                        }
-                      : null,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: AppSpacing.x2,
-                    children: [
-                      AppTextField(
-                        key: ConcertCreationView.venueKey,
-                        controller: _venueLabel,
-                        hintText: '공연 장소를 검색해 주세요',
-                        subtext: _venue?.address.isNotEmpty == true
-                            ? _venue!.address
-                            : null,
-                        readOnly: true,
-                        enabled: editable,
-                        onTap: editable ? _pickVenue : null,
-                        invalid:
-                            errors.containsKey(ConcertDraftField.venue) &&
-                            ConcertDraft.validateVenue(_venue) != null,
-                        suffix: Transform.flip(
-                          flipX: true,
-                          child: AppIcon(
-                            AppIcons.chevronLeft,
-                            size: _chevronSize,
-                            color: colors.labelAssistive,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: AppSpacing.x2,
+                            children: [
+                              AppTextField(
+                                key: ConcertCreationView.rentalFeeKey,
+                                controller: _rentalFee,
+                                hintText: '숫자만 입력 (원)',
+                                keyboardType: TextInputType.number,
+                                textInputAction: TextInputAction.done,
+                                enabled: editable && !_rentalFeeUndecided,
+                                invalid:
+                                    !_rentalFeeUndecided &&
+                                    errors.containsKey(
+                                      ConcertDraftField.rentalFee,
+                                    ),
+                              ),
+                              ?(_rentalFeeUndecided
+                                  ? null
+                                  : errorText(ConcertDraftField.rentalFee)),
+                            ],
                           ),
                         ),
                       ),
-                      ?errorText(ConcertDraftField.venue),
                     ],
                   ),
                 ),
               ),
-              item(
-                field: ConcertDraftField.rentalFee,
-                _UndecidedSection(
-                  title: '전체 대관비',
-                  checkboxKey: ConcertCreationView.rentalFeeUndecidedKey,
-                  undecided: _rentalFeeUndecided,
-                  onUndecidedChanged: editable
-                      ? (undecided) =>
-                            setState(() => _rentalFeeUndecided = undecided)
-                      : null,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: AppSpacing.x2,
-                    children: [
-                      AppTextField(
-                        key: ConcertCreationView.rentalFeeKey,
-                        controller: _rentalFee,
-                        hintText: '숫자만 입력 (원)',
-                        keyboardType: TextInputType.number,
-                        textInputAction: TextInputAction.done,
-                        enabled: editable && !_rentalFeeUndecided,
-                        invalid:
-                            !_rentalFeeUndecided &&
-                            errors.containsKey(ConcertDraftField.rentalFee),
-                      ),
-                      ?(_rentalFeeUndecided
-                          ? null
-                          : errorText(ConcertDraftField.rentalFee)),
-                    ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.x5,
+                  AppSpacing.x2_5,
+                  AppSpacing.x5,
+                  AppSpacing.x2_5,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: AppButton(
+                    key: ConcertCreationView.submitKey,
+                    label: '공연 만들기',
+                    loading: state.submitting,
+                    onPressed: state.locked ? null : _submit,
                   ),
                 ),
               ),
             ],
-          ),
-        ),
-        bottomNavigationBar: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.x5,
-              AppSpacing.x2_5,
-              AppSpacing.x5,
-              AppSpacing.x2_5,
-            ),
-            child: SizedBox(
-              width: double.infinity,
-              child: AppButton(
-                key: ConcertCreationView.submitKey,
-                label: '공연 만들기',
-                loading: state.submitting,
-                onPressed: state.locked ? null : _submit,
-              ),
-            ),
           ),
         ),
       ),

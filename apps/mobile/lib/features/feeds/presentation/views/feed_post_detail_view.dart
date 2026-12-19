@@ -88,9 +88,12 @@ class _FeedPostDetailViewState extends ConsumerState<FeedPostDetailView> {
           onPressed: widget.onBack,
         ),
       ),
-      body: concertId == null || feedId == null
-          ? const EmptyView(message: '글을 찾을 수 없어요.')
-          : _body((concertId, feedId)),
+      body: SafeArea(
+        top: false,
+        child: concertId == null || feedId == null
+            ? const EmptyView(message: '글을 찾을 수 없어요.')
+            : _body((concertId, feedId)),
+      ),
     );
   }
 
@@ -664,40 +667,35 @@ class _CommentInputBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return ColoredBox(
       color: context.colors.backgroundNormal,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.x5,
-            vertical: AppSpacing.x1_5,
-          ),
-          child: Row(
-            spacing: AppSpacing.x2,
-            children: [
-              Expanded(
-                child: AppTextField(
-                  key: FeedPostDetailView.commentInputKey,
-                  controller: controller,
-                  hintText: '댓글을 입력하세요',
-                  enabled: !sending,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: (_) => onSend(),
-                ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.x5,
+          vertical: AppSpacing.x1_5,
+        ),
+        child: Row(
+          spacing: AppSpacing.x2,
+          children: [
+            Expanded(
+              child: AppTextField(
+                key: FeedPostDetailView.commentInputKey,
+                controller: controller,
+                hintText: '댓글을 입력하세요',
+                enabled: !sending,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => onSend(),
               ),
-              ValueListenableBuilder(
-                valueListenable: controller,
-                builder: (context, value, _) => AppButton(
-                  key: FeedPostDetailView.commentSubmitKey,
-                  label: '등록',
-                  size: AppButtonSize.compactLarge,
-                  loading: sending,
-                  onPressed: value.text.trim().isEmpty || sending
-                      ? null
-                      : onSend,
-                ),
+            ),
+            ValueListenableBuilder(
+              valueListenable: controller,
+              builder: (context, value, _) => AppButton(
+                key: FeedPostDetailView.commentSubmitKey,
+                label: '등록',
+                size: AppButtonSize.compactLarge,
+                loading: sending,
+                onPressed: value.text.trim().isEmpty || sending ? null : onSend,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

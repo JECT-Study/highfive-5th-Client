@@ -18,7 +18,9 @@ Future<(ScheduleTime?,)?> showScheduleTimeSheet(
   ScheduleTime? selected,
 }) => showAppBottomSheet<(ScheduleTime?,)>(
   context,
-  builder: (_) => ScheduleTimeSheet(title: title, selected: selected),
+  builder: (_) => Flexible(
+    child: ScheduleTimeSheet(title: title, selected: selected),
+  ),
 );
 
 class ScheduleTimeSheet extends StatefulWidget {
@@ -87,26 +89,29 @@ class _ScheduleTimeSheetState extends State<ScheduleTimeSheet> {
       spacing: AppSpacing.x2,
       children: [
         AppModalHeader(title: widget.title),
-        SizedBox(
-          height: ScheduleTimeSheet._listHeight,
-          child: ListView(
-            controller: _scroll,
-            itemExtent: AppListRowTokens.height,
-            children: [
-              AppListRow(
-                key: ScheduleTimeSheet.clearKey,
-                title: '선택 안 함',
-                trailing: check(selected == null),
-                onTap: () => _pick(null),
-              ),
-              for (final time in ScheduleTimeSheet.times)
+        // 좁은 화면에서도 헤더를 남기고 목록만 가능한 높이까지 줄인다.
+        Flexible(
+          child: SizedBox(
+            height: ScheduleTimeSheet._listHeight,
+            child: ListView(
+              controller: _scroll,
+              itemExtent: AppListRowTokens.height,
+              children: [
                 AppListRow(
-                  key: ScheduleTimeSheet.timeKey(time),
-                  title: time.label,
-                  trailing: check(time == selected),
-                  onTap: () => _pick(time),
+                  key: ScheduleTimeSheet.clearKey,
+                  title: '선택 안 함',
+                  trailing: check(selected == null),
+                  onTap: () => _pick(null),
                 ),
-            ],
+                for (final time in ScheduleTimeSheet.times)
+                  AppListRow(
+                    key: ScheduleTimeSheet.timeKey(time),
+                    title: time.label,
+                    trailing: check(time == selected),
+                    onTap: () => _pick(time),
+                  ),
+              ],
+            ),
           ),
         ),
       ],

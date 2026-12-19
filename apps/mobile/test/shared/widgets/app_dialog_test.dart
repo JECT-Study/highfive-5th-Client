@@ -30,6 +30,51 @@ Future<void> _pumpLauncher(WidgetTester tester, ValueChanged<bool> onResult) =>
     );
 
 void main() {
+  testWidgets('가로 안전 영역과 키보드를 피해 긴 안내문만 스크롤하고 확인 버튼은 고정한다', (tester) async {
+    const size = Size(466, 480);
+    const keyboard = 210.0;
+    const left = 84.0;
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = size
+      ..viewPadding = const FakeViewPadding(left: left, top: 24, bottom: 34)
+      ..padding = const FakeViewPadding(left: left, top: 24)
+      ..viewInsets = const FakeViewPadding(bottom: keyboard);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.appDefault,
+        home: const Scaffold(body: SizedBox.shrink()),
+      ),
+    );
+    final result = showAppDialog(
+      tester.element(find.byType(Scaffold)),
+      title: '변경 사항 확인',
+      message: List.filled(12, '변경된 내용을 확인해 주세요.').join('\n'),
+      confirmLabel: '확인',
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final action = find.byType(AppButton);
+    final original = tester.getRect(action);
+    expect(original.center.dx, (size.width + left) / 2);
+    expect(original.bottom, lessThanOrEqualTo(size.height - keyboard));
+    final content = find.descendant(
+      of: find.byType(AppDialog),
+      matching: find.byType(Scrollable),
+    );
+    await tester.drag(content, const Offset(0, -150));
+    await tester.pumpAndSettle();
+    expect(
+      tester.state<ScrollableState>(content).position.pixels,
+      greaterThan(0),
+    );
+    expect(tester.getRect(action), original);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(await result, isTrue);
+  });
+
   testWidgets('다크 강조 팝업에서 나가기와 취소 버튼을 구분하고 모바일 폭을 활용한다', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(375, 812);

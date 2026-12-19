@@ -9,6 +9,7 @@ import 'package:highfive/features/feeds/presentation/widgets/feed_post_form.dart
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/features/performances/models/concert_detail.dart';
+import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 
 import '../../../../helpers/fake_feed_repository.dart';
@@ -64,6 +65,62 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets('좁은 화면에서 긴 글을 입력할 때 마지막 줄과 저장 버튼이 키보드 위에 보인다', (tester) async {
+    await _pump(tester, FakeFeedRepository([]), isHostLeader: true);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(404, 568)
+      ..padding = const FakeViewPadding(top: 32, right: 84, bottom: 34)
+      ..viewPadding = const FakeViewPadding(top: 32, right: 84, bottom: 34);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpAndSettle();
+    final area = find.byKey(FeedPostForm.bodyKey);
+    await tester.ensureVisible(area);
+    await tester.pumpAndSettle();
+    final edit = find.descendant(of: area, matching: find.byType(EditableText));
+    await tester.showKeyboard(edit);
+
+    tester.view
+      ..padding = const FakeViewPadding(top: 32, right: 84)
+      ..viewInsets = const FakeViewPadding(bottom: 320);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(edit, List.filled(22, '리허설').join('\n'));
+    await tester.pumpAndSettle();
+    final editable = tester.state<EditableTextState>(edit);
+    final render = editable.renderEditable;
+    final local = render.getLocalRectForCaret(
+      editable.textEditingValue.selection.extent,
+    );
+    final caret = local.shift(render.localToGlobal(Offset.zero));
+    final button = find.byKey(FeedPostWriteView.submitKey);
+    expect(button.hitTestable(), findsOneWidget);
+    expect(tester.getRect(button).bottom, lessThanOrEqualTo(568 - 320));
+    final viewport = tester.getRect(find.byType(ListView).first);
+    expect(caret.top, greaterThanOrEqualTo(viewport.top));
+    expect(caret.bottom, lessThanOrEqualTo(viewport.bottom));
+    expect(caret.right, lessThanOrEqualTo(404 - 84));
+  });
+
+  testWidgets('글 작성 중 왼쪽으로 옮겨진 안전 영역에 맞춰 입력 폭을 조절한다', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(466, 678)
+      ..viewPadding = const FakeViewPadding(right: 84, bottom: 34)
+      ..padding = const FakeViewPadding(right: 84, bottom: 34);
+    await _pump(tester, FakeFeedRepository([]));
+    final title = find.byKey(FeedPostForm.titleKey);
+    expect(tester.getRect(title).right, 466 - 84 - AppSpacing.x5);
+    tester.view
+      ..viewPadding = const FakeViewPadding(left: 84, bottom: 34)
+      ..padding = const FakeViewPadding(left: 84, bottom: 34);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(title).left, 84 + AppSpacing.x5);
+    expect(tester.getRect(title).right, 466 - AppSpacing.x5);
+  });
+
   testWidgets('팀원은 공지 스위치가 없다', (tester) async {
     await _pump(tester, FakeFeedRepository([]));
     expect(find.byKey(FeedPostForm.noticeKey), findsNothing);
@@ -100,6 +157,37 @@ void main() {
     // 공연 12의 내 밴드는 3(새벽세시) 하나다.
     expect(repository.lastDraft!.bandIds, {3});
     expect(events, ['close']);
+  });
+
+  testWidgets('낮은 화면에서 링크 첨부 버튼을 키보드 위로 스크롤해 누를 수 있다', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(466, 430)
+      ..viewPadding = const FakeViewPadding(right: 84, bottom: 34)
+      ..padding = const FakeViewPadding(right: 84, bottom: 34);
+    await _pump(tester, FakeFeedRepository([]));
+    final addLink = find.byKey(FeedPostForm.addLinkKey);
+    await tester.scrollUntilVisible(
+      addLink,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await _tap(tester, addLink);
+    final input = find.byKey(const ValueKey('feedPostForm_linkInput'));
+    final submit = find.byKey(const ValueKey('feedPostForm_linkSubmit'));
+    await tester.enterText(input, 'https://example.test/rehearsal');
+    tester.view
+      ..padding = const FakeViewPadding(right: 84)
+      ..viewInsets = const FakeViewPadding(bottom: 260);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(submit).right, lessThanOrEqualTo(466 - 84));
+    expect(tester.getRect(submit).bottom, lessThanOrEqualTo(430 - 260));
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(input, findsNothing);
   });
 
   testWidgets('링크를 붙이고 뺄 수 있다', (tester) async {

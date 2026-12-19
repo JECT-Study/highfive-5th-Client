@@ -67,6 +67,7 @@ Future<void> _pump(
   int? concertId = 12,
   VoidCallback? onBack,
   VoidCallback? onEdit,
+  Widget Function(ConcertDetail concert)? ticketTabBuilder,
   Widget Function(ConcertDetail concert)? feedTabBuilder,
   VoidCallback? onWriteFeedPost,
   Future<void> Function()? onViewLineup,
@@ -96,6 +97,7 @@ Future<void> _pump(
           concertId: concertId,
           onBack: onBack ?? () {},
           onEdit: onEdit,
+          ticketTabBuilder: ticketTabBuilder,
           feedTabBuilder: feedTabBuilder,
           onWriteFeedPost: onWriteFeedPost,
           onViewLineup: onViewLineup,
@@ -122,6 +124,65 @@ Finder _tab(ConcertPageTab tab) => find
     .at(tab.index);
 
 void main() {
+  testWidgets('공연 헤더와 모든 탭은 같은 안전 영역을 쓰고 접기 전환에도 선택을 유지한다', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(466, 678)
+      ..viewPadding = const FakeViewPadding(right: 84, bottom: 34)
+      ..padding = const FakeViewPadding(right: 84, bottom: 34);
+    addTearDown(tester.view.reset);
+    const ticket = ValueKey('testTicket');
+    const schedule = ValueKey('testSchedule');
+    const feed = ValueKey('testFeed');
+    await _pump(
+      tester,
+      ticketTabBuilder: (_) => const SizedBox(key: ticket, height: 80),
+      scheduleTabBuilder: (_) =>
+          const SliverToBoxAdapter(child: SizedBox(key: schedule, height: 80)),
+      feedTabBuilder: (_) =>
+          const SliverToBoxAdapter(child: SizedBox(key: feed, height: 80)),
+      onAddSchedule: () {},
+      onWriteFeedPost: () {},
+    );
+    void check(Finder target, double left, double right) {
+      final bounds = tester.getRect(target);
+      expect(bounds.left, left);
+      expect(bounds.right, right);
+    }
+
+    check(find.byType(AppTabList), 0, 382);
+    check(find.byType(ConcertPageHeader), 20, 362);
+    check(find.byType(ConcertInfoTab), 0, 382);
+    for (final (tab, key, action) in [
+      (ConcertPageTab.feed, feed, ConcertDetailView.writeFeedPostKey),
+      (ConcertPageTab.schedule, schedule, ConcertDetailView.addScheduleKey),
+      (ConcertPageTab.tickets, ticket, null),
+    ]) {
+      await tester.tap(_tab(tab));
+      await tester.pumpAndSettle();
+      check(find.byKey(key), 0, 382);
+      if (action != null) {
+        final button = tester.getRect(find.byKey(action));
+        expect(button.right, lessThanOrEqualTo(382));
+        expect(button.bottom, lessThanOrEqualTo(644));
+      }
+    }
+    tester.view
+      ..viewPadding = const FakeViewPadding(left: 84, bottom: 34)
+      ..padding = const FakeViewPadding(left: 84, bottom: 34);
+    await tester.pumpAndSettle();
+    check(find.byType(ConcertPageHeader), 104, 446);
+    check(find.byType(AppTabList), 84, 466);
+    check(find.byKey(ticket), 84, 466);
+    tester.view
+      ..physicalSize = const Size(669, 951)
+      ..viewPadding = const FakeViewPadding(bottom: 34)
+      ..padding = const FakeViewPadding(bottom: 34);
+    await tester.pumpAndSettle();
+    check(find.byType(AppTabList), 0, 669);
+    check(find.byKey(ticket), 0, 669);
+  });
+
   testWidgets('일정 탭은 일정 기능이 준 내용을 보이고, 그 탭에서만 일정 등록 버튼을 띄운다', (tester) async {
     const tabKey = ValueKey('scheduleTab');
     var added = 0;

@@ -7,6 +7,8 @@ import 'package:highfive/features/chat/data/services/chat_service.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/chat/presentation/views/concert_chat_room_view.dart';
+import 'package:highfive/shared/theme/app_component_tokens.dart';
+import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
@@ -409,6 +411,99 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.requestsTo(_leave), hasLength(1));
     expect(backedOut, 1);
+  });
+
+  testWidgets('비대칭 안전 영역과 키보드가 바뀌어도 공연 대화와 안내·입력창을 같은 폭으로 맞춘다', (tester) async {
+    const size = Size(466, 678);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    addTearDown(tester.view.reset);
+
+    final api = ChatApiStub()
+      ..reply(_detail, _concert(canWrite: true))
+      ..reply(_history, chatPageJson([9]));
+    await _mount(tester, api);
+    for (final padding in [
+      const FakeViewPadding(right: 84, bottom: 34),
+      const FakeViewPadding(left: 84, bottom: 34),
+    ]) {
+      tester.view.viewPadding = padding;
+      for (final keyboard in [0.0, 262.0]) {
+        tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+        tester.view.padding = FakeViewPadding(
+          left: padding.left,
+          right: padding.right,
+          bottom: keyboard > 0 ? 0 : padding.bottom,
+        );
+        await tester.pumpAndSettle();
+        final messages = tester.getRect(
+          find.byKey(const ValueKey('concert_chat_messages')),
+        );
+        final composer = tester.getRect(find.byType(MessageInputBar));
+        final notice = tester.getRect(find.byType(AppNotice));
+        expect(messages.left, padding.left);
+        expect(messages.right, size.width - padding.right);
+        expect(composer.left, messages.left + AppSpacing.x5);
+        expect(composer.right, messages.right - AppSpacing.x5);
+        expect(notice.left, composer.left);
+        expect(notice.right, composer.right);
+        expect(
+          composer.bottom,
+          size.height -
+              (keyboard > 0 ? keyboard : padding.bottom) -
+              AppInputTokens.concertComposerBottomPadding,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
+
+  testWidgets('짧은 화면에서 공연 채팅 입력 중에는 안내를 접고 최신 메시지를 보여 준다', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(404, 568)
+      ..padding = const FakeViewPadding(top: 32, right: 84, bottom: 34)
+      ..viewPadding = const FakeViewPadding(top: 32, right: 84, bottom: 34);
+    addTearDown(tester.view.reset);
+
+    final api = ChatApiStub()
+      ..reply(_detail, _concert(canWrite: true))
+      ..reply(_history, chatPageJson([9]));
+    await _mount(tester, api);
+    await tester.enterText(find.byType(TextField), '확인해 주세요');
+
+    tester.view
+      ..padding = const FakeViewPadding(top: 32, right: 84)
+      ..viewInsets = const FakeViewPadding(bottom: 320);
+    await tester.pumpAndSettle();
+
+    final list = find.byKey(const ValueKey('concert_chat_messages'));
+    expect(_sendButton.hitTestable(), findsOneWidget);
+    expect(
+      tester.getRect(find.byType(MessageInputBar)).bottom,
+      lessThanOrEqualTo(568 - 320),
+    );
+    final latest = find.byKey(const ValueKey('concert_message_9'));
+    final text = find.text(tester.widget<MessageBubble>(latest).message);
+    expect(
+      tester.getRect(text).top,
+      greaterThanOrEqualTo(tester.getRect(list).top),
+    );
+    expect(
+      tester.getRect(text).bottom,
+      lessThanOrEqualTo(tester.getRect(list).bottom),
+    );
+    expect(find.byType(AppNotice), findsNothing);
+
+    tester.view
+      ..viewInsets = FakeViewPadding.zero
+      ..padding = tester.view.viewPadding;
+    await tester.pumpAndSettle();
+    expect(find.byType(AppNotice), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      isNotEmpty,
+    );
   });
 
   testWidgets('작은 화면에서 큰 글자와 키보드로도 안내·전송 오류에 접근한다', (tester) async {

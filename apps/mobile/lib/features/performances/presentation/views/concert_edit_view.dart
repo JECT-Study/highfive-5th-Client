@@ -282,13 +282,13 @@ class _Frame extends StatelessWidget {
             onPressed: onClose,
           ),
         ),
-        body: Column(
-          children: [
-            Expanded(child: body),
-            if (bottom != null)
-              SafeArea(
-                top: false,
-                child: Padding(
+        body: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              Expanded(child: body),
+              if (bottom != null)
+                Padding(
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.x5,
                     AppSpacing.x3,
@@ -297,8 +297,8 @@ class _Frame extends StatelessWidget {
                   ),
                   child: bottom,
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -123,6 +123,39 @@ Future<void> _submitSearch(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('좁은 화면에서 검색과 직접 입력 시 키보드 위로 초 입력칸과 추가 버튼이 보인다', (tester) async {
+    await _openSearch(tester, _ControlledRepository());
+    tester.view
+      ..physicalSize = const Size(404, 568)
+      ..padding = const FakeViewPadding(right: 84)
+      ..viewPadding = const FakeViewPadding(right: 84, bottom: 34);
+    addTearDown(tester.view.reset);
+    final query = find.byKey(SongAddSheet.queryKey);
+    await tester.enterText(query, '합주곡');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(query).bottom, lessThanOrEqualTo(268));
+    final manual = find.byKey(SongAddSheet.originalKey);
+    await tester.ensureVisible(manual);
+    await tester.pumpAndSettle();
+    await tester.tap(manual);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    final seconds = find.byKey(const ValueKey('songManual_seconds'));
+    await tester.ensureVisible(seconds);
+    await tester.enterText(seconds, '30');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const ValueKey('songManual_submit'));
+    expect(tester.getRect(submit).bottom, lessThanOrEqualTo(268));
+    expect(
+      tester.getRect(seconds).bottom,
+      lessThanOrEqualTo(tester.getRect(submit).top),
+    );
+    expect(seconds.hitTestable(), findsOneWidget);
+    expect(submit.hitTestable(), findsOneWidget);
+  });
+
   testWidgets('읽기 전용 셋리스트에서도 해당 밴드 프로필을 연다', (tester) async {
     final repository = _ControlledRepository();
     var opened = false;

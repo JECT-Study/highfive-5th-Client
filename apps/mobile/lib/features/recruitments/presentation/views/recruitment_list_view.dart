@@ -63,11 +63,14 @@ class RecruitmentListView extends ConsumerWidget {
                 ],
               ),
       ),
-      body: RecruitResultsPane(
-        mode: RecruitPostListMode.browse,
-        onOpenPost: onOpenPost,
-        bandInquiryAction: bandInquiryAction,
-        onOpenBand: onOpenBand,
+      body: SafeArea(
+        top: false,
+        child: RecruitResultsPane(
+          mode: RecruitPostListMode.browse,
+          onOpenPost: onOpenPost,
+          bandInquiryAction: bandInquiryAction,
+          onOpenBand: onOpenBand,
+        ),
       ),
     );
   }

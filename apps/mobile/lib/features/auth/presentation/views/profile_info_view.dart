@@ -13,6 +13,7 @@ import '../../../../shared/widgets/app_progress_bar.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/error_view.dart';
+import '../../../../shared/widgets/keyboard_layout.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/nickname_check_result.dart';
 import '../../models/profile_failure.dart';
@@ -142,8 +143,9 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
       _positionCustomName.text = loaded.positionCustomName;
     });
 
+    final compact = hasCompactKeyboardLayout(context);
     final scaffold = Scaffold(
-      appBar: widget.editing
+      appBar: widget.editing && !compact
           ? AppTopBar(
               title: '프로필 수정',
               leading: AppIconButton(
@@ -160,7 +162,7 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!widget.editing) ...[
+              if (!widget.editing && !compact) ...[
                 const SizedBox(height: AppSpacing.x5),
                 const AppStepProgress(current: 1, total: 3),
                 Text(

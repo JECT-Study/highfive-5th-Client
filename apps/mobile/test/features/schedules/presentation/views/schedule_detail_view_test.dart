@@ -6,6 +6,7 @@ import 'package:highfive/features/schedules/models/schedule_draft.dart';
 import 'package:highfive/features/schedules/presentation/providers/schedule_providers.dart';
 import 'package:highfive/features/schedules/presentation/views/schedule_detail_view.dart';
 import 'package:highfive/features/schedules/presentation/widgets/schedule_delete_sheet.dart';
+import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 
 import '../../fake_schedule_repository.dart';
@@ -67,6 +68,23 @@ FakeScheduleRepository _repository({bool seedSamples = false}) =>
     );
 
 void main() {
+  testWidgets('일정 메모와 하단 수정 버튼은 오른쪽 안전 영역 안에서 정렬된다', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(466, 678)
+      ..viewPadding = const FakeViewPadding(right: 84, bottom: 34)
+      ..padding = const FakeViewPadding(right: 84, bottom: 34);
+    final repository = _repository();
+    final id = await _create(repository, memo: '준비물');
+    await _pump(tester, repository, scheduleId: id);
+    final memo = tester.getRect(find.byKey(ScheduleDetailView.memoKey));
+    final edit = tester.getRect(find.byKey(ScheduleDetailView.editKey));
+    expect(memo.right, 466 - 84 - AppSpacing.x5);
+    expect(edit.right, memo.right);
+    expect(edit.bottom, 678 - 34 - AppSpacing.x5);
+  });
+
   testWidgets('내 일정은 메모·장소와 삭제하기·수정하기를 보인다', (tester) async {
     final repository = _repository();
     final id = await _create(repository, memo: '앰프는 합주실 것', place: '홍대 합주실 A룸');

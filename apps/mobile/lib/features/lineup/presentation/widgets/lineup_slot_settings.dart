@@ -50,43 +50,45 @@ class _LineupSlotSettingsState extends State<LineupSlotSettings> {
     var draft = _selected;
     final selected = await showAppBottomSheet<LineupTeam>(
       context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.x3,
-          children: [
-            AppModalHeader(
-              title: '참여 밴드 불러오기',
-              subtitle: '${widget.targetIndex + 1}번째 순서에 공연할 밴드를 골라주세요.',
-            ),
-            Flexible(
-              child: SingleChildScrollView(
-                child: Column(
-                  spacing: AppSpacing.x2,
-                  children: [
-                    for (final team in widget.teams)
-                      Semantics(
-                        selected: draft == team,
-                        child: _BandRow(
-                          key: LineupSlotSettings.optionKey(team.band.bandId),
-                          team: team,
+      builder: (context) => Flexible(
+        child: StatefulBuilder(
+          builder: (context, update) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.x3,
+            children: [
+              AppModalHeader(
+                title: '참여 밴드 불러오기',
+                subtitle: '${widget.targetIndex + 1}번째 순서에 공연할 밴드를 골라주세요.',
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    spacing: AppSpacing.x2,
+                    children: [
+                      for (final team in widget.teams)
+                        Semantics(
                           selected: draft == team,
-                          onTap: () => update(() => draft = team),
+                          child: _BandRow(
+                            key: LineupSlotSettings.optionKey(team.band.bandId),
+                            team: team,
+                            selected: draft == team,
+                            onTap: () => update(() => draft = team),
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-            AppButton(
-              key: LineupSlotSettings.loadKey,
-              label: '불러오기',
-              onPressed: draft == null
-                  ? null
-                  : () => Navigator.of(context).pop(draft),
-            ),
-          ],
+              AppButton(
+                key: LineupSlotSettings.loadKey,
+                label: '불러오기',
+                onPressed: draft == null
+                    ? null
+                    : () => Navigator.of(context).pop(draft),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -107,82 +109,97 @@ class _LineupSlotSettingsState extends State<LineupSlotSettings> {
         ),
       ),
       bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.all(AppSpacing.x5),
-        child: AppButton(
-          key: LineupSlotSettings.saveKey,
-          label: '저장',
-          onPressed: selected == null
-              ? null
-              : () => Navigator.of(context).pop(selected.band.bandId),
+        top: false,
+        minimum: const EdgeInsets.only(bottom: AppSpacing.x5),
+        child: Padding(
+          padding: const EdgeInsets.only(
+            left: AppSpacing.x5,
+            top: AppSpacing.x5,
+            right: AppSpacing.x5,
+          ),
+          child: AppButton(
+            key: LineupSlotSettings.saveKey,
+            label: '저장',
+            onPressed: selected == null
+                ? null
+                : () => Navigator.of(context).pop(selected.band.bandId),
+          ),
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.x5),
-        children: [
-          _Panel(
-            child: Text(
-              '공연 순서  ${widget.targetIndex + 1}번째',
-              style: context.textStyles.caption1Medium,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.x5),
-          Row(
-            children: [
-              Expanded(
-                child: Text('공연할 밴드', style: context.textStyles.body1Bold),
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpacing.x5),
+          children: [
+            _Panel(
+              child: Text(
+                '공연 순서  ${widget.targetIndex + 1}번째',
+                style: context.textStyles.caption1Medium,
               ),
-              if (selected != null)
-                TextButton(
+            ),
+            const SizedBox(height: AppSpacing.x5),
+            Row(
+              children: [
+                Expanded(
+                  child: Text('공연할 밴드', style: context.textStyles.body1Bold),
+                ),
+                if (selected != null)
+                  TextButton(
+                    key: LineupSlotSettings.pickerKey,
+                    onPressed: _pick,
+                    child: const Text('변경'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.x2),
+            if (selected == null)
+              _Panel(
+                child: TextButton(
                   key: LineupSlotSettings.pickerKey,
                   onPressed: _pick,
-                  child: const Text('변경'),
+                  child: const Padding(
+                    padding: EdgeInsets.all(AppSpacing.x4),
+                    child: Text(
+                      '+ \n참여 밴드에서 불러오기',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.x2),
-          if (selected == null)
-            _Panel(
-              child: TextButton(
-                key: LineupSlotSettings.pickerKey,
-                onPressed: _pick,
-                child: const Padding(
-                  padding: EdgeInsets.all(AppSpacing.x4),
-                  child: Text('+ \n참여 밴드에서 불러오기', textAlign: TextAlign.center),
+              )
+            else
+              ShowLineupItem(
+                name: selected.band.name,
+                details: [
+                  genreNames(selected.band),
+                  '${selected.band.memberCount}명',
+                ],
+                image: selected.band.profileImageUrl == null
+                    ? null
+                    : NetworkImage(selected.band.profileImageUrl!),
+              ),
+            const SizedBox(height: AppSpacing.x5),
+            Text('셋리스트', style: context.textStyles.body1Bold),
+            const SizedBox(height: AppSpacing.x2),
+            if (selected == null)
+              const _Panel(
+                child: Padding(
+                  padding: EdgeInsets.all(AppSpacing.x5),
+                  child: Text('밴드를 먼저 불러와주세요.', textAlign: TextAlign.center),
                 ),
+              )
+            else
+              _SelectedSetlist(
+                concertId: widget.concertId,
+                team: selected,
+                onEdit: () {
+                  if (ModalRoute.of(context)?.isCurrent == true) {
+                    widget.onEditSetlist(selected.band.bandId);
+                  }
+                },
               ),
-            )
-          else
-            ShowLineupItem(
-              name: selected.band.name,
-              details: [
-                genreNames(selected.band),
-                '${selected.band.memberCount}명',
-              ],
-              image: selected.band.profileImageUrl == null
-                  ? null
-                  : NetworkImage(selected.band.profileImageUrl!),
-            ),
-          const SizedBox(height: AppSpacing.x5),
-          Text('셋리스트', style: context.textStyles.body1Bold),
-          const SizedBox(height: AppSpacing.x2),
-          if (selected == null)
-            const _Panel(
-              child: Padding(
-                padding: EdgeInsets.all(AppSpacing.x5),
-                child: Text('밴드를 먼저 불러와주세요.', textAlign: TextAlign.center),
-              ),
-            )
-          else
-            _SelectedSetlist(
-              concertId: widget.concertId,
-              team: selected,
-              onEdit: () {
-                if (ModalRoute.of(context)?.isCurrent == true) {
-                  widget.onEditSetlist(selected.band.bandId);
-                }
-              },
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

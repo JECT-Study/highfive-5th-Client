@@ -151,6 +151,7 @@ class _TicketRosterViewState extends ConsumerState<TicketRosterView> {
                   selected: data.query.bandId != null,
                   onTap: () => showAppBottomSheet<void>(
                     context,
+                    scrollable: true,
                     builder: (sheetContext) => Consumer(
                       builder: (context, sheetRef, child) => Column(
                         mainAxisSize: MainAxisSize.min,

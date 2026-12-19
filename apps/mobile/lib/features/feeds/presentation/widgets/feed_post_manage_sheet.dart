@@ -21,6 +21,7 @@ Future<FeedPostManageChoice?> showFeedPostManageSheet(
   required bool isNotice,
 }) => showAppBottomSheet<FeedPostManageChoice>(
   context,
+  scrollable: true,
   builder: (_) => FeedPostManageSheet(canNotice: canNotice, isNotice: isNotice),
 );
 
@@ -64,6 +65,7 @@ Future<void> manageFeedPost(
 Future<bool> confirmFeedCommentDelete(BuildContext context) async {
   final picked = await showAppBottomSheet<bool>(
     context,
+    scrollable: true,
     builder: (context) => _ChoiceSheet(
       rows: [
         _SheetRow(
@@ -91,6 +93,7 @@ Future<bool> confirmFeedCommentDelete(BuildContext context) async {
 Future<void> reportFeedContent(BuildContext context) async {
   final picked = await showAppBottomSheet<bool>(
     context,
+    scrollable: true,
     builder: (context) => _ChoiceSheet(
       rows: [
         _SheetRow(

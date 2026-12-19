@@ -38,9 +38,20 @@ Future<T?> showAppBottomSheet<T>(
       final sheet = AppBottomSheet(
         horizontalPadding: horizontalPadding,
         backgroundColor: backgroundColor,
-        child: builder(context),
+        child: Builder(builder: builder),
       );
-      return scrollable ? SingleChildScrollView(child: sheet) : sheet;
+      // 모달은 Scaffold 바깥에 열린다. 키보드만큼 스크롤 영역까지 줄이고
+      // 하위 입력 폼이 같은 높이를 다시 더하지 않도록 소비한다.
+      return Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: MediaQuery.removeViewInsets(
+          context: context,
+          removeBottom: true,
+          child: scrollable ? SingleChildScrollView(child: sheet) : sheet,
+        ),
+      );
     },
   );
 }
@@ -100,7 +111,12 @@ class AppBottomSheet extends StatelessWidget {
                 ),
               ),
             ),
-            child,
+            // 하단 여백은 시트에서 확보했으므로 내부 SafeArea가 다시 더하지 않는다.
+            MediaQuery.removePadding(
+              context: context,
+              removeBottom: true,
+              child: child,
+            ),
           ],
         ),
       ),

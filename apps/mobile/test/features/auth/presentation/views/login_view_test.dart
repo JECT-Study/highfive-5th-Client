@@ -15,11 +15,15 @@ import 'package:highfive/features/auth/data/services/apple_auth_service.dart';
 import 'package:highfive/features/auth/data/services/auth_service.dart';
 import 'package:highfive/features/auth/data/services/google_auth_service.dart';
 import 'package:highfive/features/auth/data/services/kakao_auth_service.dart';
+import 'package:highfive/features/auth/models/next_step.dart';
 import 'package:highfive/features/auth/models/social_provider.dart';
+import 'package:highfive/features/auth/models/term.dart';
 import 'package:highfive/features/auth/presentation/providers/auth_providers.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/auth/presentation/views/account_restricted_view.dart';
+import 'package:highfive/features/auth/presentation/view_models/terms_view_model.dart';
 import 'package:highfive/features/auth/presentation/views/login_view.dart';
+import 'package:highfive/features/auth/presentation/views/terms_agreement_sheet.dart';
 import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
@@ -79,11 +83,21 @@ Future<void> _pump(
   KakaoAuthService? kakao,
   ThemeData? theme,
   SessionExpiry? expiry,
+  List<Term>? terms,
 }) async {
-  FlutterSecureStorage.setMockInitialValues({});
+  FlutterSecureStorage.setMockInitialValues({
+    if (terms != null) ...{
+      SecureStore.accessTokenKey: 'test',
+      SecureStore.nextStepKey: NextStep.terms.name,
+    },
+  });
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        if (terms != null)
+          termsViewModelProvider.overrideWithBuild(
+            (_, _) async => TermsState(terms: terms),
+          ),
         authRepositoryProvider.overrideWithValue(
           AuthRepository(
             service,
@@ -123,6 +137,45 @@ const _response = LoginResponseDto(
 
 void main() {
   final ios = TargetPlatformVariant.only(TargetPlatform.iOS);
+
+  testWidgets('긴 약관 목록을 내려도 계속하기가 시스템 영역 위에서 눌린다', (tester) async {
+    const size = Size(466, 480);
+    const safe = FakeViewPadding(right: 84, bottom: 34);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = size
+      ..padding = safe
+      ..viewPadding = safe;
+    addTearDown(tester.view.reset);
+    await _pump(
+      tester,
+      _FakeAuthService(),
+      terms: [
+        for (var id = 1; id <= 7; id++)
+          Term(
+            id: id,
+            title: '약관 $id',
+            required: true,
+            contentUrl: 'https://example.test/terms/$id',
+          ),
+      ],
+    );
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(TermsAgreementSheet.allKey));
+    await tester.pumpAndSettle();
+    final submit = find.byKey(TermsAgreementSheet.submitKey);
+    expect(submit.hitTestable(), findsNothing);
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppButton>(submit).onPressed, isNotNull);
+    expect(submit.hitTestable(), findsOneWidget);
+    final rect = tester.getRect(submit);
+    expect(rect.right, lessThanOrEqualTo(size.width - safe.right));
+    expect(rect.bottom, lessThanOrEqualTo(size.height - safe.bottom));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(submit, findsOneWidget);
+  }, variant: ios);
 
   for (final theme in [AppTheme.light, AppTheme.concertDark]) {
     testWidgets('${theme.brightness.name} 테마에서 버튼은 제공자 색, 안내 글자는 앱 테마 색을 쓴다', (

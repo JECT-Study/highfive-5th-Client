@@ -17,6 +17,7 @@ Future<_Result> _open(
   WidgetTester tester, {
   String? initialDate,
   String? originalDate,
+  DateTime? lastDate,
   Size size = const Size(375, 812),
 }) async {
   tester.view
@@ -37,6 +38,7 @@ Future<_Result> _open(
                   context,
                   initialDate: initialDate,
                   originalDate: originalDate,
+                  lastDate: lastDate,
                   today: DateTime(2026, 11, 28),
                 );
                 result.done = true;
@@ -63,6 +65,48 @@ AppIconButton _arrow(WidgetTester tester, String name) =>
     tester.widget<AppIconButton>(find.byKey(ValueKey('concertDate_$name')));
 
 void main() {
+  testWidgets('마감일 범위를 벗어난 초기값과 탭은 무시하고 마지막 날까지 선택한다', (tester) async {
+    final result = await _open(
+      tester,
+      initialDate: '2026-11-30',
+      lastDate: DateTime(2026, 11, 29),
+    );
+    expect(_day(tester, '2026-11-30').selected, isFalse);
+    expect(_day(tester, '2026-11-30').onTap, isNull);
+    expect(_arrow(tester, 'next').onPressed, isNull);
+    expect(_confirm(tester).onPressed, isNull);
+    await tester.tap(find.byKey(const ValueKey('concertDate_2026-11-29')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('concertDate_2026-11-30')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('concertDate_confirm')));
+    await tester.pumpAndSettle();
+    expect(result.value, '2026-11-29');
+  });
+
+  testWidgets('열린 달력에서 가로 안전 영역이 바뀌어도 선택한 날짜와 누르는 폭을 유지한다', (tester) async {
+    const date = '2026-11-30';
+    final result = await _open(
+      tester,
+      initialDate: date,
+      size: const Size(466, 678),
+    );
+    const safe = FakeViewPadding(right: 84, bottom: 34);
+    tester.view
+      ..physicalSize = const Size(404, 678)
+      ..padding = safe
+      ..viewPadding = safe;
+    await tester.pumpAndSettle();
+    expect(_day(tester, date).selected, isTrue);
+    final day = find.byKey(const ValueKey('concertDate_$date'));
+    expect(tester.getSize(day).width, CalendarDayCell.size);
+    final submit = find.byKey(const ValueKey('concertDate_confirm'));
+    expect(tester.getRect(submit).right, lessThanOrEqualTo(404 - safe.right));
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(result.value, date);
+  });
+
   testWidgets('오늘 이전 날짜는 고를 수 없고 원래 날짜는 지났어도 고를 수 있다', (tester) async {
     await _open(tester, initialDate: '2026-11-20', originalDate: '2026-11-20');
 

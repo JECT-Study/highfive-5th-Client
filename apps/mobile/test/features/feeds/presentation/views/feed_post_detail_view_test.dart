@@ -8,6 +8,7 @@ import 'package:highfive/features/feeds/presentation/views/feed_post_detail_view
 import 'package:highfive/features/feeds/presentation/widgets/feed_post_manage_sheet.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
+import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 
@@ -78,6 +79,33 @@ FakeFeedRepository _repository({bool mine = false}) => FakeFeedRepository([
 ])..comments[2] = [feedCommentSample(1), feedCommentSample(2, mine: true)];
 
 void main() {
+  testWidgets('본문과 댓글은 같은 너비를 쓰고 키보드 위에 하단 여백을 중복 적용하지 않는다', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(466, 678)
+      ..viewPadding = const FakeViewPadding(right: 84, bottom: 34)
+      ..padding = const FakeViewPadding(right: 84, bottom: 34);
+    await _pump(tester, _repository());
+    final post = find.byType(ListView);
+    final send = find.byKey(FeedPostDetailView.commentSubmitKey);
+    final input = find.byKey(FeedPostDetailView.commentInputKey);
+    expect(tester.getRect(post).right, 466 - 84);
+    expect(tester.getRect(send).right, 466 - 84 - AppSpacing.x5);
+    expect(tester.getRect(input).left, AppSpacing.x5);
+    expect(tester.getRect(send).bottom, 678 - 34 - AppSpacing.x1_5);
+
+    await tester.enterText(input, '댓글을 남깁니다');
+    tester.view
+      ..padding = const FakeViewPadding(right: 84)
+      ..viewInsets = const FakeViewPadding(bottom: 260);
+    await tester.pumpAndSettle();
+    expect(input.hitTestable(), findsOneWidget);
+    expect(send.hitTestable(), findsOneWidget);
+    expect(tester.getRect(send).bottom, 678 - 260 - AppSpacing.x1_5);
+    expect(tester.getRect(send).right, 466 - 84 - AppSpacing.x5);
+  });
+
   testWidgets('글·공지 태그·공감과 댓글 수·댓글을 보인다', (tester) async {
     await _pump(tester, _repository());
 

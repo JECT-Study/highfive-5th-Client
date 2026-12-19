@@ -9,6 +9,7 @@ import '../../../../shared/widgets/app_chip_group.dart';
 import '../../../../shared/widgets/app_form_section.dart';
 import '../../../../shared/widgets/app_progress_bar.dart';
 import '../../../../shared/widgets/app_text_field.dart';
+import '../../../../shared/widgets/keyboard_layout.dart';
 import '../../models/band_draft.dart';
 import '../../models/band_options.dart';
 import '../../models/band_rules.dart';
@@ -71,17 +72,19 @@ class _BandBasicsViewState extends ConsumerState<BandBasicsView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: AppSpacing.x5 + AppSpacing.x0_5),
-              const ExcludeSemantics(
-                child: AppStepProgress(current: 2, total: 3, compact: true),
-              ),
-              const SizedBox(height: AppSpacing.x3_5),
-              Text(
-                '3 / 3 단계',
-                style: textStyles.caption1Regular.copyWith(
-                  color: colors.labelAlternative,
+              if (!hasCompactKeyboardLayout(context)) ...[
+                const SizedBox(height: AppSpacing.x5 + AppSpacing.x0_5),
+                const ExcludeSemantics(
+                  child: AppStepProgress(current: 2, total: 3, compact: true),
                 ),
-              ),
+                const SizedBox(height: AppSpacing.x3_5),
+                Text(
+                  '3 / 3 단계',
+                  style: textStyles.caption1Regular.copyWith(
+                    color: colors.labelAlternative,
+                  ),
+                ),
+              ],
               Expanded(
                 // 행간을 지정하지 않은 Figma 폼 제목은 Pretendard 자체 행간을 쓴다.
                 child: DefaultTextStyle.merge(

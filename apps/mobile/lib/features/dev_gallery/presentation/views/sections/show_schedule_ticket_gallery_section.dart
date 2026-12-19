@@ -54,6 +54,7 @@ class _ShowScheduleTicketGallerySectionState
                     onTap: () {},
                   ),
                 ),
+                ('Disabled', const CalendarDayCell(date: '1')),
                 ('Null (.empty)', const CalendarDayCell.empty()),
               ])
                 Column(
