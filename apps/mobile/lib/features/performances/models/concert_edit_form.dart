@@ -116,14 +116,15 @@ class ConcertEditForm {
   String address;
   ConcertVenue? _selection;
 
-  void selectVenue(ConcertVenue venue) {
+  /// 검색에서 확정한 장소 정보는 함께 바꾼다. 미정으로 전환하면 선택을 비운다.
+  void selectVenue(ConcertVenue? venue) {
     _selection = venue;
-    placeUndecided = false;
-    place = venue.name;
-    address = venue.address;
+    placeUndecided = venue == null;
+    place = venue?.name ?? '';
+    address = venue?.address ?? '';
   }
 
-  // 수동 입력으로 장소가 달라지면 이전 위치를 재사용하지 않는다.
+  // 저장돼 있던 장소명과 주소가 모두 같을 때만 기존 위치를 재사용한다.
   bool get _matchesSource =>
       place.trim() == (source.place?.trim() ?? '') &&
       address.trim() == (source.address?.trim() ?? '');

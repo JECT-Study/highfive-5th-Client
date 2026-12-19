@@ -162,7 +162,7 @@ class _ConcertVenueConfirmationViewState
                         key: ConcertVenueConfirmationView.detailKey,
                         controller: _detail,
                         radius: AppRadius.full,
-                        hintText: '예: 소음공장 합동공연',
+                        hintText: '예: 3층 302호',
                         textInputAction: TextInputAction.done,
                         invalid: invalidAddress,
                       ),

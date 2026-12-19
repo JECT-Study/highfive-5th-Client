@@ -560,22 +560,28 @@ class _EditFormState extends ConsumerState<_EditForm> {
     _edit(ConcertEditField.rentalFee, () => _form.rentalFee = digits);
   }
 
-  /// 미정으로 바꾸면 입력칸을 끄되 적어 둔 값은 남겨, 해제하면 그대로 돌아온다.
+  /// 시간과 대관비는 미정으로 바꿔도 적어 둔 값을 남겨, 해제하면 그대로 돌아온다.
   void _undecided(ConcertEditField field, bool value) {
     FocusManager.instance.primaryFocus?.unfocus();
     _edit(field, () {
       switch (field) {
         case ConcertEditField.time:
           _form.timeUndecided = value;
-        case ConcertEditField.place:
-          _form.placeUndecided = value;
-          _issues.remove(ConcertEditField.address);
-          _serverReasons.remove(ConcertEditField.address);
         case ConcertEditField.rentalFee:
           _form.rentalFeeUndecided = value;
         case _:
           break;
       }
+    });
+  }
+
+  void _setVenue(ConcertVenue? venue) {
+    _edit(ConcertEditField.place, () {
+      _form.selectVenue(venue);
+      _place.text = _form.place;
+      _address.text = _form.address;
+      _issues.remove(ConcertEditField.address);
+      _serverReasons.remove(ConcertEditField.address);
     });
   }
 
@@ -591,13 +597,7 @@ class _EditFormState extends ConsumerState<_EditForm> {
           ModalRoute.isCurrentOf(context) != true) {
         return;
       }
-      _edit(ConcertEditField.place, () {
-        _form.selectVenue(venue);
-        _place.text = _form.place;
-        _address.text = _form.address;
-        _issues.remove(ConcertEditField.address);
-        _serverReasons.remove(ConcertEditField.address);
-      });
+      _setVenue(venue);
     } finally {
       _searchingVenue = false;
     }
@@ -694,6 +694,7 @@ class _EditFormState extends ConsumerState<_EditForm> {
     final textStyles = context.textStyles;
     final detail = widget.detail;
     final canChangeTeams = !locked && detail.myPermissions.isHostLeader;
+    final canPickVenue = !locked && widget.onSearchVenue != null;
 
     final sections = <Widget>[
       const AppNotice(
@@ -826,9 +827,16 @@ class _EditFormState extends ConsumerState<_EditForm> {
       _UndecidedSection(
         title: '공연 장소',
         undecided: _form.placeUndecided,
-        onUndecided: locked
-            ? null
-            : (value) => _undecided(ConcertEditField.place, value),
+        onUndecided: canPickVenue
+            ? (undecided) async {
+                if (undecided) {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  _setVenue(null);
+                } else {
+                  await _pickVenue();
+                }
+              }
+            : null,
         children: [
           if (widget.onSearchVenue != null)
             AppButton(
@@ -836,26 +844,26 @@ class _EditFormState extends ConsumerState<_EditForm> {
               label: '지도에서 공연장 찾기',
               size: AppButtonSize.medium,
               variant: AppButtonVariant.weak,
-              onPressed: locked ? null : _pickVenue,
+              onPressed: canPickVenue ? _pickVenue : null,
             ),
           AppTextField(
             key: const ValueKey('concertEdit_place'),
             controller: _place,
-            enabled: !locked && !_form.placeUndecided,
+            enabled: canPickVenue,
+            readOnly: true,
+            onTap: canPickVenue ? _pickVenue : null,
             invalid: _issues.containsKey(ConcertEditField.place),
-            hintText: '공연 장소를 입력해 주세요',
-            onChanged: (value) =>
-                _edit(ConcertEditField.place, () => _form.place = value),
+            hintText: '공연 장소를 검색해 주세요',
           ),
           ?_error(ConcertEditField.place),
           AppTextField(
             key: const ValueKey('concertEdit_address'),
             controller: _address,
-            enabled: !locked && !_form.placeUndecided,
+            enabled: canPickVenue,
+            readOnly: true,
+            onTap: canPickVenue ? _pickVenue : null,
             invalid: _issues.containsKey(ConcertEditField.address),
-            hintText: '주소를 입력해 주세요',
-            onChanged: (value) =>
-                _edit(ConcertEditField.address, () => _form.address = value),
+            hintText: '장소를 선택하면 주소가 표시돼요',
           ),
           ?_error(ConcertEditField.address),
         ],
@@ -1174,10 +1182,11 @@ String _issueText(ConcertEditField field, ConcertEditIssue issue) => switch ((
   (ConcertEditField.time, ConcertEditIssue.empty) => '시작 시간과 종료 시간을 선택해 주세요.',
   (_, ConcertEditIssue.timePair) => '시작 시간과 종료 시간을 함께 선택해 주세요.',
   (_, ConcertEditIssue.timeFormat) => '시간을 다시 선택해 주세요.',
-  (ConcertEditField.place, ConcertEditIssue.empty) => '공연 장소를 입력해 주세요.',
-  (ConcertEditField.place, ConcertEditIssue.tooLong) => '장소는 100자까지 입력할 수 있어요.',
+  (ConcertEditField.place, ConcertEditIssue.empty) => '공연 장소를 검색해 선택해 주세요.',
+  (ConcertEditField.place, ConcertEditIssue.tooLong) =>
+    '장소명은 100자까지 등록할 수 있어요.',
   (ConcertEditField.address, ConcertEditIssue.tooLong) =>
-    '주소는 200자까지 입력할 수 있어요.',
+    '주소는 200자까지 등록할 수 있어요.',
   (ConcertEditField.rentalFee, ConcertEditIssue.empty) => '전체 대관비를 입력해 주세요.',
   (_, ConcertEditIssue.rentalFeeFormat) => '대관비는 2,147,483,647원까지 숫자로 입력해 주세요.',
   (_, ConcertEditIssue.belowJoinedTeams) => '이미 합류한 팀 수보다 적게 줄일 수 없어요.',
