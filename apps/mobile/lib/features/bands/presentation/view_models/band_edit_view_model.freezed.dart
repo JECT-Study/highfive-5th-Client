@@ -330,12 +330,12 @@ as PickedPhoto,
 mixin _$BandEditState implements DiagnosticableTreeMixin {
 
  BandEditStatus get status;/// 서버에서 읽은 값. 바뀐 것이 있는지 이것과 비교한다.
- BandProfileForm? get original;/// 고치는 중인 값. SNS 주소는 빈 줄도 담는다 (저장할 때 뺀다).
+ BandProfileForm? get original;/// 고치는 중인 값. SNS·영상 주소는 빈 줄도 담는다 (저장할 때 뺀다).
 /// 사진은 [photos], 새 대표 사진은 [profilePhoto]가 들고 저장할 때 주소로 바꿔 넣는다.
  BandProfileForm? get form;/// 입력이 멈춘 뒤 표시할 이름 형식 오류.
  BandNameProblem? get nameProblem;/// 고른 시·도의 시·군·구 선택지.
  AsyncValue<List<BandOption>> get districtOptions;/// 새로 고른 대표 사진. null이면 [BandProfileForm.profileImageUrl] 그대로다.
- PickedPhoto? get profilePhoto;/// `사진 및 영상` 칸 (표시 순서).
+ PickedPhoto? get profilePhoto;/// 사진 칸 (표시 순서).
  List<BandEditPhoto> get photos;/// 앨범·카메라가 열려 있다. 그사이 다시 열지 않는다.
  bool get pickingPhoto;/// 방금 사진을 고르지 못한 이유. 화면은 이 값이 생길 때 안내를 띄운다.
  PhotoPickProblem? get photoProblem;/// 저장 중. 버튼은 로딩으로 보이고 다시 눌리지 않는다.
@@ -586,7 +586,7 @@ class _BandEditState extends BandEditState with DiagnosticableTreeMixin {
 @override@JsonKey() final  BandEditStatus status;
 /// 서버에서 읽은 값. 바뀐 것이 있는지 이것과 비교한다.
 @override final  BandProfileForm? original;
-/// 고치는 중인 값. SNS 주소는 빈 줄도 담는다 (저장할 때 뺀다).
+/// 고치는 중인 값. SNS·영상 주소는 빈 줄도 담는다 (저장할 때 뺀다).
 /// 사진은 [photos], 새 대표 사진은 [profilePhoto]가 들고 저장할 때 주소로 바꿔 넣는다.
 @override final  BandProfileForm? form;
 /// 입력이 멈춘 뒤 표시할 이름 형식 오류.
@@ -595,9 +595,9 @@ class _BandEditState extends BandEditState with DiagnosticableTreeMixin {
 @override@JsonKey() final  AsyncValue<List<BandOption>> districtOptions;
 /// 새로 고른 대표 사진. null이면 [BandProfileForm.profileImageUrl] 그대로다.
 @override final  PickedPhoto? profilePhoto;
-/// `사진 및 영상` 칸 (표시 순서).
+/// 사진 칸 (표시 순서).
  final  List<BandEditPhoto> _photos;
-/// `사진 및 영상` 칸 (표시 순서).
+/// 사진 칸 (표시 순서).
 @override@JsonKey() List<BandEditPhoto> get photos {
   if (_photos is EqualUnmodifiableListView) return _photos;
   // ignore: implicit_dynamic_type
