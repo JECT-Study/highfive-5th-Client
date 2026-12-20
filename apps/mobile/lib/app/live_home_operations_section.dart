@@ -10,15 +10,59 @@ import '../features/performances/models/concert_edit_form.dart';
 import '../features/performances/models/my_concert.dart';
 import '../features/ticketing/models/ticket_sales_status.dart';
 import '../features/performances/presentation/providers/my_concerts_providers.dart';
+import '../shared/theme/app_radius.dart';
 import '../shared/theme/app_spacing.dart';
 import '../shared/utils/date_format.dart';
 import '../shared/widgets/app_button.dart';
 import '../shared/widgets/app_notice.dart';
 import '../shared/widgets/home/home_show_card.dart';
-import '../shared/widgets/loading_view.dart';
+import '../shared/widgets/app_skeleton.dart';
 import 'live_home_carousel.dart';
 import 'live_home_providers.dart';
 import 'live_home_ticket_qr.dart';
+
+const _sectionGap = AppSpacing.x3_5;
+
+Widget _inset(Widget child) => Padding(
+  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
+  child: child,
+);
+
+String _headingText(int? days) => switch (days) {
+  0 => '다음 공연까지 D-day',
+  final int n when n > 0 => '다음 공연까지 D-$n',
+  _ => '진행 중인 공연',
+};
+
+/// 제목 자리. D-day 제목(D-n과 폭이 비슷하다)을 실제 글꼴·배율로 재어 최소 높이로 잡는다.
+/// 불러오는 중과 불러온 뒤가 같은 높이를 쓰고, 제목이 더 길면 그만큼 늘어난다. 글자 위젯은 하나뿐이다.
+class _HeadingSlot extends StatelessWidget {
+  const _HeadingSlot({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = HomeView.headlineStyle(context);
+    final direction = Directionality.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (_, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: _headingText(0), style: style),
+          textDirection: direction,
+          textScaler: scaler,
+        )..layout(maxWidth: constraints.maxWidth);
+        final height = painter.height;
+        painter.dispose();
+        return ConstrainedBox(
+          constraints: BoxConstraints(minHeight: height),
+          child: child,
+        );
+      },
+    );
+  }
+}
 
 /// 이전 화면에서 돌아와도 고른 페이지를 다시 읽을 수 있도록 페이지당 한 번 조회한다.
 final _ongoingPageProvider = FutureProvider.autoDispose
@@ -224,7 +268,7 @@ class _LiveHomeOperationsSectionState
     final provider = _ongoingPageProvider(_page);
     final page = ref.watch(provider);
     return page.when(
-      loading: () => const LoadingView.card(height: HomeShowAddCard.minHeight),
+      loading: () => const _ConcertSkeleton(),
       error: (_, _) => _inset(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -248,11 +292,7 @@ class _LiveHomeOperationsSectionState
         final canAdd = !page.hasNext && widget.onCreate != null;
         final adding = canAdd && _adding;
         final days = daysUntilLocalDate(selected?.performDate, today);
-        final title = switch (days) {
-          0 => '다음 공연까지 D-day',
-          final int n when n > 0 => '다음 공연까지 D-$n',
-          _ => '진행 중인 공연',
-        };
+        final title = _headingText(days);
         bool isCurrent() {
           if (!mounted ||
               !_visible ||
@@ -268,10 +308,14 @@ class _LiveHomeOperationsSectionState
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.x3_5,
+          spacing: _sectionGap,
           children: [
             if (selected != null) ...[
-              _inset(Text(title, style: HomeView.headlineStyle(context))),
+              _inset(
+                _HeadingSlot(
+                  child: Text(title, style: HomeView.headlineStyle(context)),
+                ),
+              ),
               LiveHomeCarousel(
                 concerts: concerts,
                 today: today,
@@ -310,11 +354,6 @@ class _LiveHomeOperationsSectionState
     );
   }
 
-  Widget _inset(Widget child) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
-    child: child,
-  );
-
   Widget _pageControls(int page, {required bool hasNext}) => Row(
     spacing: AppSpacing.x2,
     children: [
@@ -340,6 +379,36 @@ class _LiveHomeOperationsSectionState
   );
 
   bool _hasPageControls(MyConcertPage page) => _page > 1 || page.hasNext;
+}
+
+/// 첫 로딩 자리표시. 제목 줄과 카드의 위치·높이를 실제 목록(제목 + 캐러셀)과 같게 잡는다.
+class _ConcertSkeleton extends StatelessWidget {
+  const _ConcertSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return AppSkeleton(
+      child: _inset(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: _sectionGap,
+          children: [
+            _HeadingSlot(
+              child: AppSkeletonLine(
+                style: HomeView.headlineStyle(context),
+                widthFactor: .5,
+              ),
+            ),
+            AppSkeletonBox(
+              key: const ValueKey('home_concertSkeleton'),
+              height: LiveHomeCarousel.cardHeight(context),
+              radius: AppRadius.md,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _SelectedConcert extends ConsumerWidget {

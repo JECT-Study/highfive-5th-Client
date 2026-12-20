@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
@@ -20,6 +22,27 @@ typedef HomeShowBand = ({String name, ImageProvider? image});
 /// Figma `CardLarge`의 `Property 1`: default → summary, ticket → ticket, d-day → dDay.
 /// add는 생김새가 전혀 달라 [HomeShowAddCard]로 나눴다.
 enum HomeShowCardType { summary, ticket, dDay }
+
+/// 홈 가로 목록이 현재·옆·추가 카드에 같은 높이를 주는 범위.
+/// 목록 밖(단독 갤러리 등)의 카드는 각자의 기본 크기를 쓴다.
+/// 높이는 LiveHomeCarousel.cardHeight가 이 파일의 당일 카드 글자 줄과 한 줄로 줄인 밴드 목록으로
+/// 계산한다. 아래 변형의 줄을 바꾸면 그 공식도 함께 고친다.
+class HomeShowCardExtent extends InheritedWidget {
+  const HomeShowCardExtent({
+    super.key,
+    required this.height,
+    required super.child,
+  });
+
+  final double height;
+
+  static double? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HomeShowCardExtent>()?.height;
+
+  @override
+  bool updateShouldNotify(HomeShowCardExtent oldWidget) =>
+      height != oldWidget.height;
+}
 
 /// Figma `CardLarge` (홈). 홈에서 내가 연 공연 하나의 진행 상황을 보여 주는 큰 카드.
 ///
@@ -91,6 +114,7 @@ class HomeShowCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textStyles = context.textStyles;
+    final extent = HomeShowCardExtent.maybeOf(context);
     final day = type == HomeShowCardType.dDay;
     final hasPoster = !day;
     final Widget? body = switch (type) {
@@ -101,7 +125,12 @@ class HomeShowCard extends StatelessWidget {
           when bandsTitle != null ||
               bands.isNotEmpty ||
               openSlotLabel != null =>
-        _Bands(title: bandsTitle, bands: bands, openSlotLabel: openSlotLabel),
+        _Bands(
+          title: bandsTitle,
+          bands: bands,
+          openSlotLabel: openSlotLabel,
+          singleRow: extent != null,
+        ),
       HomeShowCardType.dDay when stats.isNotEmpty => _StatPanel(stats: stats),
       _ => null,
     };
@@ -120,8 +149,10 @@ class HomeShowCard extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             child: Container(
-              // 집계를 기다리는 동안에도 옆으로 넘기던 기본 카드의 높이를 유지한다.
-              constraints: body == null && primaryLabel == null
+              height: extent,
+              // 목록 밖에서는 집계를 기다리는 동안에도 기본 카드의 높이를 유지한다.
+              constraints:
+                  extent == null && body == null && primaryLabel == null
                   ? const BoxConstraints(minHeight: summaryHeight)
                   : null,
               padding: const EdgeInsets.symmetric(
@@ -196,7 +227,13 @@ class HomeShowCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  ?body,
+                  if (extent == null)
+                    ?body
+                  else
+                    // 같은 높이에서 남는 자리는 본문 아래에 두고 동작은 카드 아래쪽에 붙인다.
+                    Expanded(
+                      child: Align(alignment: Alignment.topCenter, child: body),
+                    ),
                   if (nextSchedule case final schedule?)
                     Wrap(
                       key: const ValueKey('home_next_schedule'),
@@ -323,6 +360,7 @@ class HomeShowAddCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final extent = HomeShowCardExtent.maybeOf(context);
     return Semantics(
       button: true,
       enabled: onTap != null,
@@ -335,7 +373,9 @@ class HomeShowAddCard extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: minHeight),
+            constraints: extent == null
+                ? const BoxConstraints(minHeight: minHeight)
+                : BoxConstraints.tightFor(height: extent),
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.x3_5,
@@ -522,16 +562,19 @@ class _Stat extends StatelessWidget {
 }
 
 /// ticket의 함께 공연하는 밴드 (Figma `ProfileWrap`). 칸이 많으면 다음 줄로 넘긴다.
+/// 홈 가로 목록 안([singleRow])에서는 한 줄만 보여 카드 안에서 스크롤하지 않는다.
 class _Bands extends StatelessWidget {
   const _Bands({
     required this.title,
     required this.bands,
     required this.openSlotLabel,
+    required this.singleRow,
   });
 
   final String? title;
   final List<HomeShowBand> bands;
   final String? openSlotLabel;
+  final bool singleRow;
 
   @override
   Widget build(BuildContext context) {
@@ -546,16 +589,41 @@ class _Bands extends StatelessWidget {
               color: context.colors.labelNormal,
             ),
           ),
-        Wrap(
-          spacing: AppSpacing.x2_5,
-          runSpacing: AppSpacing.x2_5,
-          children: [
-            for (final band in bands)
-              _BandSlot(label: band.name, image: band.image),
-            if (openSlotLabel case final label?)
-              _BandSlot(label: label, open: true),
-          ],
-        ),
+        if (singleRow)
+          LayoutBuilder(builder: (_, constraints) => _row(constraints.maxWidth))
+        else
+          Wrap(
+            spacing: AppSpacing.x2_5,
+            runSpacing: AppSpacing.x2_5,
+            children: [
+              for (final band in bands)
+                _BandSlot(label: band.name, image: band.image),
+              if (openSlotLabel case final label?)
+                _BandSlot(label: label, open: true),
+            ],
+          ),
+      ],
+    );
+  }
+
+  // 칸 폭과 칸 간격으로 이 폭의 한 줄에 들어가는 칸 수를 센다. 모집 칸은 맨 끝에 남기고,
+  // 팀이 넘치면 마지막 팀 칸 자리에 남은 팀 수를 둔다. 전체 명단은 카드를 눌러 공연에서 본다.
+  Widget _row(double width) {
+    final capacity =
+        (width + AppSpacing.x2_5) ~/ (_BandSlot._width + AppSpacing.x2_5);
+    final teamSlots = capacity - (openSlotLabel == null ? 0 : 1);
+    final shown = bands.length > teamSlots
+        ? math.max(0, teamSlots - 1)
+        : bands.length;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: AppSpacing.x2_5,
+      children: [
+        for (final band in bands.take(shown))
+          _BandSlot(label: band.name, image: band.image),
+        if (shown < bands.length) _BandSlot.more(bands.length - shown),
+        if (openSlotLabel case final label?)
+          _BandSlot(label: label, open: true),
       ],
     );
   }
@@ -563,11 +631,19 @@ class _Bands extends StatelessWidget {
 
 /// 밴드 한 칸 (Figma `Profile`). [open]이면 참여 팀 이미지 대신 추가 아이콘을 표시한다.
 class _BandSlot extends StatelessWidget {
-  const _BandSlot({required this.label, this.image, this.open = false});
+  const _BandSlot({required this.label, this.image, this.open = false})
+    : hidden = null;
+
+  /// 한 줄에 다 보이지 않는 팀 수. 사진 자리에 +N을 보이고 화면 낭독기는 '외 N팀'으로 읽는다.
+  const _BandSlot.more(int this.hidden)
+    : label = '외 $hidden팀',
+      image = null,
+      open = false;
 
   final String label;
   final ImageProvider? image;
   final bool open;
+  final int? hidden;
 
   static const _width = 42.0; // Figma: 한 칸 폭
   static const _avatarSize = 40.0; // Figma: 프로필 크기
@@ -579,7 +655,8 @@ class _BandSlot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return SizedBox(
+    final hidden = this.hidden;
+    final slot = SizedBox(
       width: _width,
       child: Column(
         spacing: AppSpacing.x1_5,
@@ -607,20 +684,41 @@ class _BandSlot extends StatelessWidget {
                         color: colors.iconNormal,
                       ),
                     )
-                  : null,
+                  : switch (hidden) {
+                      // 글자를 키워도 칸 밖으로 잘리지 않게 칸 안에 맞춰 줄인다.
+                      final count? => Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '+$count',
+                            style: context.textStyles.tag2.copyWith(
+                              color: colors.labelNeutral,
+                            ),
+                          ),
+                        ),
+                      ),
+                      null => null,
+                    },
             ),
           ),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.textStyles.tag2.copyWith(
-              color: open ? colors.labelNormal : colors.labelNeutral,
+          if (hidden == null)
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textStyles.tag2.copyWith(
+                color: open ? colors.labelNormal : colors.labelNeutral,
+              ),
             ),
-          ),
         ],
       ),
     );
+    return hidden == null
+        ? slot
+        : Semantics(
+            label: label,
+            child: ExcludeSemantics(child: slot),
+          );
   }
 }
