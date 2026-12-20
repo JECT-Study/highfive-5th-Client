@@ -9,6 +9,7 @@ import '../app_button.dart';
 import '../app_icon.dart';
 import '../app_tag.dart';
 import '../show/show_meta_text.dart';
+import '../thumbnail_image.dart';
 
 /// 숫자 칸 하나 (예: 신청 30, 입장 예정 70명).
 typedef HomeShowStat = ({String label, String value});
@@ -364,22 +365,6 @@ class HomeShowAddCard extends StatelessWidget {
   }
 }
 
-// 큰 원본은 그리는 크기에 맞춰 디코딩한다. 세로 포스터가 잘리는 경우를 고려해 긴 변의 두 배까지 허용한다.
-ImageProvider _thumbnail(
-  BuildContext context,
-  ImageProvider source,
-  double extent,
-) {
-  if (source is! NetworkImage) return source;
-  final pixels = (extent * 2 * MediaQuery.devicePixelRatioOf(context)).ceil();
-  return ResizeImage(
-    source,
-    width: pixels,
-    height: pixels,
-    policy: ResizeImagePolicy.fit,
-  );
-}
-
 /// 포스터 자리 (Figma `Image`). 이미지가 없으면 회색 둥근 네모.
 class _Poster extends StatelessWidget {
   const _Poster({required this.image});
@@ -401,7 +386,7 @@ class _Poster extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.md),
         image: switch (image) {
           final image? => DecorationImage(
-            image: _thumbnail(context, image, _height),
+            image: thumbnailImage(context, image, _height),
             fit: BoxFit.cover,
             onError: (_, _) {}, // 원본이 사라져도 카드의 배경과 크기를 유지한다.
           ),
@@ -607,7 +592,7 @@ class _BandSlot extends StatelessWidget {
                 borderRadius: BorderRadius.circular(_radius),
                 image: switch (image) {
                   final image? => DecorationImage(
-                    image: _thumbnail(context, image, _avatarSize),
+                    image: thumbnailImage(context, image, _avatarSize),
                     fit: BoxFit.cover,
                     onError: (_, _) {}, // 이미지가 없어도 팀 이름과 자리를 유지한다.
                   ),

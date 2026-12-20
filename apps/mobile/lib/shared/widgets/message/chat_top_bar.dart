@@ -9,6 +9,7 @@ import '../../theme/app_typography.dart';
 import '../app_icon.dart';
 import '../app_tag.dart';
 import '../app_top_bar.dart';
+import '../thumbnail_image.dart';
 import 'message_tag.dart';
 
 export 'message_tag.dart' show InquiryDirection;
@@ -96,6 +97,7 @@ class ChatTopBar extends StatelessWidget implements PreferredSizeWidget {
     final colors = context.colors;
     final textStyles = context.textStyles;
     final isChat = type == ChatTopBarType.chat;
+    final image = this.image;
     final subtitleStyle = textStyles.caption1Regular.copyWith(
       color: isChat ? colors.labelAlternative : colors.labelSupporting,
       height: isChat ? null : _concertSubtitleLineHeight,
@@ -139,7 +141,9 @@ class ChatTopBar extends StatelessWidget implements PreferredSizeWidget {
                 CircleAvatar(
                   radius: _imageSize / 2,
                   backgroundColor: colors.fillStrong,
-                  backgroundImage: image,
+                  backgroundImage: image == null
+                      ? null
+                      : thumbnailImage(context, image, _imageSize),
                 ),
                 const SizedBox(width: AppSpacing.x2_5),
               ],

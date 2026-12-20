@@ -6,6 +6,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_radius.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
+import '../thumbnail_image.dart';
 
 /// Figma `Badge`·`Profile` (공연페이지). 라인업에 참여한 팀을 동그란 사진과 이름으로 보인다.
 ///
@@ -76,7 +77,10 @@ class ShowTeamAvatar extends StatelessWidget {
               color: colors.fillStrong,
               image: image == null
                   ? null
-                  : DecorationImage(image: image, fit: BoxFit.cover),
+                  : DecorationImage(
+                      image: thumbnailImage(context, image, _size),
+                      fit: BoxFit.cover,
+                    ),
             ),
           );
     if (hostLabel == null) return circle;

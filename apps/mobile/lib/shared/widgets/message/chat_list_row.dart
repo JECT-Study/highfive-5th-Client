@@ -4,6 +4,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../app_tag.dart';
+import '../thumbnail_image.dart';
 
 /// Figma `ChatListRow` (메시지). 채팅방 참여자 목록 한 줄: 프로필, 이름, 대표자 태그.
 class ChatListRow extends StatelessWidget {
@@ -31,13 +32,16 @@ class ChatListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final image = this.image;
     return Row(
       spacing: AppSpacing.x2_5,
       children: [
         CircleAvatar(
           radius: _imageSize / 2,
           backgroundColor: colors.fillStrong,
-          backgroundImage: image,
+          backgroundImage: image == null
+              ? null
+              : thumbnailImage(context, image, _imageSize),
         ),
         Flexible(
           child: Text(

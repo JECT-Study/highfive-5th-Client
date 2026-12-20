@@ -4,6 +4,7 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
+import '../../../../shared/widgets/thumbnail_image.dart';
 
 /// Figma `PlayList`(공연페이지) 한 줄: 앞 칸 · 앨범 썸네일 · 제목/부제 · 뒤 칸.
 /// 셋리스트 보기(`리스트`: 번호·재생 시간), 편집(`편집`: 끌기 손잡이·빼기),
@@ -103,8 +104,8 @@ class LineupImage extends StatelessWidget {
           color: context.colors.fillStrong,
           child: url == null
               ? null
-              : Image.network(
-                  url,
+              : Image(
+                  image: thumbnailImage(context, NetworkImage(url), size),
                   fit: BoxFit.cover,
                   // 받지 못한 이미지는 회색 칸 그대로 둔다 (곡·밴드 정보는 글자로 보인다).
                   errorBuilder: (_, _, _) => const SizedBox.shrink(),

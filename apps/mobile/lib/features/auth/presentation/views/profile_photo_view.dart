@@ -15,6 +15,7 @@ import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_list_row.dart';
 import '../../../../shared/widgets/app_progress_bar.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/photo_pick_problem.dart';
 import '../../models/profile_failure.dart';
 import '../view_models/profile_view_model.dart';
@@ -315,8 +316,12 @@ class _Avatar extends StatelessWidget {
                     // 임시 파일이 지워졌으면 빈 원으로 둔다.
                     errorBuilder: (_, _, _) => placeholder,
                   ),
-                  (null, final url?) => Image.network(
-                    url,
+                  (null, final url?) => Image(
+                    image: thumbnailImage(
+                      context,
+                      NetworkImage(url),
+                      _avatarSize,
+                    ),
                     fit: BoxFit.cover,
                     errorBuilder: (_, _, _) => placeholder,
                   ),

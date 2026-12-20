@@ -67,5 +67,6 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.byType(Image), findsOneWidget);
+    expect(tester.widget<Image>(find.byType(Image)).image, isA<ResizeImage>());
   });
 }

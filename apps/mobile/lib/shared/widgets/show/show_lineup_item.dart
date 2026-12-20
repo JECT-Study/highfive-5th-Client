@@ -6,6 +6,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../app_icon.dart';
 import '../app_tag.dart';
+import '../thumbnail_image.dart';
 import 'show_meta_text.dart';
 
 /// Figma `LineUp` (공연페이지). `Property 1 = card`: 라인업에 합류한 팀 하나를 사진·이름·정보·셋리스트로 보인다.
@@ -76,7 +77,14 @@ class ShowLineupItem extends StatelessWidget {
                         borderRadius: BorderRadius.circular(AppRadius.md),
                         image: image == null
                             ? null
-                            : DecorationImage(image: image!, fit: BoxFit.cover),
+                            : DecorationImage(
+                                image: thumbnailImage(
+                                  context,
+                                  image!,
+                                  _imageSize,
+                                ),
+                                fit: BoxFit.cover,
+                              ),
                       ),
                     ),
                     Expanded(

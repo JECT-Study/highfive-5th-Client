@@ -45,6 +45,36 @@ void main() {
     expect(find.byKey(_dot), findsOneWidget);
   });
 
+  testWidgets('네트워크 포스터는 그리는 크기에 맞춰 줄여 디코딩한다', (tester) async {
+    await _pump(
+      tester,
+      MediaQuery(
+        data: const MediaQueryData(devicePixelRatio: 3),
+        child: const Offstage(
+          child: AppBandCard(
+            title: '소음공장 합동공연',
+            date: '10.12(월)',
+            poster: NetworkImage('https://example.invalid/p.jpg'),
+          ),
+        ),
+      ),
+    );
+
+    final box = tester
+        .widgetList<Container>(find.byType(Container, skipOffstage: false))
+        .map((c) => c.decoration)
+        .whereType<BoxDecoration>()
+        .firstWhere((d) => d.image != null);
+    final image = box.image!.image as ResizeImage;
+    expect(image.width, 516); // 86 * 2 * 3
+  });
+
+  testWidgets('포스터가 없으면 예외 없이 회색 칸을 그린다', (tester) async {
+    await _pump(tester, const AppBandCard(title: '제목', date: '10.12(월)'));
+
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('빈 카드는 카드처럼 놓인 자리의 폭을 채운다', (tester) async {
     await _pump(tester, const AppBandEmptyCard(title: '제목', description: '설명'));
 

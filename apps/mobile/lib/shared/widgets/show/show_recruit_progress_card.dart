@@ -4,6 +4,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_radius.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
+import '../thumbnail_image.dart';
 import 'show_team_avatar.dart';
 
 /// Figma `ProgressCard공고열람` (1954:18824). 목록에서 공고를 열었을 때 모집 현황:
@@ -76,7 +77,11 @@ class ShowRecruitProgressCard extends StatelessWidget {
                               image: image == null
                                   ? null
                                   : DecorationImage(
-                                      image: image,
+                                      image: thumbnailImage(
+                                        context,
+                                        image,
+                                        _size,
+                                      ),
                                       fit: BoxFit.cover,
                                     ),
                             ),

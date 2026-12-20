@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/ticketing/models/live_ticket_page.dart';
 import 'package:highfive/features/ticketing/models/ticket_preview_concert.dart';
 import 'package:highfive/features/ticketing/presentation/widgets/concert_ticket_create_form.dart';
+import 'package:highfive/features/ticketing/presentation/widgets/ticket_concert_poster.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dropdown.dart';
@@ -350,10 +351,20 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(
-      find.image(const NetworkImage('https://example.invalid/poster.jpg')),
-      findsOneWidget,
+    final poster = tester.widget<Image>(
+      find.descendant(
+        of: find.byType(TicketConcertPoster),
+        matching: find.byType(Image),
+      ),
     );
+    final provider = poster.image as ResizeImage;
+    expect(
+      (provider.imageProvider as NetworkImage).url,
+      'https://example.invalid/poster.jpg',
+    );
+    expect(provider.width, 172);
+    expect(provider.height, 172);
+    expect(provider.policy, ResizeImagePolicy.fit);
     expect(find.textContaining('인디'), findsOneWidget);
     expect(find.textContaining('달빛 합주단'), findsOneWidget);
     await _paymentFields(tester);

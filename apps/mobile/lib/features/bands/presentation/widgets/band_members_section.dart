@@ -8,6 +8,7 @@ import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_tag.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/band_profile.dart';
 import 'band_profile_header.dart';
 import 'band_profile_sections.dart';
@@ -107,8 +108,12 @@ class _MemberRow extends StatelessWidget {
               color: colors.fillStrong,
               child: imageUrl == null
                   ? null
-                  : Image.network(
-                      imageUrl,
+                  : Image(
+                      image: thumbnailImage(
+                        context,
+                        NetworkImage(imageUrl),
+                        _avatarSize,
+                      ),
                       fit: BoxFit.cover,
                       errorBuilder: (context, error, stackTrace) =>
                           const SizedBox.expand(),
