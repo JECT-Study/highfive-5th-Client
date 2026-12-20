@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/app/live_home_carousel.dart';
+import 'package:highfive/features/performances/models/concert_status.dart';
+import 'package:highfive/features/performances/models/my_concert.dart';
 import 'package:highfive/features/home/presentation/widgets/live_home_concert_card.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
@@ -222,5 +226,158 @@ void main() {
     expect(find.byType(AppButton), findsOneWidget);
     await tester.tap(find.byType(AppButton));
     expect(qr, 1);
+  });
+
+  // 실제 Pretendard와 실제 홈 목록에서 카드의 동작이 글자 크기·폭마다 잘리지 않는지 본다.
+  group('실제 Pretendard 홈 목록', () {
+    setUpAll(() async {
+      final loader = FontLoader('Pretendard');
+      for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+        loader.addFont(
+          rootBundle.load('assets/fonts/pretendard/Pretendard-$weight.otf'),
+        );
+      }
+      await loader.load();
+    });
+
+    const concert = MyConcert(
+      concertId: 1,
+      title: '현장 공연',
+      status: ConcertStatus.saleClosed,
+      performDate: '2026-12-20',
+      startTime: '19:00',
+      area: '홍대',
+      isHost: true,
+      posterImageUrl: null,
+    );
+
+    // 카드를 실제 목록에 넣고, 카드가 목록 높이를 꽉 채우며 줄 안 동작이 카드 안에서 눌리는지 본다.
+    Future<Rect> pump(
+      WidgetTester tester,
+      Widget card, {
+      required double width,
+      required double scale,
+      required Finder button,
+    }) async {
+      tester.view
+        ..physicalSize = Size(width, 1600)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _show(
+        tester,
+        MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: LiveHomeCarousel(
+              concerts: const [concert],
+              today: DateTime(2026, 12, 20),
+              index: 0,
+              onSelected: (_) {},
+              current: card,
+            ),
+          ),
+        ),
+      );
+      final cardRect = tester.getRect(find.byType(HomeShowCard));
+      final buttonRect = tester.getRect(button);
+      expect(tester.takeException(), isNull);
+      expect(button, findsOneWidget);
+      expect(button.hitTestable(), findsOneWidget);
+      expect(cardRect.contains(buttonRect.topLeft), isTrue);
+      expect(cardRect.contains(buttonRect.bottomRight), isTrue);
+      expect(
+        cardRect.height,
+        closeTo(
+          LiveHomeCarousel.cardHeight(
+            tester.element(find.byType(LiveHomeCarousel)),
+          ),
+          0.1,
+        ),
+      );
+      return cardRect;
+    }
+
+    for (final (width, scale) in const [
+      (320.0, 0.85),
+      (320.0, 1.0),
+      (390.0, 1.0),
+      (320.0, 2.0),
+      (320.0, 3.12),
+    ]) {
+      testWidgets('당일 카드의 입장 버튼은 폭 $width, 글자 $scale배에서 잘리지 않고 눌린다', (
+        tester,
+      ) async {
+        const stats = [
+          (label: '예정', value: '10명'),
+          (label: '대기', value: '2명'),
+          (label: '입장', value: '3명'),
+        ];
+        const notice = '판매 종료 안내';
+        var detail = 0;
+        var qr = 0;
+        var entry = 0;
+        final button = find.widgetWithText(AppButton, '현장 입장 시작');
+        final cardRect = await pump(
+          tester,
+          LiveHomeConcertCard(
+            title: concert.title,
+            statusLabel: '공연 당일',
+            type: HomeShowCardType.dDay,
+            isHost: concert.isHost,
+            stats: stats,
+            startTime: concert.startTime,
+            applicationNotice: notice,
+            onOpenDetail: () => detail++,
+            onOpenApplicationQr: () => qr++,
+            onOpenEntry: () => entry++,
+          ),
+          width: width,
+          scale: scale,
+          button: button,
+        );
+        for (final text in [notice, ...stats.map((stat) => stat.value)]) {
+          expect(find.text(text), findsOneWidget);
+          expect(
+            cardRect.contains(tester.getRect(find.text(text)).center),
+            isTrue,
+          );
+        }
+        await tester.tap(button);
+        expect((detail, qr, entry), (0, 0, 1));
+      });
+    }
+
+    testWidgets('개설 전 카드는 밴드가 많아도 큰 글자에서 모집 자리와 개설 버튼이 눌린다', (tester) async {
+      var created = 0;
+      var detail = 0;
+      final bands = [for (var i = 1; i <= 9; i++) (name: '밴드$i', image: null)];
+      final button = find.widgetWithText(AppButton, '티켓 신청 페이지 만들기');
+      final cardRect = await pump(
+        tester,
+        LiveHomeConcertCard(
+          title: concert.title,
+          statusLabel: '티켓 판매 전',
+          type: HomeShowCardType.ticket,
+          isHost: true,
+          bands: bands,
+          recruiting: true,
+          onOpenDetail: () => detail++,
+          onOpenTickets: () => created++,
+        ),
+        width: 320,
+        scale: 3.12,
+        button: button,
+      );
+      for (final text in [bands.first.name, '모집 중']) {
+        expect(find.text(text), findsOneWidget);
+        expect(
+          cardRect.contains(tester.getRect(find.text(text)).center),
+          isTrue,
+        );
+      }
+      await tester.tap(button);
+      expect((created, detail), (1, 0));
+    });
   });
 }

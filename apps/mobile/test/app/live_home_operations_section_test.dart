@@ -142,6 +142,7 @@ Future<void> _start(
   VoidCallback? onCreate,
   Widget Function(Widget?, RefreshCallback)? homeBuilder,
   bool settle = true,
+  double textScale = 1,
 }) async {
   final active = visibility ?? ValueNotifier(true);
   addTearDown(() async {
@@ -167,6 +168,11 @@ Future<void> _start(
       ],
       child: MaterialApp(
         theme: AppTheme.light,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
         home: Scaffold(
           body: ListView(
             children: [
@@ -207,7 +213,7 @@ Future<void> _nextCard(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('내 공연을 읽는 동안 로딩 카드는 가로 여백과 추가 카드 높이를 지킨다', (tester) async {
+  testWidgets('내 공연을 읽는 동안 로딩 카드는 가로 여백을 지킨다', (tester) async {
     final concerts = _Concerts([_concert(7)]);
     final page = concerts.pendingPage = Completer<MyConcertPage>();
     await _start(
@@ -218,14 +224,15 @@ void main() {
     );
 
     final list = tester.getRect(find.byType(ListView));
-    final box = tester.getRect(find.byType(AppSkeletonBox));
+    expect(find.byType(AppSkeleton), findsOneWidget);
+    final box = tester.getRect(_key('home_concertSkeleton'));
     expect(box.left - list.left, AppSpacing.x5);
     expect(list.right - box.right, AppSpacing.x5);
-    expect(box.height, HomeShowAddCard.minHeight);
 
     page.complete((items: [_concert(7)], hasNext: false));
     await tester.pumpAndSettle();
     expect(find.byType(AppSkeletonBox), findsNothing);
+    expect(_key('home_concertSkeleton'), findsNothing);
     expect(find.byType(LiveHomeConcertCard), findsOneWidget);
   });
 
@@ -737,4 +744,364 @@ void main() {
     expect(find.byType(LiveHomeConcertCard), findsNothing);
     expect(_key('home_next_page'), findsOneWidget);
   });
+
+  for (final width in [382.0, 320.0]) {
+    testWidgets('$width 폭에서 선택·드래그·추가 카드는 같은 위치와 크기를 지키고 뒤 위젯이 움직이지 않는다', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = Size(width, 1600)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _start(
+        tester,
+        concerts: _Concerts([_concert(7), _concert(9)]),
+        clock: () => DateTime.utc(2026, 12, 9),
+        load: (_) => _dayOperations,
+        onCreate: () {},
+        homeBuilder: _withAfterMarker,
+      );
+      final base = tester.getRect(find.byType(LiveHomeConcertCard));
+      final markerTop = tester.getRect(_after).top;
+      expect(base.left, AppSpacing.x5);
+      expect(base.right, width - AppSpacing.x5);
+
+      void same(Rect rect, String state, {bool settled = true}) =>
+          _sameSurface(tester, rect, base, markerTop, state, settled: settled);
+
+      final active = find.byType(LiveHomeConcertCard);
+      final add = find.byType(HomeShowAddCard);
+      await _swipe(
+        tester,
+        -1,
+        (entering) => same(entering, '다음 공연 미리보기', settled: false),
+      );
+      same(tester.getRect(active), '두 번째 공연');
+      await _swipe(
+        tester,
+        -1,
+        (entering) => same(entering, '드래그 중 추가 카드', settled: false),
+      );
+      same(tester.getRect(add.hitTestable()), '선택된 추가 카드');
+      // 추가 카드에서 되돌릴 때는 이전 공연 미리보기만 만들어진다.
+      await _swipe(
+        tester,
+        1,
+        (entering) => same(entering, '돌아오는 공연 미리보기', settled: false),
+      );
+      same(tester.getRect(active), '되돌아온 두 번째 공연');
+      await _swipe(
+        tester,
+        1,
+        (entering) => same(entering, '첫 공연 미리보기', settled: false),
+      );
+      same(tester.getRect(active), '되돌아온 첫 공연');
+    });
+
+    testWidgets(
+      '$width 폭 2배 글자에서 당일·요약·개설 전 카드는 같은 크기를 지키고 조회와 동작은 한 번씩만 일어난다',
+      (tester) async {
+        tester.view
+          ..physicalSize = Size(width, 1600)
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final fetched = <int>[];
+        final details = <int>[];
+        final tickets = <int>[];
+        final entries = <int>[];
+        await _start(
+          tester,
+          concerts: _Concerts([
+            _concert(7),
+            _concert(9),
+            _concert(11)
+                .copyWith(isHost: true, status: ConcertStatus.preparing),
+          ]),
+          clock: () => DateTime.utc(2026, 12, 9),
+          textScale: 2,
+          onCreate: () {},
+          onDetail: details.add,
+          onTickets: tickets.add,
+          onEntry: entries.add,
+          homeBuilder: _withAfterMarker,
+          load: (selection) {
+            final id = selection.concert.concertId;
+            fetched.add(id);
+            return switch (id) {
+              7 => _dayOperations,
+              9 => LiveHomeOperations(
+                type: HomeShowCardType.summary,
+                statusLabel: '상태',
+                teamCount: 3,
+                nextSchedule: (label: '일정', value: _longSchedule),
+              ),
+              _ => LiveHomeOperations(
+                type: HomeShowCardType.ticket,
+                statusLabel: '상태',
+                teamCount: 8,
+                bands: [
+                  for (var i = 1; i <= 8; i++) (name: '팀$i', image: null),
+                ],
+                recruiting: true,
+                canOpenTickets: true,
+              ),
+            };
+          },
+        );
+        final active = find.byType(LiveHomeConcertCard);
+        final base = tester.getRect(active);
+        final markerTop = tester.getRect(_after).top;
+        void same(Rect rect, String state, {bool settled = true}) =>
+            _sameSurface(
+              tester,
+              rect,
+              base,
+              markerTop,
+              state,
+              settled: settled,
+            );
+
+        _card(tester).onOpenEntry!();
+        expect(entries, [7]);
+        for (final id in [9, 11]) {
+          await _swipe(
+            tester,
+            -1,
+            (entering) => same(entering, '$id 미리보기', settled: false),
+          );
+          same(tester.getRect(active), '$id 카드');
+          // 좁은 칸에서 생략된 긴 일정도 길게 누르면 전체를 읽을 수 있다.
+          expect(
+            find.byTooltip(_longSchedule),
+            id == 9 ? findsOneWidget : findsNothing,
+          );
+        }
+        expect(fetched, [7, 9, 11]);
+        _card(tester).onOpenDetail();
+        _card(tester).onOpenTickets!();
+        expect(details, [11]);
+        expect(tickets, [11]);
+
+        await _swipe(
+          tester,
+          -1,
+          (entering) => same(entering, '추가 카드', settled: false),
+        );
+        same(
+          tester.getRect(find.byType(HomeShowAddCard).hitTestable()),
+          '추가 카드',
+        );
+        expect(fetched, [7, 9, 11]);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final (width, scale) in [
+    (382.0, 1.0),
+    (320.0, 1.0),
+    (382.0, 2.0),
+    (320.0, 2.0),
+  ]) {
+    testWidgets(
+      '$width 폭 글자 $scale배에서 로딩 스켈레톤은 제목 영역을 포함해 로딩이 끝난 카드와 같은 자리와 크기를 차지한다',
+      (tester) async {
+        tester.view
+          ..physicalSize = Size(width, 1600)
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final concerts = _Concerts([_concert(7)]);
+        final page = concerts.pendingPage = Completer<MyConcertPage>();
+        await _start(
+          tester,
+          concerts: concerts,
+          clock: () => DateTime.utc(2026, 12, 9),
+          load: (_) => _dayOperations,
+          homeBuilder: _withAfterMarker,
+          settle: false,
+          textScale: scale,
+        );
+        expect(find.byType(AppSkeleton), findsOneWidget);
+        final skeleton = tester.getRect(_key('home_concertSkeleton'));
+        final markerTop = tester.getRect(_after).top;
+
+        page.complete((items: [_concert(7)], hasNext: false));
+        await tester.pumpAndSettle();
+        expect(_key('home_concertSkeleton'), findsNothing);
+        _sameSurface(
+          tester,
+          skeleton,
+          tester.getRect(find.byType(LiveHomeConcertCard)),
+          markerTop,
+          '로딩 스켈레톤',
+        );
+      },
+    );
+  }
+  for (final (width, scale, teams) in [
+    (320.0, 2.0, 1),
+    (320.0, 2.0, 8),
+    (382.0, 1.0, 8),
+  ]) {
+    testWidgets(
+      '$width 폭 글자 $scale배에서 밴드 $teams팀인 개설 전 카드는 세로 드래그가 바깥 페이지를 움직이고 팀 수가 맞는다',
+      (tester) async {
+        tester.view
+          ..physicalSize = Size(width, 1600)
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final names = [for (var i = 1; i <= teams; i++) '팀$i'];
+        final tickets = <int>[];
+        final details = <int>[];
+        await _start(
+          tester,
+          concerts: _Concerts([
+            _concert(11)
+                .copyWith(isHost: true, status: ConcertStatus.preparing),
+          ]),
+          clock: () => DateTime.utc(2026, 12, 7),
+          textScale: scale,
+          onTickets: tickets.add,
+          onDetail: details.add,
+          homeBuilder: (content, _) => Column(
+            children: [
+              content ?? const SizedBox.shrink(),
+              const SizedBox(height: 2000),
+            ],
+          ),
+          load: (_) => LiveHomeOperations(
+            type: HomeShowCardType.ticket,
+            statusLabel: '티켓 미개설',
+            teamCount: teams,
+            bands: [for (final name in names) (name: name, image: null)],
+            recruiting: true,
+            canOpenTickets: true,
+          ),
+        );
+        final card = tester.widget<HomeShowCard>(find.byType(HomeShowCard));
+        final shown = names.where((n) => find.text(n).evaluate().isNotEmpty);
+        final remainder = [
+          for (final text in tester.widgetList<Text>(find.byType(Text)))
+            if (RegExp(r'^\+(\d+)$').firstMatch(text.data ?? '') case final m?)
+              int.parse(m[1]!),
+        ];
+        // 보이는 팀과 남은 팀의 합이 실제 팀 수이고, 모집 칸은 팀 수에 들어가지 않는다.
+        expect(shown.length + remainder.fold(0, (a, b) => a + b), teams);
+        expect(remainder, hasLength(teams > 1 ? 1 : 0));
+        expect(find.text(card.openSlotLabel!), findsOneWidget);
+
+        final outer = tester.state<ScrollableState>(
+          find.byType(Scrollable).first,
+        );
+        expect(outer.position.pixels, 0);
+        // 드래그를 시작하는 팀 칸이 실제로 눌리는 자리인지 확인한 뒤 세로로 끈다.
+        final origin = find.text(shown.first);
+        expect(origin.hitTestable(), findsOneWidget);
+        await tester.drag(origin, const Offset(0, -100));
+        await tester.pumpAndSettle();
+        expect(outer.position.pixels, greaterThan(0));
+
+        if (remainder.isNotEmpty) {
+          final more = find.text('+${remainder.single}');
+          await tester.ensureVisible(more);
+          await tester.tap(more);
+          expect(details, [11]);
+        }
+        await tester.ensureVisible(find.text(card.primaryLabel!));
+        await tester.tap(find.text(card.primaryLabel!));
+        expect(tickets, [11]);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+}
+
+const _afterKey = ValueKey('test_after_section');
+final _after = find.byKey(_afterKey);
+
+// 일정 칸에서 생략될 만큼 긴 실제 형태의 다음 일정 값.
+final _longSchedule = '12.09 ${'가' * 50}';
+
+// 신청 3명·판매 마감·입장 가능한 실제 당일 공연의 대표 응답.
+const _dayOperations = LiveHomeOperations(
+  type: HomeShowCardType.dDay,
+  statusLabel: '공연 당일',
+  stats: [
+    (label: '신청', value: '3명'),
+    (label: '대기', value: '0명'),
+    (label: '입장', value: '9명'),
+  ],
+  canOpenTickets: true,
+  canOpenEntry: true,
+  salesStatus: TicketSalesStatus.closed,
+);
+
+Widget _withAfterMarker(Widget? content, RefreshCallback refresh) => Column(
+  mainAxisSize: MainAxisSize.min,
+  children: [
+    content ?? const SizedBox.shrink(),
+    const SizedBox(key: _afterKey, height: 8),
+  ],
+);
+
+void _sameSurface(
+  WidgetTester tester,
+  Rect rect,
+  Rect base,
+  double markerTop,
+  String state, {
+  bool settled = true,
+}) {
+  expect(rect.top, closeTo(base.top, .1), reason: '$state top');
+  expect(rect.height, closeTo(base.height, .1), reason: '$state height');
+  expect(rect.width, closeTo(base.width, .1), reason: '$state width');
+  if (settled) {
+    expect(rect.left, closeTo(base.left, .1), reason: '$state left');
+  }
+  expect(
+    tester.getRect(_after).top,
+    closeTo(markerTop, .1),
+    reason: '$state following widget top',
+  );
+}
+
+// 지금 그려진 공연 카드(미리보기 포함)와 추가 카드의 면이다.
+List<Rect> _surfaces(WidgetTester tester) => [
+  for (final finder in [
+    find.byType(HomeShowCard),
+    find.byType(HomeShowAddCard),
+  ])
+    for (var i = 0; i < finder.evaluate().length; i++)
+      tester.getRect(finder.at(i)),
+];
+
+// 손가락을 떼기 전에 [whileDragging]으로 들어오는 카드의 배치를 검사한다.
+// 폭의 60%를 끌면 들어오는 카드가 중앙에 가장 가깝고, 떠나는 카드는 그 반대쪽에 있다.
+Future<void> _swipe(
+  WidgetTester tester,
+  int direction,
+  void Function(Rect entering) whileDragging,
+) async {
+  final strip = _key('home_concertCarousel');
+  final center = tester.getCenter(strip);
+  final width = tester.getSize(strip).width;
+  final gesture = await tester.startGesture(center);
+  // 첫 이동은 터치 슬롭 판정에 쓰이고 버려지므로 슬롭을 넘긴 뒤 실제로 끈다.
+  await gesture.moveBy(Offset(direction * width * .12, 0));
+  await tester.pump();
+  await gesture.moveBy(Offset(direction * width * .6, 0));
+  await tester.pump();
+  final entering = _surfaces(tester).reduce(
+    (a, b) => (a.center.dx - center.dx).abs() <= (b.center.dx - center.dx).abs()
+        ? a
+        : b,
+  );
+  expect(
+    (entering.center.dx - center.dx) * -direction,
+    greaterThan(1),
+    reason: '드래그로 들어오는 카드가 진행 방향 쪽에서 중앙으로 움직여야 한다',
+  );
+  whileDragging(entering);
+  await gesture.up();
+  await tester.pumpAndSettle();
 }

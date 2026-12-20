@@ -1,12 +1,16 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../features/performances/models/concert_status.dart';
 import '../features/performances/models/my_concert.dart';
 import '../shared/theme/app_spacing.dart';
+import '../shared/theme/app_typography.dart';
 import '../shared/utils/date_format.dart';
 import '../shared/widgets/home/home_show_card.dart';
 
-/// Figma 2217:123548. 현재 카드의 실제 높이를 쓰고 양옆은 목록 응답만으로 그린다.
+/// Figma 2217:123548. 현재·양옆·추가 카드가 [cardHeight] 하나를 같이 써서 넘기는 동안 크기가 바뀌지 않는다.
+/// 양옆은 목록 응답만으로 그린다.
 /// 옆 카드가 조금 보이는 동안에도 입장·명단 조회는 선택한 한 건에만 연결한다.
 class LiveHomeCarousel extends StatelessWidget {
   const LiveHomeCarousel({
@@ -26,31 +30,67 @@ class LiveHomeCarousel extends StatelessWidget {
   final Widget current;
   final VoidCallback? onCreate;
 
+  /// 현재·옆 미리보기·추가 카드와 목록 대기 자리표시가 함께 쓰는 카드 높이.
+  /// 선택한 공연과 응답에 따라 달라지지 않고 글자 크기 설정에 따라서만 늘어난다.
+  /// 글자를 줄여도 기본 높이보다 작아지지 않아 포스터와 아래 버튼을 가리지 않는다.
+  static double cardHeight(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final grown = _growingLines.fold<double>(
+      0,
+      (sum, size) => sum + scaler.scale(size) - size,
+    );
+    // 글자 줄은 본문 행간 토큰(1.4)으로 잡아 글꼴 기본 행간(약 1.2)보다 넉넉하다.
+    return _baseCardHeight + math.max(0.0, grown) * AppLineHeight.body1;
+  }
+
+  // 기본 글자 크기에서 한 줄짜리 카드 중 가장 높은 카드를 담는다. Pretendard 기준 공연 당일(배지·제목·
+  // 정보 줄, 입장 현황, 높이 46 동작 두 개)이 295, 개설 전(포스터, 밴드 한 줄, 개설 버튼)이 302다.
+  static const _baseCardHeight = 304.0;
+
+  // 글자를 키우면 함께 늘어나는 줄. 당일 카드의 배지·제목·정보 줄·현황 설명·현황 값과 큰 글자에서
+  // 둘째 줄로 넘어가는 마감 안내에, 개설 전 카드에만 있는 밴드 이름 줄을 더한다. 개설 전 카드의
+  // 나머지 줄(배지·제목·정보, 다음 줄로 내려간 역할 배지, 두 줄이 된 밴드 제목)은 같거나 큰 당일 줄이 덮는다.
+  // 밴드는 한 줄만 보이므로(HomeShowCard 참고) 개설 전 카드도 이 높이 안에 들어간다.
+  static const _growingLines = [
+    AppFontSize.tag,
+    AppFontSize.title1,
+    AppFontSize.caption1,
+    AppFontSize.caption1,
+    AppFontSize.body1,
+    AppFontSize.body1,
+    AppFontSize.tag,
+  ];
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: HomeShowCard.horizontalInset,
-      ),
-      child: LayoutBuilder(
-        builder: (_, constraints) {
-          final width = constraints.maxWidth;
-          return _Strip(
-            // 폴딩·회전·목록 순서 변경 시 같은 공연을 새 폭에 맞춘다.
-            key: ValueKey((
-              width,
-              concerts.map((c) => c.concertId).join(','),
-              onCreate != null,
-            )),
-            width: width,
-            index: index,
-            concerts: concerts,
-            today: today,
-            onSelected: onSelected,
-            onCreate: onCreate,
-            current: current,
-          );
-        },
+    final height = cardHeight(context);
+    return HomeShowCardExtent(
+      height: height,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: HomeShowCard.horizontalInset,
+        ),
+        child: LayoutBuilder(
+          builder: (_, constraints) {
+            final width = constraints.maxWidth;
+            return _Strip(
+              // 폴딩·회전·목록 순서 변경 시 같은 공연을 새 폭에 맞춘다.
+              key: ValueKey((
+                width,
+                concerts.map((c) => c.concertId).join(','),
+                onCreate != null,
+              )),
+              width: width,
+              height: height,
+              index: index,
+              concerts: concerts,
+              today: today,
+              onSelected: onSelected,
+              onCreate: onCreate,
+              current: current,
+            );
+          },
+        ),
       ),
     );
   }
@@ -60,6 +100,7 @@ class _Strip extends StatefulWidget {
   const _Strip({
     super.key,
     required this.width,
+    required this.height,
     required this.index,
     required this.concerts,
     required this.today,
@@ -69,6 +110,7 @@ class _Strip extends StatefulWidget {
   });
 
   final double width;
+  final double height;
   final int index;
   final List<MyConcert> concerts;
   final DateTime today;
@@ -125,15 +167,12 @@ class _StripState extends State<_Strip> {
                   start: widget.width * widget.index + gap,
                   end: widget.width * (count - widget.index - 1) + gap,
                 ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minHeight: HomeShowAddCard.minHeight,
-                  ),
-                  child: Center(
-                    child: widget.index == concerts.length
-                        ? _addCard(active: true)
-                        : widget.current,
-                  ),
+                // 부모 높이가 정해져 있어도 카드는 위에 붙여 같은 높이로 그린다. 알림은 카드 아래에 이어 붙는다.
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: widget.index == concerts.length
+                      ? _addCard(active: true)
+                      : widget.current,
                 ),
               ),
               for (var i = 0; i < count; i++)
@@ -141,19 +180,17 @@ class _StripState extends State<_Strip> {
                   PositionedDirectional(
                     start: widget.width * i + gap,
                     top: 0,
-                    bottom: 0,
                     width: widget.width - gap * 2,
+                    height: widget.height,
                     child: ExcludeSemantics(
                       child: ExcludeFocus(
                         child: IgnorePointer(
-                          child: Center(
-                            child: i == concerts.length
-                                ? _addCard(active: false)
-                                : _preview(
-                                    concerts[i],
-                                    adjacent: (widget.index - i).abs() == 1,
-                                  ),
-                          ),
+                          child: i == concerts.length
+                              ? _addCard(active: false)
+                              : _preview(
+                                  concerts[i],
+                                  adjacent: (widget.index - i).abs() == 1,
+                                ),
                         ),
                       ),
                     ),
@@ -178,16 +215,13 @@ class _StripState extends State<_Strip> {
     final type = concert.cardType(widget.today);
     final day = type == HomeShowCardType.dDay;
     final time = day ? formatLocalTime(concert.startTime) : null;
-    return SizedBox(
-      height: HomeShowCard.summaryHeight,
-      child: HomeShowCard(
-        type: type,
-        statusLabel: concert.cardStatus(widget.today),
-        title: time == null ? concert.title : '오늘 $time 공연이에요!',
-        roleLabel: day ? null : (concert.isHost ? '주최' : '참여'),
-        poster: adjacent ? concert.cardPoster : null,
-        details: time == null ? concert.cardDetails(null) : [concert.title],
-      ),
+    return HomeShowCard(
+      type: type,
+      statusLabel: concert.cardStatus(widget.today),
+      title: time == null ? concert.title : '오늘 $time 공연이에요!',
+      roleLabel: day ? null : (concert.isHost ? '주최' : '참여'),
+      poster: adjacent ? concert.cardPoster : null,
+      details: time == null ? concert.cardDetails(null) : [concert.title],
     );
   }
 }

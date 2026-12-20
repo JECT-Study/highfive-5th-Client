@@ -59,7 +59,9 @@ class LiveHomeConcertCard extends StatelessWidget {
     final create = beforeSale && isHost ? onOpenTickets : null;
     final entry = day ? onOpenEntry : null;
     final qr = day && applicationNotice == null ? onOpenApplicationQr : null;
+    // 홈 가로 목록에서는 카드가 같은 높이를 쓰고, 알림은 그 아래에 따로 붙는다.
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.x2,
       children: [
