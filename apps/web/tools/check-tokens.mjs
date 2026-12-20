@@ -162,6 +162,12 @@ function checkAll() {
   return 0;
 }
 
+if (import.meta.main === undefined) {
+  throw new Error(
+    'check-tokens: import.meta.main이 없는 Node다. Node 24.2 이상(.nvmrc)으로 실행한다.',
+  );
+}
+
 if (import.meta.main) {
   process.exitCode = checkAll();
 }
