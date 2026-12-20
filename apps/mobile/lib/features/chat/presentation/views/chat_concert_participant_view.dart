@@ -38,7 +38,7 @@ class ChatConcertParticipantView extends ConsumerWidget {
       body: SafeArea(
         top: false,
         child: room.when(
-          loading: () => const LoadingView(),
+          loading: () => const LoadingView.avatarList(),
           error: (error, stack) => Center(child: ChatStatus(error: error)),
           data: (room) {
             if (!identical(room.membershipGrant, grant)) {

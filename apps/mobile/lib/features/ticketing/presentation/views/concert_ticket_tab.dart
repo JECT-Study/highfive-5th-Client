@@ -218,8 +218,10 @@ class _ConcertTicketTabState extends ConsumerState<ConcertTicketTab> {
       child: page.when(
         // 판매·입금 후 같은 페이지를 다시 읽는 동안 명단의 스크롤을 유지한다.
         skipLoadingOnRefresh: page.asData?.value != null,
-        loading: () =>
-            const LoadingView(key: ValueKey('concertTicket_loading')),
+        loading: () => const LoadingView.cardList(
+          key: ValueKey('concertTicket_loading'),
+          padding: EdgeInsets.zero,
+        ),
         error: (error, _) => switch (error) {
           ApiException(statusCode: 403, code: 'AUTH_005') => const AppNotice(
             message: '공연에 참여한 팀만 티켓 정보를 볼 수 있어요.',

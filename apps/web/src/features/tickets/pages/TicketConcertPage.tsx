@@ -11,6 +11,7 @@ import { InfoSection } from '../components/InfoSection';
 import { KeyValue } from '../components/KeyValue';
 import { PageStatus } from '../components/PageStatus';
 import { SetlistCard } from '../components/SetlistCard';
+import { ConcertPageSkeleton } from '../components/TicketPageSkeleton';
 import { useTicketPage } from '../hooks/useTicketPage';
 import { canApply, priceLabel } from '../ticketText';
 import styles from './TicketConcertPage.module.css';
@@ -49,7 +50,7 @@ export function TicketConcertPage() {
       {state.status === 'ready' ? (
         <ConcertContent page={state.page} />
       ) : (
-        <PageStatus state={state} onRetry={reload} />
+        <PageStatus state={state} onRetry={reload} skeleton={<ConcertPageSkeleton />} />
       )}
     </main>
   );

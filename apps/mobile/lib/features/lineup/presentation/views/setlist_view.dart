@@ -10,6 +10,7 @@ import '../../../../shared/widgets/app_badge.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import '../../models/lineup.dart';
 import '../../models/setlist_limits.dart';
 import '../view_models/lineup_view_models.dart';
@@ -266,7 +267,7 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
                       ref.read(setlistProvider(_key).notifier).retry(),
                 )
               : setlist == null
-              ? const LineupLoading(key: SetlistView.loadingKey)
+              ? const LoadingView.cardList(key: SetlistView.loadingKey)
               : _content(setlist, draft, saving: saving),
         ),
       ),

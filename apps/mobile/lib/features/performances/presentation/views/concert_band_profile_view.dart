@@ -91,7 +91,7 @@ class _ConcertBandProfileViewState
       ),
       body: SafeArea(
         child: profile.when(
-          loading: () => const LoadingView(),
+          loading: () => const LoadingView.detail(),
           error: (error, _) {
             final message = switch (error) {
               ConcertLineupUnavailable() => '참여 밴드 정보는 준비 중이에요.',

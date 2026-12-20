@@ -182,7 +182,8 @@ class _Management extends ConsumerWidget {
             child: state.when(
               skipLoadingOnRefresh: false,
               skipLoadingOnReload: false,
-              loading: () => const LoadingView(),
+              loading: () =>
+                  const LoadingView.avatarList(padding: EdgeInsets.zero),
               error: (_, _) => ErrorView(
                 message: '관객 명단을 불러오지 못했어요. 공연 관리 권한을 확인해 주세요.',
                 actionLabel: '다시 시도',

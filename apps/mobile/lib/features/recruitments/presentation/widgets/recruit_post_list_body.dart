@@ -55,7 +55,7 @@ class RecruitPostListBody extends ConsumerWidget {
 
     return switch (state.status) {
       RecruitPostListStatus.idle => const SizedBox.shrink(),
-      RecruitPostListStatus.loading => const LoadingView(),
+      RecruitPostListStatus.loading => const LoadingView.posterList(),
       RecruitPostListStatus.failed => RecruitEmptyState(
         icon: AppIcons.emptyNoWifi,
         title: '공고를 불러오지 못했어요',

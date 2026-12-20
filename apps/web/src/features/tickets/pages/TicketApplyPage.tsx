@@ -20,6 +20,7 @@ import { InfoStep } from '../components/InfoStep';
 import { PageStatus } from '../components/PageStatus';
 import { PasswordStep } from '../components/PasswordStep';
 import { StepBar } from '../components/StepBar';
+import { FormPageSkeleton } from '../components/TicketPageSkeleton';
 import { TopBar } from '../components/TopBar';
 import { useBookingSubmit, type BookingFailure } from '../hooks/useBookingSubmit';
 import { useTicketPage } from '../hooks/useTicketPage';
@@ -84,7 +85,7 @@ export function TicketApplyPage() {
       {state.status === 'ready' ? (
         <ApplyFlow page={state.page} onRefresh={refresh} />
       ) : (
-        <PageStatus state={state} onRetry={reload} />
+        <PageStatus state={state} onRetry={reload} skeleton={<FormPageSkeleton />} />
       )}
     </main>
   );

@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import styles from './Button.module.css';
+import hidden from './visuallyHidden.module.css';
 
 /** 버튼의 중요도 (Figma Btn `Color`). fill = 주요 행동, weak = 보조 행동, danger = 되돌릴 수 없는 행동 */
 export type ButtonVariant = 'fill' | 'weak' | 'danger';
@@ -50,7 +51,7 @@ export function Button({
             <span className={styles.dot} />
             <span className={styles.dot} />
           </span>
-          <span className={styles.visuallyHidden}>{children}</span>
+          <span className={hidden.visuallyHidden}>{children}</span>
         </>
       ) : (
         <>

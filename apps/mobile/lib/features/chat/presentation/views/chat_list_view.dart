@@ -218,7 +218,7 @@ class _ChatListViewState extends ConsumerState<ChatListView> {
                     : inbox.when(
                         skipLoadingOnReload: false,
                         skipLoadingOnRefresh: false,
-                        loading: () => const LoadingView(),
+                        loading: () => const LoadingView.avatarList(),
                         error: (error, _) => Center(
                           child: ChatStatus(
                             error: error,

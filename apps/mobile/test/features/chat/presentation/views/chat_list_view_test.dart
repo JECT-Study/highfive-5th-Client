@@ -18,7 +18,9 @@ import 'package:highfive/features/chat/presentation/views/chat_room_view.dart';
 import 'package:highfive/features/chat/presentation/widgets/chat_read_boundary.dart';
 import 'package:highfive/features/chat/presentation/widgets/chat_status.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_skeleton.dart';
 import 'package:highfive/shared/widgets/app_tab_list.dart';
+import 'package:highfive/shared/widgets/loading_view.dart';
 import 'package:highfive/shared/widgets/message/inquiry_list_item.dart';
 
 Future<void> _capture(WidgetTester tester, GlobalKey key, String name) async {
@@ -135,11 +137,13 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(LoadingView), findsOneWidget);
+    expect(find.byType(AppSkeleton), findsOneWidget);
     expect(find.byKey(const ValueKey('chat_inbox_empty')), findsNothing);
 
     stream.addError(const ChatException(ChatFailure.unavailable));
     await tester.pumpAndSettle();
+    expect(find.byType(AppSkeleton), findsNothing);
     expect(find.byType(ChatStatus), findsOneWidget);
     expect(find.byKey(const ValueKey('chat_inbox_empty')), findsNothing);
   });

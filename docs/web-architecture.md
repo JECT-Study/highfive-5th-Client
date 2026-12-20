@@ -24,7 +24,7 @@ src/
 │   │   └── global.css               (있음) 리셋, body 기본
 │   ├── ui/                          (있음) Button, TextField, TextArea, Chip, Tag, SelectionControl(Checkbox·Radio),
 │   │                                Notice, Dialog, FormSection, SectionDivider (+ .module.css): Figma 공통 컴포넌트
-│   │                                Spinner, ErrorMessage (필요해지면)
+│   │                                (있음) Skeleton: 로딩 자리표시 / Spinner, ErrorMessage (필요해지면)
 │   ├── api/
 │   │   ├── http.ts                  (있음) fetch 래퍼, HttpError (`code`: 서버 오류 코드)
 │   │   └── errors.ts                HttpError → 화면용 오류 변환 (필요해지면)

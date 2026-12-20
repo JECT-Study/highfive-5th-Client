@@ -70,7 +70,7 @@ class FeedNoticeListView extends ConsumerWidget {
               actionLabel: '다시 시도',
               onAction: viewModel.reload,
             )
-          : const LoadingView();
+          : const LoadingView.cardList();
     }
     if (notices.isEmpty) return const EmptyView(message: '아직 공지가 없어요.');
     final now = ref.watch(feedClockProvider)();

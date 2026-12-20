@@ -224,10 +224,7 @@ class _LiveHomeOperationsSectionState
     final provider = _ongoingPageProvider(_page);
     final page = ref.watch(provider);
     return page.when(
-      loading: () => const SizedBox(
-        height: HomeShowAddCard.minHeight,
-        child: LoadingView(),
-      ),
+      loading: () => const LoadingView.card(height: HomeShowAddCard.minHeight),
       error: (_, _) => _inset(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

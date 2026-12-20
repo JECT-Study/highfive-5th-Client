@@ -4,17 +4,6 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/error_view.dart';
-import '../../../../shared/widgets/loading_view.dart';
-
-/// 처음 불러오는 중. 공통 [LoadingView]를 그대로 쓴다. 화면들이 쓰던 이름과 키를 유지한다.
-class LineupLoading extends StatelessWidget {
-  const LineupLoading({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const LoadingView();
-  }
-}
 
 /// 불러오지 못했다. 안내 문구와 "다시 시도" (약관 시트의 실패 모양과 같다).
 class LineupLoadFailure extends StatelessWidget {

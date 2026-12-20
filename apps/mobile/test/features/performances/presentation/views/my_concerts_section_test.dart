@@ -13,6 +13,7 @@ import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/widgets/app_band_card.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_skeleton.dart';
 import 'package:highfive/shared/widgets/app_tag.dart';
 
 const _ongoing = MyConcertType.ongoing;
@@ -126,12 +127,32 @@ void main() {
 
     expect(find.byKey(MyConcertsSection.loadingKey), findsOneWidget);
     expect(repository.requests, unorderedEquals([(_ongoing, 1), (_past, 1)]));
+    final boxes = find.descendant(
+      of: find.byKey(MyConcertsSection.loadingKey),
+      matching: find.byType(AppSkeletonBox),
+    );
+    // 포스터 자리만 폭을 가진다. 글 줄은 비율로 폭이 정해진다.
+    expect(
+      find.descendant(
+        of: find.byKey(MyConcertsSection.loadingKey),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is AppSkeletonBox && widget.width != null,
+        ),
+      ),
+      findsNWidgets(2),
+    );
+    final skeletonOrigin = tester.getTopLeft(boxes.first);
 
     response.complete((items: [_concert(1, '2026-12-20')], hasNext: false));
     await tester.pumpAndSettle();
 
     expect(find.byKey(MyConcertsSection.loadingKey), findsNothing);
     expect(find.byKey(MyConcertsSection.cardKey(1)), findsOneWidget);
+    // 읽는 동안 덧붙은 세로 여백이 없고 첫 카드가 스켈레톤 자리에서 시작한다.
+    expect(
+      tester.getTopLeft(find.byKey(MyConcertsSection.cardKey(1))),
+      skeletonOrigin,
+    );
   });
 
   testWidgets('진행 중 공연은 카드로, 지난 공연은 이력 줄로 나눠 보인다', (tester) async {

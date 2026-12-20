@@ -22,6 +22,7 @@ import '../../../../shared/widgets/app_tag.dart';
 import '../../../../shared/widgets/app_text_area.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import 'sections/common_gallery_section.dart';
 import 'sections/gallery_item.dart';
 import 'sections/home_gallery_section.dart';
@@ -70,6 +71,8 @@ enum _GalleryFolder {
   final String path;
   final String figmaSection;
 }
+
+const _loadingSampleHeight = 240.0; // 로딩 견본 한 칸의 높이
 
 class _WidgetGalleryViewState extends State<WidgetGalleryView> {
   /// 고른 폴더. null이면 전체.
@@ -691,5 +694,31 @@ class _WidgetGalleryViewState extends State<WidgetGalleryView> {
       ),
     ),
     const CommonGallerySection(),
+    GalleryItem(
+      code: 'LoadingView',
+      figma: '시안 대기 중',
+      // 견본은 끝없이 움직여서 멈추지 않으면 갤러리 테스트의 pumpAndSettle()이 끝나지 않는다.
+      child: TickerMode(
+        enabled: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.x3,
+          children: [
+            const GalleryCaption('모음에서는 움직임을 멈춰 둔다'),
+            for (final (caption, sample) in const [
+              ('LoadingView() · 가운데 진행 표시', LoadingView()),
+              ('LoadingView.avatarList() · 프로필 목록', LoadingView.avatarList()),
+              ('LoadingView.posterList() · 포스터 목록', LoadingView.posterList()),
+              ('LoadingView.cardList() · 글 카드 목록', LoadingView.cardList()),
+              ('LoadingView.detail() · 상세 머리', LoadingView.detail()),
+              ('LoadingView.card() · 요약 카드', LoadingView.card()),
+            ]) ...[
+              GalleryCaption(caption),
+              SizedBox(height: _loadingSampleHeight, child: sample),
+            ],
+          ],
+        ),
+      ),
+    ),
   ];
 }

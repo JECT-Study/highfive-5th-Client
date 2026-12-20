@@ -89,7 +89,7 @@ class _TicketRosterViewState extends ConsumerState<TicketRosterView> {
       // 권한 변경 중 이전 입금자 표기를 남기지 않는다.
       skipLoadingOnRefresh: false,
       skipLoadingOnReload: false,
-      loading: () => const LoadingView(),
+      loading: () => const LoadingView.avatarList(),
       error: (error, _) =>
           error is TicketRosterFailure &&
               error.reason == TicketRosterFailureReason.expired

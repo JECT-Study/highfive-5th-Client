@@ -253,6 +253,7 @@ Pink·Blue는 Figma 라이트 팔레트의 브랜드 색이고 Gray-800은 기�
 | 숫자 올리기 | `AppStepper` / - | `InputCount` |
 | 폼 항목 | `AppFormSection` / `FormSection` | `FormSection` |
 | 아이콘 | `AppIcon` / - | `Icon` (IconList24 등) |
+| 로딩 자리표시 | `LoadingView` 변형·`AppSkeleton` / `Skeleton` | 시안 대기 중 (임시: fill.strong, 옅어졌다 돌아오는 움직임, 동작 줄이기면 정지) |
 
 dev 빌드의 컴포넌트 모음 화면(`/dev/widgets`, DEV 띠 길게 누르기)에서 위 컴포넌트를 코드 이름·Figma 이름과 함께 볼 수 있다. 값은 디자인 확정 전 Figma 기준이라 바뀔 수 있다.
 

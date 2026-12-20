@@ -69,7 +69,7 @@ class RecruitFavoriteListBody extends ConsumerWidget {
       });
 
     return switch (state.status) {
-      RecruitFavoriteListStatus.loading => const LoadingView(),
+      RecruitFavoriteListStatus.loading => const LoadingView.posterList(),
       RecruitFavoriteListStatus.failed => RecruitEmptyState(
         icon: AppIcons.emptyNoWifi,
         title: '공고를 불러오지 못했어요',

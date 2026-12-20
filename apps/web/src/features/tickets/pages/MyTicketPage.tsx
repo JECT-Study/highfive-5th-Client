@@ -15,6 +15,7 @@ import { MyTicketView, NoRecordView } from '../components/MyTicketView';
 import { PageStatus } from '../components/PageStatus';
 import { PasswordResetFlow } from '../components/PasswordResetFlow';
 import { PinField } from '../components/PinField';
+import { FormPageSkeleton } from '../components/TicketPageSkeleton';
 import { TopBar } from '../components/TopBar';
 import { useMyTicket, type MyTicketFailure } from '../hooks/useMyTicket';
 import { useTicketPage } from '../hooks/useTicketPage';
@@ -68,7 +69,7 @@ export function MyTicketPage() {
       {state.status === 'ready' ? (
         <MyTicketFlow page={state.page} />
       ) : (
-        <PageStatus state={state} onRetry={reload} />
+        <PageStatus state={state} onRetry={reload} skeleton={<FormPageSkeleton />} />
       )}
     </main>
   );
