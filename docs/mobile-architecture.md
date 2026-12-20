@@ -60,7 +60,7 @@ lib/
 │   │   ├── list/                    (있음) Figma '목록' 섹션: 목록 카드, 알림 줄
 │   │   └── qr/                      (있음) Figma 'QR' 섹션
 │   │                                (있음) loading_view.dart, error_view.dart, empty_view.dart: 로딩·실패·빈 결과 (6절)
-│   │                                LoadingView는 스피너 + 스켈레톤 변형(avatarList·posterList·cardList·detail·card, app_skeleton.dart)
+│   │                                (있음) app_skeleton.dart: 스켈레톤 조각(AppSkeleton·AppSkeletonBox·AppSkeletonLine). LoadingView 변형(avatarList·posterList·cardList·detail·card)이 쓴다
 │   ├── utils/                       (있음) date_format.dart: 서버의 시간대 없는 날짜·시간 → 화면 글자. money_format.dart 같은 순수 함수
 │   └── extensions/                  context_extensions.dart 등
 │

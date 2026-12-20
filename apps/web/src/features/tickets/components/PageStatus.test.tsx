@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PageStatus } from './PageStatus';
-import styles from './PageStatus.module.css';
+import hidden from '../../../shared/ui/visuallyHidden.module.css';
 
 afterEach(cleanup);
 
@@ -19,7 +19,7 @@ describe('PageStatus', () => {
     expect(statuses).toHaveLength(1);
     expect(statuses[0].hasAttribute('aria-busy')).toBe(false);
     expect(statuses[0].textContent?.trim()).not.toBe('');
-    expect(statuses[0].classList.contains(styles.visuallyHidden)).toBe(true);
+    expect(statuses[0].classList.contains(hidden.visuallyHidden)).toBe(true);
     const skeleton = document.getElementById('skeleton-probe');
     expect(skeleton).not.toBeNull();
     expect(statuses[0].contains(skeleton)).toBe(false);
@@ -30,7 +30,7 @@ describe('PageStatus', () => {
 
     const status = screen.getByRole('status');
     expect(status.textContent?.trim()).not.toBe('');
-    expect(status.classList.contains(styles.visuallyHidden)).toBe(false);
+    expect(status.classList.contains(hidden.visuallyHidden)).toBe(false);
     expect(container.querySelector('[aria-hidden="true"]')).toBeNull();
   });
 

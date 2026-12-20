@@ -1,5 +1,6 @@
 import { useEffect, useId, type ReactNode } from 'react';
 import styles from './BottomSheet.module.css';
+import hidden from './visuallyHidden.module.css';
 
 type BottomSheetProps = {
   open: boolean;
@@ -37,7 +38,7 @@ export function BottomSheet({ open, label, onClose, children }: BottomSheetProps
         className={styles.sheet}
         onClick={(event) => event.stopPropagation()}
       >
-        <span id={labelId} className={styles.visuallyHidden}>
+        <span id={labelId} className={hidden.visuallyHidden}>
           {label}
         </span>
         <div className={styles.handle} aria-hidden="true" />

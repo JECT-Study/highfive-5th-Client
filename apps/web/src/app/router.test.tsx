@@ -208,6 +208,7 @@ describe('app router', () => {
       });
 
       expect(await screen.findByRole('status')).toBeDefined();
+      const skeleton = expectOneSkeletonAndStatus();
       expect(screen.queryAllByRole('button')).toHaveLength(0);
       expect(source.isConnected).toBe(true);
 
@@ -217,6 +218,7 @@ describe('app router', () => {
       });
       await vi.waitFor(() => expect(document.querySelectorAll('input')).toHaveLength(2));
       expect(screen.queryByRole('status')).toBeNull();
+      expect(skeleton?.isConnected).toBe(false);
       expect(fetchTicketPage.mock.calls.length).toBeGreaterThan(fetchCount);
     },
   );
@@ -238,9 +240,12 @@ describe('app router', () => {
       void router.navigate(generatePath(routes.ticketApply, { slug }));
     });
     expect(await screen.findByRole('status')).toBeDefined();
+    const skeleton = expectOneSkeletonAndStatus();
+    expect(heading.isConnected).toBe(true);
     await act(() => router.navigate(concertPath));
 
     expect(screen.queryByRole('status')).toBeNull();
+    expect(skeleton?.isConnected).toBe(false);
     expect(screen.getByRole('heading', { level: 1 })).toBe(heading);
     expect(fetchTicketPage).toHaveBeenCalledTimes(fetchCount);
   });

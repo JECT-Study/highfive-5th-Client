@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Button } from '../../../shared/ui/Button';
 import type { TicketPageState } from '../hooks/useTicketPage';
 import styles from './PageStatus.module.css';
+import hidden from '../../../shared/ui/visuallyHidden.module.css';
 
 const loadingText = '공연 정보를 불러오고 있어요.';
 
@@ -23,7 +24,7 @@ export function PageStatus({
   if (state.status === 'loading' && skeleton) {
     return (
       <>
-        <p className={styles.visuallyHidden} role="status">
+        <p className={hidden.visuallyHidden} role="status">
           {loadingText}
         </p>
         {skeleton}

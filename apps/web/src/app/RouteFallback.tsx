@@ -3,6 +3,7 @@ import { matchPath, useNavigation } from 'react-router';
 import { PageStatus } from '../features/tickets/components/PageStatus';
 import { FormPageSkeleton } from '../features/tickets/components/TicketPageSkeleton';
 import styles from './RouteFallback.module.css';
+import hidden from '../shared/ui/visuallyHidden.module.css';
 import { routes } from './routes';
 
 /**
@@ -12,7 +13,7 @@ import { routes } from './routes';
 export function RouteFallback() {
   return (
     <main className={styles.page}>
-      <p role="status" aria-label="화면을 불러오고 있어요" className={styles.visuallyHidden}>
+      <p role="status" aria-label="화면을 불러오고 있어요" className={hidden.visuallyHidden}>
         불러오는 중이에요
       </p>
       <FormPageSkeleton />

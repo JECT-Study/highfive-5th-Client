@@ -21,7 +21,9 @@ import 'package:highfive/features/ticketing/presentation/providers/booking_manag
 import 'package:highfive/features/ticketing/models/live_ticket_page.dart';
 import 'package:highfive/features/ticketing/models/ticket_sales_status.dart';
 import 'package:highfive/features/ticketing/presentation/providers/live_ticket_page_providers.dart';
+import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_skeleton.dart';
 import 'package:highfive/shared/widgets/app_notice.dart';
 import 'package:highfive/shared/widgets/home/home_show_card.dart';
 
@@ -139,6 +141,7 @@ Future<void> _start(
   ValueChanged<int>? onEntry,
   VoidCallback? onCreate,
   Widget Function(Widget?, RefreshCallback)? homeBuilder,
+  bool settle = true,
 }) async {
   final active = visibility ?? ValueNotifier(true);
   addTearDown(() async {
@@ -184,7 +187,13 @@ Future<void> _start(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  // 스켈레톤은 계속 움직이므로 읽는 중인 화면은 pumpAndSettle로 기다리지 않는다.
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+    await tester.pump();
+  }
 }
 
 Finder _key(String value) => find.byKey(ValueKey(value));
@@ -198,6 +207,28 @@ Future<void> _nextCard(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('내 공연을 읽는 동안 로딩 카드는 가로 여백과 추가 카드 높이를 지킨다', (tester) async {
+    final concerts = _Concerts([_concert(7)]);
+    final page = concerts.pendingPage = Completer<MyConcertPage>();
+    await _start(
+      tester,
+      concerts: concerts,
+      load: (_) => _operations(7),
+      settle: false,
+    );
+
+    final list = tester.getRect(find.byType(ListView));
+    final box = tester.getRect(find.byType(AppSkeletonBox));
+    expect(box.left - list.left, AppSpacing.x5);
+    expect(list.right - box.right, AppSpacing.x5);
+    expect(box.height, HomeShowAddCard.minHeight);
+
+    page.complete((items: [_concert(7)], hasNext: false));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppSkeletonBox), findsNothing);
+    expect(find.byType(LiveHomeConcertCard), findsOneWidget);
+  });
+
   testWidgets('개설 전에는 실제 팀 수와 모집 여부를 표시하고 개설 권한을 잃으면 버튼을 지운다', (tester) async {
     final concert = _concert(14)
         .copyWith(isHost: true, status: ConcertStatus.preparing);
