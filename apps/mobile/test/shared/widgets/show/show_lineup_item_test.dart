@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_tag.dart';
 import 'package:highfive/shared/widgets/show/show_lineup_item.dart';
@@ -42,6 +43,64 @@ void main() {
     );
 
     expect(find.byType(AppTag), findsNWidgets(3));
+  });
+
+  testWidgets('태그 색을 넘기지 않으면 기존 채움·회색 태그, 넘기면 그 색을 쓴다', (tester) async {
+    List<AppTag> tags() =>
+        tester.widgetList<AppTag>(find.byType(AppTag)).toList();
+    await _pump(
+      tester,
+      const ShowLineupItem(name: '소음공장', roleLabel: '주최', setList: ['첫눈']),
+    );
+    expect(tags().map((tag) => tag.style), [
+      AppTagStyle.filled,
+      AppTagStyle.neutral,
+    ]);
+    expect(tags().map((tag) => tag.backgroundColor), everyElement(isNull));
+    expect(tags().map((tag) => tag.foregroundColor), everyElement(isNull));
+
+    await _pump(
+      tester,
+      const ShowLineupItem(
+        name: '소음공장',
+        roleLabel: '주최',
+        setList: ['첫눈'],
+        roleTagBackgroundColor: Color(0xFF000001),
+        roleTagForegroundColor: Color(0xFF000002),
+        setListTagBackgroundColor: Color(0xFF000003),
+      ),
+    );
+    expect(tags().map((tag) => tag.backgroundColor), const [
+      Color(0xFF000001),
+      Color(0xFF000003),
+    ]);
+    expect(tags().first.foregroundColor, const Color(0xFF000002));
+  });
+
+  testWidgets('채운 대기 줄은 점선 없이 카드 표면 색으로 그린다', (tester) async {
+    final colors = AppTheme.light.extension<AppColors>()!;
+    Finder inPlaceholder(Type type) => find.descendant(
+      of: find.byType(ShowLineupPlaceholder),
+      matching: find.byType(type),
+    );
+    bool dashed() => tester
+        .widgetList<CustomPaint>(inPlaceholder(CustomPaint))
+        .any((paint) => paint.foregroundPainter != null);
+    Color? fill() =>
+        (tester.widget<DecoratedBox>(inPlaceholder(DecoratedBox)).decoration
+                as BoxDecoration)
+            .color;
+
+    await _pump(tester, const ShowLineupPlaceholder(message: '대기'));
+    expect(dashed(), isTrue);
+    expect(fill(), colors.backgroundNormal);
+
+    await _pump(
+      tester,
+      const ShowLineupPlaceholder(message: '대기', filled: true),
+    );
+    expect(dashed(), isFalse);
+    expect(fill(), colors.backgroundAlternative);
   });
 
   testWidgets('팀 추가 버튼을 누르면 onTap을 부르고, onTap이 없으면 비활성으로 읽힌다', (tester) async {

@@ -543,6 +543,36 @@ void main() {
       introduction: '홍대 밴드',
     );
 
+    test('실제 요청 본문은 SNS·영상·사진을 별도 순서로 보내고 빈 목록도 보낸다', () async {
+      final (repository, service) = _repository(profile: _dto());
+      await repository.updateProfile(
+        3,
+        form.copyWith(
+          snsUrls: ['https://example.com/contact'],
+          photoUrls: ['https://img.test/b.jpg', 'https://img.test/a.jpg'],
+          videoUrls: [
+            'https://youtube.com/watch?v=b&t=42',
+            'https://youtu.be/a?si=x%2By',
+          ],
+        ),
+      );
+      final body = service.updates.single.toJson();
+      expect(body['snsLinks'], ['https://example.com/contact']);
+      expect(body['photos'], [
+        'https://img.test/b.jpg',
+        'https://img.test/a.jpg',
+      ]);
+      expect(body['videos'], [
+        'https://youtube.com/watch?v=b&t=42',
+        'https://youtu.be/a?si=x%2By',
+      ]);
+      await repository.updateProfile(3, form);
+      final cleared = service.updates.last.toJson();
+      expect(cleared['snsLinks'], isEmpty);
+      expect(cleared['photos'], isEmpty);
+      expect(cleared['videos'], isEmpty);
+    });
+
     test('조회 응답의 코드로 수정 화면 값을 채운다 (영상도 그대로 담는다)', () async {
       final (repository, _) = _repository(
         profile: _dto(

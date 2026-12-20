@@ -10,6 +10,10 @@ import '../shared/widgets/app_bottom_sheet.dart';
 import '../shared/widgets/error_view.dart';
 import '../shared/widgets/loading_view.dart';
 
+/// 시안(375x812): 시트 높이 700. 화면 높이가 달라도 같은 비율로 위쪽 홈이 보이게 한다.
+const _sheetHeightFactor = 700 / 812;
+
+/// 홈 QR은 하단 탭이 있는 중첩 Navigator가 아니라 루트에 열어, 탭까지 덮고 막는다.
 /// 홈에는 공유 주소를 보관하지 않는다. 시트를 열 때 현재 세션으로 신청 페이지를 다시 확인한다.
 Future<void> showLiveHomeTicketQr(
   BuildContext context, {
@@ -17,7 +21,12 @@ Future<void> showLiveHomeTicketQr(
   required String title,
   required Uri? Function(String slug) applicationUriFor,
 }) async {
-  if (ModalRoute.of(context)?.isCurrent != true) return;
+  // 루트에 연 시트 아래에서도 중첩 홈 route는 자기 Navigator의 current라서,
+  // 중첩 Navigator를 품은 바깥 route(셸)가 덮였는지도 함께 본다.
+  if (ModalRoute.of(context)?.isCurrent != true ||
+      ModalRoute.of(Navigator.of(context).context)?.isCurrent == false) {
+    return;
+  }
   final scope = ProviderScope.containerOf(context, listen: false);
   final owner = scope.read(liveTicketSessionProvider);
   if (owner == null) return;
@@ -37,7 +46,8 @@ Future<void> showLiveHomeTicketQr(
   try {
     await showAppBottomSheet<void>(
       context,
-      scrollable: true,
+      useRootNavigator: true,
+      maxHeightFactor: _sheetHeightFactor,
       builder: (sheet) {
         void close() {
           if (sheet.mounted && ModalRoute.isCurrentOf(sheet) == true) {
@@ -92,7 +102,6 @@ Future<void> showLiveHomeTicketQr(
               uri: uri,
               page: page,
               concertTitle: page.concertTitle ?? title,
-              onClose: close,
             );
           },
         );

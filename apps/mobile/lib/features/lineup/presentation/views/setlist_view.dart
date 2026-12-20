@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -65,6 +67,10 @@ class SetlistView extends ConsumerStatefulWidget {
   static const addSongKey = ValueKey('setlist_addSong');
   static const songListTitleKey = ValueKey('setlist_songListTitle');
   static const songCountKey = ValueKey('setlist_songCount');
+  static const addedNoticeKey = ValueKey('setlist_addedNotice');
+
+  /// 직접 입력한 곡을 넣었다는 안내가 보이는 시간.
+  static const addedNoticeDuration = Duration(seconds: 3);
   static ValueKey<String> songKey(int index) => ValueKey('setlist_song_$index');
   static ValueKey<String> dragHandleKey(int index) =>
       ValueKey('setlist_dragHandle_$index');
@@ -88,6 +94,10 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
   List<_DraftSong>? _draft;
   int _nextDraftId = 0;
 
+  /// 직접 입력한 곡을 넣었다는 안내. 넣은 그 초안에서만 보이고 쌓이지 않는다.
+  ({List<_DraftSong> draft, String title})? _addedNotice;
+  Timer? _noticeTimer;
+
   SetlistKey get _key => (concertId: widget.concertId, bandId: widget.bandId);
 
   bool get _saving => ref.read(setlistWriteProvider(_key)).isSaving;
@@ -105,6 +115,30 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
         }
       });
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 다른 화면이 위에 올라오면 알림을 버려, 돌아왔을 때 다시 보이지 않게 한다.
+    if (ModalRoute.of(context)?.isCurrent == false) {
+      _noticeTimer?.cancel();
+      _addedNotice = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _noticeTimer?.cancel();
+    super.dispose();
+  }
+
+  void _showAddedNotice(List<_DraftSong> draft, String title) {
+    _noticeTimer?.cancel();
+    setState(() => _addedNotice = (draft: draft, title: title));
+    _noticeTimer = Timer(SetlistView.addedNoticeDuration, () {
+      if (mounted) setState(() => _addedNotice = null);
+    });
   }
 
   _DraftSong _draftOf(LineupSong song) => _DraftSong(_nextDraftId++, song);
@@ -149,6 +183,7 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
         _saving) {
       return;
     }
+    String? addedManualTitle;
     await showSongAddSheet(
       context,
       concertId: widget.concertId,
@@ -162,9 +197,15 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
           return false;
         }
         setState(() => draft.add(_draftOf(song)));
+        // 검색해서 고른 곡은 줄에 "추가됨"이 보이므로 직접 입력한 곡만 알린다.
+        if (song.type != SongType.searched) addedManualTitle = song.songTitle;
         return draft.length < maxSetlistSongs;
       },
     );
+    final title = addedManualTitle;
+    if (title != null && mounted && identical(_draft, draft)) {
+      _showAddedNotice(draft, title);
+    }
   }
 
   Future<void> _save() async {
@@ -202,6 +243,10 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
     final failed = state.hasError && !state.isLoading;
     final draft = failed || setlist?.canEdit != true ? null : _draft;
     final editing = draft != null;
+    final notice = _addedNotice;
+    final noticeTitle = editing && identical(notice?.draft, draft)
+        ? notice?.title
+        : null;
 
     final Widget? leading = editing
         ? AppIconButton(
@@ -257,21 +302,49 @@ class _SetlistViewState extends ConsumerState<SetlistView> {
         appBar: AppTopBar(title: '셋리스트', leading: leading, trailing: trailing),
         body: SafeArea(
           top: false,
-          child: failed
-              ? LineupLoadFailure(
-                  key: SetlistView.errorKey,
-                  retryKey: SetlistView.retryKey,
-                  title: '셋리스트를 불러오지 못했어요.',
-                  message: failureMessage(state.error, '잠시 후 다시 시도해 주세요.'),
-                  onRetry: () =>
-                      ref.read(setlistProvider(_key).notifier).retry(),
-                )
-              : setlist == null
-              ? const LoadingView.cardList(key: SetlistView.loadingKey)
-              : _content(setlist, draft, saving: saving),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: _body(state, setlist, failed, draft, saving),
+              ),
+              if (noticeTitle != null)
+                Positioned(
+                  left: AppSpacing.x5,
+                  right: AppSpacing.x5,
+                  bottom: AppSpacing.x5,
+                  // 알림이 덮은 줄의 빼기·끌기를 막지 않도록 터치는 아래로 통과시킨다.
+                  child: IgnorePointer(
+                    child: LineupAddedNotice(
+                      key: SetlistView.addedNoticeKey,
+                      title: noticeTitle,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  Widget _body(
+    AsyncValue<BandSetlist> state,
+    BandSetlist? setlist,
+    bool failed,
+    List<_DraftSong>? draft,
+    bool saving,
+  ) {
+    return failed
+        ? LineupLoadFailure(
+            key: SetlistView.errorKey,
+            retryKey: SetlistView.retryKey,
+            title: '셋리스트를 불러오지 못했어요.',
+            message: failureMessage(state.error, '잠시 후 다시 시도해 주세요.'),
+            onRetry: () => ref.read(setlistProvider(_key).notifier).retry(),
+          )
+        : setlist == null
+        ? const LoadingView.cardList(key: SetlistView.loadingKey)
+        : _content(setlist, draft, saving: saving);
   }
 
   Widget _content(

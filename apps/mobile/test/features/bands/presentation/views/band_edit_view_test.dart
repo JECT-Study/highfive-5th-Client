@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +10,7 @@ import 'package:highfive/features/bands/data/repositories/band_repository.dart';
 import 'package:highfive/features/bands/data/repositories/fake_band_profile_repository.dart';
 import 'package:highfive/features/bands/data/services/band_service.dart';
 import 'package:highfive/features/bands/models/band_options.dart';
+import 'package:highfive/features/bands/models/band_failure.dart';
 import 'package:highfive/features/bands/models/band_profile.dart';
 import 'package:highfive/features/bands/models/band_profile_form.dart';
 import 'package:highfive/features/bands/presentation/providers/band_profile_providers.dart';
@@ -19,6 +22,7 @@ import 'package:highfive/features/uploads/data/repositories/upload_repository.da
 import 'package:highfive/features/uploads/data/services/upload_service.dart';
 import 'package:highfive/features/uploads/models/upload_purpose.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -82,6 +86,26 @@ class _FakeUploadRepository extends UploadRepository {
   }
 }
 
+class _DeferredProfileRepository extends FakeBandProfileRepository {
+  _DeferredProfileRepository(BandProfileForm form)
+    : super(
+        profiles: const {
+          3: BandProfile(bandId: 3, name: '새벽세시', isMyBand: true),
+        },
+        forms: {3: form},
+      );
+
+  var response = Completer<void>();
+  var saves = 0;
+
+  @override
+  Future<bool> updateProfile(int bandId, BandProfileForm form) async {
+    saves++;
+    await response.future;
+    return super.updateProfile(bandId, form);
+  }
+}
+
 /// 화면을 띄우고 닫기·저장 콜백 기록을 돌려받는다.
 Future<List<String>> _pump(
   WidgetTester tester, {
@@ -130,6 +154,338 @@ AppButton _save(WidgetTester tester) =>
     tester.widget<AppButton>(find.byKey(BandEditView.saveButtonKey));
 
 void main() {
+  for (final video in [false, true]) {
+    final prefix = video ? 'band_edit_video' : 'band_edit_sns';
+    final max = video ? 5 : 3;
+    testWidgets('빈 ${video ? '영상' : 'SNS'}의 링크 추가 첫 탭에 두 번째 행이 보인다', (
+      tester,
+    ) async {
+      await _pump(tester);
+      expect(find.byKey(ValueKey('${prefix}_0')), findsOneWidget);
+      expect(find.byKey(ValueKey('${prefix}_1')), findsNothing);
+      final add = find.byKey(ValueKey('${prefix}_add'));
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pump();
+      expect(find.byKey(ValueKey('${prefix}_1')), findsOneWidget);
+      for (var count = 2; count < max; count++) {
+        await tester.ensureVisible(add);
+        await tester.tap(add);
+        await tester.pump();
+      }
+      expect(tester.widget<TextButton>(add).onPressed, isNull);
+      expect(find.byKey(ValueKey('${prefix}_$max')), findsNothing);
+      for (var i = 0; i < max; i++) {
+        final field = find.byKey(ValueKey('${prefix}_$i'));
+        expect(
+          tester
+              .widget<TextField>(
+                find.descendant(of: field, matching: find.byType(TextField)),
+              )
+              .controller!
+              .text,
+          isEmpty,
+        );
+      }
+      expect(_save(tester).onPressed, isNull);
+    });
+  }
+
+  for (final video in [false, true]) {
+    final prefix = video ? 'band_edit_video' : 'band_edit_sns';
+    final max = video ? 5 : 3;
+    testWidgets('기존 ${video ? '영상' : 'SNS'} 초과 목록을 보존하고 안내에 따라 고쳐 저장한다', (
+      tester,
+    ) async {
+      final urls = [for (var i = 0; i <= max; i++) 'https://example.com/$i'];
+      final legacy = video
+          ? _form.copyWith(videoUrls: urls)
+          : _form.copyWith(snsUrls: urls);
+      final profiles = _DeferredProfileRepository(legacy);
+      final calls = await _pump(tester, profiles: profiles);
+      await tester.enterText(
+        find.byKey(BandEditView.introductionFieldKey),
+        '소개만 수정',
+      );
+      await tester.pump();
+      final last = find.byKey(ValueKey('${prefix}_$max'));
+      await tester.ensureVisible(last);
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(of: last, matching: find.byType(TextField)),
+            )
+            .controller!
+            .text,
+        urls.last,
+      );
+      final error = find.byKey(ValueKey('${prefix}_limit_error'));
+      expect(error, findsOneWidget);
+      await tester.ensureVisible(error);
+      final feedback = tester.widget<Text>(error);
+      expect(feedback.data, contains('${max + 1}'));
+      expect(feedback.data, contains('$max'));
+      expect(_save(tester).onPressed, isNull);
+      expect(profiles.saves, 0);
+      final remove = find.byKey(ValueKey('${prefix}_remove_$max'));
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pump();
+      expect(error, findsNothing);
+      expect(_save(tester).onPressed, isNotNull);
+      await tester.tap(find.byKey(BandEditView.saveButtonKey));
+      await tester.pump();
+      expect(_save(tester).onPressed, isNull);
+      final first = find.byKey(ValueKey('${prefix}_0'));
+      await tester.ensureVisible(first);
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(of: first, matching: find.byType(TextField)),
+            )
+            .enabled,
+        isFalse,
+      );
+      profiles.response.completeError(
+        const BandFailure(BandFailureReason.network),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('확인'));
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+      expect(_save(tester).onPressed, isNotNull);
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(of: first, matching: find.byType(TextField)),
+            )
+            .controller!
+            .text,
+        urls.first,
+      );
+      profiles.response = Completer<void>()..complete();
+      await tester.tap(find.byKey(BandEditView.saveButtonKey));
+      await tester.pumpAndSettle();
+      expect(calls, ['saved']);
+      final saved = (await profiles.fetchForm(3))!;
+      expect(video ? saved.videoUrls : saved.snsUrls, urls.take(max).toList());
+    });
+  }
+
+  for (final (index, (invalid, reason)) in [
+    ('https://example.com/${'😀' * 241}', '500'),
+    ('https://example.com/a b', '공백'),
+    ('https://example.com/a\u200bb', '문자'),
+    ('https://example.com/a\u0000b', '문자'),
+    ('ftp://example.com/live', 'https://'),
+    ('https:///live', '도메인'),
+  ].indexed) {
+    testWidgets('기존 영상 오류 $index 원인 $reason 안내 후 직접 수정할 수 있다', (tester) async {
+      final profiles = FakeBandProfileRepository(
+        profiles: const {
+          3: BandProfile(bandId: 3, name: '새벽세시', isMyBand: true),
+        },
+        forms: {
+          3: _form.copyWith(videoUrls: [invalid]),
+        },
+      );
+      await _pump(tester, profiles: profiles);
+      await tester.enterText(
+        find.byKey(BandEditView.introductionFieldKey),
+        '소개만 수정',
+      );
+      await tester.pump();
+      final field = find.byKey(BandVideoUrlsSection.fieldKey(0));
+      await tester.ensureVisible(field);
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(of: field, matching: find.byType(TextField)),
+            )
+            .controller!
+            .text,
+        invalid,
+      );
+      final error = find.byKey(const ValueKey('band_edit_video_error_0'));
+      expect(error, findsOneWidget);
+      await tester.ensureVisible(error);
+      expect(tester.widget<Text>(error).data, contains(reason));
+      expect(_save(tester).onPressed, isNull);
+      await tester.enterText(field, 'https://youtube.com/watch?v=fixed&t=42');
+      await tester.pump();
+      expect(error, findsNothing);
+      await tester.tap(find.byKey(BandEditView.saveButtonKey));
+      await tester.pumpAndSettle();
+      expect((await profiles.fetchForm(3))!.videoUrls, [
+        'https://youtube.com/watch?v=fixed&t=42',
+      ]);
+    });
+  }
+
+  testWidgets('빈 SNS·영상에서 바로 입력하고 잘못된 영상은 저장을 막는다', (tester) async {
+    final calls = await _pump(tester);
+    final sns = find.byKey(BandSnsUrlsSection.fieldKey(0));
+    final video = find.byKey(BandVideoUrlsSection.fieldKey(0));
+    expect(sns, findsOneWidget);
+    expect(video, findsOneWidget);
+    expect(tester.getSize(sns).height, 47);
+    expect(tester.getSize(video).height, 47);
+    await tester.ensureVisible(video);
+    await tester.enterText(video, 'https://example.com/a\u2003b');
+    await tester.pump();
+    expect(_save(tester).onPressed, isNull);
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(of: video, matching: find.byType(TextField)),
+          )
+          .decoration!
+          .enabledBorder!
+          .borderSide
+          .color,
+      AppTheme.light.extension<AppColors>()!.statusDestructive,
+    );
+    await tester.enterText(video, ' https://youtube.com/watch?v=live&t=42 ');
+    await tester.pump();
+    expect(_save(tester).onPressed, isNotNull);
+    await tester.tap(find.byKey(BandEditView.saveButtonKey));
+    await tester.pumpAndSettle();
+    expect(calls, ['saved']);
+  });
+
+  testWidgets('영상과 SNS 추가 한도를 각각 지키고 행 사이 간격은 8이다', (tester) async {
+    await _pump(tester);
+    for (var i = 0; i < 3; i++) {
+      final add = find.byKey(BandSnsUrlsSection.addButtonKey);
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pump();
+    }
+    expect(
+      tester
+          .widget<TextButton>(find.byKey(BandSnsUrlsSection.addButtonKey))
+          .onPressed,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<TextButton>(find.byKey(BandVideoUrlsSection.addButtonKey))
+          .onPressed,
+      isNotNull,
+    );
+    final a = tester.getRect(find.byKey(BandSnsUrlsSection.fieldKey(0)));
+    final b = tester.getRect(find.byKey(BandSnsUrlsSection.fieldKey(1)));
+    expect(b.top - a.bottom, 8);
+    for (var i = 0; i < 5; i++) {
+      final add = find.byKey(BandVideoUrlsSection.addButtonKey);
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pump();
+    }
+    expect(
+      tester
+          .widget<TextButton>(find.byKey(BandVideoUrlsSection.addButtonKey))
+          .onPressed,
+      isNull,
+    );
+    final remove = find.byKey(BandSnsUrlsSection.removeKey(1));
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester
+          .widget<TextButton>(find.byKey(BandSnsUrlsSection.addButtonKey))
+          .onPressed,
+      isNotNull,
+    );
+    expect(
+      tester
+          .widget<TextButton>(find.byKey(BandVideoUrlsSection.addButtonKey))
+          .onPressed,
+      isNull,
+    );
+  });
+
+  testWidgets('SNS 가운데 행을 지운 뒤 남은 입력과 영상이 저장된다', (tester) async {
+    final profiles = FakeBandProfileRepository(
+      profiles: const {3: BandProfile(bandId: 3, name: '새벽세시', isMyBand: true)},
+      forms: {
+        3: _form.copyWith(
+          snsUrls: [
+            'https://example.com/first',
+            'https://example.com/middle',
+            'https://example.com/last',
+          ],
+          videoUrls: ['https://youtube.com/watch?v=keep&t=42'],
+        ),
+      },
+    );
+    await _pump(tester, profiles: profiles);
+    final remove = find.byKey(BandSnsUrlsSection.removeKey(1));
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final last = find.byKey(BandSnsUrlsSection.fieldKey(1));
+    await tester.enterText(last, 'https://example.com/edited-last');
+    await tester.pump();
+    await tester.tap(find.byKey(BandEditView.saveButtonKey));
+    await tester.pumpAndSettle();
+    final saved = (await profiles.fetchForm(3))!;
+    expect(saved.snsUrls, [
+      'https://example.com/first',
+      'https://example.com/edited-last',
+    ]);
+    expect(saved.videoUrls, ['https://youtube.com/watch?v=keep&t=42']);
+  });
+
+  testWidgets('기존 영상을 고치고 가운데 행을 지워도 SNS와 형제 영상 순서를 보존한다', (tester) async {
+    final profiles = FakeBandProfileRepository(
+      profiles: const {3: BandProfile(bandId: 3, name: '새벽세시', isMyBand: true)},
+      forms: {
+        3: _form.copyWith(
+          snsUrls: ['https://example.com/contact'],
+          videoUrls: [
+            'https://youtube.com/watch?v=first&t=42',
+            'https://youtu.be/middle',
+            'https://youtu.be/last',
+          ],
+        ),
+      },
+    );
+    final calls = await _pump(tester, profiles: profiles);
+    final first = find.byKey(const ValueKey('band_edit_video_0'));
+    expect(first, findsOneWidget);
+    await tester.ensureVisible(first);
+    await tester.enterText(first, 'https://youtube.com/watch?v=edited&t=99');
+    await tester.pump();
+    final remove = find.byKey(const ValueKey('band_edit_video_remove_1'));
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final last = find.descendant(
+      of: find.byKey(const ValueKey('band_edit_video_1')),
+      matching: find.byType(TextField),
+    );
+    expect(
+      tester.widget<TextField>(last).controller!.text,
+      'https://youtu.be/last',
+    );
+    await tester.enterText(last, 'https://youtu.be/last-edited');
+    await tester.pump();
+    await tester.tap(find.byKey(BandEditView.saveButtonKey));
+    await tester.pumpAndSettle();
+    expect(calls, ['saved']);
+    final saved = (await profiles.fetchForm(3))!;
+    expect(saved.snsUrls, ['https://example.com/contact']);
+    expect(saved.videoUrls, [
+      'https://youtube.com/watch?v=edited&t=99',
+      'https://youtu.be/last-edited',
+    ]);
+  });
+
   testWidgets('좁은 화면에서 키보드를 열어도 입력 중인 글자와 하단 버튼이 보인다', (tester) async {
     await _pump(tester);
     await tester.tap(find.byKey(BandSnsUrlsSection.addButtonKey));

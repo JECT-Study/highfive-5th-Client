@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/show/show_team_avatar.dart';
 
@@ -75,5 +76,48 @@ void main() {
 
     expect(find.text('주최'), findsNothing);
     expect(find.text('모집 중'), findsOneWidget);
+  });
+
+  testWidgets('배지·빈자리 이름 색을 넘기지 않으면 기존 색, 넘기면 그 색으로 그린다', (tester) async {
+    final colors = AppTheme.light.extension<AppColors>()!;
+    Color? badge() =>
+        (tester
+                    .widget<DecoratedBox>(
+                      find
+                          .ancestor(
+                            of: find.text('주최'),
+                            matching: find.byType(DecoratedBox),
+                          )
+                          .first,
+                    )
+                    .decoration
+                as BoxDecoration)
+            .color;
+    Color? recruitingName() =>
+        tester.widget<Text>(find.text('모집 중')).style?.color;
+
+    await _pump(tester, const ShowTeamAvatar(name: '소음공장', hostLabel: '주최'));
+    expect(badge(), colors.gray800);
+    await _pump(tester, const ShowTeamAvatar(name: '모집 중', recruiting: true));
+    expect(recruitingName(), colors.labelAlternative);
+
+    await _pump(
+      tester,
+      const ShowTeamAvatar(
+        name: '소음공장',
+        hostLabel: '주최',
+        hostBadgeColor: Color(0xFF000001),
+      ),
+    );
+    expect(badge(), const Color(0xFF000001));
+    await _pump(
+      tester,
+      const ShowTeamAvatar(
+        name: '모집 중',
+        recruiting: true,
+        recruitingNameColor: Color(0xFF000002),
+      ),
+    );
+    expect(recruitingName(), const Color(0xFF000002));
   });
 }

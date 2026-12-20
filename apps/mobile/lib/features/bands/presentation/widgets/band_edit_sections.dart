@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/sdk/photo_picker.dart';
 import '../../../../shared/theme/app_colors.dart';
-import '../../../../shared/theme/app_component_tokens.dart';
 import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
@@ -111,10 +110,8 @@ class BandEditProfilePhoto extends StatelessWidget {
   }
 }
 
-/// `SNS 링크 (선택)` (Figma 1681:11259). 줄마다 주소 입력칸과 ✕, 오른쪽 위 "+ 링크 추가".
-///
-/// 주소는 ViewModel이 들고, 이 위젯은 입력칸만 맞춰 둔다. 줄이 더해지거나 빠지면 입력칸을 다시 채운다.
-class BandSnsUrlsSection extends StatefulWidget {
+/// SNS와 영상은 별도 목록을 편집하되 같은 행 입력 동작을 쓴다.
+class BandSnsUrlsSection extends StatelessWidget {
   const BandSnsUrlsSection({
     super.key,
     required this.urls,
@@ -139,68 +136,109 @@ class BandSnsUrlsSection extends StatefulWidget {
       ValueKey('band_edit_sns_remove_$index');
 
   @override
-  State<BandSnsUrlsSection> createState() => _BandSnsUrlsSectionState();
+  Widget build(BuildContext context) => _BandUrlsSection(
+    title: 'SNS 링크 (선택)',
+    hint: '링크를 붙여주세요.',
+    help: '링크는 최대 ${BandProfileForm.snsUrlMax}개까지 추가할 수 있어요.',
+    prefix: 'band_edit_sns',
+    maxUrls: BandProfileForm.snsUrlMax,
+    urls: urls,
+    onAdd: onAdd,
+    onChanged: onChanged,
+    onRemove: onRemove,
+  );
 }
 
-class _BandSnsUrlsSectionState extends State<BandSnsUrlsSection> {
-  late List<TextEditingController> _controllers = _create(widget.urls);
+class BandVideoUrlsSection extends StatelessWidget {
+  const BandVideoUrlsSection({
+    super.key,
+    required this.urls,
+    required this.onAdd,
+    required this.onChanged,
+    required this.onRemove,
+  });
 
-  static List<TextEditingController> _create(List<String> urls) => [
-    for (final url in urls) TextEditingController(text: url),
-  ];
+  final List<String> urls;
+  final VoidCallback? onAdd;
+  final void Function(int index, String value)? onChanged;
+  final ValueChanged<int>? onRemove;
 
-  @override
-  void didUpdateWidget(BandSnsUrlsSection oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final urls = widget.urls;
-    // 입력 중이면 글자가 같다. 다르면 줄이 더해지거나 빠졌다.
-    final inSync =
-        urls.length == _controllers.length &&
-        [
-          for (final (i, controller) in _controllers.indexed)
-            controller.text == urls[i],
-        ].every((same) => same);
-    if (inSync) return;
-    for (final controller in _controllers) {
-      controller.dispose();
-    }
-    _controllers = _create(urls);
-  }
+  static const addButtonKey = ValueKey('band_edit_video_add');
+  static ValueKey<String> fieldKey(int index) =>
+      ValueKey('band_edit_video_$index');
+  static ValueKey<String> removeKey(int index) =>
+      ValueKey('band_edit_video_remove_$index');
 
   @override
-  void dispose() {
-    for (final controller in _controllers) {
-      controller.dispose();
-    }
-    super.dispose();
-  }
+  Widget build(BuildContext context) => _BandUrlsSection(
+    title: '영상 링크 (선택)',
+    hint: '링크를 붙여 넣어 주세요',
+    help:
+        '유튜브, 인스타그램 등에 올린 영상 링크가 있다면 붙여 넣어 주세요.\n'
+        '비공개 영상은 다른 사람이 볼 수 없어요. (최대 ${BandProfileForm.videoUrlMax}개)',
+    prefix: 'band_edit_video',
+    maxUrls: BandProfileForm.videoUrlMax,
+    urls: urls,
+    onAdd: onAdd,
+    onChanged: onChanged,
+    onRemove: onRemove,
+  );
+}
 
-  static bool _invalid(String value) =>
-      value.trim().isNotEmpty && !isValidSnsUrl(value.trim());
+class _BandUrlsSection extends StatelessWidget {
+  const _BandUrlsSection({
+    required this.title,
+    required this.hint,
+    required this.help,
+    required this.prefix,
+    required this.maxUrls,
+    required this.urls,
+    required this.onAdd,
+    required this.onChanged,
+    required this.onRemove,
+  });
+
+  final String title;
+  final String hint;
+  final String help;
+  final String prefix;
+  final int maxUrls;
+  final List<String> urls;
+  final VoidCallback? onAdd;
+  final void Function(int index, String value)? onChanged;
+  final ValueChanged<int>? onRemove;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textStyles = context.textStyles;
-    final onChanged = widget.onChanged;
-    final onRemove = widget.onRemove;
+    final problems = [for (final url in urls) bandLinkProblem(url)];
+    final excessRows = <int>{};
+    var entered = 0;
+    for (final (index, url) in urls.indexed) {
+      if (url.trim().isNotEmpty && ++entered > maxUrls) {
+        excessRows.add(index);
+      }
+    }
+    final onChanged = this.onChanged;
+    final onRemove = this.onRemove;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppFormSectionTokens.gap,
+      spacing: AppSpacing.x2,
       children: [
         Row(
           children: [
             Expanded(
               child: Text(
-                'SNS 링크 (선택)',
+                title,
                 style: textStyles.title2SemiBold.copyWith(
                   color: colors.labelNormal,
                 ),
               ),
             ),
             TextButton.icon(
-              key: BandSnsUrlsSection.addButtonKey,
-              onPressed: widget.onAdd,
+              key: ValueKey('${prefix}_add'),
+              onPressed: onAdd,
               icon: const AppIcon(AppIcons.add20),
               label: const Text('링크 추가'),
               style: TextButton.styleFrom(
@@ -211,29 +249,56 @@ class _BandSnsUrlsSectionState extends State<BandSnsUrlsSection> {
             ),
           ],
         ),
-        for (final (i, controller) in _controllers.indexed)
-          AppTextField(
-            key: BandSnsUrlsSection.fieldKey(i),
-            controller: controller,
-            hintText: '링크를 붙여주세요.',
-            enabled: onChanged != null,
-            invalid: _invalid(controller.text),
-            keyboardType: TextInputType.url,
-            textInputAction: TextInputAction.done,
-            onChanged: onChanged == null
-                ? null
-                : (value) => onChanged(i, value),
-            suffix: AppIconButton(
-              key: BandSnsUrlsSection.removeKey(i),
-              icon: const AppIcon(AppIcons.close),
-              tooltip: '링크 지우기',
-              onPressed: onRemove == null ? null : () => onRemove(i),
+        for (var i = 0; i < (urls.isEmpty ? 1 : urls.length); i++)
+          Column(
+            key: ValueKey('${prefix}_row_$i'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.x2,
+            children: [
+              _BandUrlField(
+                fieldKey: ValueKey('${prefix}_$i'),
+                removeKey: ValueKey('${prefix}_remove_$i'),
+                value: urls.isEmpty ? '' : urls[i],
+                hint: hint,
+                invalid:
+                    urls.isNotEmpty &&
+                    (problems[i] != null || excessRows.contains(i)),
+                onChanged: onChanged == null
+                    ? null
+                    : (value) => onChanged(i, value),
+                onRemove: onRemove == null || urls.isEmpty
+                    ? null
+                    : () => onRemove(i),
+              ),
+              if ((urls.isEmpty ? null : problems[i]) case final problem?)
+                Text(
+                  switch (problem) {
+                    BandLinkProblem.tooLong =>
+                      '링크는 ${BandProfileForm.urlMaxLength}자(UTF-16 기준) 이하로 입력해 주세요.',
+                    BandLinkProblem.invalidCharacters =>
+                      '링크의 공백이나 보이지 않는 문자를 지워 주세요.',
+                    BandLinkProblem.invalidScheme =>
+                      'http:// 또는 https://로 시작하는 주소를 넣어 주세요.',
+                    BandLinkProblem.invalidAddress =>
+                      '도메인이 포함된 올바른 주소를 입력해 주세요.',
+                  },
+                  key: ValueKey('${prefix}_error_$i'),
+                  style: textStyles.caption1Regular.copyWith(
+                    color: colors.statusDestructive,
+                  ),
+                ),
+            ],
+          ),
+        if (entered > maxUrls)
+          Text(
+            '링크가 $entered개예요. 최대 $maxUrls개까지 남겨 주세요.',
+            key: ValueKey('${prefix}_limit_error'),
+            style: textStyles.caption1Regular.copyWith(
+              color: colors.statusDestructive,
             ),
           ),
         Text(
-          _controllers.any((c) => _invalid(c.text))
-              ? 'http:// 또는 https://로 시작하는 주소를 넣어 주세요.'
-              : '링크는 최대 ${BandProfileForm.snsUrlMax}개까지 추가할 수 있어요.',
+          help,
           style: textStyles.caption1Regular.copyWith(
             color: colors.labelAlternative,
           ),
@@ -243,8 +308,73 @@ class _BandSnsUrlsSectionState extends State<BandSnsUrlsSection> {
   }
 }
 
-/// `사진 및 영상 (선택)` (Figma 1372:21956). 첫 칸은 사진 추가(개수 표시), 그 뒤로 사진과 ✕.
-/// 영상 링크는 이 칸에 넣지 않는다 (화면에 자리가 없어 읽은 그대로 둔다).
+/// 컨트롤러는 행의 수명 동안 유지한다. 형제 행이 삭제되면 새 값을 동기화하고,
+/// 입력 중 같은 값으로 재빌드될 때는 선택·조합 영역을 건드리지 않는다.
+class _BandUrlField extends StatefulWidget {
+  const _BandUrlField({
+    required this.fieldKey,
+    required this.removeKey,
+    required this.value,
+    required this.hint,
+    required this.invalid,
+    required this.onChanged,
+    required this.onRemove,
+  });
+
+  final Key fieldKey;
+  final Key removeKey;
+  final String value;
+  final String hint;
+  final bool invalid;
+  final ValueChanged<String>? onChanged;
+  final VoidCallback? onRemove;
+
+  @override
+  State<_BandUrlField> createState() => _BandUrlFieldState();
+}
+
+class _BandUrlFieldState extends State<_BandUrlField> {
+  late final _controller = TextEditingController(text: widget.value);
+
+  @override
+  void didUpdateWidget(_BandUrlField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_controller.text != widget.value) {
+      _controller.value = TextEditingValue(
+        text: widget.value,
+        selection: TextSelection.collapsed(offset: widget.value.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AppTextField(
+    key: widget.fieldKey,
+    controller: _controller,
+    hintText: widget.hint,
+    enabled: widget.onChanged != null,
+    invalid: widget.invalid,
+    keyboardType: TextInputType.url,
+    textInputAction: TextInputAction.done,
+    onChanged: widget.onChanged,
+    suffix: widget.onRemove == null
+        ? null
+        : AppIconButton(
+            key: widget.removeKey,
+            icon: const AppIcon(AppIcons.close),
+            tooltip: '링크 지우기',
+            onPressed: widget.onRemove,
+          ),
+  );
+}
+
+/// 사진만 편집한다. 첫 칸은 사진 추가(개수 표시), 그 뒤로 사진과 ✕.
 class BandPhotosEditor extends StatelessWidget {
   const BandPhotosEditor({
     super.key,
@@ -275,10 +405,10 @@ class BandPhotosEditor extends StatelessWidget {
     final onRemove = this.onRemove;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppFormSectionTokens.gap,
+      spacing: AppSpacing.x2,
       children: [
         Text(
-          '사진 및 영상 (선택)',
+          '사진 (선택)',
           style: textStyles.title2SemiBold.copyWith(color: colors.labelNormal),
         ),
         SizedBox(

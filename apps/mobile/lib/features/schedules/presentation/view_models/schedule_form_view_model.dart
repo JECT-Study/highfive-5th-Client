@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/concert_schedule.dart';
 import '../../models/schedule_draft.dart';
 import '../../models/schedule_failure.dart';
+import '../../models/schedule_place.dart';
 import '../providers/schedule_providers.dart';
 
 /// 일정 등록·수정 폼 상태. 입력값([draft])도 여기 둔다. 실패해도 지우지 않아 그대로 다시 보낼 수 있다.
@@ -39,6 +40,26 @@ abstract class ScheduleFormViewModel extends Notifier<ScheduleFormState> {
   ScheduleFormViewModel(this.concertId);
 
   final int concertId;
+  Object? _lifetime;
+
+  @protected
+  ScheduleFormState startForm([ScheduleDraft draft = const ScheduleDraft()]) {
+    _lifetime = Object();
+    ref.onDispose(() => _lifetime = null);
+    return ScheduleFormState(draft: draft);
+  }
+
+  /// 입력·시트·저장 콜백이 시작된 폼 수명과 저장소 세션을 고정한다.
+  bool Function() captureForm() {
+    final operation = ref;
+    final lifetime = _lifetime;
+    final repository = ref.read(scheduleRepositoryProvider);
+    return () =>
+        operation.mounted &&
+        lifetime != null &&
+        identical(lifetime, _lifetime) &&
+        identical(repository, ref.read(scheduleRepositoryProvider));
+  }
 
   /// 검증을 통과한 [draft]를 저장하고 일정 ID를 돌려준다.
   @protected
@@ -96,28 +117,57 @@ abstract class ScheduleFormViewModel extends Notifier<ScheduleFormState> {
     return draft.copyWith(bandIds: ids);
   });
 
-  void setPlace(String place) => _edit((draft) => draft.copyWith(place: place));
+  void setPlace(String place) =>
+      _edit((draft) => draft.copyWith(place: place, selectedPlace: () => null));
+
+  void selectPlace(SchedulePlace place) {
+    if (place.coordinates == null || place.name.trim().isEmpty) return;
+    _edit(
+      (draft) =>
+          draft.copyWith(place: place.name.trim(), selectedPlace: () => place),
+    );
+  }
+
+  /// Notifier 객체가 재사용되는 invalidate도 새 폼 수명으로 구분한다.
+  Future<bool> pickPlace(Future<SchedulePlace?> Function() pick) async {
+    if (state.locked) return false;
+    final current = captureForm();
+    final previousPlace = state.draft.place;
+    final selected = await pick();
+    if (!current() ||
+        state.locked ||
+        state.draft.place != previousPlace ||
+        selected == null ||
+        selected.coordinates == null ||
+        selected.name.trim().isEmpty) {
+      return false;
+    }
+    selectPlace(selected);
+    return true;
+  }
 
   void setMemo(String memo) => _edit((draft) => draft.copyWith(memo: memo));
 
   /// 저장한다. 필수 항목이 비었거나 보내는 중이면 무시한다.
   Future<void> submit() async {
     if (!state.canSubmit) return;
+    final current = captureForm();
     final draft = state.draft;
     state = ScheduleFormState(draft: draft, submitting: true);
-    final operation = ref;
     try {
       final scheduleId = await send(draft);
       // 화면을 닫았으면(로그아웃 포함) 늦은 응답은 버린다.
-      if (!operation.mounted) return;
+      if (!current()) return;
       state = ScheduleFormState(draft: draft, scheduleId: scheduleId);
     } on ScheduleFailure catch (failure) {
-      if (!operation.mounted) return;
-      if (kDebugMode) debugPrint('[ScheduleForm] 저장 실패: $failure');
+      if (!current()) return;
+      if (kDebugMode) {
+        debugPrint('[ScheduleForm] 저장 실패: ${failure.reason.name}');
+      }
       state = ScheduleFormState(draft: draft, failure: failure.reason);
-    } catch (error) {
-      if (!operation.mounted) return;
-      if (kDebugMode) debugPrint('[ScheduleForm] 저장 실패: $error');
+    } catch (_) {
+      if (!current()) return;
+      if (kDebugMode) debugPrint('[ScheduleForm] 저장 실패');
       state = ScheduleFormState(
         draft: draft,
         failure: ScheduleFailureReason.failed,
@@ -143,7 +193,7 @@ class ScheduleCreateViewModel extends ScheduleFormViewModel {
   ScheduleCreateViewModel(super.concertId);
 
   @override
-  ScheduleFormState build() => const ScheduleFormState();
+  ScheduleFormState build() => startForm();
 
   @override
   Future<int> send(ScheduleDraft draft) =>
@@ -173,7 +223,7 @@ class ScheduleEditViewModel extends ScheduleFormViewModel {
   @override
   ScheduleFormState build() {
     _original = ref.read(scheduleDetailProvider(key)).requireValue;
-    return ScheduleFormState(draft: ScheduleDraft.of(_original));
+    return startForm(ScheduleDraft.of(_original));
   }
 
   @override

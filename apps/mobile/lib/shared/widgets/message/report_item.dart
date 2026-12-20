@@ -19,6 +19,7 @@ class ReportItem extends StatelessWidget {
     this.reasonHintText,
     this.reasonMaxLength,
     this.reasonLength,
+    this.wrapLabel = false,
   });
 
   final String label;
@@ -36,6 +37,10 @@ class ReportItem extends StatelessWidget {
 
   /// 제출 기준이 기본 글자 수와 다르면 입력을 자르지 않고 이 기준으로 초과를 표시한다.
   final int Function(String)? reasonLength;
+
+  /// true면 사유가 한 줄에 다 들어가지 않을 때(큰 글자·좁은 화면) 말줄임 대신 줄을 바꿔 전부 보인다.
+  /// 기본은 시안대로 한 줄 말줄임이다.
+  final bool wrapLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -58,8 +63,8 @@ class ReportItem extends StatelessWidget {
                   Expanded(
                     child: Text(
                       label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: wrapLabel ? null : 1,
+                      overflow: wrapLabel ? null : TextOverflow.ellipsis,
                       style: context.textStyles.body1Medium.copyWith(
                         // Figma: 고른 줄은 글자가 더 진하다.
                         color: selected

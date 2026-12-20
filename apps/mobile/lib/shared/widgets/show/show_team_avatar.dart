@@ -20,6 +20,8 @@ class ShowTeamAvatar extends StatelessWidget {
     this.image,
     this.hostLabel,
     this.recruiting = false,
+    this.hostBadgeColor,
+    this.recruitingNameColor,
   });
 
   final String? name;
@@ -28,6 +30,12 @@ class ShowTeamAvatar extends StatelessWidget {
   /// 사진 오른쪽 위 배지 글자. [recruiting]이면 보이지 않는다.
   final String? hostLabel;
   final bool recruiting;
+
+  /// 배지 바탕색. null이면 진한 배지(gray800)다.
+  final Color? hostBadgeColor;
+
+  /// 빈자리 이름 색. null이면 labelAlternative다.
+  final Color? recruitingNameColor;
 
   static const _size = 48.0; // Figma: Badge 원 지름
   static const _badgeLeft = 27.0; // Figma: 배지 왼쪽 위치 (원 밖으로 조금 나간다)
@@ -52,7 +60,9 @@ class ShowTeamAvatar extends StatelessWidget {
             textAlign: TextAlign.center,
             // Figma: 팀 #545456 · 모집 중 #858586 → 가장 가까운 의미 색.
             style: context.textStyles.caption1Medium.copyWith(
-              color: recruiting ? colors.labelAlternative : colors.labelNeutral,
+              color: recruiting
+                  ? recruitingNameColor ?? colors.labelAlternative
+                  : colors.labelNeutral,
             ),
           ),
         ],
@@ -95,7 +105,7 @@ class ShowTeamAvatar extends StatelessWidget {
             top: 0,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: colors.gray800,
+                color: hostBadgeColor ?? colors.gray800,
                 borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               child: Padding(

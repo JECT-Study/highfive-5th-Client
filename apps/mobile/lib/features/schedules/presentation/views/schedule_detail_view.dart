@@ -16,6 +16,7 @@ import '../../../../shared/widgets/show/show_date_card.dart';
 import '../../../../shared/widgets/show/show_header.dart';
 import '../../models/concert_schedule.dart';
 import '../../models/schedule_failure.dart';
+import '../../models/schedule_place.dart';
 import '../providers/schedule_providers.dart';
 import '../view_models/schedule_delete_view_model.dart';
 import '../widgets/schedule_delete_sheet.dart';
@@ -24,7 +25,7 @@ import '../widgets/schedule_labels.dart';
 /// 일정 상세 (Figma `일정` 등록한 사람 1742:17390, 다른 사람 1946:17003).
 ///
 /// 날짜·시간·장소·메모와 등록한 사람을 보인다. 등록한 본인만 삭제하기·수정하기를 보고, 다른 사람은 닫기만 본다.
-/// Figma의 지도와 "지도 앱에서 보기"는 앱에 지도 기능이 없어 공연 정보처럼 장소 이름과 주소 글자만 보인다.
+/// 장소의 로컬 핀 미리보기와 명시적 버튼의 외부 열기를 앱 조합부에서 주입한다.
 class ScheduleDetailView extends ConsumerStatefulWidget {
   const ScheduleDetailView({
     super.key,
@@ -32,6 +33,8 @@ class ScheduleDetailView extends ConsumerStatefulWidget {
     required this.scheduleId,
     required this.onBack,
     this.onEdit,
+    this.placeMapBuilder,
+    this.onOpenPlace,
   });
 
   /// 주소의 공연·일정 ID. 하나라도 null이면 주소가 잘못된 것으로 보고 없는 일정 안내를 보인다.
@@ -41,12 +44,17 @@ class ScheduleDetailView extends ConsumerStatefulWidget {
 
   /// 수정 화면을 열고, 닫힐 때 끝나는 Future를 돌려준다. null이면 수정하기를 누를 수 없다.
   final Future<void> Function(int scheduleId)? onEdit;
+  final Widget Function(BuildContext context, SchedulePlace place)?
+  placeMapBuilder;
+  final Future<bool> Function(SchedulePlace place)? onOpenPlace;
 
   static const unavailableKey = ValueKey('scheduleDetail_unavailable');
   static const editKey = ValueKey('scheduleDetail_edit');
   static const deleteKey = ValueKey('scheduleDetail_delete');
   static const closeKey = ValueKey('scheduleDetail_close');
   static const memoKey = ValueKey('scheduleDetail_memo');
+  static const mapKey = ValueKey('scheduleDetail_map');
+  static const openMapKey = ValueKey('scheduleDetail_openMap');
 
   @override
   ConsumerState<ScheduleDetailView> createState() => _ScheduleDetailViewState();
@@ -55,6 +63,21 @@ class ScheduleDetailView extends ConsumerStatefulWidget {
 class _ScheduleDetailViewState extends ConsumerState<ScheduleDetailView> {
   /// 삭제 확인 시트나 수정 화면이 열려 있다. 연타로 두 번 열지 않는다.
   var _busy = false;
+  var _openingMap = false;
+
+  Future<void> _openMap(SchedulePlace place) async {
+    final open = widget.onOpenPlace;
+    if (_openingMap || open == null) return;
+    _openingMap = true;
+    try {
+      final opened = await open(place);
+      if (!mounted || opened) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('링크를 열 수 없어요.')));
+    } finally {
+      _openingMap = false;
+    }
+  }
 
   ScheduleKey? get _key => switch ((widget.concertId, widget.scheduleId)) {
     (final concertId?, final scheduleId?) => (
@@ -172,6 +195,7 @@ class _ScheduleDetailViewState extends ConsumerState<ScheduleDetailView> {
     final textStyles = context.textStyles;
     final time = timeRangeLabel(schedule.startTime, schedule.endTime);
     final memo = schedule.memo;
+    final place = schedule.selectedPlace;
     return Column(
       children: [
         Expanded(
@@ -204,8 +228,81 @@ class _ScheduleDetailViewState extends ConsumerState<ScheduleDetailView> {
                       ),
                       if (time != null)
                         ShowHeaderInfoRow(label: '시간', value: time),
-                      if (schedule.place case final place?)
-                        ShowHeaderInfoRow(label: '장소', value: place),
+                      if (place != null) ...[
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: AppSpacing.x3,
+                          children: [
+                            SizedBox(
+                              width: _placeLabelWidth,
+                              child: Text(
+                                '장소',
+                                style: textStyles.body1Medium.copyWith(
+                                  color: colors.labelAlternative,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                spacing: AppSpacing.x1,
+                                children: [
+                                  if (place.name.trim().isNotEmpty)
+                                    Text(
+                                      place.name,
+                                      style: textStyles.body1Bold.copyWith(
+                                        color: colors.labelNormal,
+                                      ),
+                                    ),
+                                  if (place.address.trim().isNotEmpty)
+                                    Text(
+                                      place.address,
+                                      style: textStyles.body1Regular.copyWith(
+                                        color: colors.labelNormal,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (place.coordinates != null &&
+                            widget.placeMapBuilder != null)
+                          ClipRRect(
+                            key: ScheduleDetailView.mapKey,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                            child: SizedBox(
+                              height: _mapHeight,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  widget.placeMapBuilder!(context, place),
+                                  if (widget.onOpenPlace != null)
+                                    Positioned(
+                                      right: AppSpacing.x2,
+                                      bottom: AppSpacing.x2,
+                                      child: FilledButton(
+                                        key: ScheduleDetailView.openMapKey,
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: colors.fillStrong,
+                                          foregroundColor: colors.labelNormal,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              AppRadius.full,
+                                            ),
+                                          ),
+                                          textStyle: textStyles.caption1Regular,
+                                        ),
+                                        onPressed: () => _openMap(place),
+                                        child: const Text('지도 앱에서 보기'),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ] else if (schedule.place case final legacyPlace?)
+                        ShowHeaderInfoRow(label: '장소', value: legacyPlace),
                       if (memo != null) ...[
                         const SizedBox(height: AppSpacing.x3),
                         Text(
@@ -291,6 +388,9 @@ class _ScheduleDetailViewState extends ConsumerState<ScheduleDetailView> {
       ],
     );
   }
+
+  static const _mapHeight = 130.0; // 첨부 일정 상세: 가로 전체 지도 미리보기.
+  static const _placeLabelWidth = 40.0; // 기존 날짜·시간 정보행과 같은 Figma 라벨 폭.
 }
 
 /// Figma 상세 아래 "등록": 프로필 자리, 닉네임과 팀 태그, 등록 날짜.

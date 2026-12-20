@@ -9,7 +9,8 @@ import '../shared/theme/app_typography.dart';
 import '../shared/utils/date_format.dart';
 import '../shared/widgets/home/home_show_card.dart';
 
-/// Figma 2217:123548. 현재·양옆·추가 카드가 [cardHeight] 하나를 같이 써서 넘기는 동안 크기가 바뀌지 않는다.
+/// Figma 2217:123548. 현재·양옆·추가 카드가 목록에 맞춘 높이 하나를 같이 써서 넘기는 동안 크기가 바뀌지 않는다.
+/// 판매 단계 공연만 있으면 요약 카드 높이를, 공연 당일·판매 전 공연이 섞이면 [cardHeight]를 쓴다.
 /// 양옆은 목록 응답만으로 그린다.
 /// 옆 카드가 조금 보이는 동안에도 입장·명단 조회는 선택한 한 건에만 연결한다.
 class LiveHomeCarousel extends StatelessWidget {
@@ -30,17 +31,36 @@ class LiveHomeCarousel extends StatelessWidget {
   final Widget current;
   final VoidCallback? onCreate;
 
-  /// 현재·옆 미리보기·추가 카드와 목록 대기 자리표시가 함께 쓰는 카드 높이.
+  /// 공연 당일·판매 전 공연이 있는 목록과 목록을 읽기 전 자리표시가 함께 쓰는 카드 높이.
   /// 선택한 공연과 응답에 따라 달라지지 않고 글자 크기 설정에 따라서만 늘어난다.
   /// 글자를 줄여도 기본 높이보다 작아지지 않아 포스터와 아래 버튼을 가리지 않는다.
-  static double cardHeight(BuildContext context) {
+  static double cardHeight(BuildContext context) =>
+      _height(context, _baseCardHeight, _growingLines);
+
+  // 판매 단계 요약 카드만 있는 목록의 높이. 기본 글자에서는 시안의 요약 카드와 추가 카드 중 높은 쪽이다.
+  static double _summaryHeight(BuildContext context) => _height(
+    context,
+    math.max(HomeShowCard.summaryHeight, HomeShowAddCard.minHeight),
+    _summaryGrowingLines,
+  );
+
+  /// 목록과 첫 로딩 전환이 함께 쓰는 높이. 실제 카드 내용이 더 높으면 그만큼 늘어난다.
+  static double listHeight(
+    BuildContext context,
+    List<MyConcert> concerts,
+    DateTime today,
+  ) => concerts.every((concert) => concert.showsSalesSummary(today))
+      ? _summaryHeight(context)
+      : cardHeight(context);
+
+  static double _height(BuildContext context, double base, List<double> lines) {
     final scaler = MediaQuery.textScalerOf(context);
-    final grown = _growingLines.fold<double>(
+    final grown = lines.fold<double>(
       0,
       (sum, size) => sum + scaler.scale(size) - size,
     );
     // 글자 줄은 본문 행간 토큰(1.4)으로 잡아 글꼴 기본 행간(약 1.2)보다 넉넉하다.
-    return _baseCardHeight + math.max(0.0, grown) * AppLineHeight.body1;
+    return base + math.max(0.0, grown) * AppLineHeight.body1;
   }
 
   // 기본 글자 크기에서 한 줄짜리 카드 중 가장 높은 카드를 담는다. Pretendard 기준 공연 당일(배지·제목·
@@ -61,9 +81,21 @@ class LiveHomeCarousel extends StatelessWidget {
     AppFontSize.tag,
   ];
 
+  // 요약 카드에서 글자를 키우면 늘어나는 줄. 상태 배지, 좁은 폭에서 다음 줄로 내려간 역할 배지, 제목,
+  // 정보 줄, 집계 설명과 값이다. 추가 카드의 두 줄은 이보다 덜 늘어난다.
+  static const _summaryGrowingLines = [
+    AppFontSize.tag,
+    AppFontSize.tag,
+    AppFontSize.title1,
+    AppFontSize.caption1,
+    AppFontSize.caption1,
+    AppFontSize.title2,
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final height = cardHeight(context);
+    // 목록만으로 모두 판매 단계 요약 카드라면 공연 당일·판매 전 카드의 자리를 비워 두지 않는다.
+    final height = listHeight(context, concerts, today);
     return HomeShowCardExtent(
       height: height,
       child: Padding(
@@ -233,10 +265,25 @@ extension HomeCardDetails on MyConcert {
       ? HomeShowCardType.dDay
       : HomeShowCardType.summary;
 
+  /// 목록만으로 판매 단계 요약 카드로 그릴 수 있는지. 공연 상태 SELLING은 티켓 신청 페이지를 만들 때
+  /// 바뀌므로 요약 카드 응답을 받는다고 보고 높이를 고른다. 다만 목록과 티켓 페이지는 따로 읽어
+  /// 시점이 다르고, 앱은 목록 상태로 페이지 유무를 추정하지 않는다. 선택한 카드는 티켓 페이지 응답을 따르고,
+  /// 그 응답이 개설 전 카드(미개설 TICKET_001)면 그 카드만 내용만큼 늘어난다(HomeShowCardExtent 참고).
+  bool showsSalesSummary(DateTime today) =>
+      cardType(today) == HomeShowCardType.summary &&
+      switch (status) {
+        ConcertStatus.selling ||
+        ConcertStatus.salePaused ||
+        ConcertStatus.saleClosed => true,
+        _ => false,
+      };
+
   String cardStatus(DateTime today) {
     if (cardType(today) == HomeShowCardType.dDay) return '공연 당일';
     return switch (status) {
-      ConcertStatus.selling => '티켓 판매 중',
+      // 공연 상태 SELLING은 티켓 신청 페이지를 만들었다는 뜻이지 지금 판매 중이라는 뜻이 아니다. 페이지는
+      // 일시중지·마감될 수 있고 공연 시작 뒤에는 마감으로 응답된다. 그래서 이 공연의 티켓 페이지 응답이
+      // 오기 전(옆 카드·로딩 중)에는 판매 중이라고 쓰지 않고 확인 중으로 둔다.
       ConcertStatus.salePaused => '판매 일시중지',
       ConcertStatus.saleClosed => '판매 마감',
       _ => '운영 정보 확인 중',

@@ -11,6 +11,27 @@ String? _optional(String? value) {
   return trimmed == null || trimmed.isEmpty ? null : trimmed;
 }
 
+/// 유료 티켓의 계좌만 읽는다. 하나라도 비었거나 형식이 다르면 계좌만 비운다.
+LiveTicketAccount? _account(Object? raw) {
+  if (raw is! Map) return null;
+  String? field(String key) {
+    final value = raw[key];
+    return value is String ? _optional(value) : null;
+  }
+
+  final bankName = field('bankName');
+  final accountNumber = field('accountNumber');
+  final accountHolder = field('accountHolder');
+  if (bankName == null || accountNumber == null || accountHolder == null) {
+    return null;
+  }
+  return LiveTicketAccount(
+    bankName: bankName,
+    accountNumber: accountNumber,
+    accountHolder: accountHolder,
+  );
+}
+
 Map<String, Object?> ticketPageRequest(LiveTicketPageDraft draft) {
   final deadline = draft.cancelDeadline?.toUtc().add(_koreaOffset);
   return {
@@ -58,6 +79,7 @@ LiveTicketPage ticketPageFromJson(Map<String, dynamic> data) {
       cancelDeadline: _instant(data['cancelDeadline'] as String),
       intro: data['intro'] as String?,
       notice: data['notice'] as String?,
+      account: price == null ? null : _account(data['account']),
       accountOwner: owner == null
           ? null
           : LiveTicketOwner(

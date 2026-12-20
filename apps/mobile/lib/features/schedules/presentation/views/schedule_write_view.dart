@@ -8,6 +8,7 @@ import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/schedule_failure.dart';
+import '../../models/schedule_place.dart';
 import '../providers/schedule_providers.dart';
 import '../view_models/schedule_form_view_model.dart';
 import '../widgets/schedule_form.dart';
@@ -22,6 +23,7 @@ class ScheduleWriteView extends ConsumerWidget {
     required this.concertId,
     this.scheduleId,
     required this.onClose,
+    this.onPickPlace,
   });
 
   /// 주소의 공연 ID. null이면 주소가 잘못된 것으로 보고 없는 공연 안내를 보인다.
@@ -30,6 +32,7 @@ class ScheduleWriteView extends ConsumerWidget {
   /// 고칠 일정. null이면 새로 등록한다.
   final int? scheduleId;
   final VoidCallback onClose;
+  final Future<SchedulePlace?> Function(BuildContext context)? onPickPlace;
 
   static const formKey = ValueKey('scheduleWrite_form');
   static const unavailableKey = ValueKey('scheduleWrite_unavailable');
@@ -76,6 +79,7 @@ class ScheduleWriteView extends ConsumerWidget {
                             // 서버가 오늘 이전 날짜의 등록을 받지 않는다 (CONCERT_015). 수정은 받는다.
                             allowsPastDates: false,
                             onClose: onClose,
+                            onPickPlace: onPickPlace,
                             onSaved: (_) => onClose(),
                           ),
                           final scheduleId => _edit(ref, (
@@ -102,6 +106,7 @@ class ScheduleWriteView extends ConsumerWidget {
         bands: member.bands,
         submitLabel: '수정 완료',
         onClose: onClose,
+        onPickPlace: onPickPlace,
         onSaved: (_) => onClose(),
       );
     }

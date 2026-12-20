@@ -25,8 +25,9 @@ enum HomeShowCardType { summary, ticket, dDay }
 
 /// 홈 가로 목록이 현재·옆·추가 카드에 같은 높이를 주는 범위.
 /// 목록 밖(단독 갤러리 등)의 카드는 각자의 기본 크기를 쓴다.
-/// 높이는 LiveHomeCarousel.cardHeight가 이 파일의 당일 카드 글자 줄과 한 줄로 줄인 밴드 목록으로
-/// 계산한다. 아래 변형의 줄을 바꾸면 그 공식도 함께 고친다.
+/// 높이는 LiveHomeCarousel이 목록의 카드 종류와 이 파일의 글자 줄(요약 카드, 당일 카드, 한 줄로
+/// 줄인 밴드 목록)로 계산한다. 아래 변형의 줄을 바꾸면 그 공식도 함께 고친다.
+/// 이 높이는 최소 높이다. 선택한 카드의 실제 응답이 더 필요하면 그 카드만 늘어나 넘치거나 잘리지 않는다.
 class HomeShowCardExtent extends InheritedWidget {
   const HomeShowCardExtent({
     super.key,
@@ -149,160 +150,185 @@ class HomeShowCard extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             child: Container(
-              height: extent,
-              // 목록 밖에서는 집계를 기다리는 동안에도 기본 카드의 높이를 유지한다.
-              constraints:
-                  extent == null && body == null && primaryLabel == null
-                  ? const BoxConstraints(minHeight: summaryHeight)
-                  : null,
+              // 홈 가로 목록에서는 같이 쓰는 높이를 최소로 두고, 실제 내용이 더 필요하면 그만큼
+              // 늘어나 동작이 잘리지 않는다. 목록 밖에서는 집계를 기다리는 동안에도 기본 카드의 높이를 유지한다.
+              constraints: BoxConstraints(
+                minHeight:
+                    extent ??
+                    (body == null && primaryLabel == null ? summaryHeight : 0),
+              ),
               padding: const EdgeInsets.symmetric(
                 horizontal: horizontalInset,
                 vertical: AppSpacing.x4,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
+                // 같은 높이에서 남는 자리는 본문 아래에 두고 일정·동작은 카드 아래쪽에 붙인다.
+                // 본문은 제 높이만 쓰므로 집계 칸·밴드 줄이 남는 자리까지 늘어나지 않는다.
+                mainAxisAlignment: extent == null
+                    ? MainAxisAlignment.start
+                    : MainAxisAlignment.spaceBetween,
                 spacing: AppSpacing.x4,
                 children: [
-                  Row(
-                    spacing: AppSpacing.x3_5,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: AppSpacing.x4,
                     children: [
-                      if (hasPoster) _Poster(image: poster),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          // 당일 카드의 배지와 제목 간격은 Figma 2217:123833의 11이다.
-                          spacing: hasPoster
-                              ? AppSpacing.x4
-                              : AppTagTokens.squarePaddingY + AppSpacing.x1_5,
-                          children: [
-                            Wrap(
-                              spacing: AppSpacing.x1_5,
-                              runSpacing: AppSpacing.x1,
-                              children: [
-                                AppTag(
-                                  label: statusLabel,
-                                  backgroundColor: colors.entryAvailableSurface,
-                                  foregroundColor: colors.entryAvailableLabel,
-                                  size: AppTagSize.medium,
-                                ),
-                                if (roleLabel case final role?)
-                                  AppTag(label: role, size: AppTagSize.medium),
-                              ],
-                            ),
-                            Column(
+                      Row(
+                        spacing: AppSpacing.x3_5,
+                        children: [
+                          if (hasPoster) _Poster(image: poster),
+                          Expanded(
+                            child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
+                              // 당일 카드의 배지와 제목 간격은 Figma 2217:123833의 11이다.
                               spacing: hasPoster
-                                  ? AppSpacing.x2
-                                  : AppSpacing.x1,
+                                  ? AppSpacing.x4
+                                  : AppTagTokens.squarePaddingY +
+                                        AppSpacing.x1_5,
                               children: [
-                                Text(
-                                  title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: textStyles.title1Bold.copyWith(
-                                    fontWeight: day
-                                        ? FontWeight.w600
-                                        : FontWeight.w700,
-                                    color: colors.labelNormal,
-                                  ),
+                                Wrap(
+                                  spacing: AppSpacing.x1_5,
+                                  runSpacing: AppSpacing.x1,
+                                  children: [
+                                    AppTag(
+                                      label: statusLabel,
+                                      backgroundColor:
+                                          colors.entryAvailableSurface,
+                                      foregroundColor:
+                                          colors.entryAvailableLabel,
+                                      size: AppTagSize.medium,
+                                    ),
+                                    if (roleLabel case final role?)
+                                      AppTag(
+                                        label: role,
+                                        size: AppTagSize.medium,
+                                      ),
+                                  ],
                                 ),
-                                if (details.isNotEmpty)
-                                  if (day)
+                                Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  spacing: hasPoster
+                                      ? AppSpacing.x2
+                                      : AppSpacing.x1,
+                                  children: [
                                     Text(
-                                      details.join(' · '),
+                                      title,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: textStyles.caption1Regular
-                                          .copyWith(
-                                            height: kTextHeightNone,
-                                            color: colors.labelNeutral,
-                                          ),
-                                    )
-                                  else
-                                    ShowMetaText(details),
+                                      style: textStyles.title1Bold.copyWith(
+                                        fontWeight: day
+                                            ? FontWeight.w600
+                                            : FontWeight.w700,
+                                        color: colors.labelNormal,
+                                      ),
+                                    ),
+                                    if (details.isNotEmpty)
+                                      if (day)
+                                        Text(
+                                          details.join(' · '),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: textStyles.caption1Regular
+                                              .copyWith(
+                                                height: kTextHeightNone,
+                                                color: colors.labelNeutral,
+                                              ),
+                                        )
+                                      else
+                                        ShowMetaText(details),
+                                  ],
+                                ),
                               ],
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
+                      ?body,
                     ],
                   ),
-                  if (extent == null)
-                    ?body
-                  else
-                    // 같은 높이에서 남는 자리는 본문 아래에 두고 동작은 카드 아래쪽에 붙인다.
-                    Expanded(
-                      child: Align(alignment: Alignment.topCenter, child: body),
-                    ),
-                  if (nextSchedule case final schedule?)
-                    Wrap(
-                      key: const ValueKey('home_next_schedule'),
-                      spacing: AppSpacing.x2,
-                      runSpacing: AppSpacing.x1,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          schedule.label,
-                          style: textStyles.caption1Medium.copyWith(
-                            color: colors.labelAlternative,
-                          ),
-                        ),
-                        Text(
-                          schedule.value,
-                          key: const ValueKey('home_next_schedule_value'),
-                          softWrap: true,
-                          style: textStyles.body1Medium.copyWith(
-                            color: colors.labelNormal,
-                          ),
-                        ),
-                      ],
-                    ),
-                  if (secondaryLabel != null ||
+                  if (nextSchedule != null ||
+                      secondaryLabel != null ||
                       primaryLabel != null ||
                       applicationNotice != null)
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: AppSpacing.x1_5,
+                      spacing: AppSpacing.x4,
                       children: [
-                        if (applicationNotice case final message?)
-                          Container(
-                            alignment: Alignment.center,
-                            constraints: const BoxConstraints(
-                              minHeight: _dayActionHeight,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.fillStrong,
-                              borderRadius: BorderRadius.circular(AppRadius.md),
-                            ),
-                            child: Text(
-                              message,
-                              textAlign: TextAlign.center,
-                              style: textStyles.body1SemiBold.copyWith(
-                                color: colors.labelNeutral,
+                        if (nextSchedule case final schedule?)
+                          Wrap(
+                            key: const ValueKey('home_next_schedule'),
+                            spacing: AppSpacing.x2,
+                            runSpacing: AppSpacing.x1,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                schedule.label,
+                                style: textStyles.caption1Medium.copyWith(
+                                  color: colors.labelAlternative,
+                                ),
                               ),
-                            ),
-                          )
-                        else if (secondaryLabel case final label?)
-                          _CardAction(
-                            label: label,
-                            onPressed: onSecondaryPressed,
-                            icon: day ? const AppIcon(AppIcons.qr) : null,
-                            variant: day
-                                ? AppButtonVariant.fill
-                                : AppButtonVariant.weak,
+                              Text(
+                                schedule.value,
+                                key: const ValueKey('home_next_schedule_value'),
+                                softWrap: true,
+                                style: textStyles.body1Medium.copyWith(
+                                  color: colors.labelNormal,
+                                ),
+                              ),
+                            ],
                           ),
-                        if (primaryLabel case final label?)
-                          _CardAction(
-                            label: label,
-                            onPressed: onPrimaryPressed,
-                            icon: day
-                                ? const Center(
-                                    child: AppIcon(
-                                      AppIcons.enter,
-                                      size: AppSpacing.x4_5,
+                        if (secondaryLabel != null ||
+                            primaryLabel != null ||
+                            applicationNotice != null)
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: AppSpacing.x1_5,
+                            children: [
+                              if (applicationNotice case final message?)
+                                Container(
+                                  alignment: Alignment.center,
+                                  constraints: const BoxConstraints(
+                                    minHeight: _dayActionHeight,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.fillStrong,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.md,
                                     ),
-                                  )
-                                : null,
+                                  ),
+                                  child: Text(
+                                    message,
+                                    textAlign: TextAlign.center,
+                                    style: textStyles.body1SemiBold.copyWith(
+                                      color: colors.labelNeutral,
+                                    ),
+                                  ),
+                                )
+                              else if (secondaryLabel case final label?)
+                                _CardAction(
+                                  label: label,
+                                  onPressed: onSecondaryPressed,
+                                  icon: day ? const AppIcon(AppIcons.qr) : null,
+                                  variant: day
+                                      ? AppButtonVariant.fill
+                                      : AppButtonVariant.weak,
+                                ),
+                              if (primaryLabel case final label?)
+                                _CardAction(
+                                  label: label,
+                                  onPressed: onPrimaryPressed,
+                                  icon: day
+                                      ? const Center(
+                                          child: AppIcon(
+                                            AppIcons.enter,
+                                            size: AppSpacing.x4_5,
+                                          ),
+                                        )
+                                      : null,
+                                ),
+                            ],
                           ),
                       ],
                     ),
@@ -373,9 +399,8 @@ class HomeShowAddCard extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: extent == null
-                ? const BoxConstraints(minHeight: minHeight)
-                : BoxConstraints.tightFor(height: extent),
+            // 홈 가로 목록에서는 같이 쓰는 높이를 따르고, 글자가 더 필요하면 늘어난다.
+            constraints: BoxConstraints(minHeight: extent ?? minHeight),
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.x3_5,
@@ -528,7 +553,9 @@ class _Stat extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textStyles = context.textStyles;
+    // 칸은 글자만큼만 쓴다. 요약 칸을 늘리는 것은 시안 최소 높이와 글자 크기뿐이다.
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: day ? AppSpacing.x1_5 : AppSpacing.x2_5,
       children: [
@@ -579,6 +606,7 @@ class _Bands extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.x2,
       children: [
@@ -659,6 +687,7 @@ class _BandSlot extends StatelessWidget {
     final slot = SizedBox(
       width: _width,
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         spacing: AppSpacing.x1_5,
         children: [
           SizedBox.square(

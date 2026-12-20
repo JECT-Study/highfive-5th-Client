@@ -313,6 +313,13 @@ class _EditFormState extends ConsumerState<_EditForm> {
                 onRemove: locked ? null : viewModel.removeSnsUrl,
               ),
               const SizedBox(height: AppSpacing.x8),
+              BandVideoUrlsSection(
+                urls: form.videoUrls,
+                onAdd: state.canAddVideoUrl ? viewModel.addVideoUrl : null,
+                onChanged: locked ? null : viewModel.changeVideoUrl,
+                onRemove: locked ? null : viewModel.removeVideoUrl,
+              ),
+              const SizedBox(height: AppSpacing.x8),
               BandPhotosEditor(
                 photos: state.photos,
                 onAdd: state.canAddPhoto

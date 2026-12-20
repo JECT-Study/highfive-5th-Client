@@ -1,4 +1,5 @@
 import 'concert_schedule.dart';
+import 'schedule_place.dart';
 
 /// 일정 등록·수정 폼의 입력값 (Figma `일정등록` 1372:5913).
 ///
@@ -15,6 +16,7 @@ class ScheduleDraft {
     this.visibility,
     this.bandIds = const {},
     this.place = '',
+    this.selectedPlace,
     this.memo = '',
   });
 
@@ -27,12 +29,13 @@ class ScheduleDraft {
     endTime: schedule.endTime,
     visibility: schedule.visibility,
     bandIds: {for (final band in schedule.bands) band.bandId},
-    place: schedule.place ?? '',
+    place: schedule.selectedPlace?.name ?? schedule.place ?? '',
+    selectedPlace: schedule.selectedPlace,
     memo: schedule.memo ?? '',
   );
 
   static const titleMaxLength = 50;
-  static const placeMaxLength = 200;
+  static const placeMaxLength = SchedulePlace.maxStoredLength;
 
   /// Figma 메모 글자 수 `1/200`.
   static const memoMaxLength = 200;
@@ -47,6 +50,8 @@ class ScheduleDraft {
   /// 우리 팀 공개일 때 보일 내 팀. 두 팀에 속하면 둘 다 고를 수 있다.
   final Set<int> bandIds;
   final String place;
+  final SchedulePlace? selectedPlace;
+  String get storedPlace => selectedPlace?.toStoredText() ?? place.trim();
   final String memo;
 
   /// 끝 시각이 시작 시각보다 늦지 않다. 둘 중 하나라도 없으면 문제없다.
@@ -71,7 +76,8 @@ class ScheduleDraft {
       } &&
       !hasTimeOrderIssue &&
       !hasEndWithoutStart &&
-      place.trim().length <= placeMaxLength &&
+      storedPlace.length <= placeMaxLength &&
+      (selectedPlace?.canStore ?? true) &&
       memo.trim().length <= memoMaxLength;
 
   ScheduleDraft copyWith({
@@ -83,6 +89,7 @@ class ScheduleDraft {
     ScheduleVisibility? visibility,
     Set<int>? bandIds,
     String? place,
+    SchedulePlace? Function()? selectedPlace,
     String? memo,
   }) => ScheduleDraft(
     title: title ?? this.title,
@@ -93,6 +100,9 @@ class ScheduleDraft {
     visibility: visibility ?? this.visibility,
     bandIds: bandIds ?? this.bandIds,
     place: place ?? this.place,
+    selectedPlace: selectedPlace == null
+        ? (place == null ? this.selectedPlace : null)
+        : selectedPlace(),
     memo: memo ?? this.memo,
   );
 }
