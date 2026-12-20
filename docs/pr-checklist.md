@@ -45,7 +45,7 @@ PR 템플릿(`.github/PULL_REQUEST_TEMPLATE.md`)의 체크박스는 이 문서�
 
 ### A2. 자동 검증
 
-- 본다: 앱(`apps/mobile`에서) `fvm dart format --set-exit-if-changed --output=none lib test tool` / `fvm flutter analyze` / `fvm dart run tool/check_imports.dart` / `fvm flutter test`, 웹(`apps/web`에서) `pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm build:dev`. 전부 종료 코드 0. 앱·웹 파일이 바뀐 PR이면 CI가 같은 것을 돌린다(문서만 바뀐 PR은 CI가 돌지 않는다).
+- 본다: 앱(`apps/mobile`에서) `fvm dart format --set-exit-if-changed --output=none lib test tool` / `fvm flutter analyze` / `fvm dart run tool/check_imports.dart` / `fvm dart run tool/check_tokens.dart` / `fvm flutter test`, 웹(`apps/web`에서) `pnpm format:check && pnpm lint && pnpm typecheck && node tools/check-tokens.mjs && pnpm test && node --test tools/test-check-tokens.mjs && pnpm build && pnpm build:dev`. 전부 종료 코드 0. 앱·웹 파일이 바뀐 PR이면 CI가 같은 것을 돌린다(문서만 바뀐 PR은 CI가 돌지 않는다).
 - 왜: 가장 싸게 얻는 일관성. 사람이 보기 전에 기계가 거를 수 있는 것은 전부 기계에 맡긴다.
 - 확인: 마지막 커밋 뒤에 다시 돌린다. 경고를 `// ignore:`·`eslint-disable`·`any`로 지웠으면 그 자체가 실패다.
 
@@ -90,10 +90,12 @@ PR 템플릿(`.github/PULL_REQUEST_TEMPLATE.md`)의 체크박스는 이 문서�
 
 - 본다: 위젯·컴포넌트 코드에 hex, `Colors.*`, 숫자 패딩·폰트 크기·모서리가 없다. 전부 `context.colors.*` / `AppSpacing` / `AppRadius` / `context.textStyles`, 웹은 `var(--color-*)` 등. 토큰 값을 바꿨으면 앱·웹·`design-tokens.md` 셋 다 같은 PR에 있고 캡처가 있다.
 - 왜: 화면 리듬(여백·모서리·글자 크기)이 같으면 디자인이 달라도 "같은 앱"으로 느낀다. 반대로 한 화면만 14px 대신 15px이면 이유 없이 어색하다.
-- 확인:
+- 확인: 두 도구(앱 `tool/check_tokens.dart`, 웹 `tools/check-tokens.mjs`)가 직접 쓴 값을 잡는다. 아래 grep은 도구가 보지 않는 고정 크기와 토큰 연산을 눈으로 볼 때 쓴다.
   ```bash
-  grep -rnE "Color\(0x|Colors\.|fontSize: [0-9]|EdgeInsets\.(all|symmetric|only|fromLTRB)\([0-9]|Radius\.circular\([0-9]" apps/mobile/lib/features apps/mobile/lib/app
-  grep -rnE "#[0-9a-fA-F]{3,8}\b|[0-9]+px" apps/web/src/features apps/web/src/shared/ui --include='*.css'
+  grep -rnE "\b(width|height|size|dimension): [0-9]" apps/mobile/lib --include='*.dart' | grep -vE "shared/theme/|\.(g|freezed)\.dart"
+  grep -rnE "(AppSpacing|AppRadius)\.[a-zA-Z0-9_]+ *[-+*/] " apps/mobile/lib --include='*.dart' | grep -vE "shared/theme/|\.(g|freezed)\.dart"
+  grep -rnE "(^|[^-])(min-|max-)?(width|height): *[0-9.]+px" apps/web/src --include='*.css' | grep -vE "tokens\.css|colors\.generated\.css"
+  grep -rn "calc(" apps/web/src --include='*.css' | grep -vE "tokens\.css|colors\.generated\.css"
   ```
   예외: `1px` 테두리, `max-width`·breakpoint, 진행률 같은 동적 값. 예외는 그 줄에 짧게 이유를 남긴다. 기존 단계로 안 되면 [design-tokens.md 2절](./design-tokens.md#2-바꾸는-절차)대로 디자이너와 범용 단계를 추가한다. 특정 화면 이름이 붙은 토큰은 만들지 않는다.
 
@@ -190,8 +192,8 @@ PR 템플릿(`.github/PULL_REQUEST_TEMPLATE.md`)의 체크박스는 이 문서�
 | A2 자동 검증 | **된 것**: `.github/workflows/mobile.yml`, `web.yml` | - |
 | A3 의존성 방향 (웹) | **된 것**: ESLint `import-x/no-restricted-paths` | - |
 | A3 의존성 방향 (앱) | **된 것**: `tool/check_imports.dart` (CI 포함) | 규칙이 늘면 `custom_lint`로 옮기는 것을 검토 |
-| A6 토큰 (웹) | grep | stylelint `declaration-property-value-disallowed-list`로 hex·px 차단(예외 목록 포함) |
-| A6 토큰 (앱) | grep | `custom_lint` 규칙 (`Color(0x`, `Colors.` 금지 in features) |
+| A6 토큰 (웹) | **된 것**: `tools/check-tokens.mjs` (CI 포함) | - |
+| A6 토큰 (앱) | **된 것**: `tool/check_tokens.dart` (CI 포함) | - |
 | A11 생성 파일 | **된 것**: `mobile.yml`이 `build_runner` 후 `git diff --exit-code` | - |
 | A1 형식 | 눈 | commitlint / PR 제목 정규식 검사 |
 
