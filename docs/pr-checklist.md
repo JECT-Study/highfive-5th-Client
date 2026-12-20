@@ -92,8 +92,10 @@ PR 템플릿(`.github/PULL_REQUEST_TEMPLATE.md`)의 체크박스는 이 문서�
 - 왜: 화면 리듬(여백·모서리·글자 크기)이 같으면 디자인이 달라도 "같은 앱"으로 느낀다. 반대로 한 화면만 14px 대신 15px이면 이유 없이 어색하다.
 - 확인: 두 도구(앱 `tool/check_tokens.dart`, 웹 `tools/check-tokens.mjs`)가 직접 쓴 값을 잡는다. 아래 grep은 도구가 보지 않는 고정 크기와 토큰 연산을 눈으로 볼 때 쓴다.
   ```bash
-  grep -rnE "Color\(0x|Colors\.|fontSize: [0-9]|EdgeInsets\.(all|symmetric|only|fromLTRB)\([0-9]|Radius\.circular\([0-9]" apps/mobile/lib/features apps/mobile/lib/app
-  grep -rnE "#[0-9a-fA-F]{3,8}\b|[0-9]+px" apps/web/src/features apps/web/src/shared/ui --include='*.css'
+  grep -rnE "\b(width|height|size|dimension): [0-9]" apps/mobile/lib --include='*.dart' | grep -vE "shared/theme/|\.(g|freezed)\.dart"
+  grep -rnE "(AppSpacing|AppRadius)\.[a-zA-Z0-9_]+ *[-+*/] " apps/mobile/lib --include='*.dart' | grep -vE "shared/theme/|\.(g|freezed)\.dart"
+  grep -rnE "(^|[^-])(min-|max-)?(width|height): *[0-9.]+px" apps/web/src --include='*.css' | grep -vE "tokens\.css|colors\.generated\.css"
+  grep -rn "calc(" apps/web/src --include='*.css' | grep -vE "tokens\.css|colors\.generated\.css"
   ```
   예외: `1px` 테두리, `max-width`·breakpoint, 진행률 같은 동적 값. 예외는 그 줄에 짧게 이유를 남긴다. 기존 단계로 안 되면 [design-tokens.md 2절](./design-tokens.md#2-바꾸는-절차)대로 디자이너와 범용 단계를 추가한다. 특정 화면 이름이 붙은 토큰은 만들지 않는다.
 

@@ -11,22 +11,40 @@ void main() {
     ('Color.fromARGB(255, 0, 0, 0)', 'color-literal'),
     ('Color.fromRGBO(0, 0, 0, 1)', 'color-literal'),
     ('Color.from(alpha: 1, red: 0, green: 0, blue: 0)', 'color-literal'),
+    ('ui.Color(0xFF000000)', 'color-literal'),
+    ('ui.Color.fromARGB(255, 0, 0, 0)', 'color-literal'),
+    ('ui.Color.fromRGBO(0, 0, 0, 1)', 'color-literal'),
+    ('ui.Color.from(alpha: 1, red: 0, green: 0, blue: 0)', 'color-literal'),
     ('EdgeInsets.all(16)', 'raw-spacing'),
     ('EdgeInsets.only(left: 16)', 'raw-spacing'),
+    ('EdgeInsets.symmetric(horizontal: 16)', 'raw-spacing'),
+    ('m.EdgeInsets.all(16)', 'raw-spacing'),
+    ('m.EdgeInsets.only(left: 16)', 'raw-spacing'),
+    ('m.EdgeInsets.symmetric(horizontal: 16)', 'raw-spacing'),
     ('EdgeInsetsDirectional.only(start: 16)', 'raw-spacing'),
     ('EdgeInsetsDirectional.fromSTEB(1, 0, 0, 0)', 'raw-spacing'),
+    ('m.EdgeInsetsDirectional.only(start: 16)', 'raw-spacing'),
+    ('m.EdgeInsetsDirectional.fromSTEB(1, 0, 0, 0)', 'raw-spacing'),
     ('BorderRadius.circular(8)', 'raw-radius'),
+    ('m.BorderRadius.circular(8)', 'raw-radius'),
+    ('BorderRadiusDirectional.circular(8)', 'raw-radius'),
+    ('m.BorderRadiusDirectional.circular(8)', 'raw-radius'),
     ('Radius.circular(8)', 'raw-radius'),
     ('Radius.elliptical(0, 8)', 'raw-radius'),
+    ('m.Radius.circular(8)', 'raw-radius'),
+    ('m.Radius.elliptical(0, 8)', 'raw-radius'),
     ('TextStyle(fontSize: 0)', 'raw-font-size'),
     ('SizedBox(height: 8)', 'raw-gap'),
     ('SizedBox(width: 8)', 'raw-gap'),
+    ('m.SizedBox(height: 8)', 'raw-gap'),
   ];
   for (final (call, rule) in constructors) {
     for (final keyword in ['', 'const ', 'new ']) {
       test('$keyword$call 검출', () {
         final found = checker.findTokenViolations(
           _view,
+          "import 'dart:ui' as ui;\n"
+          "import 'package:flutter/material.dart' as m;\n"
           'final x = $keyword$call;',
         );
 
@@ -37,6 +55,55 @@ void main() {
 
   const cases = <(String, String, String, List<String>)>[
     ('팔레트 참조', _view, 'final x = Colors.red;', ['material-colors']),
+    (
+      '접두어 팔레트 참조',
+      _view,
+      "import 'package:flutter/material.dart' as material;\n"
+          'final x = material.Colors.red;',
+      ['material-colors'],
+    ),
+    (
+      '접두어 투명색',
+      _view,
+      "import 'package:flutter/material.dart' as material;\n"
+          'final x = material.Colors.transparent;',
+      [],
+    ),
+    ('소문자 메서드', _view, 'final x = something.color(0xFF000000);', []),
+    ('컨텍스트 색 속성', _view, 'final x = context.colors.x;', []),
+    ('간격 보간', _view, 'final x = EdgeInsets.lerp(a, b, 0.5);', []),
+    ('방향 간격 보간', _view, 'final x = EdgeInsetsDirectional.lerp(a, b, 0.5);', []),
+    ('접두어 간격 보간', _view, 'final x = m.EdgeInsets.lerp(a, b, 0.5);', []),
+    (
+      '접두어 방향 간격 보간',
+      _view,
+      'final x = m.EdgeInsetsDirectional.lerp(a, b, 0.5);',
+      [],
+    ),
+    (
+      '네 방향 간격 생성자',
+      _view,
+      'final x = EdgeInsets.fromLTRB(1, 2, 3, 4);',
+      ['raw-spacing', 'raw-spacing', 'raw-spacing', 'raw-spacing'],
+    ),
+    (
+      '접두어 네 방향 간격 생성자',
+      _view,
+      'final x = m.EdgeInsets.fromLTRB(1, 2, 3, 4);',
+      ['raw-spacing', 'raw-spacing', 'raw-spacing', 'raw-spacing'],
+    ),
+    (
+      '방향 모서리 토큰',
+      _view,
+      'final x = BorderRadiusDirectional.circular(AppRadius.x4);',
+      [],
+    ),
+    (
+      '접두어 방향 모서리 토큰',
+      _view,
+      'final x = m.BorderRadiusDirectional.circular(AppRadius.x4);',
+      [],
+    ),
     (
       '팔레트 단계 참조',
       _view,
@@ -156,12 +223,19 @@ void main() {
     for (final source in [
       'final x = $call; // 시안 치수',
       '// 시안 치수\nfinal x = $call;',
-      '/* 시안 치수 */\nfinal x = $call;',
     ]) {
       test('$rule 사유 주석: $source', () {
         expect(checker.findTokenViolations(_view, source), isEmpty);
       });
     }
+    test('$rule 블록 주석은 사유가 아니다', () {
+      expect(
+        checker
+            .findTokenViolations(_view, '/* 시안 치수 */\nfinal x = $call;')
+            .map((v) => v.rule),
+        [rule],
+      );
+    });
   }
 
   test('여러 줄 호출은 실제 위반 위치를 보고한다', () {

@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { findCssViolations, isChecked } from './check-tokens.mjs';
 
@@ -62,6 +67,51 @@ test('width와 컴포넌트 토큰은 검사하지 않는다', () => {
 
 test('여러 줄에 걸친 선언도 값을 검사한다', () => {
   assert.deepEqual(rules('.a {\n  padding: var(--space-1)\n    6px;\n}'), ['raw-length']);
+});
+
+test('url() 안의 조각(#abcdef)은 색 리터럴이 아니다', () => {
+  assert.deepEqual(rules('.a { mask: url("a.svg#abcdef"); }'), []);
+  assert.deepEqual(rules('.a { background: url(a.svg#abc) #fff; }'), ['color-literal']);
+});
+
+test('길이 속성별로 직접 값은 위반이고 단위 없는 값은 허용한다', () => {
+  assert.deepEqual(rules('.a { font-size: 14px; }'), ['raw-length']);
+  assert.deepEqual(rules('.a { letter-spacing: 0.5px; }'), ['raw-length']);
+  assert.deepEqual(rules('.a { border-top-left-radius: 4px; }'), ['raw-length']);
+  assert.deepEqual(rules('.a { padding: 1rem; }'), ['raw-length']);
+  assert.deepEqual(rules('.a { margin: 0.5em; }'), ['raw-length']);
+  assert.deepEqual(rules('.a { line-height: 1.4; }'), []);
+  assert.deepEqual(rules('.a { line-height: 20px; }'), ['raw-length']);
+});
+
+test('미디어 쿼리 조건은 건너뛰고 안쪽 선언만 줄 번호와 함께 위반이다', () => {
+  const source = '@media (min-width: 600px) {\n  .a { padding: 12px; }\n}';
+  const violations = findCssViolations('a.css', source);
+  assert.deepEqual(
+    violations.map(({ rule, line }) => ({ rule, line })),
+    [{ rule: 'raw-length', line: 2 }],
+  );
+});
+
+test('주석은 바로 아랫줄 선언만 면제한다', () => {
+  const source = '.a {\n  /* reason */\n  padding: 12px;\n  margin: 12px;\n}';
+  const violations = findCssViolations('a.css', source);
+  assert.equal(violations.length, 1);
+  assert.equal(violations[0].rule, 'raw-length');
+  assert.equal(violations[0].line, 4);
+});
+
+test('심볼릭 링크로 실행해도 검사를 수행한다', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'check-tokens-'));
+  try {
+    const link = join(dir, 'link.mjs');
+    symlinkSync(fileURLToPath(new URL('./check-tokens.mjs', import.meta.url)), link);
+    const result = spawnSync(process.execPath, [link], { encoding: 'utf8' });
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, /^디자인 토큰 OK \(\d+ files\)/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('isChecked는 토큰 정의 파일만 제외한다', () => {

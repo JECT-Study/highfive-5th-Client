@@ -84,7 +84,8 @@ class _TokenVisitor extends RecursiveAstVisitor<void> {
         if (comment.lexeme.startsWith('//')) {
           trailingComments[start.lineNumber] = comment.offset;
         }
-        if (start.lineNumber == end.lineNumber &&
+        if (comment.lexeme.startsWith('//') &&
+            start.lineNumber == end.lineNumber &&
             lines[start.lineNumber - 1]
                 .substring(0, start.columnNumber - 1)
                 .trim()
@@ -136,14 +137,31 @@ class _TokenVisitor extends RecursiveAstVisitor<void> {
     ArgumentList arguments,
     AstNode node,
   ) {
-    final (type, name) = constructor;
+    var (type, name) = constructor;
+    // ui.Color(...) 같은 접두어 호출은 (ui, Color)로 들어온다.
+    if (const {
+      'Color',
+      'EdgeInsets',
+      'EdgeInsetsDirectional',
+      'BorderRadius',
+      'BorderRadiusDirectional',
+      'Radius',
+      'SizedBox',
+    }.contains(name)) {
+      type = name;
+      name = '';
+    }
     if (type == 'Color' &&
         const {'', 'fromARGB', 'fromRGBO', 'from'}.contains(name)) {
       _report(node, 'color-literal', '직접 만든 색 대신 의미 색 토큰을 사용한다');
     }
-    final rule = switch (constructor) {
-      ('EdgeInsets' || 'EdgeInsetsDirectional', _) => 'raw-spacing',
-      ('BorderRadius', 'circular') ||
+    final rule = switch ((type, name)) {
+      ('EdgeInsets', 'all' || 'only' || 'symmetric' || 'fromLTRB') ||
+      (
+        'EdgeInsetsDirectional',
+        'all' || 'only' || 'symmetric' || 'fromSTEB',
+      ) => 'raw-spacing',
+      ('BorderRadius' || 'BorderRadiusDirectional', 'circular') ||
       ('Radius', 'circular' || 'elliptical') => 'raw-radius',
       ('SizedBox', '')
           when !arguments.arguments.whereType<NamedArgument>().any(
@@ -169,6 +187,10 @@ class _TokenVisitor extends RecursiveAstVisitor<void> {
     final constructor = switch (target) {
       null => (node.methodName.name, ''),
       SimpleIdentifier() => (target.name, node.methodName.name),
+      PrefixedIdentifier(prefix: SimpleIdentifier()) => (
+        target.identifier.name,
+        node.methodName.name,
+      ),
       _ => null,
     };
     if (constructor != null) {
@@ -180,9 +202,11 @@ class _TokenVisitor extends RecursiveAstVisitor<void> {
   @override
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
     final constructor = node.constructorName;
-    // 해석 전에는 Color.fromARGB가 import 접두어 + 타입으로도 표현된다.
-    // 검사하는 타입은 제네릭이 없으므로 양 끝 이름 토큰으로 구분한다.
-    final type = constructor.beginToken.lexeme;
+    // 해석 전 Color.fromARGB는 접두어 + 타입일 수 있다. 명시적 생성자
+    // 이름이 있으면 타입 이름을, 없으면 양 끝 토큰을 넘겨 접두어를 구분한다.
+    final type = constructor.name == null
+        ? constructor.beginToken.lexeme
+        : constructor.type.name.lexeme;
     final name = constructor.endToken.lexeme;
     _constructor((type, name == type ? '' : name), node.argumentList, node);
     super.visitInstanceCreationExpression(node);
@@ -214,6 +238,9 @@ class _TokenVisitor extends RecursiveAstVisitor<void> {
     final name = node.propertyName.name;
     if (target is SimpleIdentifier) {
       _materialColor(target.name, name, node);
+    }
+    if (target case PrefixedIdentifier(prefix: SimpleIdentifier())) {
+      _materialColor(target.identifier.name, name, node);
     }
     if ((from.startsWith('features/') || from.startsWith('app/')) &&
         const {'colorScheme', 'textTheme'}.contains(name)) {

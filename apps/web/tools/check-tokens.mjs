@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -19,6 +19,7 @@ const lengthProperty = new RegExp(
   ].join('|')})$`,
 );
 const rawLength = /(?<![\w.])-?(\d*\.?\d+)(?:px|rem|em)\b/g;
+const urlCall = /url\(\s*(?:"[^"]*"|'[^']*'|[^)]*)\s*\)/gi;
 
 export function isChecked(path) {
   return path.endsWith('.css') && !excluded.has(path);
@@ -123,7 +124,7 @@ export function findCssViolations(path, source) {
     line >= 1 && codeLines[line - 1].trim() === '' && commentLines.has(line);
   const violations = [];
   for (const { property, value, startLine, endLine } of declarations(code)) {
-    if (colorLiteral.test(value)) {
+    if (colorLiteral.test(value.replace(urlCall, 'url()'))) {
       violations.push({
         path,
         line: startLine,
@@ -162,6 +163,9 @@ function checkAll() {
   return 0;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
   process.exitCode = checkAll();
 }

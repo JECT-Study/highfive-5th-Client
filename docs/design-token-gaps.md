@@ -56,7 +56,6 @@
 | 96 | `_bottomInset` | features/schedules/presentation/widgets/schedule_tab.dart:31 |
 | 28 | `_trailingGap` | shared/widgets/list/notification_row.dart:185 |
 | 3 | `_concertSubtitleGap` | shared/widgets/message/chat_top_bar.dart:50 |
-| 6.8 | `_codeLetterSpacing` | shared/widgets/onboarding/onboarding_popup.dart:55 |
 | 3 | `_dashGap` | shared/widgets/show/show_lineup_item.dart:251 |
 | 3 | `_gap` | shared/widgets/show/show_team_avatar.dart:126 |
 
