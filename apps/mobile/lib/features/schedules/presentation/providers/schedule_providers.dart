@@ -5,7 +5,6 @@ import '../../../../core/error/app_exception.dart';
 import '../../../performances/data/repositories/concert_participants_repository.dart';
 import '../../../performances/data/repositories/concert_repository.dart';
 import '../../../performances/models/concert_detail.dart';
-import '../../../performances/models/concert_participant.dart';
 import '../../data/repositories/schedule_repository.dart';
 import '../../models/concert_schedule.dart';
 import '../../models/schedule_failure.dart';
@@ -68,15 +67,16 @@ final scheduleMemberProvider = FutureProvider.autoDispose
         final participants = ref.watch(scheduleParticipantsRepositoryProvider);
         // 명단은 상세와 서로 필요하지 않으니 먼저 시작해 두 요청을 동시에 보낸다.
         // 이름을 못 읽어도 일정은 등록할 수 있다. 화면은 "내 팀"으로 보인다.
-        final namesRequest =
-            Future<ConcertRoster>.sync(
-              () => participants.fetchParticipants(concertId),
-            ).then<Map<int, String>>(
-              (roster) => {
-                for (final band in roster.teams) band.bandId: band.name,
-              },
-              onError: (Object _, StackTrace _) => <int, String>{},
-            );
+        Future<Map<int, String>> readNames() async {
+          try {
+            final roster = await participants.fetchParticipants(concertId);
+            return {for (final band in roster.teams) band.bandId: band.name};
+          } on Object {
+            return <int, String>{};
+          }
+        }
+
+        final namesRequest = readNames();
         final detail = await concerts.fetchDetail(concertId);
         final names = await namesRequest;
         return ScheduleMember(

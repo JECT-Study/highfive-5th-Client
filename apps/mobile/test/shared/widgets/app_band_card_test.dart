@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_band_card.dart';
 
@@ -73,6 +74,14 @@ void main() {
     await _pump(tester, const AppBandCard(title: '제목', date: '10.12(월)'));
 
     expect(tester.takeException(), isNull);
+    final slot = tester
+        .widgetList<Container>(find.byType(Container))
+        .map((c) => c.decoration)
+        .whereType<BoxDecoration>()
+        .where((d) => d.image == null && d.color != null)
+        .single;
+    expect(slot.color, AppTheme.light.extension<AppColors>()!.fillStrong);
+    expect(find.byType(Image), findsNothing);
   });
 
   testWidgets('빈 카드는 카드처럼 놓인 자리의 폭을 채운다', (tester) async {

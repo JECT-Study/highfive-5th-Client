@@ -4,7 +4,7 @@ import { NoticeListPage } from '../features/notices/pages/NoticeListPage';
 import { TicketCompletePage } from '../features/tickets/pages/TicketCompletePage';
 import { TicketConcertPage } from '../features/tickets/pages/TicketConcertPage';
 import { NotFoundPage } from './NotFoundPage';
-import { RouteFallback } from './RouteFallback';
+import { PendingLazyRoute, RouteFallback, RouteLoadError } from './RouteFallback';
 import { routes } from './routes';
 
 export const appRoutes: RouteObject[] = [
@@ -12,7 +12,14 @@ export const appRoutes: RouteObject[] = [
   { path: routes.notices, element: <NoticeListPage /> },
   { path: routes.bandInvite, caseSensitive: true, element: <BandInvitePage /> },
   { path: routes.invalidBandInvite, caseSensitive: true, element: <BandInvitePage /> },
-  { path: routes.ticketPage, element: <TicketConcertPage /> },
+  {
+    path: routes.ticketPage,
+    element: (
+      <PendingLazyRoute>
+        <TicketConcertPage />
+      </PendingLazyRoute>
+    ),
+  },
   {
     path: routes.ticketApply,
     lazy: () =>
@@ -20,8 +27,16 @@ export const appRoutes: RouteObject[] = [
         Component: m.TicketApplyPage,
       })),
     hydrateFallbackElement: <RouteFallback />,
+    errorElement: <RouteLoadError />,
   },
-  { path: routes.ticketComplete, element: <TicketCompletePage /> },
+  {
+    path: routes.ticketComplete,
+    element: (
+      <PendingLazyRoute>
+        <TicketCompletePage />
+      </PendingLazyRoute>
+    ),
+  },
   {
     path: routes.myTicket,
     lazy: () =>
@@ -29,6 +44,7 @@ export const appRoutes: RouteObject[] = [
         Component: m.MyTicketPage,
       })),
     hydrateFallbackElement: <RouteFallback />,
+    errorElement: <RouteLoadError />,
   },
   { path: routes.notFound, element: <NotFoundPage /> },
 ];

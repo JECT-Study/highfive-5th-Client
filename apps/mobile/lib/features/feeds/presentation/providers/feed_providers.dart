@@ -5,7 +5,6 @@ import '../../../../core/error/app_exception.dart';
 import '../../../../core/sdk/link_opener.dart';
 import '../../../performances/data/repositories/concert_participants_repository.dart';
 import '../../../performances/data/repositories/concert_repository.dart';
-import '../../../performances/models/concert_participant.dart';
 import '../../data/repositories/feed_repository.dart';
 import '../../models/feed_post.dart';
 
@@ -59,13 +58,16 @@ final feedWriterProvider = FutureProvider.autoDispose.family<FeedWriter, int>(
     final participants = ref.watch(feedParticipantsRepositoryProvider);
     // 명단은 상세와 서로 필요하지 않으니 먼저 시작해 두 요청을 동시에 보낸다.
     // 이름을 못 읽어도 글은 쓸 수 있다. 화면은 "내 밴드"로 보인다.
-    final namesRequest =
-        Future<ConcertRoster>.sync(
-          () => participants.fetchParticipants(concertId),
-        ).then<Map<int, String>>(
-          (roster) => {for (final band in roster.teams) band.bandId: band.name},
-          onError: (Object _, StackTrace _) => <int, String>{},
-        );
+    Future<Map<int, String>> readNames() async {
+      try {
+        final roster = await participants.fetchParticipants(concertId);
+        return {for (final band in roster.teams) band.bandId: band.name};
+      } on Object {
+        return <int, String>{};
+      }
+    }
+
+    final namesRequest = readNames();
     final detail = await concerts.fetchDetail(concertId);
     final names = await namesRequest;
     return FeedWriter(
