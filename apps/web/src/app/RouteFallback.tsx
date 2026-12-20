@@ -1,16 +1,21 @@
 import type { ReactNode } from 'react';
 import { matchPath, useNavigation } from 'react-router';
 import { PageStatus } from '../features/tickets/components/PageStatus';
+import { FormPageSkeleton } from '../features/tickets/components/TicketPageSkeleton';
 import styles from './RouteFallback.module.css';
 import { routes } from './routes';
 
-/** 지연 로딩 조각을 받는 동안 보여 주는 대기 안내 */
+/**
+ * 지연 로딩 조각을 받는 동안 보여 주는 대기 화면. 조각을 받은 뒤 공연 정보를 기다릴 때와 같은 폼 골격을 그리고,
+ * 안내는 busy 없는 status 하나로 읽기 도구에만 남긴다
+ */
 export function RouteFallback() {
   return (
     <main className={styles.page}>
-      <p role="status" aria-label="화면을 불러오고 있어요" className={styles.text}>
+      <p role="status" aria-label="화면을 불러오고 있어요" className={styles.visuallyHidden}>
         불러오는 중이에요
       </p>
+      <FormPageSkeleton />
     </main>
   );
 }

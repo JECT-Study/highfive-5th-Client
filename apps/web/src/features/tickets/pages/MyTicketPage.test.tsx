@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { routes } from '../../../app/routes';
@@ -12,8 +12,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderMyTicket() {
-  vi.spyOn(ticketsApi, 'fetchTicketPage').mockResolvedValue(ticketPageFixture());
+function renderMyTicket(
+  page: ticketsApi.TicketPage | Promise<ticketsApi.TicketPage> = ticketPageFixture(),
+) {
+  vi.spyOn(ticketsApi, 'fetchTicketPage').mockReturnValue(Promise.resolve(page));
   const router = createMemoryRouter(
     [
       { path: routes.ticketPage, element: <p>concert</p> },
@@ -216,6 +218,25 @@ describe('MyTicketPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '뒤로' }));
     expect(pinInput().value).toBe('');
     expect((submitButton() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('공연 정보를 받기 전에는 busy 없는 안내 하나와 조작할 수 없는 폼 골격을 보이고, 받으면 골격을 치운다', async () => {
+    let resolve!: (page: ticketsApi.TicketPage) => void;
+    const router = renderMyTicket(new Promise<ticketsApi.TicketPage>((done) => (resolve = done)));
+
+    const statuses = screen.getAllByRole('status');
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0].hasAttribute('aria-busy')).toBe(false);
+    const skeleton = screen.getByRole('main').querySelector(':scope > [aria-hidden="true"]');
+    expect(skeleton).not.toBeNull();
+    expect(skeleton?.querySelector('a, button, input, select, textarea, [tabindex]')).toBeNull();
+
+    await act(async () => resolve(ticketPageFixture()));
+
+    expect(skeleton?.isConnected).toBe(false);
+    expect(statuses[0].isConnected).toBe(false);
+    expect(screen.getAllByRole('textbox').length).toBeGreaterThan(0);
+    router.dispose();
   });
 
   describe('취소', () => {

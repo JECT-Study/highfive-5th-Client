@@ -60,6 +60,7 @@ lib/
 │   │   ├── list/                    (있음) Figma '목록' 섹션: 목록 카드, 알림 줄
 │   │   └── qr/                      (있음) Figma 'QR' 섹션
 │   │                                (있음) loading_view.dart, error_view.dart, empty_view.dart: 로딩·실패·빈 결과 (6절)
+│   │                                LoadingView는 스피너 + 스켈레톤 변형(avatarList·posterList·cardList·detail·card, app_skeleton.dart)
 │   ├── utils/                       (있음) date_format.dart: 서버의 시간대 없는 날짜·시간 → 화면 글자. money_format.dart 같은 순수 함수
 │   └── extensions/                  context_extensions.dart 등
 │
@@ -258,7 +259,7 @@ Service(DioException) ─► core/network/api_error_mapper ─► AppException
 ```
 
 - `AppException`은 `core/error/app_exception.dart`의 sealed class. 서버 오류는 `ApiException`에 HTTP 상태와 서버 오류 코드(예: `AUTH_006`)를 담는다. 기능의 Repository가 코드를 그 기능의 실패 이유로 바꾸고(예: `AuthRepository` → `LoginFailureReason`), 화면은 이유별로 문구·행동(재시도, 로그인 이동)을 정한다. 코드별 처리는 `docs/api/`의 명세에 적는다.
-- View는 로딩·오류·빈 결과를 반드시 그린다. `shared/widgets`의 `LoadingView`·`ErrorView`·`EmptyView`를 쓴다.
+- View는 로딩·오류·빈 결과를 반드시 그린다. `shared/widgets`의 `LoadingView`·`ErrorView`·`EmptyView`를 쓴다. 로딩 모양(스켈레톤 변형·스피너) 고르는 기준은 [PR 체크리스트 A5](./pr-checklist.md#a5-화면-상태-4종)를 따르고, 화면이 정한 새로고침 중 숨김 정책은 바꾸지 않는다.
 - Riverpod 3는 일시 오류를 자동 재시도하고, 그동안 상태는 오류를 담은 `AsyncLoading`(`retrying`)이다. `AsyncValue.when`은 이 상태를 로딩으로 그려 재시도가 끝날 때까지(기본 최대 10회) 진행 표시만 보인다. 실패를 바로 알리려면 `value`·`error`로 나눈다(예: `ConcertDetailView`). 다시 시도 버튼의 `ref.invalidate`는 기다리던 재시도를 취소하고 바로 다시 부른다.
 - 네트워크 단절·5xx로 로그아웃하지 않는다. `unauthorized`(갱신 실패)만 세션을 정리한다.
 

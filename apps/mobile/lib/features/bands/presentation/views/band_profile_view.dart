@@ -116,7 +116,7 @@ class BandProfileView extends ConsumerWidget {
         child: profile.when(
           skipLoadingOnReload: true,
           skipLoadingOnRefresh: false,
-          loading: () => const LoadingView(),
+          loading: () => const LoadingView.detail(),
           error: (error, _) => ErrorView(
             message: switch (error) {
               BandFailure(reason: BandFailureReason.network) =>

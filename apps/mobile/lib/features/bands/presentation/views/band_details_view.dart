@@ -11,6 +11,7 @@ import '../../../../shared/widgets/app_form_section.dart';
 import '../../../../shared/widgets/app_progress_bar.dart';
 import '../../../../shared/widgets/app_text_area.dart';
 import '../../../../shared/widgets/keyboard_layout.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import '../../models/band_options.dart';
 import '../../models/band_rules.dart';
 import '../providers/band_providers.dart';
@@ -172,11 +173,7 @@ class _BandDetailsViewState extends ConsumerState<BandDetailsView> {
                             onRetry: () => ref.invalidate(bandOptionsProvider),
                           ),
                         ],
-                        _ => [
-                          const Center(
-                            child: CircularProgressIndicator.adaptive(),
-                          ),
-                        ],
+                        _ => [const LoadingView()],
                       },
                       const SizedBox(height: AppSpacing.x8),
                       AppFormSection(
@@ -250,9 +247,7 @@ class _BandDetailsViewState extends ConsumerState<BandDetailsView> {
                   ? null
                   : (i) => viewModel.toggleDistrict(options[i].code),
             ),
-          AsyncLoading() => const Center(
-            child: CircularProgressIndicator.adaptive(),
-          ),
+          AsyncLoading() => const LoadingView(),
           _ => BandOptionsError(
             retryKey: BandDetailsView.districtRetryKey,
             message: state.districtOptions.hasError

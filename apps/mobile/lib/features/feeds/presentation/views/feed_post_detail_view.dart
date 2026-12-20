@@ -127,7 +127,7 @@ class _FeedPostDetailViewState extends ConsumerState<FeedPostDetailView> {
           onAction: viewModel.reload,
         );
       default:
-        if (post == null) return const LoadingView();
+        if (post == null) return const LoadingView.detail();
     }
 
     final now = ref.watch(feedClockProvider)();

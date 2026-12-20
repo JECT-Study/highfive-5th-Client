@@ -19,3 +19,13 @@
   font: var(--text-body1-regular);
   color: var(--color-label-neutral);
 }
+
+/* 골격을 보일 때의 안내: 화면에서는 숨기고 읽기 도구에만 남긴다 (Button.module.css와 같은 선언) */
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

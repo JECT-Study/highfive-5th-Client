@@ -6,6 +6,7 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import '../../../../shared/widgets/show/show_lineup_item.dart';
 import '../../../../shared/widgets/show/show_meta_text.dart';
 import '../../models/lineup.dart';
@@ -190,7 +191,7 @@ class _LineupViewState extends ConsumerState<LineupView> {
                       .retry(),
                 )
               : lineup == null
-              ? const LineupLoading(key: LineupView.loadingKey)
+              ? const LoadingView.avatarList(key: LineupView.loadingKey)
               : _content(lineup, saving: saving, reloading: state.isLoading),
         ),
       ),

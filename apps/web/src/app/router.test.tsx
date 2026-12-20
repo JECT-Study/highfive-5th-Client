@@ -27,6 +27,17 @@ function gateLazy(path: string, gate: () => Promise<void>) {
   );
 }
 
+/** 보이는 main 안에 조작할 수 없는 골격 하나와 busy 없는 status 하나만 있다 */
+function expectOneSkeletonAndStatus() {
+  const main = screen.getByRole('main');
+  expect(main.querySelectorAll(':scope > [aria-hidden="true"]')).toHaveLength(1);
+  expect(main.querySelectorAll('button, a, input, select, textarea')).toHaveLength(0);
+  const status = screen.getAllByRole('status');
+  expect(status).toHaveLength(1);
+  expect(status[0].getAttribute('aria-busy')).toBeNull();
+  return main.querySelector(':scope > [aria-hidden="true"]');
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -73,6 +84,61 @@ describe('app router', () => {
     expect(router.state.matches.at(-1)?.route.path).toBe(routes.myTicket);
   });
 
+  it('직접 연 조회 URL은 조각과 API를 기다리는 동안 골격 하나와 status 하나를 유지하고 완료되면 둘 다 치운다', async () => {
+    let openChunk!: () => void;
+    const chunk = new Promise<void>((resolve) => (openChunk = resolve));
+    let respond!: (page: ReturnType<typeof ticketPageFixture>) => void;
+    const response = new Promise<ReturnType<typeof ticketPageFixture>>(
+      (resolve) => (respond = resolve),
+    );
+    const fetchTicketPage = vi.spyOn(ticketsApi, 'fetchTicketPage').mockReturnValue(response);
+    const slug = '8Kq2Zp';
+
+    renderAt(
+      generatePath(routes.myTicket, { slug }),
+      gateLazy(routes.myTicket, () => chunk),
+    );
+    expectOneSkeletonAndStatus();
+    expect(fetchTicketPage).not.toHaveBeenCalled();
+
+    openChunk();
+    await vi.waitFor(() => expect(fetchTicketPage).toHaveBeenCalledWith(slug));
+    const skeleton = expectOneSkeletonAndStatus();
+
+    await act(async () => respond(ticketPageFixture()));
+    await vi.waitFor(() => expect(document.querySelectorAll('input')).toHaveLength(2));
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(skeleton?.isConnected).toBe(false);
+  });
+
+  it('조각을 받은 뒤 조회 API가 실패하면 오류를 보이고, 누를 때만 다시 조회하며 대기 중 골격 하나와 status 하나를 유지한다', async () => {
+    let respond!: (page: ReturnType<typeof ticketPageFixture>) => void;
+    const response = new Promise<ReturnType<typeof ticketPageFixture>>(
+      (resolve) => (respond = resolve),
+    );
+    const fetchTicketPage = vi
+      .spyOn(ticketsApi, 'fetchTicketPage')
+      .mockRejectedValueOnce(new Error('network'))
+      .mockReturnValueOnce(response);
+
+    renderAt(generatePath(routes.myTicket, { slug: '8Kq2Zp' }));
+
+    const retry = await screen.findByRole('button');
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByRole('main').querySelector(':scope > [aria-hidden="true"]')).toBeNull();
+    expect(fetchTicketPage).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(retry);
+    await vi.waitFor(() => expect(fetchTicketPage).toHaveBeenCalledTimes(2));
+    const skeleton = expectOneSkeletonAndStatus();
+
+    await act(async () => respond(ticketPageFixture()));
+    await vi.waitFor(() => expect(document.querySelectorAll('input')).toHaveLength(2));
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(skeleton?.isConnected).toBe(false);
+    expect(fetchTicketPage).toHaveBeenCalledTimes(2);
+  });
+
   it.each([routes.ticketApply, routes.myTicket])(
     '%s 조각을 받지 못하면(직접 열기) 다시 불러오기 버튼을 주고, 누르기 전에는 새로고침하지 않는다',
     async (path) => {
@@ -87,6 +153,7 @@ describe('app router', () => {
       const retry = await screen.findByRole('button');
       expect(screen.getByRole('heading', { level: 1 })).toBeDefined();
       expect(screen.queryByRole('status')).toBeNull();
+      expect(screen.getByRole('main').querySelector('div[aria-hidden="true"]')).toBeNull();
       expect(router.state.errors).not.toBeNull();
       expect(reload).not.toHaveBeenCalled();
 

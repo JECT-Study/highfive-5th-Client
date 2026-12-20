@@ -1,0 +1,225 @@
+/* 크기·여백은 실제 화면 CSS를 그대로 쓴다. 색·모션은 shared/ui/Skeleton.module.css에서만 정한다 */
+
+/* 한 화면 높이만 그리고 넘치는 뼈대는 잘라서, 아래 버튼 자리가 실제 화면처럼 바닥에 남는다 */
+.screen {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* TicketConcertPage .header */
+.siteHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px; /* Figma SiteHeader 높이 */
+  padding: 0 var(--space-5);
+}
+
+/* 글 한 줄 뼈대는 그 글의 글자 스타일을 받아 높이를 글자 크기(1em)로 둔다 */
+.logo {
+  width: 5em;
+  height: 1em;
+  font: var(--text-title2-bold);
+}
+
+.headerLink {
+  width: 4em;
+  height: 1em;
+  font: var(--text-body1-bold);
+}
+
+.poster {
+  height: 240px; /* Figma Poster 높이 */
+}
+
+/* Skeleton의 radius-xs를 실제 모양으로 바꾼다. CSS 순서와 상관없도록 두 클래스로 쓴다 */
+.screen .poster {
+  border-radius: 0;
+}
+
+/* TicketConcertPage .showInfo: 위 20, 좌우 20, 아래 24, 간격 6 */
+.showInfo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-5) var(--space-5) var(--space-6);
+}
+
+.tag {
+  width: 50px; /* Tag(medium) '접수 중' 크기 약 50 × 24 */
+  height: 24px;
+}
+
+.title {
+  width: 60%;
+  height: 1em;
+  font: var(--text-title1-bold);
+}
+
+.genres {
+  width: 25%;
+  height: 1em;
+  font: var(--text-caption1-regular);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin-top: var(--space-2);
+}
+
+.row {
+  width: 80%;
+  height: 1em;
+  font: var(--text-body1-regular);
+}
+
+/* InfoSection: 위 24, 좌우 20, 아래 28, 간격 12 */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-5) calc(var(--space-6) + var(--space-1));
+}
+
+.sectionTitle {
+  width: 5em;
+  height: 1em;
+  font: var(--text-title2-bold);
+}
+
+.line,
+.shortLine {
+  height: 1em;
+  font: var(--text-body1-regular);
+}
+
+.shortLine {
+  width: 60%;
+}
+
+/* TicketConcertPage .bottom: 위 16, 좌우 20, 아래 8 + 홈 인디케이터, 간격 10 */
+.concertBottom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  align-items: center;
+  padding: var(--space-4) var(--space-5) var(--space-2);
+  padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
+}
+
+.myTicketLink {
+  width: 50%;
+  height: 1em;
+  font: var(--text-caption1-semibold);
+}
+
+.button {
+  width: 100%;
+  height: 52px; /* Figma Btn XL 높이 (Button large) */
+}
+
+/* TopBar: 높이 56, 좌우 6, 뒤로 버튼 44 가운데 아이콘 24, 제목은 가운데 */
+.topBar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 56px; /* Figma Top 높이 */
+  padding: 0 var(--space-1-5);
+}
+
+.backIcon {
+  width: 24px; /* Figma Top 아이콘 */
+  height: 24px;
+  margin: var(--space-2-5);
+}
+
+.topTitle {
+  position: absolute;
+  left: 50%;
+  width: 5em;
+  height: 1em;
+  font: var(--text-title2-bold);
+  transform: translateX(-50%);
+}
+
+/* ConcertSummaryCard: 바깥 위아래 12 좌우 20, 카드 안 12 16 12 12, 간격 16 */
+.summaryWrapper {
+  padding: var(--space-3) var(--space-5);
+}
+
+.summary {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-3);
+}
+
+.summaryPoster {
+  flex: none;
+  width: 48px; /* Figma 포스터 썸네일 48 × 64 */
+  height: 64px;
+}
+
+.summaryText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.summaryTitle {
+  width: 60%;
+  height: 1em;
+  font: var(--text-body1-bold);
+}
+
+.summaryLine {
+  width: 85%;
+  height: 1em;
+  font: var(--text-caption1-regular);
+}
+
+/* ApplyStep .section: 여백 20, 라벨과 입력칸 8, 칸 사이 16 */
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.label {
+  width: 4em;
+  height: 1em;
+  font: var(--text-body1-semibold);
+}
+
+.input {
+  height: 47px; /* Figma Input 높이 (TextField) */
+}
+
+.screen .input,
+.screen .button {
+  border-radius: var(--radius-md);
+}
+
+/* ApplyBottomBar: 위 12, 좌우 20, 아래 30 + 홈 인디케이터 */
+.formBottom {
+  padding: var(--space-3) var(--space-5) var(--space-7-5);
+  padding-bottom: calc(var(--space-7-5) + env(safe-area-inset-bottom));
+}

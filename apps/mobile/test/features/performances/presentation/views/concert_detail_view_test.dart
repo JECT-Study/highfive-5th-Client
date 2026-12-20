@@ -22,6 +22,7 @@ import 'package:highfive/features/performances/presentation/widgets/concert_page
 import 'package:highfive/features/performances/presentation/widgets/concert_participants_preview.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_skeleton.dart';
 import 'package:highfive/shared/widgets/app_tab_list.dart';
 import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/empty_view.dart';
@@ -453,11 +454,13 @@ void main() {
 
     expect(find.byType(AppTopBar), findsOneWidget);
     expect(find.byType(LoadingView), findsOneWidget);
+    expect(find.byType(AppSkeleton), findsOneWidget);
     expect(find.byType(ConcertPageHeader), findsNothing);
 
     repository.response.complete(FakeConcertRepository.sample);
     await tester.pump();
     expect(find.byType(ConcertPageHeader), findsOneWidget);
+    expect(find.byType(AppSkeleton), findsNothing);
   });
 
   testWidgets('참여 팀 멤버가 아니면(403) 내용 없이 안내하고 이전 화면으로 돌아가게 한다', (tester) async {

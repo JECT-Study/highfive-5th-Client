@@ -10,6 +10,7 @@ import '../../../../shared/widgets/app_form_section.dart';
 import '../../../../shared/widgets/app_progress_bar.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/keyboard_layout.dart';
+import '../../../../shared/widgets/loading_view.dart';
 import '../../models/band_draft.dart';
 import '../../models/band_options.dart';
 import '../../models/band_rules.dart';
@@ -161,11 +162,7 @@ class _BandBasicsViewState extends ConsumerState<BandBasicsView> {
                                   ref.invalidate(bandOptionsProvider),
                             ),
                           ],
-                          _ => [
-                            const Center(
-                              child: CircularProgressIndicator.adaptive(),
-                            ),
-                          ],
+                          _ => [const LoadingView()],
                         },
                       ],
                     ),

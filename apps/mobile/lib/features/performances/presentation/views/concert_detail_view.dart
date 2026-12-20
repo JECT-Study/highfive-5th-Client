@@ -227,7 +227,7 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
     }
     final concert = detail.concert;
     if (concert == null) {
-      return _scaffold(const LoadingView());
+      return _scaffold(const LoadingView.detail());
     }
     if (concert.myBandIds.isEmpty) return _scaffold(_forbidden());
     // 참여 밴드 조회도 같은 접근 규칙(참여 팀 멤버)을 따른다. 403·404면 이전 목록이 있어도 내용을 막는다.

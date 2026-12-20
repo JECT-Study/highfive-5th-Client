@@ -82,7 +82,17 @@ PR 템플릿(`.github/PULL_REQUEST_TEMPLATE.md`)의 체크박스는 이 문서�
 
 ### A5. 화면 상태 4종
 
-- 본다: 데이터를 받는 화면은 **로딩 / 빈 결과 / 실패 / 정상**이 전부 있다. 실패에는 재시도나 다음 행동(로그인으로 이동 등)이 있다. 로딩·빈·실패는 `shared/widgets`의 `LoadingView`·`EmptyView`·`ErrorView`(웹: `shared/ui`)를 쓰고 화면마다 새로 그리지 않는다.
+- 본다: 데이터를 받는 화면은 **로딩 / 빈 결과 / 실패 / 정상**이 전부 있다. 실패에는 재시도나 다음 행동(로그인으로 이동 등)이 있다. 로딩·빈·실패는 `shared/widgets`의 `LoadingView`·`EmptyView`·`ErrorView`(웹: `shared/ui`)를 쓰고 화면마다 새로 그리지 않는다. 로딩 모양은 아래 표로 고른다.
+
+  | 상황 | 로딩 표시 |
+  | --- | --- |
+  | 첫 로드이고 배치가 정해진 전체 영역(목록·상세·카드) | `LoadingView.avatarList` / `LoadingView.posterList` / `LoadingView.cardList` / `LoadingView.detail` / `LoadingView.card` (웹: `PageStatus`의 `skeleton`) |
+  | 작은 구역, 시트, 검색 결과, 폼의 저장값 읽기, 지도나 웹 문서 위의 표시, 조작·처리 화면(입장 처리, 초대 합류) | `LoadingView()` 스피너 |
+  | 데이터가 있는 상태의 새로고침 | 기존 내용 유지(화면이 정한 `skipLoadingOn*` 그대로) |
+  | 목록 끝 추가 로딩 | 목록 끝의 `LoadingView()` |
+  | 쓰기 동작 | 누른 버튼의 `loading` |
+
+  화면이 일부러 새로고침·다시 불러오기 중에 기존 내용을 숨기는 경우(특히 권한이 바뀔 수 있는 화면)는 그 정책이 위 표보다 우선한다. 스켈레톤을 넣으면서 이전 내용을 보이게 바꾸지 않는다. 화면별 전용 스켈레톤은 디자이너 시안이 그 화면에 있을 때만 그 기능의 `widgets`에 만든다.
 - 왜: 사용자가 "기다리는 모양"과 "안 될 때 모양"을 한 번 배우면 모든 화면에서 통하게.
 - 확인: `AsyncValue.when`(앱)의 세 분기가 모두 있는지, 웹은 `loading / error / empty / data` 분기. 시뮬레이터에서 비행기 모드로 실패 화면을 한 번 띄운다.
 

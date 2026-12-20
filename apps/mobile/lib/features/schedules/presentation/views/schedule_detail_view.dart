@@ -107,7 +107,7 @@ class _ScheduleDetailViewState extends ConsumerState<ScheduleDetailView> {
         actionLabel: '다시 시도',
         onAction: () => ref.invalidate(scheduleDetailProvider(key)),
       ),
-      _ => const LoadingView(),
+      _ => const LoadingView.detail(),
     };
   }
 

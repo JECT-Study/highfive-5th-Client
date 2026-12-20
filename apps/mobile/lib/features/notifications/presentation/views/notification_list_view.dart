@@ -80,7 +80,7 @@ class NotificationListView extends ConsumerWidget {
         top: false,
         child: notifications.when(
           skipLoadingOnRefresh: false,
-          loading: () => const LoadingView(),
+          loading: () => const LoadingView.avatarList(),
           error: (_, _) => ErrorView(
             key: failureKey,
             message: '알림을 불러오지 못했어요. 다시 시도해 주세요.',

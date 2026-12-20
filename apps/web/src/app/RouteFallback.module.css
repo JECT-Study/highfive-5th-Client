@@ -1,9 +1,19 @@
+/* 대기·오류 화면이 같이 쓰는 틀. 바깥 여백은 없다: 여백은 안의 FormPageSkeleton·PageStatus가 각자 가진다 */
 .page {
-  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
   max-width: 480px; /* 레이아웃 폭은 토큰이 아니다 (web-architecture.md 4절) */
+  min-height: 100dvh;
   margin: 0 auto;
+  background: var(--color-background-normal);
 }
 
-.text {
-  margin: 0;
+/* 골격이 화면의 대기 표시를 맡아 안내는 읽기 도구에만 남긴다 (Button.module.css와 같은 선언) */
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
