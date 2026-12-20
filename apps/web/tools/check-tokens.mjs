@@ -1,6 +1,5 @@
-import { readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 const webRoot = join(import.meta.dirname, '..');
 const excluded = new Set([
@@ -163,9 +162,6 @@ function checkAll() {
   return 0;
 }
 
-if (
-  process.argv[1] &&
-  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
-) {
+if (import.meta.main) {
   process.exitCode = checkAll();
 }

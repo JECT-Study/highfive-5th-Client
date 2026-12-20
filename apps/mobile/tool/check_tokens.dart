@@ -83,18 +83,17 @@ class _TokenVisitor extends RecursiveAstVisitor<void> {
         final end = unit.lineInfo.getLocation(comment.end);
         if (comment.lexeme.startsWith('//')) {
           trailingComments[start.lineNumber] = comment.offset;
-        }
-        if (comment.lexeme.startsWith('//') &&
-            start.lineNumber == end.lineNumber &&
-            lines[start.lineNumber - 1]
-                .substring(0, start.columnNumber - 1)
-                .trim()
-                .isEmpty &&
-            lines[end.lineNumber - 1]
-                .substring(end.columnNumber - 1)
-                .trim()
-                .isEmpty) {
-          commentOnlyLines.add(start.lineNumber);
+          if (start.lineNumber == end.lineNumber &&
+              lines[start.lineNumber - 1]
+                  .substring(0, start.columnNumber - 1)
+                  .trim()
+                  .isEmpty &&
+              lines[end.lineNumber - 1]
+                  .substring(end.columnNumber - 1)
+                  .trim()
+                  .isEmpty) {
+            commentOnlyLines.add(start.lineNumber);
+          }
         }
       }
       if (token.isEof) break;

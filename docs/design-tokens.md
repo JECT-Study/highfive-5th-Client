@@ -526,7 +526,7 @@ Container(
 - 특정 화면 전용 토큰 만들기 (새 값이 필요하면 범용 단계로 추가)
 - 토큰 파일에 색·크기 외의 로직 넣기
 
-자동 검사: 앱은 `fvm dart run tool/check_tokens.dart`가 `lib/`를, 웹은 `node tools/check-tokens.mjs`가 CSS를 검사하고 CI도 같은 검사를 돌린다. 잡는 것은 직접 쓴 색(hex, `Color(0x`, `Colors.*`, `rgb()`)과 숫자로 쓴 간격·모서리·글자 크기이고, 앱은 features/·app/ 파일의 `Theme.of(...).colorScheme`·`Theme.of(...).textTheme`도 잡는다. 잡지 않는 것은 width·height 같은 고정 크기(단, child 없는 `SizedBox`의 숫자 `width`·`height`는 간격으로 보고 잡는다), 토큰끼리의 연산, 화면 코드의 컴포넌트 토큰 사용이다. 이 셋은 리뷰에서 눈으로 본다. 치수 예외는 사유 주석을 남기는데, 앱은 같은 줄 끝의 `//` 주석이나 바로 윗줄의 주석만 있는 줄, 웹은 같은 줄의 `/* */` 주석이나 바로 윗줄의 주석만 있는 줄이다. 색은 양쪽 모두 예외가 없고 `Colors.transparent`만 허용한다. 지금 단계로 표현되지 않는 값은 [단계 밖 값 목록](./design-token-gaps.md)에 모은다.
+자동 검사: 앱은 `fvm dart run tool/check_tokens.dart`가 `lib/`를, 웹은 `node tools/check-tokens.mjs`가 CSS를 검사하고 CI도 같은 검사를 돌린다. 잡는 것은 직접 쓴 색(hex, `Color(0x`, `Colors.*`, `rgb()`)과 숫자로 쓴 간격·모서리·글자 크기이고, 앱은 features/·app/ 파일의 `Theme.of(...).colorScheme`·`Theme.of(...).textTheme`도 잡는다. 잡지 않는 것은 width·height 같은 고정 크기(단, child 없는 `SizedBox`의 숫자 `width`·`height`는 간격으로 보고 잡는다), 토큰끼리의 연산, 화면 코드의 컴포넌트 토큰 사용이다. 이 셋은 리뷰에서 눈으로 본다. 치수 예외는 사유 주석을 남기는데, 앱은 같은 줄 끝의 `//` 주석이나 바로 윗줄의 `//` 주석만 있는 줄, 웹은 같은 줄의 `/* */` 주석이나 바로 윗줄의 주석만 있는 줄이다. 색은 양쪽 모두 예외가 없고 `Colors.transparent`만 허용한다. 지금 단계로 표현되지 않는 값은 [단계 밖 값 목록](./design-token-gaps.md)에 모은다.
 
 ## 6. 아직 없는 것 (필요해질 때 같은 절차로 추가)
 
