@@ -5,6 +5,7 @@ import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import 'app_tag.dart';
+import 'thumbnail_image.dart';
 
 /// [AppBandCard] 위쪽 태그 하나 (Figma TagSquare XS의 글자와 모양).
 typedef AppBandCardTag = ({String label, AppTagStyle style});
@@ -76,7 +77,14 @@ class AppBandCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(AppRadius.md),
                     image: poster == null
                         ? null
-                        : DecorationImage(image: poster!, fit: BoxFit.cover),
+                        : DecorationImage(
+                            image: thumbnailImage(
+                              context,
+                              poster!,
+                              _posterHeight,
+                            ),
+                            fit: BoxFit.cover,
+                          ),
                   ),
                 ),
                 Expanded(

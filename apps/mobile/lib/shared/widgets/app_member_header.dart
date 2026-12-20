@@ -4,6 +4,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import 'app_tag.dart';
+import 'thumbnail_image.dart';
 
 /// Figma `MemberHeader` (공통). 팀원 프로필 사진 옆에 이름과 파트 태그를 보여 주는 머리 영역.
 class AppMemberHeader extends StatelessWidget {
@@ -33,7 +34,10 @@ class AppMemberHeader extends StatelessWidget {
             shape: BoxShape.circle,
             image: image == null
                 ? null
-                : DecorationImage(image: image!, fit: BoxFit.cover),
+                : DecorationImage(
+                    image: thumbnailImage(context, image!, _avatarSize),
+                    fit: BoxFit.cover,
+                  ),
           ),
         ),
         Expanded(

@@ -1,3 +1,5 @@
+import 'schedule_place.dart';
+
 /// 일정 유형 (Figma `일정등록` 유형 칩). [code]는 서버 `kind` 값이다 (docs/api/concert-schedule.md).
 enum ScheduleType {
   practice('PRACTICE', '합주'),
@@ -89,6 +91,7 @@ class ConcertSchedule {
     this.bands = const [],
     this.authorBands = const [],
     this.place,
+    this.selectedPlace,
     this.memo,
   });
 
@@ -117,6 +120,7 @@ class ConcertSchedule {
 
   /// 장소 (예: 홍대 합주실 A룸). 선택 항목이다. 서버에 주소 칸이 따로 없다.
   final String? place;
+  final SchedulePlace? selectedPlace;
   final String? memo;
 
   ConcertSchedule copyWith({
@@ -128,6 +132,7 @@ class ConcertSchedule {
     ScheduleVisibility? visibility,
     List<ScheduleBand>? bands,
     String? Function()? place,
+    SchedulePlace? Function()? selectedPlace,
     String? Function()? memo,
   }) => ConcertSchedule(
     scheduleId: scheduleId,
@@ -143,6 +148,9 @@ class ConcertSchedule {
     authorBands: authorBands,
     isMine: isMine,
     place: place == null ? this.place : place(),
+    selectedPlace: selectedPlace == null
+        ? (place == null ? this.selectedPlace : null)
+        : selectedPlace(),
     memo: memo == null ? this.memo : memo(),
   );
 }

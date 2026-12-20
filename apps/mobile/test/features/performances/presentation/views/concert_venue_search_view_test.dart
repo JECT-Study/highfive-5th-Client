@@ -1,8 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/features/performances/data/dto/kakao_venue_page_dto.dart';
+import 'package:highfive/features/performances/data/services/kakao_venue_search.dart';
 import 'package:highfive/features/performances/models/concert_venue.dart';
+import 'package:highfive/features/performances/presentation/providers/kakao_venue_search_provider.dart';
 import 'package:highfive/features/performances/presentation/views/concert_venue_search_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/show/location_list_item.dart';
@@ -23,6 +27,29 @@ final _jongno = ConcertVenue(
   latitude: 37.581,
   longitude: 127.001,
 );
+
+class _HongdaeSearch extends KakaoVenueSearchService {
+  _HongdaeSearch(super.javascriptAppKey);
+
+  @override
+  Future<KakaoVenuePageDto> search(String query, int page) async {
+    final venue = query == '홍대 공연장';
+    return KakaoVenuePageDto({
+      'status': 'OK',
+      'items': [
+        {
+          'place_name': venue ? _mapo.name : '홍대입구역',
+          'category_name': venue ? '문화시설 > 공연장,연극극장' : '지하철역',
+          'address_name': venue ? _mapo.address : '서울 마포구 양화로',
+          'x': venue ? _mapo.longitude.toString() : '126.923',
+          'y': venue ? _mapo.latitude.toString() : '37.557',
+        },
+      ],
+      'totalCount': 1,
+      'hasNext': false,
+    });
+  }
+}
 
 VenueSearchPage _page(
   List<ConcertVenue> items, {
@@ -76,6 +103,39 @@ Future<void> _submit(WidgetTester tester, String query) async {
 }
 
 void main() {
+  testWidgets('지역을 검색하면 공연장이 일반 장소보다 먼저 나오고 선택한 주소와 좌표를 전달한다', (tester) async {
+    ConcertVenue? selection;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          kakaoVenueSearchFactoryProvider.overrideWithValue(_HongdaeSearch.new),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.concertDark,
+          home: ConcertVenueSearchView(
+            javascriptAppKey: '',
+            onConfirmVenue: (venue) async {
+              selection = venue;
+              return null;
+            },
+          ),
+        ),
+      ),
+    );
+
+    await _submit(tester, '홍대');
+    await tester.pumpAndSettle();
+    final rows = find.byType(LocationListItem);
+    expect(tester.widgetList<LocationListItem>(rows).map((row) => row.name), [
+      _mapo.name,
+      '홍대입구역',
+    ]);
+    await tester.tap(rows.first);
+    await tester.pumpAndSettle();
+    expect(selection?.address, _mapo.address);
+    expect(selection?.coordinates, _mapo.coordinates);
+  });
+
   testWidgets('키보드와 오른쪽 안전 영역을 피해 검색어를 입력하고 장소를 고른다', (tester) async {
     tester.view
       ..devicePixelRatio = 1

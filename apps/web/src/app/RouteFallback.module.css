@@ -1,0 +1,9 @@
+/* 대기·오류 화면이 같이 쓰는 틀. 바깥 여백은 없다: 여백은 안의 FormPageSkeleton·PageStatus가 각자 가진다 */
+.page {
+  display: flex;
+  flex-direction: column;
+  max-width: 480px; /* 레이아웃 폭은 토큰이 아니다 (web-architecture.md 4절) */
+  min-height: 100dvh;
+  margin: 0 auto;
+  background: var(--color-background-normal);
+}

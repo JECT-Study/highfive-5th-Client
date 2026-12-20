@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
 import '../app_badge.dart';
+import '../thumbnail_image.dart';
 
 /// Figma `Badge` (메시지). 프로필 사진과 오른쪽 위 안 읽은 메시지 수.
 ///
@@ -29,6 +30,7 @@ class ProfileBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final image = this.image;
     return SizedBox.square(
       dimension: _imageSize,
       child: Stack(
@@ -37,7 +39,9 @@ class ProfileBadge extends StatelessWidget {
           CircleAvatar(
             radius: _imageSize / 2,
             backgroundColor: context.colors.fillStrong,
-            backgroundImage: image,
+            backgroundImage: image == null
+                ? null
+                : thumbnailImage(context, image, _imageSize),
           ),
           if (count > 0)
             Positioned(

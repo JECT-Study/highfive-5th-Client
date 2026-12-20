@@ -19,8 +19,11 @@ function CompleteProbe() {
   return <p>complete {completion?.result.bookingId}</p>;
 }
 
-function renderApply(entry = '/t/8Kq2Zp/apply', page = ticketPageFixture()) {
-  vi.spyOn(ticketsApi, 'fetchTicketPage').mockResolvedValue(page);
+function renderApply(
+  entry = '/t/8Kq2Zp/apply',
+  page: ticketsApi.TicketPage | Promise<ticketsApi.TicketPage> = ticketPageFixture(),
+) {
+  vi.spyOn(ticketsApi, 'fetchTicketPage').mockReturnValue(Promise.resolve(page));
   const router = createMemoryRouter(
     [
       { path: routes.ticketPage, element: <p>concert</p> },
@@ -286,6 +289,28 @@ describe('TicketApplyPage', () => {
 
     await screen.findByText(/complete/);
     expect(create.mock.calls[0][1].depositorName).toBe('김민수');
+    router.dispose();
+  });
+
+  it('공연 정보를 받기 전에는 busy 없는 안내 하나와 조작할 수 없는 폼 골격을 보이고, 받으면 골격을 치운다', async () => {
+    let resolve!: (page: ticketsApi.TicketPage) => void;
+    const router = renderApply(
+      '/t/8Kq2Zp/apply',
+      new Promise<ticketsApi.TicketPage>((done) => (resolve = done)),
+    );
+
+    const statuses = screen.getAllByRole('status');
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0].hasAttribute('aria-busy')).toBe(false);
+    const skeleton = screen.getByRole('main').querySelector(':scope > [aria-hidden="true"]');
+    expect(skeleton).not.toBeNull();
+    expect(skeleton?.querySelector('a, button, input, select, textarea, [tabindex]')).toBeNull();
+
+    await act(async () => resolve(ticketPageFixture()));
+
+    expect(skeleton?.isConnected).toBe(false);
+    expect(statuses[0].isConnected).toBe(false);
+    expect(screen.getAllByRole('textbox').length).toBeGreaterThan(0);
     router.dispose();
   });
 });

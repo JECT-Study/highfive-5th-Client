@@ -16,12 +16,14 @@ import '../view_models/band_member_manage_view_model.dart';
 import '../widgets/band_profile_content.dart';
 import '../widgets/band_member_menu_sheet.dart';
 import '../widgets/band_profile_header.dart';
+import '../widgets/band_report_sheet.dart';
 
 /// 밴드 프로필 (기능명세서 6).
 ///
 /// 서버가 준 [BandProfile.isMyBand]로 두 Figma 중 하나를 그린다.
 /// 내 밴드는 `내 밴드`(2216:137727, 팀원 없음 2216:137806), 다른 팀은 `밴드 프로필`(2217:124048)이다.
 /// 내가 대표자면 팀원 ⋯로 대표자 위임·내보내기를 한다 (시트 1439:11648, 팝업 1439:11867·1477:7499).
+/// 다른 팀이면 상단 ⋮로 신고 시트(`다른밴드프로필-신고하기`)를 연다. 서버에 밴드 신고 API가 없어 보내지 않는다.
 class BandProfileView extends ConsumerWidget {
   const BandProfileView({
     super.key,
@@ -56,6 +58,13 @@ class BandProfileView extends ConsumerWidget {
         ? const AsyncData<BandProfile?>(null)
         : ref.watch(bandProfileProvider(bandId));
     final isMyBand = profile.value?.isMyBand ?? false;
+    // 신고 ⋮는 서버가 isMyBand false로 준 이 주소의 프로필에만 둔다. 읽는 중(이전 프로필을 보이며
+    // 다시 읽는 중 포함)·오류·없는 밴드·다른 밴드 응답처럼 신고 대상을 모르면 두지 않는다.
+    final reportable = switch (profile) {
+      AsyncValue(isLoading: false, hasError: false, value: final value?) =>
+        value.bandId == bandId && !value.isMyBand,
+      _ => false,
+    };
     final pending = bandId == null
         ? null
         : ref.watch(bandMemberManageProvider(bandId));
@@ -110,13 +119,18 @@ class BandProfileView extends ConsumerWidget {
           tooltip: '닫기',
           onPressed: onClose,
         ),
+        // 응답을 새로 받으면(다시 읽기·계정 전환·다른 주소) 값이 같아도 새 버튼이 되어
+        // 열려 있던 신고 시트를 닫는다.
+        trailing: reportable
+            ? BandReportMenuButton(key: ObjectKey(profile))
+            : null,
       ),
       body: SafeArea(
         // 위임·내보내기 뒤 다시 읽는 동안에는 보던 프로필을 그대로 둔다.
         child: profile.when(
           skipLoadingOnReload: true,
           skipLoadingOnRefresh: false,
-          loading: () => const LoadingView(),
+          loading: () => const LoadingView.detail(),
           error: (error, _) => ErrorView(
             message: switch (error) {
               BandFailure(reason: BandFailureReason.network) =>

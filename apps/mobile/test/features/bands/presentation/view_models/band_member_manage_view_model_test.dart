@@ -33,6 +33,9 @@ class _Repository implements BandProfileRepository {
   Future<List<MyBand>> fetchMyBands() async => const [];
 
   @override
+  Future<BandInvite?> fetchInvite(int bandId) async => null;
+
+  @override
   Future<BandProfileForm?> fetchForm(int bandId) async => null;
 
   @override

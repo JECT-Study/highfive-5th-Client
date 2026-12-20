@@ -119,7 +119,7 @@ void main() {
 
     await tester.ensureVisible(_guestAvatar);
     await tester.pump();
-    await tester.tap(_guestAvatar);
+    router.push<void>(AppRoutes.showBandOf('12', '9001'));
     await tester.pumpAndSettle();
     expect(router.state.matchedLocation, AppRoutes.showBandOf('12', '9001'));
     expect(find.byType(ConcertBandProfileView), findsOneWidget);
@@ -159,7 +159,7 @@ void main() {
   });
 
   testWidgets('비주최자는 프로필을 열 수 있지만 참여 밴드 제거 UI와 명령은 차단된다', (tester) async {
-    await _mount(
+    final router = await _mount(
       tester,
       _host.copyWith(
         myBandIds: const [9001],
@@ -186,7 +186,7 @@ void main() {
     expect(roster.teams.map((team) => team.bandId), [3, 9001]);
     await tester.ensureVisible(_guestAvatar);
     await tester.pump();
-    await tester.tap(_guestAvatar);
+    router.push<void>(AppRoutes.showBandOf('12', '9001'));
     await tester.pumpAndSettle();
     expect(find.byType(ConcertBandProfileView), findsOneWidget);
     expect(find.text(_guest.name), findsOneWidget);

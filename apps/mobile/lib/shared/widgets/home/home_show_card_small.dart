@@ -4,6 +4,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_radius.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
+import '../thumbnail_image.dart';
 
 /// Figma `CardSmall` (홈). 가로 목록에 나란히 놓는 작은 공연 카드 (이미지 + 제목 + 정보).
 class HomeShowCardSmall extends StatelessWidget {
@@ -56,7 +57,7 @@ class HomeShowCardSmall extends StatelessWidget {
                     borderRadius: BorderRadius.circular(AppRadius.md),
                     image: switch (image) {
                       final image? => DecorationImage(
-                        image: image,
+                        image: thumbnailImage(context, image, _width),
                         fit: BoxFit.cover,
                       ),
                       null => null,

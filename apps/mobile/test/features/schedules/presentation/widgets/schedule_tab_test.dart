@@ -1,11 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/schedules/models/concert_schedule.dart';
 import 'package:highfive/features/schedules/models/schedule_draft.dart';
+import 'package:highfive/features/schedules/models/schedule_place.dart';
 import 'package:highfive/features/schedules/presentation/providers/schedule_providers.dart';
 import 'package:highfive/features/schedules/presentation/widgets/schedule_tab.dart';
+import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_skeleton.dart';
+import 'package:highfive/shared/widgets/error_view.dart';
+import 'package:highfive/shared/widgets/loading_view.dart';
 
 import '../../fake_schedule_repository.dart';
 
@@ -14,12 +21,32 @@ const _bands = [
   ScheduleBand(bandId: 8, name: '오프비트'),
 ];
 
+/// [gate]를 완료하기 전까지 달 일정 읽기를 붙잡아 두는 저장소.
+class _GatedSchedules extends FakeScheduleRepository {
+  _GatedSchedules() : super(clock: () => DateTime(2026, 10, 2));
+
+  final gate = Completer<void>();
+
+  @override
+  Future<List<ConcertSchedule>> fetchSchedules(
+    int concertId,
+    DateTime month,
+  ) async {
+    final schedules = await super.fetchSchedules(concertId, month);
+    await gate.future;
+    return schedules;
+  }
+}
+
 Future<FakeScheduleRepository> _pump(
   WidgetTester tester, {
   ScheduleMember member = const ScheduleMember(bands: _bands),
   List<int>? opened,
+  FakeScheduleRepository? source,
+  bool settle = true,
 }) async {
-  final repository = FakeScheduleRepository(clock: () => DateTime(2026, 10, 2));
+  final repository =
+      source ?? FakeScheduleRepository(clock: () => DateTime(2026, 10, 2));
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -37,7 +64,13 @@ Future<FakeScheduleRepository> _pump(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  // 스켈레톤은 계속 움직이므로 읽는 중인 화면은 pumpAndSettle로 기다리지 않는다.
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+    await tester.pump();
+  }
   return repository;
 }
 
@@ -56,6 +89,55 @@ ScheduleDraft _draft(
 );
 
 void main() {
+  testWidgets('저장한 검색 장소는 달력 카드에 이름만 보이고 좌표 행은 숨긴다', (tester) async {
+    final repository = FakeScheduleRepository();
+    await repository.create(
+      5,
+      _draft('합주').copyWith(
+        selectedPlace: () => const SchedulePlace(
+          name: '검색한 연습실',
+          address: '서울 마포구 테스트로',
+          latitude: 37.55,
+          longitude: 126.92,
+        ),
+      ),
+    );
+    await _pump(tester, source: repository);
+    expect(find.textContaining('검색한 연습실'), findsOneWidget);
+    expect(find.textContaining('위치:'), findsNothing);
+    expect(find.textContaining('126.92'), findsNothing);
+    expect(find.textContaining('서울 마포구 테스트로'), findsNothing);
+  });
+
+  testWidgets('읽는 동안 스켈레톤은 읽은 첫 카드와 같은 자리에서 시작한다', (tester) async {
+    final repository = _GatedSchedules();
+    final id = await repository.create(5, _draft('합동 리허설'), myBands: _bands);
+    await _pump(tester, source: repository, settle: false);
+    final skeletonTop = tester.getTopLeft(find.byType(AppSkeletonBox).first).dy;
+
+    repository.gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(LoadingView), findsNothing);
+    expect(
+      tester.getTopLeft(find.byKey(ScheduleTab.cardKey(id))).dy,
+      skeletonTop,
+    );
+  });
+
+  testWidgets('읽기에 실패하면 오류 안내는 스켈레톤보다 아래에서 시작한다', (tester) async {
+    final repository = _GatedSchedules();
+    await _pump(tester, source: repository, settle: false);
+    final skeletonTop = tester.getTopLeft(find.byType(AppSkeletonBox).first).dy;
+
+    repository.gate.completeError(StateError('읽기 실패'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LoadingView), findsNothing);
+    expect(
+      tester.getTopLeft(find.byType(ErrorView)).dy - skeletonTop,
+      AppSpacing.x8 - AppSpacing.x2,
+    );
+  });
+
   testWidgets('일정이 없으면 등록된 일정 없음을 안내한다', (tester) async {
     await _pump(tester);
     expect(find.byKey(ScheduleTab.emptyKey), findsOneWidget);

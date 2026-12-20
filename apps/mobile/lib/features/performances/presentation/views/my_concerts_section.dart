@@ -122,13 +122,13 @@ class _MyConcertsSectionState extends ConsumerState<MyConcertsSection> {
     return ref
         .watch(provider)
         .when(
-          skipLoadingOnRefresh: false,
+          // 상세에서 돌아온 같은 세션의 재조회만 기존 목록을 유지한다.
+          skipLoadingOnRefresh: true,
           loading: () => [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.x8),
-              child: LoadingView(
-                key: ongoing ? MyConcertsSection.loadingKey : null,
-              ),
+            LoadingView.posterList(
+              key: ongoing ? MyConcertsSection.loadingKey : null,
+              padding: EdgeInsets.zero,
+              count: 2,
             ),
           ],
           error: (_, _) => [

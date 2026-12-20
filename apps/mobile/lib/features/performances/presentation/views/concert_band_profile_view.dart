@@ -12,6 +12,7 @@ import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../../../shared/widgets/show/show_meta_text.dart';
+import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/concert_genre_label.dart';
 import '../../models/concert_lineup_unavailable.dart';
 import '../providers/concert_band_profile_providers.dart';
@@ -90,7 +91,7 @@ class _ConcertBandProfileViewState
       ),
       body: SafeArea(
         child: profile.when(
-          loading: () => const LoadingView(),
+          loading: () => const LoadingView.detail(),
           error: (error, _) {
             final message = switch (error) {
               ConcertLineupUnavailable() => '참여 밴드 정보는 준비 중이에요.',
@@ -191,8 +192,12 @@ class _Profile extends StatelessWidget {
                   color: colors.fillStrong,
                   child: imageUrl == null
                       ? null
-                      : Image.network(
-                          imageUrl,
+                      : Image(
+                          image: thumbnailImage(
+                            context,
+                            NetworkImage(imageUrl),
+                            _avatarSize,
+                          ),
                           fit: BoxFit.cover,
                           errorBuilder: (context, error, stackTrace) =>
                               const SizedBox.expand(),

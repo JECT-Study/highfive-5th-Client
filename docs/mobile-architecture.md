@@ -60,6 +60,7 @@ lib/
 │   │   ├── list/                    (있음) Figma '목록' 섹션: 목록 카드, 알림 줄
 │   │   └── qr/                      (있음) Figma 'QR' 섹션
 │   │                                (있음) loading_view.dart, error_view.dart, empty_view.dart: 로딩·실패·빈 결과 (6절)
+│   │                                (있음) app_skeleton.dart: 스켈레톤 조각(AppSkeleton·AppSkeletonBox·AppSkeletonLine). LoadingView 변형(avatarList·posterList·cardList·detail·card)이 쓴다
 │   ├── utils/                       (있음) date_format.dart: 서버의 시간대 없는 날짜·시간 → 화면 글자. money_format.dart 같은 순수 함수
 │   └── extensions/                  context_extensions.dart 등
 │
@@ -258,7 +259,7 @@ Service(DioException) ─► core/network/api_error_mapper ─► AppException
 ```
 
 - `AppException`은 `core/error/app_exception.dart`의 sealed class. 서버 오류는 `ApiException`에 HTTP 상태와 서버 오류 코드(예: `AUTH_006`)를 담는다. 기능의 Repository가 코드를 그 기능의 실패 이유로 바꾸고(예: `AuthRepository` → `LoginFailureReason`), 화면은 이유별로 문구·행동(재시도, 로그인 이동)을 정한다. 코드별 처리는 `docs/api/`의 명세에 적는다.
-- View는 로딩·오류·빈 결과를 반드시 그린다. `shared/widgets`의 `LoadingView`·`ErrorView`·`EmptyView`를 쓴다.
+- View는 로딩·오류·빈 결과를 반드시 그린다. `shared/widgets`의 `LoadingView`·`ErrorView`·`EmptyView`를 쓴다. 로딩 모양(스켈레톤 변형·스피너) 고르는 기준은 [PR 체크리스트 A5](./pr-checklist.md#a5-화면-상태-4종)를 따르고, 화면이 정한 새로고침 중 숨김 정책은 바꾸지 않는다.
 - Riverpod 3는 일시 오류를 자동 재시도하고, 그동안 상태는 오류를 담은 `AsyncLoading`(`retrying`)이다. `AsyncValue.when`은 이 상태를 로딩으로 그려 재시도가 끝날 때까지(기본 최대 10회) 진행 표시만 보인다. 실패를 바로 알리려면 `value`·`error`로 나눈다(예: `ConcertDetailView`). 다시 시도 버튼의 `ref.invalidate`는 기다리던 재시도를 취소하고 바로 다시 부른다.
 - 네트워크 단절·5xx로 로그아웃하지 않는다. `unauthorized`(갱신 실패)만 세션을 정리한다.
 
@@ -388,7 +389,7 @@ Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까�
 | `/shows/new/place` | 공연 장소 검색 | 합동공연생성-장소검색 |
 | `/shows/new/place/confirm` | 선택한 장소의 위치 확인·상세 주소 입력 | 합동공연생성-위치확인 |
 | `/shows/:showId` | 공연 페이지 (정보·피드·일정·티켓 관리 탭) | 정보탭_*, 공고상세_피드, 공고상세_일정, N팀 모집 상태 |
-| `/shows/:showId/edit` | 공연 정보 수정 | 공연정보수정 |
+| `/shows/:showId/edit` | 공연 정보 수정. 주최 대표자의 공연 삭제는 수정 완료 아래에서만 진입 | 공연정보수정 |
 | `/shows/:showId/feed/new` | 피드 글쓰기 | 피드-글쓰기_대표자용·팀원용, 글쓰기v2 |
 | `/shows/:showId/feed/notices` | 공지사항 전체 (피드 탭 더보기) | 공지사항 |
 | `/shows/:showId/feed/:postId/edit` | 피드 글 수정 (글쓰기와 같은 화면) | 피드-글쓰기_대표자용·팀원용 |
@@ -396,13 +397,15 @@ Figma `와이어프레임 New` → `11/8 pm 확정 영역: 티켓 신청 전까�
 | `/shows/:showId/schedule/new` | 일정 등록. 공연 페이지 일정 탭의 "일정 등록"에서 push | 일정등록 (1372:5913·1959:19602·1742:17703) |
 | `/shows/:showId/schedule/:scheduleId` | 일정 상세. 등록한 본인만 삭제·수정 | 일정 (1742:17390·1946:17003), 삭제 시트 (1702:15553) |
 | `/shows/:showId/schedule/:scheduleId/edit` | 일정 수정. 상세의 "수정하기"에서 push | 일정등록 수정 완료 (1959:19926) |
-| `/shows/:showId/setlist/:bandId` | 목업 공연의 팀별 셋리스트 편집. 실제 공연은 읽을 수 있는 라인업으로 이동 | 라인업-각 밴드 셋리스트 페이지, 셋리스트-편집, 라인업-곡추가 |
-| `/shows/:showId/lineup` | 실제 공연의 참여 순서·팀별 셋리스트 미리보기. 명시적 개발 목업의 공연은 순서 편집도 가능 | 라인업-설정, 라인업-밴드불러오기 |
-| `/shows/:showId/bands/:bandId` | 정보 탭 참여 밴드의 읽기 전용 프로필. 알려진 참여자 값만 표시하며 밴드 소유자 화면과 분리 | 내밴드프로필 (2217:124048) |
+| `/shows/:showId/setlist/:bandId` | 정보 탭의 참여 밴드·라인업에서 선택한 팀의 셋리스트. 서버가 허용한 내 팀만 편집하며 다른 팀·종료 공연은 읽기 전용 | 라인업-각 밴드 셋리스트 페이지, 셋리스트-편집, 라인업-곡추가 |
+| `/shows/:showId/lineup` | 참여 순서·팀별 곡 미리보기와 순서 편집의 직접 진입·설정 경로. 정보 탭에는 라인업 보기 버튼을 두지 않음 | 라인업-설정, 라인업-밴드불러오기 |
+| `/shows/:showId/bands/:bandId` | 공연 참여 밴드의 읽기 전용 프로필. 셋리스트의 밴드 프로필 보기에서 연결하며 밴드 소유자 화면과 분리 | 내밴드프로필 (2217:124048) |
 | `/shows/:showId/roles` | 역할 관리 (현장 담당자) | 역할관리-페이지, 역할관리-현장담당자추가 |
 | `/shows/:showId/account-owner` | 계좌 주인 지정·변경 | 계좌주인_지정화면, 계좌주인 변경-* |
 | `/shows/:showId/entry` | 현장 입장 QR 스캔 | 공연당일-현장 입장 시작, 현장입장_* |
 | `/shows/:showId/entry/search` | 이름으로 찾아 입장 처리 | 이름으로 찾기, 이름찾기_* |
+
+정보 탭의 팀 선택과 수정 화면의 삭제 위치는 2026-12-20 사용자 정정 기준이다. 구현·회귀 검증 상태와 직접 확인 순서는 [현재 동선 확인](./learning/tasks/concert-live-lineup.md#현재-동선-확인)을 따른다.
 
 ### 밴드
 

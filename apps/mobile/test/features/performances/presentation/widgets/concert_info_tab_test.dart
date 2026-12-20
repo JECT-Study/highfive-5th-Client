@@ -11,6 +11,7 @@ import 'package:highfive/features/performances/models/concert_status.dart';
 import 'package:highfive/features/performances/models/recruitment_status.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_participants_providers.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_info_tab.dart';
+import 'package:highfive/features/performances/presentation/widgets/concert_delete_button.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_participants_preview.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_section.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_venue_map.dart';
@@ -28,6 +29,7 @@ Future<void> _pump(
   VoidCallback? onManageRecruitPost,
   VoidCallback? onViewRecruitPost,
   Widget? ticketOverview,
+  ValueChanged<int>? onBandTap,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -54,6 +56,7 @@ Future<void> _pump(
               detail: detail,
               ticketOverview: ticketOverview,
               nativeAppKey: 'test',
+              onBandTap: onBandTap,
               onStartRecruitPost: onStartRecruitPost,
               onManageRecruitPost: onManageRecruitPost,
               onViewRecruitPost: onViewRecruitPost,
@@ -71,6 +74,62 @@ List<ShowHeaderInfoRow> _rows(WidgetTester tester) => tester
     .toList();
 
 void main() {
+  for (final host in [false, true]) {
+    for (final status in [
+      ConcertStatus.preparing,
+      ConcertStatus.recruiting,
+      ConcertStatus.ended,
+    ]) {
+      testWidgets('정보 탭은 $host·$status에서 팀 셋리스트를 열고 허용된 편집만 제공한다', (
+        tester,
+      ) async {
+        final opened = <int>[];
+        await _pump(
+          tester,
+          FakeConcertRepository.sample.copyWith(
+            status: status,
+            myPermissions: ConcertPermissions(
+              isHostLeader: host,
+              isTeamLeader: host,
+            ),
+          ),
+          onBandTap: opened.add,
+        );
+        expect(
+          find.byKey(const ValueKey('concertInfo_viewLineup')),
+          findsNothing,
+        );
+        expect(find.byType(ConcertDeleteButton), findsNothing);
+        expect(find.byType(ConcertParticipantsPreview), findsOneWidget);
+        final participants = tester.widget<ConcertParticipantsPreview>(
+          find.byType(ConcertParticipantsPreview),
+        );
+        expect(participants.readOnly, status == ConcertStatus.ended);
+        final edit = find.byKey(const ValueKey('concert_participantsEdit'));
+        final editable = host && status != ConcertStatus.ended;
+        expect(edit, editable ? findsOneWidget : findsNothing);
+        final avatar = find.byType(ShowTeamAvatar).first;
+        await tester.ensureVisible(avatar);
+        await tester.pumpAndSettle();
+        await tester.tap(avatar);
+        expect(opened, [3]);
+        if (editable) {
+          await tester.ensureVisible(edit);
+          await tester.pumpAndSettle();
+          await tester.tap(edit);
+          await tester.pump();
+          await tester.tap(avatar);
+          expect(opened, [3], reason: '편집 중 팀 탭은 이동하지 않는다');
+          expect(find.byKey(const ValueKey('concert_remove_3')), findsNothing);
+          expect(
+            find.byKey(const ValueKey('concert_remove_9001')),
+            findsOneWidget,
+          );
+        }
+      });
+    }
+  }
+
   testWidgets('판매 카드가 있을 때만 정보 구역을 나누고 작은 제목을 쓴다', (tester) async {
     final detail = FakeConcertRepository.sample.copyWith(
       status: ConcertStatus.selling,

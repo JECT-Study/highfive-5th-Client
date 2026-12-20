@@ -1,6 +1,9 @@
 import '../../models/band_profile.dart';
 import '../../models/band_profile_form.dart';
 
+/// 홈 초대 카드에 필요한 코드와 실제로 합류한 팀원 수.
+typedef BandInvite = ({String code, int memberCount});
+
 /// 밴드 프로필을 읽고 고치며(팀원 누구나), 대표자는 팀원을 관리한다(위임·내보내기). 실패는 `BandFailure`로 던진다 (`network`·`unknown`…, docs/api/band-profile.md).
 ///
 /// 앱은 `RemoteBandProfileRepository`, 테스트는 `FakeBandProfileRepository`를 쓴다.
@@ -17,6 +20,9 @@ abstract interface class BandProfileRepository {
 
   /// 현재 계정이 팀원인 밴드 목록 (마이페이지 `내 밴드`). 없으면 빈 목록이다.
   Future<List<MyBand>> fetchMyBands();
+
+  /// 팀원에게만 제공하는 초대 정보. 팀이 없거나 초대 권한이 없으면 null이다.
+  Future<BandInvite?> fetchInvite(int bandId);
 
   /// 수정 화면을 채울 현재 값 (코드). 없는 밴드이거나 팀원이 아니면 null이다.
   Future<BandProfileForm?> fetchForm(int bandId);

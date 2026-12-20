@@ -6,6 +6,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../app_icon.dart';
 import '../app_tag.dart';
+import '../thumbnail_image.dart';
 import 'show_meta_text.dart';
 
 /// Figma `LineUp` (공연페이지). `Property 1 = card`: 라인업에 합류한 팀 하나를 사진·이름·정보·셋리스트로 보인다.
@@ -19,6 +20,9 @@ class ShowLineupItem extends StatelessWidget {
     this.setListMoreLabel,
     this.image,
     this.onTap,
+    this.roleTagBackgroundColor,
+    this.roleTagForegroundColor,
+    this.setListTagBackgroundColor,
   });
 
   /// 팀 이름 (예: 소음공장).
@@ -38,6 +42,13 @@ class ShowLineupItem extends StatelessWidget {
 
   final ImageProvider? image;
   final VoidCallback? onTap;
+
+  /// 역할 태그 바탕·글자색. null이면 진한 채움 태그(AppTagStyle.filled)의 색이다.
+  final Color? roleTagBackgroundColor;
+  final Color? roleTagForegroundColor;
+
+  /// 곡 태그 바탕색. null이면 회색 태그(AppTagStyle.neutral)의 색이다.
+  final Color? setListTagBackgroundColor;
 
   static const _imageSize = 35.0; // Figma: 팀 사진
   static const _chevronSize = 14.0; // Figma: chevron-right
@@ -76,7 +87,14 @@ class ShowLineupItem extends StatelessWidget {
                         borderRadius: BorderRadius.circular(AppRadius.md),
                         image: image == null
                             ? null
-                            : DecorationImage(image: image!, fit: BoxFit.cover),
+                            : DecorationImage(
+                                image: thumbnailImage(
+                                  context,
+                                  image!,
+                                  _imageSize,
+                                ),
+                                fit: BoxFit.cover,
+                              ),
                       ),
                     ),
                     Expanded(
@@ -101,6 +119,8 @@ class ShowLineupItem extends StatelessWidget {
                                 AppTag(
                                   label: roleLabel!,
                                   style: AppTagStyle.filled,
+                                  backgroundColor: roleTagBackgroundColor,
+                                  foregroundColor: roleTagForegroundColor,
                                 ),
                             ],
                           ),
@@ -130,7 +150,12 @@ class ShowLineupItem extends StatelessWidget {
                           children: [
                             // 곡 이름이 길면 태그마다 말줄임표로 줄여 줄을 넘지 않게 한다.
                             for (final song in setList)
-                              Flexible(child: AppTag(label: song)),
+                              Flexible(
+                                child: AppTag(
+                                  label: song,
+                                  backgroundColor: setListTagBackgroundColor,
+                                ),
+                              ),
                           ],
                         ),
                       ),
@@ -153,34 +178,44 @@ class ShowLineupItem extends StatelessWidget {
 }
 
 /// Figma `LineUp` (공연페이지). `Property 1 = 모집중 · 합류 준비`: 라인업의 빈자리를 점선 상자와 안내 글로 보인다.
+/// [filled]면 점선 없이 카드 표면 색으로 채운다.
 class ShowLineupPlaceholder extends StatelessWidget {
-  const ShowLineupPlaceholder({super.key, required this.message});
+  const ShowLineupPlaceholder({
+    super.key,
+    required this.message,
+    this.filled = false,
+  });
 
   /// 예: 1팀 더 모집 중이에요, 합류한 팀이 순서대로 여기에 쌓여요.
   final String message;
 
+  /// 점선 대신 카드와 같은 표면 색으로 채운다 (공연 정보 탭 라인업의 합류 대기 줄).
+  final bool filled;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return CustomPaint(
-      foregroundPainter: _DashedBorderPainter(color: colors.lineStrong),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.backgroundNormal,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.x3_5),
-          child: Text(
-            message,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.textStyles.body1Regular.copyWith(
-              color: colors.labelAlternative,
-            ),
+    final box = DecoratedBox(
+      decoration: BoxDecoration(
+        color: filled ? colors.backgroundAlternative : colors.backgroundNormal,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.x3_5),
+        child: Text(
+          message,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: context.textStyles.body1Regular.copyWith(
+            color: colors.labelAlternative,
           ),
         ),
       ),
+    );
+    if (filled) return box;
+    return CustomPaint(
+      foregroundPainter: _DashedBorderPainter(color: colors.lineStrong),
+      child: box,
     );
   }
 }

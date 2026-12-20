@@ -215,6 +215,51 @@ void main() {
     );
   });
 
+  test('무료 티켓은 응답에 계좌가 있어도 계좌를 노출하지 않는다', () async {
+    reply(concertResponse(_page()));
+    expect((await repository.fetch(84))!.account, isNull);
+  });
+
+  Map<String, Object?> paid(Object? account) => _page()
+    ..['price'] = 15000
+    ..['free'] = false
+    ..['account'] = account;
+
+  test('유료 티켓은 은행·계좌번호·예금주를 공백 제거 후 읽고 입금 담당자와 구분한다', () async {
+    reply(
+      concertResponse(
+        paid({
+          'bankName': ' 가나은행 ',
+          'accountNumber': ' 111-222 ',
+          'accountHolder': ' 홍길동 ',
+        }),
+      ),
+    );
+    final page = (await repository.fetch(84))!;
+    expect(page.price, 15000);
+    expect(page.account?.bankName, '가나은행');
+    expect(page.account?.accountNumber, '111-222');
+    expect(page.account?.accountHolder, '홍길동');
+    expect(page.accountOwner?.nickname, '테스트');
+    expect(page.account.toString(), isNot(contains('111-222')));
+  });
+
+  for (final account in <Object?>[
+    null,
+    'text',
+    {'bankName': '가나은행', 'accountNumber': '111-222'},
+    {'bankName': '가나은행', 'accountNumber': '  ', 'accountHolder': '홍길동'},
+    {'bankName': '가나은행', 'accountNumber': 1, 'accountHolder': '홍길동'},
+  ]) {
+    test('유료 티켓의 계좌가 불완전하면 계좌만 비우고 티켓은 유지한다', () async {
+      reply(concertResponse(paid(account)));
+      final page = (await repository.fetch(84))!;
+      expect(page.ticketPageId, 17);
+      expect(page.price, 15000);
+      expect(page.account, isNull);
+    });
+  }
+
   test('서버에서 판매 상태나 권한을 주지 않은 응답을 생성 가능 상태로 간주하지 않는다', () {
     reply(concertResponse(_page()..remove('canManage')));
     return expectLater(repository.fetch(84), throwsA(isA<FormatException>()));

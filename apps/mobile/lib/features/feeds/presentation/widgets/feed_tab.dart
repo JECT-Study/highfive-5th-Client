@@ -86,7 +86,7 @@ class FeedTab extends ConsumerWidget {
                 actionLabel: '다시 시도',
                 onAction: notifier.reload,
               )
-            : const LoadingView(),
+            : const LoadingView.cardList(),
       );
     }
 

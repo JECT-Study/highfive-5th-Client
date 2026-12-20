@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/schedules/models/concert_schedule.dart';
 import 'package:highfive/features/schedules/models/schedule_draft.dart';
+import 'package:highfive/features/schedules/models/schedule_place.dart';
 import 'package:highfive/features/schedules/presentation/providers/schedule_providers.dart';
 import 'package:highfive/features/schedules/presentation/views/schedule_detail_view.dart';
 import 'package:highfive/features/schedules/presentation/widgets/schedule_delete_sheet.dart';
@@ -17,6 +18,7 @@ Future<int> _create(
   FakeScheduleRepository repository, {
   String memo = '',
   String place = '',
+  SchedulePlace? selectedPlace,
 }) => repository.create(
   5,
   ScheduleDraft(
@@ -27,6 +29,7 @@ Future<int> _create(
     endTime: const ScheduleTime(17, 0),
     visibility: ScheduleVisibility.all,
     place: place,
+    selectedPlace: selectedPlace,
     memo: memo,
   ),
   myBands: _bands,
@@ -37,6 +40,8 @@ Future<List<String>> _pump(
   FakeScheduleRepository repository, {
   required int? scheduleId,
   bool canEdit = true,
+  Widget Function(BuildContext, SchedulePlace)? placeMapBuilder,
+  Future<bool> Function(SchedulePlace)? onOpenPlace,
 }) async {
   final events = <String>[];
   await tester.pumpWidget(
@@ -48,6 +53,8 @@ Future<List<String>> _pump(
           concertId: 5,
           scheduleId: scheduleId,
           onBack: () => events.add('back'),
+          placeMapBuilder: placeMapBuilder,
+          onOpenPlace: onOpenPlace,
           onEdit: canEdit
               ? (id) async {
                   events.add('edit $id');
@@ -68,6 +75,62 @@ FakeScheduleRepository _repository({bool seedSamples = false}) =>
     );
 
 void main() {
+  testWidgets('선택한 장소를 저장하면 상세에 이름·주소와 전체 폭 지도 및 실패 안내가 보인다', (tester) async {
+    const place = SchedulePlace(
+      name: '연습실',
+      address: '서울 마포구 테스트로',
+      latitude: 37.55,
+      longitude: 126.92,
+    );
+    final repository = _repository();
+    final id = await _create(repository, selectedPlace: place);
+    SchedulePlace? mapped;
+    var launches = 0;
+    await _pump(
+      tester,
+      repository,
+      scheduleId: id,
+      placeMapBuilder: (_, place) {
+        mapped = place;
+        return const SizedBox.expand();
+      },
+      onOpenPlace: (selected) async {
+        launches++;
+        expect(selected.coordinates, place.coordinates);
+        return false;
+      },
+    );
+    expect(find.text(place.name), findsOneWidget);
+    expect(find.text(place.address), findsOneWidget);
+    expect(find.textContaining('위치:'), findsNothing);
+    expect(mapped?.coordinates, place.coordinates);
+    final map = tester.getRect(find.byKey(ScheduleDetailView.mapKey));
+    expect(map.height, 130);
+    expect(map.width, 800 - AppSpacing.x5 * 2);
+    final open = find.byKey(ScheduleDetailView.openMapKey);
+    expect(tester.getRect(open).right, lessThan(map.right));
+    expect(tester.getRect(open).bottom, lessThan(map.bottom));
+    await tester.tap(open);
+    await tester.pump();
+    expect(launches, 1);
+    expect(find.byType(SnackBar), findsOneWidget);
+  });
+
+  testWidgets('직접 입력 장소는 지도를 만들거나 검색하지 않는다', (tester) async {
+    final repository = _repository();
+    final id = await _create(repository, place: '직접 적은 연습실 37.55,126.92');
+    await _pump(
+      tester,
+      repository,
+      scheduleId: id,
+      placeMapBuilder: (_, _) => throw StateError('직접 입력에 지도 생성 금지'),
+      onOpenPlace: (_) async => throw StateError('직접 입력에 외부 조회 금지'),
+    );
+    expect(find.byKey(ScheduleDetailView.mapKey), findsNothing);
+    expect(find.byKey(ScheduleDetailView.openMapKey), findsNothing);
+    expect(find.text('직접 적은 연습실 37.55,126.92'), findsOneWidget);
+  });
+
   testWidgets('일정 메모와 하단 수정 버튼은 오른쪽 안전 영역 안에서 정렬된다', (tester) async {
     addTearDown(tester.view.reset);
     tester.view

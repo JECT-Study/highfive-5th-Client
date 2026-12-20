@@ -287,11 +287,7 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
                                   ref.invalidate(profileOptionsProvider),
                             ),
                           ],
-                          _ => [
-                            const Center(
-                              child: CircularProgressIndicator.adaptive(),
-                            ),
-                          ],
+                          _ => [const LoadingView()],
                         },
                       ],
                     ),

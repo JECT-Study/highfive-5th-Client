@@ -6,6 +6,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../app_icon.dart';
 import '../app_top_bar.dart';
+import '../thumbnail_image.dart';
 import 'show_meta_text.dart';
 
 /// Figma `FeedTab` `Property 1`: text = Text(글만), image = Image(첨부 이미지 + 글).
@@ -81,7 +82,10 @@ class ShowFeedPost extends StatelessWidget {
             shape: BoxShape.circle,
             image: profileImage == null
                 ? null
-                : DecorationImage(image: profileImage!, fit: BoxFit.cover),
+                : DecorationImage(
+                    image: thumbnailImage(context, profileImage!, _profileSize),
+                    fit: BoxFit.cover,
+                  ),
           ),
         ),
         Expanded(
@@ -128,7 +132,14 @@ class ShowFeedPost extends StatelessWidget {
                 borderRadius: BorderRadius.circular(_reactionImageRadius),
                 image: reactionImage == null
                     ? null
-                    : DecorationImage(image: reactionImage!, fit: BoxFit.cover),
+                    : DecorationImage(
+                        image: thumbnailImage(
+                          context,
+                          reactionImage!,
+                          _reactionImageSize,
+                        ),
+                        fit: BoxFit.cover,
+                      ),
               ),
             ),
             Text(reactionCount, style: countStyle),

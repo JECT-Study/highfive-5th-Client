@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
-import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_dialog.dart';
@@ -19,8 +18,9 @@ import 'chat_status.dart';
 
 enum _Action { mute, unmute, report, block, leave }
 
-/// 채팅방 더보기 (Figma 문의방 2216:138226, 공연방 2543:31165).
-/// 차단하기는 서버가 차단할 상대([ChatRoom.blockTarget])를 줄 때만 보이고, 차단하면 [onBlocked]로 방을 나간다.
+/// 채팅방 더보기. 문의방과 공연방(대표자 채팅)이 같은 아이콘 행과 닫기 버튼을 쓴다.
+/// 차단하기는 문의방에서 서버가 차단할 상대([ChatRoom.blockTarget])를 줄 때만 보이고, 차단하면 [onBlocked]로 방을 나간다.
+/// 공연방에는 차단이 없고, 나가기는 서버의 최신 canLeave가 true일 때만 보인다.
 Future<void> showChatRoomActions(
   BuildContext context,
   WidgetRef ref, {
@@ -59,12 +59,11 @@ Future<void> showChatRoomActions(
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: concert ? 0 : AppSpacing.x2_5,
+            spacing: AppSpacing.x2_5,
             children: [
               if (current != null) ...[
-                _RoomActionRow(
+                AppListRow(
                   key: const ValueKey('chat_room_menu_alerts'),
-                  concert: concert,
                   title: current.muted ? '알림 켜기' : '알림 끄기',
                   leading: AppIcon(
                     current.muted ? AppIcons.bell : AppIcons.bellSlash,
@@ -72,39 +71,37 @@ Future<void> showChatRoomActions(
                   onTap: () =>
                       pick(current.muted ? _Action.unmute : _Action.mute),
                 ),
-                _RoomActionRow(
+                AppListRow(
                   key: const ValueKey('chat_room_menu_report'),
-                  concert: concert,
                   title: '신고하기',
                   leading: const AppIcon(AppIcons.report),
                   onTap: () => pick(_Action.report),
                 ),
-                if (current.blockTarget != null && onBlocked != null)
-                  _RoomActionRow(
+                if (!concert &&
+                    current.blockTarget?.hasValidIdentity == true &&
+                    onBlocked != null)
+                  AppListRow(
                     key: const ValueKey('chat_room_menu_block'),
-                    concert: concert,
                     title: '차단하기',
                     leading: const AppIcon(AppIcons.prohibition),
                     onTap: () => pick(_Action.block),
                   ),
                 if (current.access.canLeave)
-                  _RoomActionRow(
+                  AppListRow(
                     key: const ValueKey('chat_room_menu_leave'),
-                    concert: concert,
                     title: '채팅방 나가기',
                     leading: const AppIcon(AppIcons.trashBin),
                     destructive: true,
                     onTap: () => pick(_Action.leave),
                   ),
               ],
-              if (!concert || current == null)
-                AppButton(
-                  key: const ValueKey('chat_room_menu_close'),
-                  label: '닫기',
-                  variant: AppButtonVariant.weak,
-                  onRaisedSurface: true,
-                  onPressed: () => Navigator.pop(context),
-                ),
+              AppButton(
+                key: const ValueKey('chat_room_menu_close'),
+                label: '닫기',
+                variant: AppButtonVariant.weak,
+                onRaisedSurface: true,
+                onPressed: () => Navigator.pop(context),
+              ),
             ],
           );
         },
@@ -140,7 +137,12 @@ Future<void> showChatRoomActions(
       );
     case _Action.block:
       final target = latest.blockTarget;
-      if (target == null || onBlocked == null) return;
+      if (concert ||
+          target == null ||
+          !target.hasValidIdentity ||
+          onBlocked == null) {
+        return;
+      }
       await _block(
         context,
         ref,
@@ -173,6 +175,19 @@ Future<void> _block(
     raisedSurface: true,
   );
   if (!confirmed || !context.mounted || !stillHere()) return;
+  final latest = ref.read(chatRoomProvider(roomId)).asData?.value;
+  final current = latest?.blockTarget;
+  if (latest?.id != roomId ||
+      latest?.kind != ChatRoomKind.inquiry ||
+      !target.hasValidIdentity ||
+      current?.hasValidIdentity != true ||
+      current?.userId != target.userId ||
+      current?.bandId != target.bandId ||
+      current?.bandName != target.bandName ||
+      current?.nickname != target.nickname) {
+    showAppToast(context, '차단 대상 정보를 확인할 수 없어요. 다시 확인해 주세요.');
+    return;
+  }
   final moderation = chatModerationProvider(roomId);
   final blocked = await ref.read(moderation.notifier).block();
   if (!context.mounted || !stillHere()) return;
@@ -188,56 +203,4 @@ Future<void> _block(
       fallback: '차단하지 못했어요. 다시 시도해 주세요.',
     ),
   );
-}
-
-/// 문의방은 아이콘 행, 공연방은 Figma 2543:31165의 텍스트 행과 구분선을 쓴다.
-class _RoomActionRow extends StatelessWidget {
-  const _RoomActionRow({
-    super.key,
-    required this.title,
-    required this.leading,
-    required this.concert,
-    required this.onTap,
-    this.destructive = false,
-  });
-
-  final String title;
-  final Widget leading;
-  final bool concert;
-  final VoidCallback? onTap;
-  final bool destructive;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!concert) {
-      return AppListRow(
-        title: title,
-        leading: leading,
-        enabled: onTap != null,
-        onTap: onTap,
-        destructive: destructive,
-      );
-    }
-    final colors = context.colors;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: colors.lineNeutral)),
-      ),
-      child: TextButton(
-        onPressed: onTap,
-        style: TextButton.styleFrom(
-          alignment: Alignment.centerLeft,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x1),
-          minimumSize: const Size(0, kMinInteractiveDimension),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          foregroundColor: destructive
-              ? colors.statusDestructive
-              : colors.labelNormal,
-          disabledForegroundColor: colors.labelAlternative,
-          textStyle: context.textStyles.body1Regular,
-        ),
-        child: Text(title),
-      ),
-    );
-  }
 }

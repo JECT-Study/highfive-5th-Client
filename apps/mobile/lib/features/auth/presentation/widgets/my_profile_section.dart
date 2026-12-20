@@ -6,6 +6,7 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/show/show_meta_text.dart';
+import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/my_profile.dart';
 import '../providers/profile_providers.dart';
 
@@ -107,8 +108,12 @@ class _Avatar extends StatelessWidget {
           color: context.colors.fillStrong,
           child: imageUrl == null
               ? null
-              : Image.network(
-                  imageUrl,
+              : Image(
+                  image: thumbnailImage(
+                    context,
+                    NetworkImage(imageUrl),
+                    MyProfileSection._avatarSize,
+                  ),
                   fit: BoxFit.cover,
                   errorBuilder: (context, error, stackTrace) =>
                       const SizedBox.expand(),

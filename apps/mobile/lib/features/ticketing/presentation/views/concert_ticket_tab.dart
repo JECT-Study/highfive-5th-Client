@@ -3,14 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/error/app_exception.dart';
 import '../../../../shared/theme/app_colors.dart';
-import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
-import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_notice.dart';
-import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
@@ -22,8 +19,6 @@ import '../view_models/live_ticket_page_view_model.dart';
 import '../view_models/live_ticket_sales_view_model.dart';
 import '../widgets/live_booking_summary_card.dart';
 import '../widgets/live_ticket_sales_controls.dart';
-import '../widgets/ticket_application_link.dart';
-import '../widgets/ticket_price_format.dart';
 import 'live_booking_management.dart';
 import 'ticket_editor_view.dart';
 
@@ -46,7 +41,6 @@ class ConcertTicketTab extends ConsumerStatefulWidget {
     this.onEditConcert,
     this.performDate,
     this.startTime,
-    this.onOpenEntry,
     this.endedEntrySummary,
   });
 
@@ -63,7 +57,6 @@ class ConcertTicketTab extends ConsumerStatefulWidget {
   final VoidCallback? onEditConcert;
   final String? performDate;
   final String? startTime;
-  final Future<void> Function()? onOpenEntry;
 
   /// 조립 계층이 서버에서 종료된 공연에만 입장 인원 위젯을 전달한다.
   final Widget? endedEntrySummary;
@@ -209,18 +202,26 @@ class _ConcertTicketTabState extends ConsumerState<ConcertTicketTab> {
     final repository = ref.watch(liveTicketPageRepositoryProvider);
     final provider = liveTicketPageProvider(concertId);
     final page = ref.watch(provider);
+    // 가로 필터는 화면 끝까지 지나가고 명단과 집계만 안쪽 여백을 둔다.
+    final roster =
+        !widget.overview &&
+        widget.endedEntrySummary == null &&
+        page.asData?.value != null;
+    final inset = roster ? 0.0 : AppSpacing.x5;
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        AppSpacing.x5,
+        inset,
         widget.overview ? AppSpacing.x5 : AppSpacing.x2_5,
-        AppSpacing.x5,
+        inset,
         widget.overview ? AppSpacing.x3 : AppSpacing.x5,
       ),
       child: page.when(
         // 판매·입금 후 같은 페이지를 다시 읽는 동안 명단의 스크롤을 유지한다.
         skipLoadingOnRefresh: page.asData?.value != null,
-        loading: () =>
-            const LoadingView(key: ValueKey('concertTicket_loading')),
+        loading: () => const LoadingView.cardList(
+          key: ValueKey('concertTicket_loading'),
+          padding: EdgeInsets.zero,
+        ),
         error: (error, _) => switch (error) {
           ApiException(statusCode: 403, code: 'AUTH_005') => const AppNotice(
             message: '공연에 참여한 팀만 티켓 정보를 볼 수 있어요.',
@@ -284,7 +285,7 @@ class _ConcertTicketTabState extends ConsumerState<ConcertTicketTab> {
               onManagementChanged: refreshBookings,
             );
             if (widget.overview) return controls;
-            return _PublishedTicket(
+            return LiveBookingManagement(
               key: ValueKey((
                 concertId,
                 repository,
@@ -293,25 +294,26 @@ class _ConcertTicketTabState extends ConsumerState<ConcertTicketTab> {
                 page.accountOwner?.userId,
                 page.canManage,
               )),
-              page: page,
               concertId: concertId,
-              concertTitle: widget.concertTitle,
-              uri: uri,
-              controls: controls,
-              onOpenEntry: widget.onOpenEntry == null
-                  ? null
-                  : () async {
-                      await widget.onOpenEntry!();
-                      if (!mounted ||
-                          !identical(
-                            repository,
-                            ref.read(liveTicketPageRepositoryProvider),
-                          )) {
-                        return;
-                      }
-                      refreshBookings();
-                      ref.invalidate(provider);
-                    },
+              headerBuilder: (band) => Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.x4,
+                  AppSpacing.x0_5,
+                  AppSpacing.x4,
+                  AppSpacing.x4,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    controls,
+                    LiveBookingSummaryCard(
+                      concertId: concertId,
+                      compact: true,
+                      band: band,
+                    ),
+                  ],
+                ),
+              ),
             );
           }
           if (widget.overview) return const SizedBox.shrink();
@@ -396,187 +398,3 @@ class _CreateTicket extends StatelessWidget {
     ],
   );
 }
-
-class _PublishedTicket extends ConsumerStatefulWidget {
-  const _PublishedTicket({
-    super.key,
-    required this.page,
-    required this.concertId,
-    required this.concertTitle,
-    required this.uri,
-    required this.controls,
-    required this.onOpenEntry,
-  });
-
-  final LiveTicketPage page;
-  final int concertId;
-  final String? concertTitle;
-  final Uri? uri;
-  final Widget controls;
-  final Future<void> Function()? onOpenEntry;
-
-  @override
-  ConsumerState<_PublishedTicket> createState() => _PublishedTicketState();
-}
-
-class _PublishedTicketState extends ConsumerState<_PublishedTicket> {
-  bool _sheetOpen = false;
-
-  // 명단의 조회 상태와 관계없이 현장 입장과 신청 QR에 접근할 수 있다.
-  Future<void> _showTools() async {
-    if (_sheetOpen) return;
-    _sheetOpen = true;
-    final original = widget.page;
-    final concertId = widget.concertId;
-    final uri = widget.uri;
-    try {
-      final action = await showAppBottomSheet<_TicketTool>(
-        context,
-        scrollable: true,
-        builder: (sheet) => Consumer(
-          builder: (_, ref, _) {
-            final current = ref.watch(liveTicketPageProvider(concertId));
-            if (current.isLoading) return const LoadingView();
-            if (!mounted || !identical(current.asData?.value, original)) {
-              _dismissStaleSheet(sheet);
-              return const SizedBox.shrink();
-            }
-            final text = sheet.textStyles;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: AppSpacing.x3,
-              children: [
-                if (widget.onOpenEntry != null)
-                  AppButton(
-                    key: const ValueKey('concertTicket_openEntry'),
-                    label: '현장 입장 시작',
-                    onPressed: () => Navigator.pop(sheet, _TicketTool.entry),
-                  ),
-                if (uri != null)
-                  AppButton(
-                    key: const ValueKey('concertTicket_qr'),
-                    label: '신청 QR 보기 · 링크 복사',
-                    icon: const AppIcon(AppIcons.qr),
-                    variant: AppButtonVariant.weak,
-                    onPressed: () => Navigator.pop(sheet, _TicketTool.qr),
-                  ),
-                Text('티켓 정보', style: text.title2SemiBold),
-                Text(
-                  '${formatTicketPrice(original.price)} · 판매 한도 ${original.salesLimit}매',
-                  style: text.body1Medium,
-                ),
-                Text(
-                  '취소 마감 ${ticketClosingTime(original.cancelDeadline)} (한국 시간)',
-                  style: text.body1Regular,
-                ),
-                if (original.intro case final intro? when intro.isNotEmpty) ...[
-                  Text('공연 소개', style: text.body1SemiBold),
-                  Text(intro, style: text.body1Regular),
-                ],
-                if (original.notice case final notice?
-                    when notice.isNotEmpty) ...[
-                  Text('유의 사항', style: text.body1SemiBold),
-                  Text(notice, style: text.body1Regular),
-                ],
-                LiveBookingSummaryCard(concertId: widget.concertId),
-              ],
-            );
-          },
-        ),
-      );
-      if (!mounted ||
-          action == null ||
-          !identical(original, widget.page) ||
-          ModalRoute.isCurrentOf(context) != true) {
-        return;
-      }
-      switch (action) {
-        case _TicketTool.entry:
-          await widget.onOpenEntry?.call();
-        case _TicketTool.qr:
-          if (uri != null) await _showQr(uri);
-      }
-    } finally {
-      _sheetOpen = false;
-    }
-  }
-
-  void _dismissStaleSheet(BuildContext sheet) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (sheet.mounted && ModalRoute.isCurrentOf(sheet) == true) {
-        Navigator.pop(sheet);
-      }
-    });
-  }
-
-  Future<void> _showQr(Uri uri) async {
-    final original = widget.page;
-    final provider = liveTicketPageProvider(widget.concertId);
-    final title = widget.concertTitle;
-    await showAppBottomSheet<void>(
-      context,
-      scrollable: true,
-      builder: (sheet) => Consumer(
-        builder: (context, ref, _) {
-          final state = ref.watch(provider);
-          final page = state.asData?.value;
-          if (state.isLoading) return const LoadingView();
-          // 재개설·세션 전환 뒤에는 이전 주소를 다시 내보낼 수 없다.
-          if (!mounted ||
-              page == null ||
-              page.ticketPageId != original.ticketPageId ||
-              page.slug != original.slug) {
-            _dismissStaleSheet(sheet);
-            return const SizedBox.shrink();
-          }
-          return TicketApplicationLinkPanel(
-            key: ValueKey(uri),
-            uri: uri,
-            page: page,
-            concertTitle: page.concertTitle ?? title,
-            onClose: () {
-              if (ModalRoute.isCurrentOf(sheet) == true) Navigator.pop(sheet);
-            },
-          );
-        },
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final changing =
-        widget.page.canManage &&
-        ref.watch(liveTicketSalesProvider(widget.concertId)).isLoading;
-    return LiveBookingManagement(
-      concertId: widget.concertId,
-      trailing: AppIconButton(
-        key: const ValueKey('concertTicket_tools'),
-        tooltip: '현장 입장, 신청 QR 및 티켓 정보',
-        icon: const AppIcon(AppIcons.more),
-        onPressed: changing ? null : _showTools,
-      ),
-      header: Container(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.x4,
-          AppSpacing.x0_5,
-          AppSpacing.x4,
-          AppSpacing.x4,
-        ),
-        decoration: BoxDecoration(
-          color: context.colors.backgroundAlternative,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            widget.controls,
-            LiveBookingSummaryCard(concertId: widget.concertId, compact: true),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-enum _TicketTool { entry, qr }

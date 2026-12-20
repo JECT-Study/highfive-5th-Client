@@ -2,6 +2,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import '../../models/concert_schedule.dart';
 import '../../models/schedule_draft.dart';
+import '../../models/schedule_place.dart';
 
 part 'schedule_dto.g.dart';
 
@@ -40,7 +41,7 @@ class ScheduleWriteRequestDto {
         (_?, final end?) => _timeText(end),
         _ => null,
       },
-      place: text(draft.place),
+      place: text(draft.storedPlace),
       description: text(draft.memo),
     );
   }
@@ -149,6 +150,7 @@ class ScheduleResponseDto {
       authorBands: bands,
       isMine: isMine,
       place: text(place),
+      selectedPlace: SchedulePlace.fromStoredText(place?.trim()),
       memo: text(description),
     );
   }

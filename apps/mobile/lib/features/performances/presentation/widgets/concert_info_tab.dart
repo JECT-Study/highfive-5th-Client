@@ -15,7 +15,6 @@ import '../../models/concert_status.dart';
 import '../../models/concert_venue.dart';
 import '../../models/recruitment_status.dart';
 import '../providers/concert_participants_providers.dart';
-import 'concert_delete_button.dart';
 import 'concert_participants_preview.dart';
 import 'concert_recruitment_overview.dart';
 import 'concert_section.dart';
@@ -30,22 +29,20 @@ class ConcertInfoTab extends StatelessWidget {
     this.ticketOverview,
     this.nativeAppKey,
     this.onBandTap,
-    this.onViewLineup,
-    this.teamDurationBuilder,
     this.onStartRecruitPost,
     this.onManageRecruitPost,
     this.onViewRecruitPost,
     this.onOpenReceivedInquiries,
+    this.sectioned = false,
   });
+
+  /// 상세 화면에서는 이 box를 공연 정보로 한정하고 나머지는 별도 sliver에 둔다.
+  final bool sectioned;
 
   final ConcertDetail detail;
   final Widget? ticketOverview;
   final String? nativeAppKey;
   final ValueChanged<int>? onBandTap;
-
-  /// 정보 탭에서 선택한 팀의 전체 셋리스트 길이를 읽는다.
-  final Widget Function(int bandId)? teamDurationBuilder;
-  final VoidCallback? onViewLineup;
 
   /// 공고가 없을 때 "모집 공고 올리기"를 누르면 부른다. null이면 카드를 보이지 않는다.
   final VoidCallback? onStartRecruitPost;
@@ -57,7 +54,6 @@ class ConcertInfoTab extends StatelessWidget {
   final VoidCallback? onViewRecruitPost;
   final VoidCallback? onOpenReceivedInquiries;
 
-  static const viewLineupKey = ValueKey('concertInfo_viewLineup');
   static const startRecruitPostKey = ValueKey('concertInfo_startRecruitPost');
 
   // Figma: 정보 줄의 이름 칸 40 + 간격 12. 주소도 오른쪽 값과 같은 곳에서 시작한다.
@@ -66,13 +62,41 @@ class ConcertInfoTab extends StatelessWidget {
   // Figma 2217:123259에서 지정한 공연장 지도 미리보기 높이.
   static const _venueMapHeight = 120.0;
 
+  bool get _hasVenueMap =>
+      detail.coordinates != null &&
+      detail.place != null &&
+      nativeAppKey != null;
+
+  /// 지도는 eager adapter에 유지하되, 긴 참여자 본문과 합성 경계를 공유하지 않는다.
+  Widget buildSlivers(BuildContext context) => !_hasVenueMap
+      ? SliverToBoxAdapter(child: RepaintBoundary(child: this))
+      : SliverMainAxisGroup(
+          slivers: [
+            SliverToBoxAdapter(
+              child: RepaintBoundary(child: _buildSummary(context)),
+            ),
+            SliverToBoxAdapter(child: RepaintBoundary(child: this)),
+            SliverToBoxAdapter(
+              child: RepaintBoundary(child: _buildParticipants(context)),
+            ),
+          ],
+        );
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => sectioned && _hasVenueMap
+      ? _buildVenue(context)
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildSummary(context),
+            _buildVenue(context),
+            _buildParticipants(context),
+          ],
+        );
+
+  Widget _buildSummary(BuildContext context) {
     final date = formatLocalDate(detail.performDate);
     final time = _timeRange(detail.startTime, detail.endTime);
-    final place = detail.place;
-    final coordinates = detail.coordinates;
-    final mapKey = nativeAppKey;
     final ended = detail.status == ConcertStatus.ended;
     final hasTicketOverview = !ended && ticketOverview != null;
     final canManage = ConcertAccess(detail).canManage;
@@ -166,114 +190,117 @@ class ConcertInfoTab extends StatelessWidget {
             thickness: AppSpacing.x2_5,
             color: context.colors.fillStrong,
           ),
-        ConcertSection(
-          title: '공연 정보',
-          compact: hasTicketOverview,
-          child: Column(
+      ],
+    );
+  }
+
+  Widget _buildVenue(BuildContext context) {
+    final date = formatLocalDate(detail.performDate);
+    final time = _timeRange(detail.startTime, detail.endTime);
+    final place = detail.place;
+    final coordinates = detail.coordinates;
+    final mapKey = nativeAppKey;
+    final hasTicketOverview =
+        detail.status != ConcertStatus.ended && ticketOverview != null;
+    return ConcertSection(
+      key: const ValueKey('concertInfo_venue'),
+      title: '공연 정보',
+      compact: hasTicketOverview,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: hasTicketOverview ? AppSpacing.x1_5 : AppSpacing.x2_5,
+        children: [
+          ShowHeaderInfoRow(
+            label: '날짜',
+            value: date ?? _undecided,
+            pending: date == null,
+          ),
+          ShowHeaderInfoRow(
+            label: '시간',
+            value: time ?? _undecided,
+            pending: time == null,
+          ),
+          Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: hasTicketOverview ? AppSpacing.x1_5 : AppSpacing.x2_5,
+            spacing: AppSpacing.x1,
             children: [
               ShowHeaderInfoRow(
-                label: '날짜',
-                value: date ?? _undecided,
-                pending: date == null,
+                label: '장소',
+                value: place ?? _undecided,
+                pending: place == null,
               ),
-              ShowHeaderInfoRow(
-                label: '시간',
-                value: time ?? _undecided,
-                pending: time == null,
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: AppSpacing.x1,
-                children: [
-                  ShowHeaderInfoRow(
-                    label: '장소',
-                    value: place ?? _undecided,
-                    pending: place == null,
-                  ),
-                  if (detail.address case final address?
-                      when address.trim().isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(left: _valueInset),
-                      child: Text(
-                        address,
-                        style: context.textStyles.caption1Medium.copyWith(
-                          color: context.colors.labelNeutral,
-                        ),
-                      ),
+              if (detail.address case final address?
+                  when address.trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(left: _valueInset),
+                  child: Text(
+                    address,
+                    style: context.textStyles.caption1Medium.copyWith(
+                      color: context.colors.labelNeutral,
                     ),
-                  if (coordinates != null && place != null && mapKey != null)
-                    Padding(
-                      padding: const EdgeInsets.only(left: _valueInset),
-                      // Figma 2217:123259 — 주소와 정렬한 지도 미리보기.
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        child: ColoredBox(
-                          color: context.colors.raisedSurface,
-                          child: SizedBox(
-                            height: _venueMapHeight,
-                            child: Semantics(
-                              label: '$place 위치 지도',
-                              child: ConcertVenueMap(
-                                nativeAppKey: mapKey,
-                                venue: ConcertVenue(
-                                  name: place,
-                                  address: detail.address ?? '',
-                                  latitude: coordinates.latitude,
-                                  longitude: coordinates.longitude,
-                                ),
-                              ),
+                  ),
+                ),
+              if (coordinates != null && place != null && mapKey != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: _valueInset),
+                  // Figma 2217:123259 — 주소와 정렬한 지도 미리보기.
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    child: ColoredBox(
+                      color: context.colors.raisedSurface,
+                      child: SizedBox(
+                        height: _venueMapHeight,
+                        child: Semantics(
+                          label: '$place 위치 지도',
+                          child: ConcertVenueMap(
+                            embedded: true,
+                            nativeAppKey: mapKey,
+                            venue: ConcertVenue(
+                              name: place,
+                              address: detail.address ?? '',
+                              latitude: coordinates.latitude,
+                              longitude: coordinates.longitude,
                             ),
                           ),
                         ),
                       ),
                     ),
-                ],
-              ),
-              if (detail.rentalFee case final fee?) ...[
-                ShowHeaderInfoRow(label: '대관비', value: _won(fee)),
-                if (detail.recruitTeamCount >= 0)
-                  Padding(
-                    padding: const EdgeInsets.only(left: _valueInset),
-                    child: Text(
-                      '팀당 약 ${_won(fee ~/ (detail.recruitTeamCount + 1))}',
-                      style: context.textStyles.caption1Regular.copyWith(
-                        color: context.colors.labelAlternative,
-                      ),
-                    ),
                   ),
-              ],
+                ),
             ],
           ),
-        ),
-        ConcertParticipantsPreview(
-          concertId: detail.concertId,
-          recruitTeamCount: detail.recruitTeamCount,
-          readOnly: ended,
-          recruiting:
-              (detail.status == ConcertStatus.recruiting ||
-                  detail.status == ConcertStatus.preparing) &&
-              detail.recruitment?.status == RecruitmentStatus.recruiting,
-          onBandTap: onBandTap,
-          teamDurationBuilder: teamDurationBuilder,
-        ),
-        if (onViewLineup case final openLineup?)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
-            child: AppButton(
-              key: viewLineupKey,
-              label: '라인업 보기',
-              onPressed: openLineup,
-              variant: AppButtonVariant.weak,
-            ),
-          ),
-        if (!ended)
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.x5),
-            child: ConcertDeleteButton(concertId: detail.concertId),
-          ),
-      ],
+          if (detail.rentalFee case final fee?) ...[
+            ShowHeaderInfoRow(label: '대관비', value: _won(fee)),
+            if (detail.recruitTeamCount >= 0)
+              Padding(
+                padding: const EdgeInsets.only(left: _valueInset),
+                child: Text(
+                  '팀당 약 ${_won(fee ~/ (detail.recruitTeamCount + 1))}',
+                  style: context.textStyles.caption1Regular.copyWith(
+                    color: context.colors.labelAlternative,
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildParticipants(BuildContext context) {
+    final ended = detail.status == ConcertStatus.ended;
+    return ConcertParticipantsPreview(
+      concertId: detail.concertId,
+      recruitTeamCount: detail.recruitTeamCount,
+      readOnly: ended,
+      recruiting:
+          (detail.status == ConcertStatus.recruiting ||
+              detail.status == ConcertStatus.preparing) &&
+          detail.recruitment?.status == RecruitmentStatus.recruiting,
+      onBandTap: onBandTap,
+      // 라인업의 "팀 추가하기"는 요약 카드와 같은 공고 작성·받은 문의 경로를 쓴다.
+      onStartRecruitPost: onStartRecruitPost,
+      onOpenReceivedInquiries: onOpenReceivedInquiries,
     );
   }
 }
@@ -291,15 +318,14 @@ class _EndedConcertCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final teams = ref
-        .watch(concertParticipantsProvider(concertId))
-        .asData
-        ?.value
-        .teams;
+    final teamCount = ref.watch(
+      concertParticipantsProvider(concertId)
+          .select((state) => state.asData?.value.teams.length),
+    );
     final dateTime = [?date, ?time].join(' ');
     final summary = [
       if (dateTime.isNotEmpty) dateTime,
-      if (teams != null) '${teams.length}팀 참여',
+      if (teamCount != null) '$teamCount팀 참여',
     ].join(' · ');
     return Container(
       key: const ValueKey('concertInfo_ended'),

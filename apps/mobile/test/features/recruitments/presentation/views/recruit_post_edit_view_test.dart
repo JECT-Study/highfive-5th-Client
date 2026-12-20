@@ -9,6 +9,7 @@ import 'package:highfive/features/recruitments/models/recruit_post_failure.dart'
 import 'package:highfive/features/recruitments/models/recruit_post_options.dart';
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
 import 'package:highfive/features/recruitments/presentation/views/recruit_post_edit_view.dart';
+import 'package:highfive/features/recruitments/presentation/views/recruit_post_create_view.dart';
 import 'package:highfive/features/recruitments/presentation/widgets/recruit_post_form.dart';
 import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
@@ -157,6 +158,9 @@ void main() {
       RecruitTeamType.hobby,
     });
     expect(posts.updates.single.description, '처음 소개');
+    expect(events, ['saved']);
+    expect(find.byKey(RecruitPostCreateView.successNoticeKey), findsNothing);
+    await tester.pump(RecruitPostCreateView.successNoticeDuration);
     expect(events, ['saved']);
   });
 

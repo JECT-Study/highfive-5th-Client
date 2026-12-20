@@ -5,6 +5,7 @@ import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/ticket_preview_concert.dart';
 
 /// 관객에게 보이는 출연 팀 순서와 서버가 제공한 곡 미리보기.
@@ -104,8 +105,12 @@ class _BandCardState extends State<_BandCard> {
                           color: colors.backgroundAlternative,
                           child: band.imageUrl == null
                               ? null
-                              : Image.network(
-                                  band.imageUrl!,
+                              : Image(
+                                  image: thumbnailImage(
+                                    context,
+                                    NetworkImage(band.imageUrl!),
+                                    AppSpacing.x7_5,
+                                  ),
                                   fit: BoxFit.cover,
                                   excludeFromSemantics: true,
                                   errorBuilder: (_, _, _) =>

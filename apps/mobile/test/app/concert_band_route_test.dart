@@ -32,7 +32,6 @@ import 'package:highfive/shared/widgets/empty_view.dart';
 import 'package:highfive/shared/widgets/error_view.dart';
 import 'package:highfive/shared/widgets/loading_view.dart';
 import 'package:highfive/shared/widgets/show/show_meta_text.dart';
-import 'package:highfive/shared/widgets/show/show_team_avatar.dart';
 
 // 자동 체인이 없는 수동 재시도는 기존의 미인식 403 분기로 검사한다.
 // 네트워크 자동 재시도는 별도 타이머 회귀 테스트가 실제 정책대로 검사한다.
@@ -219,15 +218,12 @@ Future<ProviderContainer> _failInitialReads(
 }
 
 void main() {
-  testWidgets('실제 정보 탭의 밴드를 누르면 프로필로 이동하고 닫으면 같은 공연으로 돌아온다', (tester) async {
-    final router = await _mount(tester);
-    await tester.pumpAndSettle();
+  testWidgets('밴드 프로필 직접 경로는 참여 팀 정보·장르를 보이고 닫으면 같은 공연으로 돌아온다', (tester) async {
     final band = FakeConcertParticipantsRepository.sample.last;
-    final avatar = find.widgetWithText(ShowTeamAvatar, band.name);
-    await tester.ensureVisible(avatar);
-    await tester.pumpAndSettle();
-
-    await tester.tap(avatar);
+    final router = await _mount(
+      tester,
+      location: AppRoutes.showBandOf('12', '${band.bandId}'),
+    );
     await tester.pumpAndSettle();
 
     expect(

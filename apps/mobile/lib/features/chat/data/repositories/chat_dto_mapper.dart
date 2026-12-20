@@ -60,14 +60,17 @@ String chatReportReasonCode(ChatReportReason reason) => switch (reason) {
   ChatReportReason.etc => 'ETC',
 };
 
-/// 이름이 빠진 대상도 차단은 할 수 있게 일반 이름으로 채운다.
-ChatBlockTarget? chatBlockTargetOf(ChatBlockTargetDto? dto) => switch (dto) {
-  null => null,
-  final target => ChatBlockTarget(
-    bandName: target.bandName ?? '상대 밴드',
-    nickname: target.nickname ?? '대표자',
-  ),
-};
+/// 식별할 수 없는 대상은 차단 메뉴에서 제외한다. 이름만 빠진 유효한 대상은 일반 이름을 쓴다.
+ChatBlockTarget? chatBlockTargetOf(ChatBlockTargetDto? dto) {
+  if (dto == null) return null;
+  final target = ChatBlockTarget(
+    bandName: dto.bandName ?? '상대 밴드',
+    nickname: dto.nickname ?? '대표자',
+    userId: dto.userId,
+    bandId: dto.bandId,
+  );
+  return target.hasValidIdentity ? target : null;
+}
 
 InquiryTeam _team(ChatBandDto band) =>
     InquiryTeam(id: '${band.bandId}', name: band.name ?? '이름을 알 수 없는 밴드');

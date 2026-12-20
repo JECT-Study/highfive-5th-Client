@@ -130,7 +130,9 @@ class ScheduleTab extends ConsumerWidget {
           // 달마다 읽는다. 읽는 동안·실패해도 칩과 달 이동은 남긴다.
           if (state.schedules == null)
             SliverPadding(
-              padding: const EdgeInsets.only(top: AppSpacing.x8),
+              padding: EdgeInsets.only(
+                top: state.loadFailed ? AppSpacing.x8 : AppSpacing.x2,
+              ),
               sliver: SliverToBoxAdapter(
                 child: state.loadFailed
                     ? ErrorView(
@@ -138,7 +140,7 @@ class ScheduleTab extends ConsumerWidget {
                         actionLabel: '다시 시도',
                         onAction: notifier.reload,
                       )
-                    : const LoadingView(),
+                    : const LoadingView.cardList(padding: EdgeInsets.zero),
               ),
             )
           else if (entries.isEmpty)
@@ -185,7 +187,10 @@ class ScheduleTab extends ConsumerWidget {
       weekday: weekdayLabel(date),
       title: schedule.title,
       type: date == today ? ShowDateCardType.today : ShowDateCardType.normal,
-      details: [?schedule.startTime?.label, ?schedule.place],
+      details: [
+        ?schedule.startTime?.label,
+        ?schedule.selectedPlace?.name ?? schedule.place,
+      ],
       bandLabel: schedule.visibility == ScheduleVisibility.team
           ? bandNames(schedule.bands)
           : null,

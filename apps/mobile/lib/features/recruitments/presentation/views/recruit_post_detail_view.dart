@@ -110,7 +110,7 @@ class _RecruitPostDetailViewState extends ConsumerState<RecruitPostDetailView> {
                       .read(recruitPostDetailProvider(recruitPostId!).notifier)
                       .reload(),
                 ),
-                _ => const LoadingView(),
+                _ => const LoadingView.detail(),
               },
             ),
       bottomNavigationBar: post == null

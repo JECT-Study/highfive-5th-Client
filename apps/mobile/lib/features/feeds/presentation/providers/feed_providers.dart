@@ -56,17 +56,20 @@ final feedWriterProvider = FutureProvider.autoDispose.family<FeedWriter, int>(
   (ref, concertId) async {
     final concerts = ref.watch(feedConcertRepositoryProvider);
     final participants = ref.watch(feedParticipantsRepositoryProvider);
-    final detail = await concerts.fetchDetail(concertId);
-    final names = <int, String>{};
-    try {
-      for (final band in (await participants.fetchParticipants(
-        concertId,
-      )).teams) {
-        names[band.bandId] = band.name;
+    // 명단은 상세와 서로 필요하지 않으니 먼저 시작해 두 요청을 동시에 보낸다.
+    // 이름을 못 읽어도 글은 쓸 수 있다. 화면은 "내 밴드"로 보인다.
+    Future<Map<int, String>> readNames() async {
+      try {
+        final roster = await participants.fetchParticipants(concertId);
+        return {for (final band in roster.teams) band.bandId: band.name};
+      } on Object {
+        return <int, String>{};
       }
-    } catch (_) {
-      // 이름을 못 읽어도 글은 쓸 수 있다. 화면은 "내 밴드"로 보인다.
     }
+
+    final namesRequest = readNames();
+    final detail = await concerts.fetchDetail(concertId);
+    final names = await namesRequest;
     return FeedWriter(
       isHostLeader: detail.myPermissions.isHostLeader,
       bands: [

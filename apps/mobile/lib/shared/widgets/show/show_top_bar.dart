@@ -7,6 +7,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../app_icon.dart';
 import '../app_top_bar.dart';
+import '../thumbnail_image.dart';
 import 'show_meta_text.dart';
 
 /// Figma `Top` (공연페이지). `Property 1 = 합동공연`: 합동공연 화면 상단 바. 뒤로, 포스터·공연 이름·정보, 채팅.
@@ -76,7 +77,11 @@ class ShowTopBar extends StatelessWidget implements PreferredSizeWidget {
                           image: poster == null
                               ? null
                               : DecorationImage(
-                                  image: poster!,
+                                  image: thumbnailImage(
+                                    context,
+                                    poster!,
+                                    _posterSize,
+                                  ),
                                   fit: BoxFit.cover,
                                 ),
                         ),

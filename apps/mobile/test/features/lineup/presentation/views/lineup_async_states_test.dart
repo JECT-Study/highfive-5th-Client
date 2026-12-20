@@ -6,8 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/lineup/data/repositories/lineup_repository.dart';
 import 'package:highfive/features/lineup/models/lineup.dart';
 import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
+import 'package:highfive/features/lineup/presentation/view_models/lineup_view_models.dart';
 import 'package:highfive/features/lineup/presentation/views/lineup_view.dart';
 import 'package:highfive/features/lineup/presentation/views/setlist_view.dart';
+import 'package:highfive/features/lineup/presentation/widgets/lineup_feedback.dart';
 import 'package:highfive/features/lineup/presentation/widgets/setlist_band_card.dart';
 import 'package:highfive/features/lineup/presentation/widgets/song_add_sheet.dart';
 import 'package:highfive/features/lineup/presentation/widgets/song_row.dart';
@@ -666,5 +668,248 @@ void main() {
     expect(row.subtitle, contains(_band.name));
     expect(find.byKey(SetlistView.removeKey(0)), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  group('직접 입력한 곡 추가 알림', () {
+    Future<void> addManual(WidgetTester tester, String title) async {
+      await tester.tap(find.byKey(SongAddSheet.originalKey));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('songManual_title')),
+        title,
+      );
+      await tester.pumpAndSettle();
+      final original = find.byKey(const ValueKey('songManual_original'));
+      await tester.ensureVisible(original);
+      await tester.tap(original);
+      await tester.pumpAndSettle();
+      final submit = find.byKey(const ValueKey('songManual_submit'));
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('직접 입력한 곡을 넣으면 실제 제목으로 한 번 알리고 시간이 지나면 사라진다', (tester) async {
+      final repository = _ControlledRepository();
+      await _openSearch(tester, repository);
+      await addManual(tester, '새벽 세 시');
+
+      final notice = find.byKey(SetlistView.addedNoticeKey);
+      expect(notice, findsOneWidget);
+      expect(tester.widget<LineupAddedNotice>(notice).title, '새벽 세 시');
+      expect(find.byKey(SetlistView.songKey(0)), findsOneWidget);
+      expect(find.byKey(SetlistView.songKey(1)), findsNothing);
+      expect(tester.getTopLeft(notice).dx, 20);
+      expect(tester.getSize(notice).height, greaterThanOrEqualTo(40));
+      expect(tester.takeException(), isNull);
+
+      await tester.pump(SetlistView.addedNoticeDuration);
+      expect(notice, findsNothing);
+    });
+
+    testWidgets('긴 제목도 잘리지 않고 받침에 맞는 조사를 쓴다', (tester) async {
+      expect(LineupAddedNotice.message('봄날'), startsWith("'봄날'을"));
+      expect(LineupAddedNotice.message('시'), startsWith("'시'를"));
+      final repository = _ControlledRepository();
+      await _openSearch(tester, repository);
+      final title = '아주 긴 곡 제목 ' * 5;
+      await addManual(tester, title.trim());
+
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(SetlistView.addedNoticeKey), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('검색해서 고른 곡과 직접 입력 취소는 알리지 않는다', (tester) async {
+      final repository = _ControlledRepository();
+      await _openSearch(tester, repository);
+      await tester.enterText(find.byKey(SongAddSheet.queryKey), 'q');
+      await _submitSearch(tester);
+      repository.searches.single.complete([_song]);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(SongAddSheet.resultAddKey(0)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(SetlistView.addedNoticeKey), findsNothing);
+      expect(find.byKey(SetlistView.songKey(0)), findsOneWidget);
+
+      await tester.tap(find.byKey(SongAddSheet.originalKey));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('songManual_title')),
+        '취소할 곡',
+      );
+      final cancel = find.byKey(const ValueKey('songManual_cancel'));
+      await tester.ensureVisible(cancel);
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.byKey(SongAddSheet.queryKey))).pop();
+      await tester.pumpAndSettle();
+      expect(find.byKey(SetlistView.addedNoticeKey), findsNothing);
+      expect(find.byKey(SetlistView.songKey(1)), findsNothing);
+    });
+
+    testWidgets('다른 화면으로 갔다가 3초 안에 돌아와도 알림이 다시 보이지 않는다', (tester) async {
+      final repository = _ControlledRepository();
+      await _openSearch(tester, repository);
+      await addManual(tester, '잠깐 곡');
+      final notice = find.byKey(SetlistView.addedNoticeKey);
+      expect(notice, findsOneWidget);
+
+      final context = tester.element(find.byType(SetlistView));
+      final navigator = Navigator.of(context);
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(notice, findsNothing);
+
+      navigator.pop();
+      await tester.pumpAndSettle();
+      expect(notice, findsNothing);
+      expect(find.byKey(SetlistView.songKey(0)), findsOneWidget);
+    });
+
+    testWidgets('알림은 오른쪽 20, 안전 영역 아래 20에 둔다', (tester) async {
+      const bottomInset = 34.0;
+      const padding = FakeViewPadding(bottom: bottomInset);
+      tester.view.padding = padding;
+      tester.view.viewPadding = padding;
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      final repository = _ControlledRepository();
+      await _openSearch(tester, repository);
+      await addManual(tester, '안전 영역');
+
+      final notice = tester.getBottomRight(
+        find.byKey(SetlistView.addedNoticeKey),
+      );
+      expect(notice.dx, 390 - 20);
+      expect(notice.dy, 844 - bottomInset - 20);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('곡을 연달아 넣어도 알림은 쌓이지 않고 하나로 바뀐다', (tester) async {
+      final repository = _ControlledRepository();
+      await _openSearch(tester, repository);
+      await addManual(tester, '철수');
+      await tester.tap(find.byKey(SetlistView.addSongKey));
+      await tester.pumpAndSettle();
+      await addManual(tester, '영희');
+
+      expect(find.byKey(SetlistView.songKey(1)), findsOneWidget);
+      final notice = find.byKey(SetlistView.addedNoticeKey);
+      expect(notice, findsOneWidget);
+      expect(tester.widget<LineupAddedNotice>(notice).title, '영희');
+      await tester.pump(SetlistView.addedNoticeDuration);
+      expect(notice, findsNothing);
+    });
+
+    testWidgets('입력하는 동안 편집 권한이 회수되면 곡을 넣지 않고 알리지도 않는다', (tester) async {
+      final repository = _ControlledRepository();
+      await _openSearch(tester, repository);
+      await tester.tap(find.byKey(SongAddSheet.originalKey));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('songManual_title')),
+        '거절될 곡',
+      );
+      await tester.pumpAndSettle();
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SetlistView)),
+      );
+      unawaited(
+        container
+            .read(setlistProvider((concertId: 5, bandId: 17)).notifier)
+            .refresh(),
+      );
+      await tester.pump();
+      repository.setlists.last.complete(
+        const BandSetlist(isHost: true, canEdit: false, band: _band, songs: []),
+      );
+      await tester.pumpAndSettle();
+
+      final original = find.byKey(const ValueKey('songManual_original'));
+      await tester.ensureVisible(original);
+      await tester.tap(original);
+      final submit = find.byKey(const ValueKey('songManual_submit'));
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(SetlistView.addedNoticeKey), findsNothing);
+      expect(find.byKey(SetlistView.songKey(0)), findsNothing);
+      expect(find.byKey(SetlistView.doneKey), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('알림이 덮은 줄의 빼기 버튼도 실제 탭으로 눌린다', (tester) async {
+      final repository = _ControlledRepository();
+      await _open(
+        tester,
+        repository,
+        const SetlistView(concertId: 5, bandId: 17),
+      );
+      repository.setlists.single.complete(
+        BandSetlist(
+          isHost: true,
+          canEdit: true,
+          band: _band,
+          songs: [
+            for (var i = 0; i < 20; i++)
+              LineupSong(
+                type: SongType.searched,
+                songTitle: 'song $i',
+                trackId: 'track-$i',
+              ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(SetlistView.editKey));
+      await tester.pumpAndSettle();
+      final addButton = find.byKey(SetlistView.addSongKey);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -3000));
+      await tester.pumpAndSettle();
+      await tester.tap(addButton);
+      await tester.pumpAndSettle();
+      await addManual(tester, 'new song');
+
+      final noticeRect = tester.getRect(find.byKey(SetlistView.addedNoticeKey));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 100));
+      await tester.pump();
+      int? covered;
+      for (var i = 0; i < 20 && covered == null; i++) {
+        final remove = find.byKey(SetlistView.removeKey(i));
+        if (remove.evaluate().isNotEmpty &&
+            noticeRect.contains(tester.getCenter(remove))) {
+          covered = i;
+        }
+      }
+      expect(covered, isNotNull);
+      final row = find.byKey(SetlistView.songKey(covered!));
+      final before = tester.widget<SongRow>(row).title;
+
+      await tester.tapAt(
+        tester.getCenter(find.byKey(SetlistView.removeKey(covered))),
+      );
+      await tester.pump();
+      expect(tester.widget<SongRow>(row).title, isNot(before));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('편집을 취소하면 알림이 남지 않는다', (tester) async {
+      final repository = _ControlledRepository();
+      await _openSearch(tester, repository);
+      await addManual(tester, '지울 곡');
+      expect(find.byKey(SetlistView.addedNoticeKey), findsOneWidget);
+
+      await tester.tap(find.byKey(SetlistView.backKey));
+      await tester.pump();
+      expect(find.byKey(SetlistView.addedNoticeKey), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   });
 }

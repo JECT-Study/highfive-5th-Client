@@ -11,6 +11,7 @@ import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/app/app.dart';
 import 'package:highfive/app/chat_composition.dart';
 import 'package:highfive/app/env.dart';
+import 'package:highfive/app/main_shell.dart';
 import 'package:highfive/app/providers.dart';
 import 'package:highfive/app/router.dart';
 import 'package:highfive/app/routes.dart';
@@ -68,6 +69,7 @@ import 'package:highfive/features/bands/presentation/widgets/band_invite_sheet.d
 import 'package:highfive/features/bands/presentation/widgets/band_joined_dialog.dart';
 import 'package:highfive/features/home/presentation/views/home_view.dart';
 import 'package:highfive/features/home/presentation/widgets/home_recruiting_section.dart';
+import 'package:highfive/features/home/presentation/widgets/live_home_concert_card.dart';
 import 'package:highfive/features/recruitments/data/repositories/recruit_post_repository.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_detail.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_draft.dart';
@@ -75,7 +77,10 @@ import 'package:highfive/features/recruitments/models/recruit_post_editable.dart
 import 'package:highfive/features/recruitments/models/recruit_post_filter.dart';
 import 'package:highfive/features/recruitments/models/recruit_post_summary.dart';
 import 'package:highfive/features/lineup/data/repositories/fake_lineup_repository.dart';
+import 'package:highfive/features/lineup/models/lineup.dart';
 import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
+import 'package:highfive/features/lineup/presentation/views/setlist_view.dart';
+import 'package:highfive/features/lineup/presentation/widgets/setlist_band_card.dart';
 import 'package:highfive/features/my_page/presentation/views/my_page_view.dart';
 import 'package:highfive/features/my_page/presentation/views/settings_view.dart';
 import 'package:highfive/features/performances/data/repositories/concert_repository.dart';
@@ -87,10 +92,14 @@ import 'package:highfive/features/performances/presentation/providers/concert_de
 import 'package:highfive/features/performances/presentation/providers/concert_participants_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/my_concerts_providers.dart';
 import 'package:highfive/features/performances/presentation/views/concert_detail_view.dart';
+import 'package:highfive/features/performances/models/concert_status.dart';
+import 'package:highfive/features/performances/presentation/views/concert_edit_view.dart';
 import 'package:highfive/features/performances/presentation/views/concert_band_profile_view.dart';
 import 'package:highfive/features/performances/presentation/views/my_concerts_section.dart';
 import 'package:highfive/features/performances/models/concert_detail.dart';
 import 'package:highfive/features/performances/presentation/view_models/concert_management_view_model.dart';
+import 'package:highfive/features/ticketing/data/repositories/live_ticket_page_repository.dart';
+import 'package:highfive/features/ticketing/models/live_ticket_page.dart';
 import 'package:highfive/features/ticketing/presentation/providers/live_ticket_page_providers.dart';
 import 'package:highfive/shared/widgets/show/show_confirm_popup.dart';
 import 'package:highfive/shared/widgets/show/show_team_avatar.dart';
@@ -127,6 +136,7 @@ import '../features/chat/data/chat_api_stub.dart';
 import '../features/recruitments/fake_recruit_favorite_repository.dart';
 import '../features/recruitments/fake_recruit_post_list_repository.dart';
 import '../helpers/fake_public_ticket_page_repository.dart';
+import '../helpers/concert_delete_repository.dart';
 import '../helpers/recruit_post_detail_sample.dart';
 
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
@@ -250,8 +260,17 @@ final _concerts = FakeConcertRepository(
   concerts: FakeMyConcertsRepository.samples,
 );
 
-/// 완료 순서만 제어하고 실제 숨김·권한·세션 처리는 기존 저장소에 맡긴다.
-class _HeldDeletionRepository extends FakeConcertManagementRepository {
+final _sampleIds = FakeMyConcertsRepository.samples
+    .map((concert) => concert.concertId)
+    .toList();
+
+class _UnpublishedTickets extends Fake implements LiveTicketPageRepository {
+  @override
+  Future<LiveTicketPage?> fetch(int concertId) async => null;
+}
+
+/// 완료 순서만 제어하고 실제 삭제·권한·세션 처리는 세션 저장소에 맡긴다.
+class _HeldDeletionRepository extends TestConcertDeleteRepository {
   _HeldDeletionRepository(super.details, super.participants, this.release);
 
   final Completer<void> release;
@@ -260,6 +279,33 @@ class _HeldDeletionRepository extends FakeConcertManagementRepository {
   Future<void> deleteConcert(int concertId) async {
     await release.future;
     await super.deleteConcert(concertId);
+  }
+}
+
+/// 상세의 참여 밴드와 같은 ID를 셋리스트 조회에도 제공한다.
+class _ParticipantSetlists extends FakeLineupRepository {
+  @override
+  bool supportsEditing(int concertId, {int? bandId}) {
+    final teams = FakeMyConcertsRepository.participantSamples[concertId];
+    return teams != null &&
+        (bandId == null || teams.any((team) => team.bandId == bandId));
+  }
+
+  @override
+  Future<BandSetlist> getSetlist(int concertId, int bandId) async {
+    final team = FakeMyConcertsRepository.participantSamples[concertId]!
+        .singleWhere((team) => team.bandId == bandId);
+    return BandSetlist(
+      isHost: team.isHost,
+      canEdit: false,
+      band: LineupBand(
+        bandId: team.bandId,
+        name: team.name,
+        genres: team.genres,
+        memberCount: team.memberCount ?? 4,
+      ),
+      songs: const [],
+    );
   }
 }
 
@@ -399,7 +445,10 @@ Future<void> _start(
   HostBandRepository? hostBands,
   ConcertCreationRepository? creation,
   ConcertRepository? concerts,
+  List<int> myConcertIds = const [],
+  LiveTicketPageRepository tickets = const FakePublicTicketPageRepository(),
   Completer<void>? deletion,
+  FakeLineupRepository? lineup,
   BandRepository? bands,
   BandJoinRepository? invite,
   SecureStore? store,
@@ -418,9 +467,7 @@ Future<void> _start(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        liveTicketPageRepositoryProvider.overrideWithValue(
-          const FakePublicTicketPageRepository(),
-        ),
+        liveTicketPageRepositoryProvider.overrideWithValue(tickets),
         if (venueSearch != null)
           kakaoVenueSearchFactoryProvider.overrideWithValue(venueSearch),
         sessionConcertRepositoryProvider.overrideWith((ref) {
@@ -449,7 +496,11 @@ Future<void> _start(
         sessionRepositoryProvider.overrideWithValue(
           SessionRepository(store ?? SecureStore(const FlutterSecureStorage())),
         ),
-        lineupRepositoryProvider.overrideWith((_) => FakeLineupRepository()),
+        lineupRepositoryProvider.overrideWith(
+          (_) =>
+              lineup ??
+              FakeLineupRepository(concertIds: [1, 2, ...myConcertIds]),
+        ),
         authRepositoryProvider.overrideWithValue(
           AuthRepository(
             _FakeAuthService(),
@@ -470,6 +521,7 @@ Future<void> _start(
             // 동일한 세션 저장소를 직접 구독해 숨김 기록과 세션 수명을 공유한다.
             ref.watch(sessionConcertRepositoryProvider),
             clock: ref.watch(myConcertsClockProvider),
+            concertIds: myConcertIds,
           ),
         ),
         myConcertsClockProvider.overrideWithValue(
@@ -1470,8 +1522,13 @@ void main() {
     },
   );
 
-  testWidgets('마이페이지의 각 공연에서 밴드 프로필을 왕복하고 돌아오면 같은 목록이 보인다', (tester) async {
-    await _start(tester, {SecureStore.accessTokenKey: 'a'});
+  testWidgets('마이페이지의 각 공연에서 셋리스트와 밴드 프로필을 왕복하면 같은 목록이 보인다', (tester) async {
+    await _start(
+      tester,
+      {SecureStore.accessTokenKey: 'a'},
+      myConcertIds: _sampleIds,
+      lineup: _ParticipantSetlists(),
+    );
     final router = ProviderScope.containerOf(
       tester.element(find.byType(HighfiveApp)),
     ).read(routerProvider);
@@ -1513,11 +1570,28 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         router.state.matchedLocation,
+        AppRoutes.showSetlistOf('${concert.concertId}', '${band.bandId}'),
+      );
+      expect(find.byType(SetlistView), findsOneWidget);
+      final setlist = tester.widget<SetlistView>(find.byType(SetlistView));
+      expect(setlist.concertId, concert.concertId);
+      expect(setlist.bandId, band.bandId);
+      await tester.tap(find.byKey(SetlistBandCard.profileKey));
+      await tester.pumpAndSettle();
+      expect(
+        router.state.matchedLocation,
         AppRoutes.showBandOf('${concert.concertId}', '${band.bandId}'),
       );
       expect(find.byType(ConcertBandProfileView), findsOneWidget);
       expect(find.text(concert.title), findsOneWidget);
       await tester.tap(find.byTooltip('닫기'));
+      await tester.pumpAndSettle();
+      expect(
+        router.state.matchedLocation,
+        AppRoutes.showSetlistOf('${concert.concertId}', '${band.bandId}'),
+      );
+      expect(find.byType(SetlistView), findsOneWidget);
+      await tester.tap(find.byKey(SetlistView.backKey));
       await tester.pumpAndSettle();
       expect(
         router.state.matchedLocation,
@@ -1537,8 +1611,8 @@ void main() {
   for (final returnBeforeSuccess in [false, true]) {
     testWidgets(
       returnBeforeSuccess
-          ? '숨김 완료 전에 목록으로 돌아와 이전 카드가 보여도 늦은 성공 뒤 사라지고 목록에 머문다'
-          : '상세에서 숨김 완료 후 마이페이지를 다시 열면 숨긴 카드가 사라진다',
+          ? '수정 화면 삭제 완료 전에 목록으로 돌아와도 늦은 성공 뒤 카드가 사라지고 목록에 머문다'
+          : '수정 화면에서 삭제 완료 후 마이페이지를 다시 열면 삭제한 카드가 사라진다',
       (tester) async {
         final deletion = Completer<void>();
         await _start(
@@ -1547,6 +1621,7 @@ void main() {
           concerts: FakeConcertRepository(
             concerts: [
               FakeConcertRepository.sample.copyWith(
+                status: ConcertStatus.preparing,
                 myPermissions: const ConcertPermissions(
                   isHostLeader: true,
                   isTeamLeader: true,
@@ -1556,6 +1631,7 @@ void main() {
             ],
           ),
           deletion: deletion,
+          myConcertIds: _sampleIds,
         );
         final router = ProviderScope.containerOf(
           tester.element(find.byType(HighfiveApp)),
@@ -1567,8 +1643,12 @@ void main() {
         await tester.ensureVisible(card);
         await tester.tap(card);
         await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('concert_delete')), findsNothing);
+        await tester.tap(find.text('정보 수정'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ConcertEditView), findsOneWidget);
         final scoped = ProviderScope.containerOf(
-          tester.element(find.byType(ConcertDetailView)),
+          tester.element(find.byType(ConcertEditView)),
         );
         final hide = find.byKey(const ValueKey('concert_delete'));
         await tester.ensureVisible(hide);
@@ -1589,7 +1669,7 @@ void main() {
         );
 
         if (returnBeforeSuccess) {
-          await tester.tap(find.byTooltip('뒤로'));
+          router.go(AppRoutes.my);
           await tester.pumpAndSettle();
           expect(router.state.matchedLocation, AppRoutes.my);
           // 복귀 재조회가 삭제보다 먼저 끝나 이전 카드가 남는 순서를 확정한다.
@@ -1613,6 +1693,44 @@ void main() {
       },
     );
   }
+
+  testWidgets('진행 중인 공연이 있으면 바로가기 대신 공연 카드를 열고 상세와 하단 탭을 왕복한다', (tester) async {
+    const concert = FakeConcertRepository.sample;
+    await _start(
+      tester,
+      {SecureStore.accessTokenKey: 'a'},
+      myConcertIds: [concert.concertId],
+      tickets: _UnpublishedTickets(),
+    );
+    final card = find.byType(LiveHomeConcertCard);
+    final title = find.descendant(of: card, matching: find.text(concert.title));
+    expect(find.byKey(HomeView.createConcertKey), findsNothing);
+    expect(find.byKey(HomeView.findRecruitmentsKey), findsNothing);
+    expect(tester.widget<LiveHomeConcertCard>(card).bands, isNotEmpty);
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ConcertDetailView>(find.byType(ConcertDetailView))
+          .concertId,
+      concert.concertId,
+    );
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(title, findsOneWidget);
+    Finder tab(int index) => find.descendant(
+      of: find.byType(AppBottomNavBar),
+      matching: find.text(MainShell.tabs[index].label),
+    );
+    await tester.tap(tab(1));
+    await tester.pumpAndSettle();
+    expect(find.byType(RecruitmentListView), findsOneWidget);
+    await tester.tap(tab(0));
+    await tester.pumpAndSettle();
+    expect(title, findsOneWidget);
+    expect(find.byKey(HomeView.createConcertKey), findsNothing);
+  });
 
   testWidgets('홈에서 공연 열고 팀 모집하기 → 주최 밴드를 고르면 공연 만들기가 열리고, 닫으면 홈이다', (
     tester,

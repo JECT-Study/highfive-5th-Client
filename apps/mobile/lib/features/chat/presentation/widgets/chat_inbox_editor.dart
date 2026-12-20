@@ -144,7 +144,7 @@ class _ChatInboxEditorState extends ConsumerState<ChatInboxEditor> {
           child: inbox.when(
             skipLoadingOnRefresh: false,
             skipLoadingOnReload: false,
-            loading: () => const LoadingView(),
+            loading: () => const LoadingView.avatarList(),
             error: (error, _) => Center(
               child: ChatStatus(
                 error: error,

@@ -27,7 +27,7 @@ docs/          규칙 문서. BE API 명세는 docs/api/ 에 둔다
 | 실행 | `fvm flutter run --flavor dev` (`prod`) | `pnpm dev` |
 | 포맷 고치기 | `fvm dart format lib test tool` | `pnpm format` |
 | 포맷 검사 (CI와 같음) | `fvm dart format --set-exit-if-changed --output=none lib test tool` | `pnpm format:check` |
-| 분석·린트 | `fvm flutter analyze && fvm dart run tool/check_imports.dart` | `pnpm lint && pnpm typecheck` |
+| 분석·린트 | `fvm flutter analyze && fvm dart run tool/check_imports.dart && fvm dart run tool/check_tokens.dart` | `pnpm lint && pnpm typecheck && node tools/check-tokens.mjs` |
 | 테스트 | `fvm flutter test` | `pnpm test` |
 | 빌드 | `fvm flutter build apk\|ipa --flavor prod` | `pnpm build` (prod) / `pnpm build:dev` |
 | 코드 생성 | `fvm dart run build_runner build --delete-conflicting-outputs` | - |
@@ -42,7 +42,7 @@ Flutter 버전은 `apps/mobile/.fvmrc`, Node는 `apps/web/.nvmrc`·`packageManag
 4. 신청·예매·결제 같은 쓰기 명령은 버튼 → ViewModel 메서드로만, 중복 실행을 막고, 권한·재고·가격은 서버가 최종 판단. → [mobile 4절](./docs/mobile-architecture.md#4-상태를-어디에-두는가)
 5. 로그아웃·계정 전환 시 세션·캐시·소켓·보안 저장소를 정리하고 이전 세션의 늦은 응답은 버린다. → [mobile 4절](./docs/mobile-architecture.md#4-상태를-어디에-두는가)
 6. 토큰·개인정보는 로그·URL·prefs·분석 이벤트에 넣지 않는다. 인증 정보는 `FlutterSecureStorage`에만. → [checklist A9](./docs/pr-checklist.md#a9-데이터보안설정-위치)
-7. 색·간격·모서리·글자 크기는 토큰만 쓴다. 토큰 변경은 앱·웹·문서를 한 PR에서. → [design-tokens](./docs/design-tokens.md)
+7. 색·간격·모서리·글자 크기는 토큰만 쓴다. 토큰 변경은 앱·웹·문서를 한 PR에서. 직접 쓴 색·간격·모서리·글자 크기는 앱 `tool/check_tokens.dart`, 웹 `tools/check-tokens.mjs`가 막는다. → [design-tokens](./docs/design-tokens.md)
 8. 환경값은 앱 `app/env.dart`, 웹 `shared/config/env.ts`에서만 읽는다. 경로 문자열은 `AppRoutes`/`routes.ts`에만. 앱 명령에는 항상 `--flavor dev|prod`를 붙인다. → [mobile 10절](./docs/mobile-architecture.md#10-환경flavor)
 9. 생성 파일(`*.g.dart`, `*.freezed.dart`)은 손대지 않고 커밋한다. `any`, `// ignore:`, `eslint-disable`로 오류를 숨기지 않는다.
 10. 테스트는 앱 `test/`에 `lib/` 미러, 웹은 파일 옆. 문구 고정·고정 sleep 금지. → [checklist A10](./docs/pr-checklist.md#a10-테스트)

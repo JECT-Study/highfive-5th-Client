@@ -51,8 +51,6 @@ class ConcertDetailView extends ConsumerStatefulWidget {
     this.onDeleted,
     this.onBandTap,
     this.chatAction,
-    this.onViewLineup,
-    this.teamDurationBuilder,
     this.onCreateRecruitPost,
     this.onEditRecruitPost,
     this.onViewRecruitPost,
@@ -63,6 +61,7 @@ class ConcertDetailView extends ConsumerStatefulWidget {
     this.onAddSchedule,
     this.ticketTabBuilder,
     this.ticketOverviewBuilder,
+    this.onRefreshOverview,
     this.initialTab = ConcertPageTab.info,
     this.clock,
   });
@@ -75,14 +74,12 @@ class ConcertDetailView extends ConsumerStatefulWidget {
 
   /// 공연 정보 수정 화면으로 간다. 라우트 표에 수정 화면이 없으면 null이고, 정보 수정 버튼은 비활성이다.
   final VoidCallback? onEdit;
-  final ValueChanged<int>? onBandTap;
 
-  /// 정보 탭에서 선택한 팀의 전체 셋리스트 길이를 읽는다.
-  final Widget Function(int bandId)? teamDurationBuilder;
+  /// 선택한 팀의 셋리스트를 열고 닫힐 때 끝난다.
+  final Future<void> Function(int bandId)? onBandTap;
 
   /// 참여 권한이 확인된 공연 페이지에만 표시하는 채팅 바로가기.
   final Widget? chatAction;
-  final Future<void> Function()? onViewLineup;
 
   /// 모집 공고 작성 화면을 열고, 닫힐 때 끝나는 Future를 돌려준다. 라우트 표에 작성 화면이 없으면 null이고,
   /// 정보 탭에 "모집 공고 올리기" 카드를 보이지 않는다.
@@ -114,6 +111,7 @@ class ConcertDetailView extends ConsumerStatefulWidget {
 
   /// 판매가 시작된 공연의 정보 탭 카드. 명단·계좌 정보는 요청하지 않는다.
   final Widget Function(ConcertDetail concert)? ticketOverviewBuilder;
+  final RefreshCallback? onRefreshOverview;
 
   /// 홈의 티켓 관리 바로가기에서 들어오면 티켓 탭을 먼저 연다.
   final ConcertPageTab initialTab;
@@ -139,6 +137,59 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
 
   /// 불러오기 시트나 작성 화면이 열려 있다. 연타로 두 번 열지 않는다.
   var _openingRecruitPost = false;
+  var _openingSetlist = false;
+
+  Future<void> _openSetlist(ConcertDetail concert, int bandId) async {
+    if (!mounted) return;
+    final id = widget.concertId;
+    final open = widget.onBandTap;
+    if (id == null ||
+        open == null ||
+        _openingSetlist ||
+        _tab != ConcertPageTab.info ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    final detail = ref.read(concertDetailProvider(id));
+    final participants = ref.read(concertParticipantsProvider(id));
+    if (detail.isLoading ||
+        detail.hasError ||
+        !identical(detail.asData?.value, concert) ||
+        detail.asData?.value.myBandIds.isNotEmpty != true ||
+        participants.isLoading ||
+        participants.hasError ||
+        participants.asData?.value.teams.any((team) => team.bandId == bandId) !=
+            true) {
+      return;
+    }
+    final detailOwner = ref.read(concertRepositoryProvider);
+    final participantsOwner = ref.read(concertParticipantsRepositoryProvider);
+    _openingSetlist = true;
+    try {
+      await open(bandId);
+      if (mounted &&
+          widget.concertId == id &&
+          _tab == ConcertPageTab.info &&
+          ModalRoute.of(context)?.isCurrent == true &&
+          identical(ref.read(concertRepositoryProvider), detailOwner) &&
+          identical(
+            ref.read(concertParticipantsRepositoryProvider),
+            participantsOwner,
+          )) {
+        final currentDetail = ref.read(concertDetailProvider(id));
+        if (!currentDetail.hasError &&
+            currentDetail.asData?.value.myBandIds.isNotEmpty == true) {
+          final currentParticipants = ref.read(concertParticipantsProvider(id));
+          if (!_isForbidden(currentParticipants.error) &&
+              !_isNotFound(currentParticipants.error)) {
+            ref.invalidate(concertParticipantsProvider(id));
+          }
+        }
+      }
+    } finally {
+      _openingSetlist = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -198,11 +249,17 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
         _recruitPostResult(next, concertId);
       }
     });
-    final detail = ref.watch(detailProvider);
+    // 직접 갱신하는 동안에는 직전 데이터를 유지한다. 저장소가 바뀌어 다시
+    // 불러오는 중이거나 오류가 발생하면 이전 세션의 내용을 표시하지 않는다.
+    final detail = ref.watch(
+      detailProvider.select(
+        (state) => (concert: state.asData?.value, error: state.error),
+      ),
+    );
     // 없는 공연·참여하지 않은 공연은 이전 값이 있어도 더 보여 주지 않는다 (삭제·빼기 뒤 다시 불러온 경우).
     if (_isForbidden(detail.error)) return _scaffold(_forbidden());
     if (_isNotFound(detail.error)) return _scaffold(_notFound());
-    if (detail.hasError) {
+    if (detail.error != null) {
       // 자동 재시도를 기다리는 동안과 갱신이 실패한 뒤에도 이전 값 대신 실패를 알리고 다시 시도하게 한다.
       return _scaffold(
         ErrorView(
@@ -217,17 +274,23 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
         ),
       );
     }
-    final concert = detail.value;
-    if (concert == null || detail.isReloading) {
-      return _scaffold(const LoadingView());
+    final concert = detail.concert;
+    if (concert == null) {
+      return _scaffold(const LoadingView.detail());
     }
     if (concert.myBandIds.isEmpty) return _scaffold(_forbidden());
     // 참여 밴드 조회도 같은 접근 규칙(참여 팀 멤버)을 따른다. 403·404면 이전 목록이 있어도 내용을 막는다.
-    final participantsError = ref
-        .watch(concertParticipantsProvider(concertId))
-        .error;
-    if (_isForbidden(participantsError)) return _scaffold(_forbidden());
-    if (_isNotFound(participantsError)) return _scaffold(_notFound());
+    // 명단 자체는 참여 밴드 영역만 구독한다. 갱신 때 상단과 지도를 다시 만들지 않는다.
+    final access = ref.watch(
+      concertParticipantsProvider(concertId).select(
+        (state) => (
+          forbidden: _isForbidden(state.error),
+          notFound: _isNotFound(state.error),
+        ),
+      ),
+    );
+    if (access.forbidden) return _scaffold(_forbidden());
+    if (access.notFound) return _scaffold(_notFound());
     return _scaffold(_page(concert), chatAction: widget.chatAction);
   }
 
@@ -352,102 +415,131 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
       ConcertStatus.salePaused,
       ConcertStatus.saleClosed,
     }.contains(concert.status);
-    return CustomScrollView(
-      slivers: [
-        SliverPadding(
-          // Figma: 상단 바와 머리 사이 10, 머리와 탭 사이 14, 좌우 20.
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.x5,
-            AppSpacing.x2_5,
-            AppSpacing.x5,
-            AppSpacing.x3_5,
-          ),
-          sliver: SliverToBoxAdapter(
-            child: ConcertPageHeader(
-              detail: concert,
-              onEdit: widget.onEdit,
-              clock: widget.clock,
+    return RefreshIndicator.adaptive(
+      notificationPredicate: (notification) =>
+          selected == ConcertPageTab.info &&
+          defaultScrollNotificationPredicate(notification) &&
+          notification.metrics.axis == Axis.vertical,
+      onRefresh: () => _refreshInfo(concert.concertId, hasTicketPage),
+      child: CustomScrollView(
+        physics: selected == ConcertPageTab.info
+            ? const AlwaysScrollableScrollPhysics()
+            : null,
+        slivers: [
+          SliverPadding(
+            // Figma: 상단 바와 머리 사이 10, 머리와 탭 사이 14, 좌우 20.
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.x5,
+              AppSpacing.x2_5,
+              AppSpacing.x5,
+              AppSpacing.x3_5,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: ConcertPageHeader(
+                detail: concert,
+                onEdit: widget.onEdit,
+                clock: widget.clock,
+              ),
             ),
           ),
-        ),
-        SliverToBoxAdapter(
-          child: AppTabList(
-            style: hasTicketPage
-                ? AppTabListStyle.subtle
-                : AppTabListStyle.standard,
-            labels: [for (final tab in tabs) tab.label],
-            selectedIndex: tabs.indexOf(selected),
-            onSelected: (index) => setState(() => _tab = tabs[index]),
+          SliverToBoxAdapter(
+            child: AppTabList(
+              style: hasTicketPage
+                  ? AppTabListStyle.subtle
+                  : AppTabListStyle.standard,
+              labels: [for (final tab in tabs) tab.label],
+              selectedIndex: tabs.indexOf(selected),
+              onSelected: (index) => setState(() => _tab = tabs[index]),
+            ),
           ),
-        ),
-        // 탭 왕복 중에도 진행 중인 재시도의 비활성 상태를 보존한다.
-        SliverVisibility(
-          visible: selected == ConcertPageTab.info,
-          maintainState: true,
-          sliver: SliverToBoxAdapter(
-            child: ConcertInfoTab(
-              detail: concert,
-              ticketOverview: selected == ConcertPageTab.info && hasTicketPage
-                  ? widget.ticketOverviewBuilder?.call(concert)
-                  : null,
-              nativeAppKey: widget.nativeAppKey,
-              onBandTap: widget.onBandTap,
-              teamDurationBuilder: widget.teamDurationBuilder,
-              onOpenReceivedInquiries: widget.onOpenReceivedInquiries,
-              onViewLineup: switch (widget.onViewLineup) {
-                final open? => () async {
-                  await open();
-                  if (mounted && widget.concertId == concert.concertId) {
-                    ref.invalidate(
-                      concertParticipantsProvider(concert.concertId),
-                    );
-                  }
-                },
-                null => null,
+          // 탭 왕복 중에도 진행 중인 재시도의 비활성 상태를 보존한다.
+          SliverVisibility(
+            visible: selected == ConcertPageTab.info,
+            maintainState: true,
+            sliver: Builder(
+              builder: (context) {
+                final info = ConcertInfoTab(
+                  sectioned: true,
+                  detail: concert,
+                  ticketOverview:
+                      selected == ConcertPageTab.info && hasTicketPage
+                      ? widget.ticketOverviewBuilder?.call(concert)
+                      : null,
+                  nativeAppKey: widget.nativeAppKey,
+                  onBandTap: widget.onBandTap == null
+                      ? null
+                      : (bandId) => _openSetlist(concert, bandId),
+                  onOpenReceivedInquiries: widget.onOpenReceivedInquiries,
+                  onStartRecruitPost: widget.onCreateRecruitPost == null
+                      ? null
+                      : () => _startRecruitPost(concert),
+                  onManageRecruitPost: switch (concert.recruitment) {
+                    final recruitment? => () => _manageRecruitPost(
+                      concert,
+                      recruitment,
+                    ),
+                    null => null,
+                  },
+                  onViewRecruitPost: switch ((
+                    concert.recruitment,
+                    widget.onViewRecruitPost,
+                  )) {
+                    (final recruitment?, final view?) => () async {
+                      await view(recruitment.recruitPostId);
+                      // 상세에서 마감·삭제했을 수 있어 모집 현황을 다시 읽는다.
+                      if (mounted) {
+                        ref.invalidate(
+                          concertDetailProvider(concert.concertId),
+                        );
+                      }
+                    },
+                    _ => null,
+                  },
+                );
+                return info.buildSlivers(context);
               },
-              onStartRecruitPost: widget.onCreateRecruitPost == null
-                  ? null
-                  : () => _startRecruitPost(concert),
-              onManageRecruitPost: switch (concert.recruitment) {
-                final recruitment? => () => _manageRecruitPost(
-                  concert,
-                  recruitment,
+            ),
+          ),
+          // 피드·일정 탭의 내용은 피드·일정 기능(리자 담당)이 채운다.
+          if (selected == ConcertPageTab.feed)
+            widget.feedTabBuilder?.call(concert) ??
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyView(message: '피드는 준비 중이에요'),
                 ),
-                null => null,
-              },
-              onViewRecruitPost: switch ((
-                concert.recruitment,
-                widget.onViewRecruitPost,
-              )) {
-                (final recruitment?, final view?) => () async {
-                  await view(recruitment.recruitPostId);
-                  // 상세에서 마감·삭제했을 수 있어 모집 현황을 다시 읽는다.
-                  if (mounted) {
-                    ref.invalidate(concertDetailProvider(concert.concertId));
-                  }
-                },
-                _ => null,
-              },
-            ),
-          ),
-        ),
-        // 피드·일정 탭의 내용은 피드·일정 기능(리자 담당)이 채운다.
-        if (selected == ConcertPageTab.feed)
-          widget.feedTabBuilder?.call(concert) ??
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: EmptyView(message: '피드는 준비 중이에요'),
-              ),
-        if (selected == ConcertPageTab.tickets)
-          SliverToBoxAdapter(child: widget.ticketTabBuilder?.call(concert)),
-        if (selected == ConcertPageTab.schedule)
-          widget.scheduleTabBuilder?.call(concert) ??
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: EmptyView(message: '일정은 준비 중이에요'),
-              ),
-      ],
+          if (selected == ConcertPageTab.tickets)
+            SliverToBoxAdapter(child: widget.ticketTabBuilder?.call(concert)),
+          if (selected == ConcertPageTab.schedule)
+            widget.scheduleTabBuilder?.call(concert) ??
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyView(message: '일정은 준비 중이에요'),
+                ),
+        ],
+      ),
     );
+  }
+
+  Future<void> _refreshInfo(int id, bool hasTicketPage) async {
+    final detail = concertDetailProvider(id);
+    final participants = concertParticipantsProvider(id);
+    // 조회 오류와 권한 변경은 각 구독부에서 처리하고, 로딩 중인 요청은 재사용한다.
+    await Future.wait<Object?>([
+      AsyncValue.guard(
+        () => ref.read(detail).isLoading
+            ? ref.read(detail.future)
+            : ref.refresh(detail.future),
+      ),
+      AsyncValue.guard(
+        () => ref.read(participants).isLoading
+            ? ref.read(participants.future)
+            : ref.refresh(participants.future),
+      ),
+      if (hasTicketPage &&
+          widget.ticketOverviewBuilder != null &&
+          widget.onRefreshOverview != null)
+        AsyncValue.guard(widget.onRefreshOverview!),
+    ]);
   }
 }
 

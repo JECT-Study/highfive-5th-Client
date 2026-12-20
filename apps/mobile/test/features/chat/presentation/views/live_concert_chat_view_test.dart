@@ -10,8 +10,11 @@ import 'package:highfive/features/chat/presentation/views/concert_chat_room_view
 import 'package:highfive/shared/theme/app_component_tokens.dart';
 import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_bottom_sheet.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
+import 'package:highfive/shared/widgets/app_icon.dart';
+import 'package:highfive/shared/widgets/app_list_row.dart';
 import 'package:highfive/shared/widgets/app_notice.dart';
 import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/message/chat_top_bar.dart';
@@ -27,6 +30,16 @@ const _history = 'GET $_path/messages';
 const _read = 'PATCH $_path/read';
 const _send = 'POST $_path/messages';
 const _leave = 'POST $_path/leave';
+Finder _inSheet(Type type) => find.descendant(
+  of: find.byType(AppBottomSheet),
+  matching: find.byType(type),
+);
+
+Finder _menuIcon(String key, AppIcons icon) => find.descendant(
+  of: find.byKey(ValueKey(key)),
+  matching: find.byWidgetPredicate((w) => w is AppIcon && w.icon == icon),
+);
+
 const _teams = [
   {'bandId': 5, 'name': '새벽', 'profileImageUrl': null},
   {'bandId': 2, 'name': '해질녘', 'profileImageUrl': null},
@@ -369,18 +382,101 @@ void main() {
     expect(find.byKey(const ValueKey('chat_room_menu_alerts')), findsOneWidget);
     expect(find.byKey(const ValueKey('chat_room_menu_block')), findsNothing);
     expect(find.byKey(const ValueKey('chat_room_menu_leave')), findsNothing);
-    expect(find.byKey(const ValueKey('chat_room_menu_close')), findsNothing);
+    expect(_inSheet(AppListRow), findsNWidgets(2));
+    expect(_inSheet(TextButton), findsNothing);
+    expect(_inSheet(Divider), findsNothing);
+    expect(_menuIcon('chat_room_menu_alerts', AppIcons.bellSlash), findsOne);
+    expect(_menuIcon('chat_room_menu_report', AppIcons.report), findsOne);
+    final close = find.byKey(const ValueKey('chat_room_menu_close'));
+    expect(close, findsOneWidget);
+    expect(tester.widget<AppButton>(close).variant, AppButtonVariant.weak);
+    double top(Finder finder) => tester.getTopLeft(finder).dy;
     expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('chat_room_menu_report')),
-        matching: find.byType(TextButton),
-      ),
-      findsOneWidget,
+      top(find.byKey(const ValueKey('chat_room_menu_alerts'))),
+      lessThan(top(find.byKey(const ValueKey('chat_room_menu_report')))),
+    );
+    expect(
+      top(find.byKey(const ValueKey('chat_room_menu_report'))),
+      lessThan(top(close)),
     );
     await tester.tapAt(tester.getCenter(find.byType(ChatTopBar)));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('chat_room_menu_report')), findsNothing);
     expect(find.byType(ChatTopBar), findsOneWidget);
+  });
+
+  testWidgets('공연방 더보기의 닫기는 나가기나 화면 이동 없이 시트만 닫는다', (tester) async {
+    final api = ChatApiStub()
+      ..reply(_detail, _concert(canLeave: true))
+      ..reply(_history, chatPageJson([]));
+    var backedOut = 0;
+    await _mount(tester, api, onBack: () => backedOut++);
+    final bar = tester.widget<ChatTopBar>(find.byType(ChatTopBar));
+    await tester.tap(find.byTooltip(bar.moreTooltip));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat_room_menu_close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat_room_menu_report')), findsNothing);
+    expect(find.byType(ChatTopBar), findsOneWidget);
+    expect(api.requestsTo(_leave), isEmpty);
+    expect(backedOut, 0);
+  });
+
+  testWidgets('나가기가 허용된 공연방 더보기는 알림·신고·빨간 나가기·닫기 순서의 아이콘 행이다', (tester) async {
+    final api = ChatApiStub()
+      ..reply(_detail, _concert(canLeave: true))
+      ..reply(_history, chatPageJson([]));
+    await _mount(tester, api);
+    final bar = tester.widget<ChatTopBar>(find.byType(ChatTopBar));
+    await tester.tap(find.byTooltip(bar.moreTooltip));
+    await tester.pumpAndSettle();
+    expect(_inSheet(AppListRow), findsNWidgets(3));
+    expect(_inSheet(TextButton), findsNothing);
+    expect(_inSheet(Divider), findsNothing);
+    expect(find.byKey(const ValueKey('chat_room_menu_block')), findsNothing);
+    expect(_menuIcon('chat_room_menu_alerts', AppIcons.bellSlash), findsOne);
+    expect(_menuIcon('chat_room_menu_report', AppIcons.report), findsOne);
+    expect(_menuIcon('chat_room_menu_leave', AppIcons.trashBin), findsOne);
+    final leave = find.byKey(const ValueKey('chat_room_menu_leave'));
+    expect(tester.widget<AppListRow>(leave).destructive, isTrue);
+    expect(
+      tester
+          .widget<AppListRow>(
+            find.byKey(const ValueKey('chat_room_menu_report')),
+          )
+          .destructive,
+      isFalse,
+    );
+    double top(Finder finder) => tester.getTopLeft(finder).dy;
+    final close = find.byKey(const ValueKey('chat_room_menu_close'));
+    expect(
+      top(find.byKey(const ValueKey('chat_room_menu_alerts'))),
+      lessThan(top(find.byKey(const ValueKey('chat_room_menu_report')))),
+    );
+    expect(
+      top(find.byKey(const ValueKey('chat_room_menu_report'))),
+      lessThan(top(leave)),
+    );
+    expect(top(leave), lessThan(top(close)));
+  });
+
+  testWidgets('공연방 더보기를 열어 둔 채 나가기 권한이 사라지면 나가기 행이 빠진다', (tester) async {
+    final api = ChatApiStub()
+      ..reply(_detail, _concert(canLeave: true))
+      ..reply(_history, chatPageJson([]));
+    await _mount(tester, api);
+    final bar = tester.widget<ChatTopBar>(find.byType(ChatTopBar));
+    await tester.tap(find.byTooltip(bar.moreTooltip));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat_room_menu_leave')), findsOneWidget);
+    api.reply(_detail, _concert(canLeave: false));
+    ProviderScope.containerOf(tester.element(find.byType(ConcertChatRoomView)))
+        .invalidate(chatRoomProvider('3'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat_room_menu_leave')), findsNothing);
+    expect(find.byKey(const ValueKey('chat_room_menu_report')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat_room_menu_close')), findsOneWidget);
+    expect(api.requestsTo(_leave), isEmpty);
   });
 
   testWidgets('나가기 허용된 공연에서는 취소와 확인을 구분해 서버에 한 번만 요청한다', (tester) async {

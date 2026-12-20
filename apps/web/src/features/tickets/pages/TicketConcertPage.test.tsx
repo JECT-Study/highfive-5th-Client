@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { routes } from '../../../app/routes';
@@ -150,6 +150,28 @@ describe('TicketConcertPage', () => {
     fireEvent.click(await screen.findByRole('button'));
     await screen.findByRole('heading', { level: 1, name: '소음공장 합동공연' });
     expect(spy).toHaveBeenCalledTimes(2);
+    router.dispose();
+  });
+
+  it('공연 정보를 받기 전에는 busy 없는 안내 하나와 조작할 수 없는 골격을 보이고, 받으면 골격을 치운다', async () => {
+    let resolve!: (page: ticketsApi.TicketPage) => void;
+    vi.spyOn(ticketsApi, 'fetchTicketPage').mockReturnValue(
+      new Promise<ticketsApi.TicketPage>((done) => (resolve = done)),
+    );
+    const router = renderPage();
+
+    const statuses = screen.getAllByRole('status');
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0].hasAttribute('aria-busy')).toBe(false);
+    const skeleton = screen.getByRole('main').querySelector(':scope > [aria-hidden="true"]');
+    expect(skeleton).not.toBeNull();
+    expect(skeleton?.querySelector('a, button, input, select, textarea, [tabindex]')).toBeNull();
+
+    await act(async () => resolve(ticketPageFixture()));
+
+    expect(skeleton?.isConnected).toBe(false);
+    expect(statuses[0].isConnected).toBe(false);
+    expect(screen.getByRole('heading', { level: 1 })).toBeDefined();
     router.dispose();
   });
 });

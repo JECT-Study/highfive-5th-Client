@@ -20,6 +20,7 @@ class HomeRecruitingSection extends ConsumerStatefulWidget {
     required this.onSeeAll,
     this.onOpenPost,
     this.isActive = true,
+    this.hasConcerts = true,
   });
 
   /// 제목 줄(오른쪽 화살표). 팀 모집 탭으로 간다.
@@ -31,6 +32,7 @@ class HomeRecruitingSection extends ConsumerStatefulWidget {
   /// 홈이 지금 보이는 화면이다. 다른 탭·화면에서 홈으로 돌아오면(false → true) 다시 읽어
   /// 그사이 올리거나 마감·삭제한 공고를 반영한다.
   final bool isActive;
+  final bool hasConcerts;
 
   static const seeAllKey = ValueKey('homeRecruiting_seeAll');
   static ValueKey<String> cardKey(int recruitPostId) =>
@@ -49,7 +51,11 @@ class _HomeRecruitingSectionState extends ConsumerState<HomeRecruitingSection> {
     super.initState();
     // 홈 탭은 다른 탭에 가도 남아 있어, 앱으로 돌아올 때 마감·새 공고를 다시 읽는다.
     _lifecycle = AppLifecycleListener(
-      onResume: () => ref.read(homeRecruitingProvider.notifier).refresh(),
+      onResume: () {
+        if (widget.isActive) {
+          ref.read(homeRecruitingProvider.notifier).refresh();
+        }
+      },
     );
   }
 
@@ -90,7 +96,7 @@ class _HomeRecruitingSectionState extends ConsumerState<HomeRecruitingSection> {
             padding: const EdgeInsets.only(left: AppSpacing.x2_5),
             child: AppListRow(
               key: HomeRecruitingSection.seeAllKey,
-              title: '지금 팀을 모집 중인 공연',
+              title: widget.hasConcerts ? '지금 팀을 모집 중인 공연' : '새로 등록된 공고',
               // Figma arrow16은 오른쪽 화살표다. 왼쪽 화살표 아이콘을 뒤집어 쓴다 (HomeListRow와 같다).
               trailing: Transform.flip(
                 flipX: true,

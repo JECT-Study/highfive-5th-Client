@@ -287,9 +287,7 @@ class _EditFormState extends ConsumerState<_EditForm> {
                     onRetry: () => ref.invalidate(bandOptionsProvider),
                   ),
                 ],
-                _ => [
-                  const Center(child: CircularProgressIndicator.adaptive()),
-                ],
+                _ => [const LoadingView()],
               },
               const SizedBox(height: AppSpacing.x8),
               AppFormSection(
@@ -313,6 +311,13 @@ class _EditFormState extends ConsumerState<_EditForm> {
                     : null,
                 onChanged: locked ? null : viewModel.changeSnsUrl,
                 onRemove: locked ? null : viewModel.removeSnsUrl,
+              ),
+              const SizedBox(height: AppSpacing.x8),
+              BandVideoUrlsSection(
+                urls: form.videoUrls,
+                onAdd: state.canAddVideoUrl ? viewModel.addVideoUrl : null,
+                onChanged: locked ? null : viewModel.changeVideoUrl,
+                onRemove: locked ? null : viewModel.removeVideoUrl,
               ),
               const SizedBox(height: AppSpacing.x8),
               BandPhotosEditor(
@@ -425,9 +430,7 @@ class _EditFormState extends ConsumerState<_EditForm> {
               ? null
               : (i) => viewModel.toggleDistrict(options[i].code),
         ),
-        AsyncLoading() => const Center(
-          child: CircularProgressIndicator.adaptive(),
-        ),
+        AsyncLoading() => const LoadingView(),
         _ => BandOptionsError(
           retryKey: BandEditView.districtRetryKey,
           message: state.districtOptions.hasError

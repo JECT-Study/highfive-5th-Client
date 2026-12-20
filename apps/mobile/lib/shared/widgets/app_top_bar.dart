@@ -65,6 +65,9 @@ class AppIconButton extends StatelessWidget {
     required this.onPressed,
   });
 
+  /// 누르는 영역 한 변. 같은 자리를 비워 둘 때 이 값을 쓴다.
+  static const extent = AppTopBarTokens.iconButtonSize;
+
   final Widget icon;
   final String tooltip;
   final VoidCallback? onPressed;
@@ -78,10 +81,7 @@ class AppIconButton extends StatelessWidget {
       iconSize: AppTopBarTokens.iconSize,
       color: context.colors.labelNormal,
       padding: EdgeInsets.zero,
-      constraints: const BoxConstraints.tightFor(
-        width: AppTopBarTokens.iconButtonSize,
-        height: AppTopBarTokens.iconButtonSize,
-      ),
+      constraints: const BoxConstraints.tightFor(width: extent, height: extent),
     );
   }
 }

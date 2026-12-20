@@ -47,7 +47,9 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
+      - run: node tools/check-tokens.mjs
       - run: pnpm test
       - run: node --test tools/test-assetlinks.mjs
+      - run: node --test tools/test-check-tokens.mjs
       - run: pnpm build
       - run: pnpm build:dev

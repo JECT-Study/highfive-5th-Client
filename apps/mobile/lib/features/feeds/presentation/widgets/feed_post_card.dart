@@ -7,6 +7,7 @@ import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/utils/date_format.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/feed_post.dart';
 import '../../models/feed_post_draft.dart';
 
@@ -91,7 +92,11 @@ class FeedPostCard extends StatelessWidget {
                       image: profile == null
                           ? null
                           : DecorationImage(
-                              image: NetworkImage(profile),
+                              image: thumbnailImage(
+                                context,
+                                NetworkImage(profile),
+                                _profileSize,
+                              ),
                               fit: BoxFit.cover,
                             ),
                     ),
@@ -134,7 +139,7 @@ class FeedPostCard extends StatelessWidget {
                       onPressed: onMore,
                     )
                   else
-                    const SizedBox(height: 44),
+                    const SizedBox(height: AppIconButton.extent),
                 ],
               ),
               Padding(

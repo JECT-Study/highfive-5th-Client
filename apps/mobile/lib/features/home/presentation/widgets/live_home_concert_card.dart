@@ -20,6 +20,10 @@ class LiveHomeConcertCard extends StatelessWidget {
     this.nextSchedule,
     this.onOpenTickets,
     this.onOpenEntry,
+    this.onOpenApplicationQr,
+    this.applicationNotice,
+    this.recruiting = false,
+    this.startTime,
     this.exceededSalesLimit,
     this.notice,
     this.onRetry,
@@ -37,6 +41,10 @@ class LiveHomeConcertCard extends StatelessWidget {
   final HomeShowStat? nextSchedule;
   final VoidCallback? onOpenTickets;
   final VoidCallback? onOpenEntry;
+  final VoidCallback? onOpenApplicationQr;
+  final String? applicationNotice;
+  final bool recruiting;
+  final String? startTime;
   final int? exceededSalesLimit;
   final String? notice;
   final VoidCallback? onRetry;
@@ -45,28 +53,42 @@ class LiveHomeConcertCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasEntry = onOpenEntry != null;
-    final hasTickets = onOpenTickets != null;
+    final day = type == HomeShowCardType.dDay;
+    final beforeSale = type == HomeShowCardType.ticket;
+    final showStart = day && startTime != null;
+    final create = beforeSale && isHost ? onOpenTickets : null;
+    final entry = day ? onOpenEntry : null;
+    final qr = day && applicationNotice == null ? onOpenApplicationQr : null;
+    // 홈 가로 목록에서는 카드가 같은 높이를 쓰고, 알림은 그 아래에 따로 붙는다.
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.x2,
       children: [
         HomeShowCard(
-          title: title,
+          title: showStart ? '오늘 $startTime 공연이에요!' : title,
           statusLabel: statusLabel,
-          roleLabel: isHost ? '주최' : '참여',
+          roleLabel: day ? null : (isHost ? '주최' : '참여'),
           type: type,
-          details: details,
+          details: showStart ? [title] : details,
           poster: poster,
-          bandsTitle: bands.isEmpty ? null : '함께 공연하는 밴드',
+          bandsTitle: bands.isNotEmpty || recruiting ? '함께 공연하는 밴드' : null,
           bands: bands,
-          stats: stats,
-          nextSchedule: nextSchedule,
+          openSlotLabel: recruiting ? '모집 중' : null,
+          stats: [
+            ...stats,
+            if (type == HomeShowCardType.summary) ?nextSchedule,
+          ],
           onTap: onOpenDetail,
-          primaryLabel: hasEntry ? '입장 QR 스캔' : (hasTickets ? '티켓 관리' : null),
-          onPrimaryPressed: onOpenEntry ?? onOpenTickets,
-          secondaryLabel: hasEntry && hasTickets ? '티켓 관리' : null,
-          onSecondaryPressed: hasEntry ? onOpenTickets : null,
+          primaryLabel: entry != null
+              ? '현장 입장 시작'
+              : create != null
+              ? '티켓 신청 페이지 만들기'
+              : null,
+          onPrimaryPressed: entry ?? create,
+          secondaryLabel: qr != null ? '티켓 신청 페이지 QR' : null,
+          onSecondaryPressed: qr,
+          applicationNotice: day ? applicationNotice : null,
         ),
         if (exceededSalesLimit case final limit?)
           Semantics(

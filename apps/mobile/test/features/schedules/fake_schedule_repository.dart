@@ -4,6 +4,7 @@ import 'package:highfive/features/schedules/data/repositories/schedule_repositor
 import 'package:highfive/features/schedules/models/concert_schedule.dart';
 import 'package:highfive/features/schedules/models/schedule_draft.dart';
 import 'package:highfive/features/schedules/models/schedule_failure.dart';
+import 'package:highfive/features/schedules/models/schedule_place.dart';
 
 /// 메모리에 일정을 두는 테스트용 저장소. 서버처럼 달마다 읽고, 등록·수정·삭제하면 [changes]로 알린다.
 ///
@@ -134,7 +135,8 @@ class FakeScheduleRepository implements ScheduleRepository {
       authorName: schedule.authorName,
       authorBands: visibility == ScheduleVisibility.team ? bands : myBands,
       isMine: schedule.isMine,
-      place: text(draft.place),
+      place: text(draft.storedPlace),
+      selectedPlace: SchedulePlace.fromStoredText(text(draft.storedPlace)),
       memo: text(draft.memo),
     );
   }

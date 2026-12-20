@@ -23,7 +23,7 @@ mixin _$BandProfileForm {
  String get introduction;/// 대표 사진 주소. 없으면 null(기본 이미지).
  String? get profileImageUrl;/// 입력한 주소 그대로. 칩 글자는 프로필 화면이 주소에서 만든다.
  List<String> get snsUrls;/// 올린 사진 주소 (표시 순서).
- List<String> get photoUrls;/// 영상 링크. 수정 화면(Figma 1372:21851)에 자리가 없어 고치지 않고 그대로 보낸다.
+ List<String> get photoUrls;/// 별도로 편집하는 영상 링크 (표시 순서).
  List<String> get videoUrls;
 /// Create a copy of BandProfileForm
 /// with the given fields replaced by the non-null parameter values.
@@ -291,9 +291,9 @@ class _BandProfileForm implements BandProfileForm {
   return EqualUnmodifiableListView(_photoUrls);
 }
 
-/// 영상 링크. 수정 화면(Figma 1372:21851)에 자리가 없어 고치지 않고 그대로 보낸다.
+/// 별도로 편집하는 영상 링크 (표시 순서).
  final  List<String> _videoUrls;
-/// 영상 링크. 수정 화면(Figma 1372:21851)에 자리가 없어 고치지 않고 그대로 보낸다.
+/// 별도로 편집하는 영상 링크 (표시 순서).
 @override@JsonKey() List<String> get videoUrls {
   if (_videoUrls is EqualUnmodifiableListView) return _videoUrls;
   // ignore: implicit_dynamic_type

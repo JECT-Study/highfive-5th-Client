@@ -687,6 +687,39 @@ void main() {
   });
 
   group('대표자 변경', () {
+    test('문의방 상대 대표자 재조회 중에는 차단만 보류하고 새 대표자를 확인한 뒤 다시 노출한다', () async {
+      Map<String, Object?> inquiry(int userId) => {
+        ...chatDetailJson(),
+        'blockTarget': {
+          'bandId': 3,
+          'bandName': '오프비트',
+          'userId': userId,
+          'nickname': '대표자',
+        },
+      };
+      api
+        ..reply(_detail, inquiry(9))
+        ..reply(_messages, chatPageJson([11]));
+      final (events, initial) = await enter();
+      expect(initial.blockTarget?.userId, 9);
+      await connect(events);
+      final requested = Completer<void>();
+      final detail = api.hold(_detail, requested: requested);
+      socket.push(_topic, {..._leaderChanged(12), 'subjectBandId': 3});
+      await requested.future.timeout(chatTestTimeout);
+      final pending = await next(events);
+      expect(pending.blockTarget, isNull);
+      expect(pending.access.canSend, isTrue);
+      await expectLater(
+        repository.block('3'),
+        _fails(ChatFailure.notBlockable),
+      );
+      expect(api.requestsTo('POST /api/v1/chat-rooms/3/block'), isEmpty);
+
+      detail.complete(inquiry(10));
+      expect((await next(events)).blockTarget?.userId, 10);
+    });
+
     test('상세 재조회 실패 뒤 일반 메시지가 와도 오류를 유지하고 재연결 성공 시 복구한다', () async {
       api
         ..reply(_detail, _concertDetail())
@@ -1810,6 +1843,31 @@ void main() {
     const report = 'POST /api/v1/chat-rooms/3/reports';
     const block = 'POST /api/v1/chat-rooms/3/block';
 
+    for (final length in [100, 101]) {
+      test('기타 신고 한글 $length 자 경계를 요청 전에 검사한다', () async {
+        final detail = '가' * length;
+        api.reply(report, {'reportId': 1}, status: 201);
+
+        if (length == 100) {
+          await repository.report(
+            '3',
+            ChatReportReason.etc,
+            detail: ' $detail ',
+          );
+          expect(api.requestsTo(report).single.data, {
+            'reason': 'ETC',
+            'detail': detail,
+          });
+        } else {
+          await expectLater(
+            repository.report('3', ChatReportReason.etc, detail: detail),
+            _fails(ChatFailure.invalidInput),
+          );
+          expect(api.requestsTo(report), isEmpty);
+        }
+      });
+    }
+
     test('신고는 서버 사유 값을 보내고 기타일 때만 다듬은 내용을 보낸다', () async {
       api
         ..reply(report, {'reportId': 1}, status: 201)
@@ -1890,7 +1948,34 @@ void main() {
 
       expect(room.blockTarget?.bandName, '오프비트');
       expect(room.blockTarget?.nickname, '김민수');
+      expect(room.blockTarget?.userId, 9);
+      expect(room.blockTarget?.bandId, 3);
     });
+
+    for (final (userId, bandId) in [
+      (null, 3),
+      (9, null),
+      (0, 3),
+      (9, -1),
+      (9.5, 3),
+      (9, '3'),
+    ]) {
+      test('차단 대상 ID $userId/$bandId 가 불명확하면 대상 자체를 제공하지 않는다', () async {
+        api
+          ..reply(_detail, {
+            ...chatDetailJson(),
+            'blockTarget': {
+              'userId': userId,
+              'bandId': bandId,
+              'bandName': '테스트 밴드',
+              'nickname': '테스트 대표자',
+            },
+          })
+          ..reply(_messages, chatPageJson([]));
+        final (_, room) = await enter();
+        expect(room.blockTarget, isNull);
+      });
+    }
 
     test('차단 대상이 없으면 차단할 수 없는 방이다', () async {
       api
