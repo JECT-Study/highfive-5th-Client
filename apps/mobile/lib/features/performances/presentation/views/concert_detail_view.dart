@@ -51,8 +51,6 @@ class ConcertDetailView extends ConsumerStatefulWidget {
     this.onDeleted,
     this.onBandTap,
     this.chatAction,
-    this.onViewLineup,
-    this.teamDurationBuilder,
     this.onCreateRecruitPost,
     this.onEditRecruitPost,
     this.onViewRecruitPost,
@@ -76,14 +74,12 @@ class ConcertDetailView extends ConsumerStatefulWidget {
 
   /// 공연 정보 수정 화면으로 간다. 라우트 표에 수정 화면이 없으면 null이고, 정보 수정 버튼은 비활성이다.
   final VoidCallback? onEdit;
-  final ValueChanged<int>? onBandTap;
 
-  /// 정보 탭에서 선택한 팀의 전체 셋리스트 길이를 읽는다.
-  final Widget Function(int bandId)? teamDurationBuilder;
+  /// 선택한 팀의 셋리스트를 열고 닫힐 때 끝난다.
+  final Future<void> Function(int bandId)? onBandTap;
 
   /// 참여 권한이 확인된 공연 페이지에만 표시하는 채팅 바로가기.
   final Widget? chatAction;
-  final Future<void> Function()? onViewLineup;
 
   /// 모집 공고 작성 화면을 열고, 닫힐 때 끝나는 Future를 돌려준다. 라우트 표에 작성 화면이 없으면 null이고,
   /// 정보 탭에 "모집 공고 올리기" 카드를 보이지 않는다.
@@ -141,6 +137,59 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
 
   /// 불러오기 시트나 작성 화면이 열려 있다. 연타로 두 번 열지 않는다.
   var _openingRecruitPost = false;
+  var _openingSetlist = false;
+
+  Future<void> _openSetlist(ConcertDetail concert, int bandId) async {
+    if (!mounted) return;
+    final id = widget.concertId;
+    final open = widget.onBandTap;
+    if (id == null ||
+        open == null ||
+        _openingSetlist ||
+        _tab != ConcertPageTab.info ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    final detail = ref.read(concertDetailProvider(id));
+    final participants = ref.read(concertParticipantsProvider(id));
+    if (detail.isLoading ||
+        detail.hasError ||
+        !identical(detail.asData?.value, concert) ||
+        detail.asData?.value.myBandIds.isNotEmpty != true ||
+        participants.isLoading ||
+        participants.hasError ||
+        participants.asData?.value.teams.any((team) => team.bandId == bandId) !=
+            true) {
+      return;
+    }
+    final detailOwner = ref.read(concertRepositoryProvider);
+    final participantsOwner = ref.read(concertParticipantsRepositoryProvider);
+    _openingSetlist = true;
+    try {
+      await open(bandId);
+      if (mounted &&
+          widget.concertId == id &&
+          _tab == ConcertPageTab.info &&
+          ModalRoute.of(context)?.isCurrent == true &&
+          identical(ref.read(concertRepositoryProvider), detailOwner) &&
+          identical(
+            ref.read(concertParticipantsRepositoryProvider),
+            participantsOwner,
+          )) {
+        final currentDetail = ref.read(concertDetailProvider(id));
+        if (!currentDetail.hasError &&
+            currentDetail.asData?.value.myBandIds.isNotEmpty == true) {
+          final currentParticipants = ref.read(concertParticipantsProvider(id));
+          if (!_isForbidden(currentParticipants.error) &&
+              !_isNotFound(currentParticipants.error)) {
+            ref.invalidate(concertParticipantsProvider(id));
+          }
+        }
+      }
+    } finally {
+      _openingSetlist = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -417,20 +466,10 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
                       ? widget.ticketOverviewBuilder?.call(concert)
                       : null,
                   nativeAppKey: widget.nativeAppKey,
-                  onBandTap: widget.onBandTap,
-                  teamDurationBuilder: widget.teamDurationBuilder,
+                  onBandTap: widget.onBandTap == null
+                      ? null
+                      : (bandId) => _openSetlist(concert, bandId),
                   onOpenReceivedInquiries: widget.onOpenReceivedInquiries,
-                  onViewLineup: switch (widget.onViewLineup) {
-                    final open? => () async {
-                      await open();
-                      if (mounted && widget.concertId == concert.concertId) {
-                        ref.invalidate(
-                          concertParticipantsProvider(concert.concertId),
-                        );
-                      }
-                    },
-                    null => null,
-                  },
                   onStartRecruitPost: widget.onCreateRecruitPost == null
                       ? null
                       : () => _startRecruitPost(concert),

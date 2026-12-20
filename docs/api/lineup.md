@@ -1,6 +1,6 @@
 # 라인업과 셋리스트 (JECT-165)
 
-공연에 참여한 팀원은 공연 정보 탭의 **라인업 보기**에서 팀 카드를 길게 눌러 공연 순서를 바꿀 수 있다. 저장 후 서버 목록을 다시 읽는다. 팀 카드를 눌러 전체 셋리스트를 읽고, 서버가 편집을 허용한 내 팀에서는 검색한 곡과 직접 입력한 자작곡을 저장할 수 있다. [서버 PR #61](https://github.com/JECT-Study/highfive-5th-Server/pull/61) · [곡 검색 서버 PR #79](https://github.com/JECT-Study/highfive-5th-Server/pull/79) · [셋리스트 서버 PR #84](https://github.com/JECT-Study/highfive-5th-Server/pull/84) · [개발 서버 Swagger](https://dev-api.highfive-app.link/swagger-ui/index.html)
+공연에 참여한 팀원은 정보 탭의 참여 밴드나 라인업에서 실제 팀을 눌러 그 팀의 전체 셋리스트를 바로 연다. 이렇게 연 셋리스트는 뒤로 가면 같은 정보 탭으로 돌아온다. 주소로 직접 열어 이전 화면이 없으면 닫을 때 라인업으로 가고, 앱이 지원하지 않는 팀이면 라인업으로 보낸다. 참여 밴드 편집(빼기) 중에는 팀 선택으로 이동하지 않는다. 정보 탭에는 **라인업 보기** 버튼을 두지 않는다. 서버가 편집을 허용한 내 팀에서는 검색한 곡과 직접 입력한 자작곡을 저장할 수 있다. 별도 라인업 경로의 순서 편집은 유지하며, 저장 후 서버 목록을 다시 읽는다. [서버 PR #61](https://github.com/JECT-Study/highfive-5th-Server/pull/61) · [곡 검색 서버 PR #79](https://github.com/JECT-Study/highfive-5th-Server/pull/79) · [셋리스트 서버 PR #84](https://github.com/JECT-Study/highfive-5th-Server/pull/84) · [개발 서버 Swagger](https://dev-api.highfive-app.link/swagger-ui/index.html)
 
 | 작업 | 계약 | 앱 동작 |
 | --- | --- | --- |
@@ -22,7 +22,9 @@
 
 ### 연결 경계
 
-- 공연 상세는 `AppRoutes.showLineupOf(concertId)`로 연다. 실제 공연의 라인업 카드와 팀 셋리스트 주소는 서버 데이터를 연다. `--flavor dev --dart-define=MOCK_CONCERT=true`에서도 지정한 합성 공연만 메모리 저장소와 예시 곡 검색을 사용한다. 공연 모델이나 다른 기능의 화면을 import하지 않는다.
+- 정보 탭의 팀 선택은 `AppRoutes.showSetlistOf(showId, bandId)`로 연결한다. `AppRoutes.showLineupOf(concertId)`는 별도 라인업 직접 진입·설정 경로로 유지하며, 정보 탭에 제거한 버튼을 다시 붙이는 근거가 아니다. 실제 공연의 라인업 카드와 팀 셋리스트 주소는 서버 데이터를 연다. `--flavor dev --dart-define=MOCK_CONCERT=true`에서도 지정한 합성 공연만 메모리 저장소와 예시 곡 검색을 사용한다. 공연 모델이나 다른 기능의 화면을 import하지 않는다.
 - 저장 중 권한이 바뀌거나 공연이 종료되면 권한을 다시 조회한다. 저장 응답이 유실되면 같은 목록을 다시 보내기 전에 서버 상태를 다시 불러온다.
 - 새 팀은 합류 시 서버가 라인업 끝에 붙인다. 밴드 불러오기 화면이 팀 가입·제외 요청을 대신하지 않는다.
 - 관객용 티켓 신청 페이지는 별도 웹 기능이다. 위 GET 두 개는 **참여 팀 멤버 전용**이므로 관객 페이지에서 호출하면 안 된다. 공개 페이지의 셋리스트 노출은 해당 공개 조회 계약과 연결해야 한다. 이 PR은 공개 API나 쓰기 권한을 추정하지 않는다.
+
+진입점은 2026-12-20 사용자 정정을 기준으로 한다. 구현과 회귀 검증의 미확인 범위는 [현재 동선 확인](../learning/tasks/concert-live-lineup.md#현재-동선-확인)에 기록한다.

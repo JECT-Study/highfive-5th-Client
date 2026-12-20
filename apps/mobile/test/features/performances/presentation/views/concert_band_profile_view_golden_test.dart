@@ -84,7 +84,7 @@ void main() {
           concertId: 12,
           onBack: () {},
           onEdit: null,
-          onBandTap: (bandId) {},
+          onBandTap: (bandId) async {},
           clock: () => DateTime(2026, 11, 28),
         ),
         width: width,

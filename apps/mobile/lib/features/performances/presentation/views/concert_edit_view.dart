@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -28,17 +29,20 @@ import '../../models/concert_edit_failure.dart';
 import '../../models/concert_edit_form.dart';
 import '../../models/concert_edit_genres.dart';
 import '../../models/concert_genre_label.dart';
+import '../../models/concert_management_failure.dart';
 import '../../models/concert_status.dart';
 import '../../models/concert_update.dart';
 import '../../models/concert_venue.dart';
 import '../providers/concert_detail_providers.dart';
 import '../providers/concert_edit_providers.dart';
+import '../providers/concert_management_providers.dart';
 import '../providers/concert_poster_picker_provider.dart';
 import '../view_models/concert_edit_view_model.dart';
 import '../view_models/concert_management_view_model.dart';
 import '../../../../shared/widgets/show/concert_date_sheet.dart';
 import '../widgets/concert_delete_button.dart';
 import '../widgets/concert_management_feedback.dart';
+import '../widgets/concert_management_popup.dart';
 import '../widgets/concert_poster_input.dart';
 
 /// 다른 경로에 가려진 동안 끝난 저장 결과를 복귀 시 처리한다.
@@ -78,6 +82,7 @@ class _ConcertEditViewState extends ConsumerState<ConcertEditView>
     with RouteAware {
   ModalRoute<Object?>? _route;
   ConcertEditState? _pending;
+  _EditDraft? _draft;
   bool _scheduled = false;
 
   @override
@@ -93,7 +98,10 @@ class _ConcertEditViewState extends ConsumerState<ConcertEditView>
   @override
   void didUpdateWidget(ConcertEditView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.concertId != widget.concertId) _pending = null;
+    if (oldWidget.concertId != widget.concertId) {
+      _pending = null;
+      _draft = null;
+    }
   }
 
   @override
@@ -140,43 +148,83 @@ class _ConcertEditViewState extends ConsumerState<ConcertEditView>
         _scheduleOutcome();
       }
     });
+    final managementFailure = ref.watch(
+      concertManagementViewModelProvider(concertId)
+          .select((state) => state.failure),
+    );
+    final preserveInput = managementFailure != null;
+    final repository = ref.watch(concertRepositoryProvider);
+    final session = ref.watch(concertManagementRepositoryProvider);
+    final draft = _draft;
+    if (draft != null &&
+        (!identical(draft.repository, repository) ||
+            !identical(draft.session, session))) {
+      _draft = null;
+    }
     final content = ref
         .watch(concertDetailProvider(concertId))
         .when(
-          skipLoadingOnRefresh: false,
-          // 다른 멤버의 수정으로 version이 바뀌면 입력을 최신 상세로 새로 채운다.
-          data: (detail) => detail.status == ConcertStatus.ended
-              ? _Frame(
+          // 삭제 실패 뒤 상태 확인 중에는 같은 폼을 유지해 미저장 입력을 잃지 않는다.
+          // 재조회 동안 입력·쓰기는 막고, 오류나 새 세션에서는 이전 폼을 표시하지 않는다.
+          skipLoadingOnRefresh: preserveInput,
+          skipLoadingOnReload: preserveInput,
+          data: (detail) {
+            final error = detail.status == ConcertStatus.ended
+                ? const ConcertEditFailure(ConcertEditFailureReason.ended)
+                : !session.active || !ConcertAccess(detail).canEdit
+                ? const ApiException(statusCode: 403, code: 'AUTH_005')
+                : null;
+            if (error != null) {
+              _draft = null;
+              return _Frame(
+                onClose: onClose,
+                interceptBack: true,
+                body: _LoadError(
+                  error: error,
                   onClose: onClose,
-                  interceptBack: true,
-                  body: _LoadError(
-                    error: const ConcertEditFailure(
-                      ConcertEditFailureReason.ended,
-                    ),
-                    onClose: onClose,
-                    onRetry: onClose,
-                  ),
-                )
-              : _EditForm(
-                  key: ValueKey((detail.concertId, detail.version)),
-                  detail: detail,
-                  onSearchVenue: widget.onSearchVenue,
-                  onClose: onClose,
+                  onRetry: onClose,
                 ),
-          error: (error, _) => _Frame(
-            onClose: onClose,
-            interceptBack: true,
-            body: _LoadError(
-              error: error,
-              onRetry: () => ref.invalidate(concertDetailProvider(concertId)),
+              );
+            }
+            // 권한·멤버십·버전 변경은 컨트롤러까지 새로 만들어 이전 초안을 폐기한다.
+            if (_draft?.matches(detail) != true) {
+              _draft = _EditDraft(detail, repository, session);
+            }
+            return _EditForm(
+              key: ObjectKey(_draft),
+              draft: _draft!,
+              detail: detail,
+              onSearchVenue: widget.onSearchVenue,
               onClose: onClose,
-            ),
-          ),
-          loading: () => _Frame(
-            onClose: onClose,
-            interceptBack: true,
-            body: const LoadingView(),
-          ),
+            );
+          },
+          error: (error, _) {
+            // 삭제와 뒤따른 조회가 모두 네트워크 실패한 경우에만 복구 후보를 남긴다.
+            // 실제 폼은 해제하므로 오류 중 이전 입력이나 쓰기 컨트롤은 표시하지 않는다.
+            if (managementFailure != ConcertManagementFailure.network ||
+                error is! NetworkException) {
+              _draft = null;
+            }
+            return _Frame(
+              onClose: onClose,
+              interceptBack: true,
+              body: _LoadError(
+                error: error,
+                onRetry: () => ref.invalidate(concertDetailProvider(concertId)),
+                onClose: onClose,
+              ),
+            );
+          },
+          loading: () {
+            if (managementFailure != ConcertManagementFailure.network) {
+              _draft = null;
+            }
+            return _Frame(
+              onClose: onClose,
+              interceptBack: true,
+              body: const LoadingView(),
+            );
+          },
         );
     return ConcertManagementFeedback(
       key: ValueKey(concertId),
@@ -376,15 +424,38 @@ class _LoadError extends StatelessWidget {
   }
 }
 
+/// 컨트롤러와 분리한 화면 수명의 초안. 오류 화면에서는 보관만 하고 재조회 권한을 다시 확인한다.
+class _EditDraft {
+  _EditDraft(ConcertDetail detail, this.repository, this.session)
+    : form = ConcertEditForm(detail);
+
+  final Object repository;
+  final Object session;
+  final ConcertEditForm form;
+  PickedPhoto? poster;
+
+  bool matches(ConcertDetail detail) {
+    final source = form.source;
+    return source.concertId == detail.concertId &&
+        source.version == detail.version &&
+        source.status == detail.status &&
+        source.hostBandId == detail.hostBandId &&
+        source.myPermissions == detail.myPermissions &&
+        listEquals(source.myBandIds, detail.myBandIds);
+  }
+}
+
 class _EditForm extends ConsumerStatefulWidget {
   const _EditForm({
     super.key,
+    required this.draft,
     required this.detail,
     this.onSearchVenue,
     required this.onClose,
   });
 
   final ConcertDetail detail;
+  final _EditDraft draft;
   final Future<ConcertVenue?> Function()? onSearchVenue;
   final VoidCallback onClose;
 
@@ -393,8 +464,9 @@ class _EditForm extends ConsumerStatefulWidget {
 }
 
 class _EditFormState extends ConsumerState<_EditForm> {
-  late final _form = ConcertEditForm(widget.detail);
-  PickedPhoto? _poster;
+  ConcertEditForm get _form => widget.draft.form;
+  PickedPhoto? get _poster => widget.draft.poster;
+  set _poster(PickedPhoto? value) => widget.draft.poster = value;
 
   bool get _posterChanged =>
       _poster != null &&
@@ -604,7 +676,7 @@ class _EditFormState extends ConsumerState<_EditForm> {
   }
 
   Future<void> _submit() async {
-    if (_busy) return;
+    if (!_canAct) return;
     FocusManager.instance.primaryFocus?.unfocus();
     if (ref.read(concertEditProvider(_concertId)).status ==
         ConcertEditStatus.unconfirmed) {
@@ -622,28 +694,96 @@ class _EditFormState extends ConsumerState<_EditForm> {
     if (changes.isEmpty && !_posterChanged) return _leave();
     final before = ConcertUpdate.fromDetail(widget.detail);
     final update = _form.toUpdate();
-    _busy = true;
-    final confirmed = await showShowConfirmPopup(
+    setState(() => _busy = true);
+    final confirmed = await showConcertManagementPopup(
       context,
-      title: '공연 정보를 수정할까요?',
-      message: '공연 정보와 모집 공고에 반영돼요.',
-      details: [
-        if (_posterChanged) (label: '공연 포스터', value: '선택한 사진으로 변경'),
-        for (final field in changes) _changeRow(field, before, update),
-      ],
-      warning: '티켓 신청 페이지에는 반영되지 않아요.',
-      cancelLabel: '취소',
-      confirmLabel: '수정하기',
+      ref,
+      ShowConfirmPopup(
+        title: '공연 정보를 수정할까요?',
+        message: '공연 정보와 모집 공고에 반영돼요.',
+        details: [
+          if (_posterChanged) (label: '공연 포스터', value: '선택한 사진으로 변경'),
+          for (final field in changes) _changeRow(field, before, update),
+        ],
+        warning: '티켓 신청 페이지에는 반영되지 않아요.',
+        cancelLabel: '취소',
+        confirmLabel: '수정하기',
+      ),
     );
-    _busy = false;
-    if (!confirmed || !mounted) return;
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!confirmed || !_canAct) return;
     await ref
         .read(concertEditProvider(_concertId).notifier)
         .save(update, poster: _poster);
   }
 
+  /// 같은 프레임에 잡힌 이전 콜백도 확인창·저장·삭제를 교차 실행하지 못한다.
+  bool get _canAct {
+    if (!mounted ||
+        _busy ||
+        _leaving ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return false;
+    }
+    final current = ref.read(concertDetailProvider(_concertId));
+    final detail = current.asData?.value;
+    final session = ref.read(concertManagementRepositoryProvider);
+    if (current.isLoading ||
+        current.hasError ||
+        detail == null ||
+        !widget.draft.matches(detail) ||
+        !identical(
+          widget.draft.repository,
+          ref.read(concertRepositoryProvider),
+        ) ||
+        !identical(widget.draft.session, session) ||
+        !session.active) {
+      return false;
+    }
+    final status = ref.read(concertEditProvider(_concertId)).status;
+    final management = ref.read(concertManagementViewModelProvider(_concertId));
+    return !management.submitting &&
+        !management.deleted &&
+        (status == ConcertEditStatus.editing ||
+            status == ConcertEditStatus.unconfirmed);
+  }
+
+  Future<void> _delete() async {
+    if (!_canAct ||
+        ref.read(concertEditProvider(_concertId)).status !=
+            ConcertEditStatus.editing ||
+        !ConcertAccess(widget.detail).canManage ||
+        ref
+            .read(concertManagementRepositoryProvider)
+            .usesLocalManagement(_concertId)) {
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    final owner = ConcertManagementFeedback.ownerOf(context);
+    setState(() => _busy = true);
+    final confirmed = await showConcertManagementPopup(
+      context,
+      ref,
+      const ShowConfirmPopup(
+        title: '공연을 삭제할까요?',
+        message: '삭제하면 모든 참여 팀의 공연 목록에서 사라져요.',
+        notice: '다른 참여 멤버에게 공연 삭제 알림을 보내요.',
+        cancelLabel: '취소',
+        confirmLabel: '삭제하기',
+        destructive: true,
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!confirmed || !_canAct) return;
+    await ref
+        .read(concertManagementViewModelProvider(_concertId).notifier)
+        .deleteConcert(owner: owner);
+  }
+
   Future<void> _close() async {
-    if (_busy) return;
+    if (!_canAct) return;
     final unresolved =
         ref.read(concertEditProvider(_concertId)).status ==
         ConcertEditStatus.unconfirmed;
@@ -689,7 +829,9 @@ class _EditFormState extends ConsumerState<_EditForm> {
       concertManagementViewModelProvider(_concertId)
           .select((state) => state.submitting || state.deleted),
     );
-    final locked = status != ConcertEditStatus.editing || managing;
+    final refreshing = ref.watch(concertDetailProvider(_concertId)).isLoading;
+    final locked =
+        status != ConcertEditStatus.editing || managing || _busy || refreshing;
     final colors = context.colors;
     final textStyles = context.textStyles;
     final detail = widget.detail;
@@ -946,11 +1088,6 @@ class _EditFormState extends ConsumerState<_EditForm> {
           ?_error(ConcertEditField.recruitTeamCount),
         ],
       ),
-      if (ConcertAccess(detail).canManage)
-        ConcertDeleteButton(
-          concertId: _concertId,
-          enabled: status == ConcertEditStatus.editing,
-        ),
     ];
 
     return PopScope(
@@ -983,21 +1120,30 @@ class _EditFormState extends ConsumerState<_EditForm> {
           separatorBuilder: (context, index) =>
               const SizedBox(height: AppSpacing.x6),
         ),
-        bottom: SizedBox(
-          width: double.infinity,
-          child: AppButton(
-            key: const ValueKey('concertEdit_save'),
-            label: status == ConcertEditStatus.unconfirmed
-                ? '저장 결과 확인'
-                : '수정 완료',
-            loading: status == ConcertEditStatus.saving,
-            onPressed:
-                !managing &&
-                    (status == ConcertEditStatus.unconfirmed ||
-                        (!locked && _hasChanges))
-                ? _submit
-                : null,
-          ),
+        bottom: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppButton(
+              key: const ValueKey('concertEdit_save'),
+              label: status == ConcertEditStatus.unconfirmed
+                  ? '저장 결과 확인'
+                  : '수정 완료',
+              loading: status == ConcertEditStatus.saving,
+              onPressed:
+                  !_busy &&
+                      !managing &&
+                      (status == ConcertEditStatus.unconfirmed ||
+                          (!locked && _hasChanges))
+                  ? _submit
+                  : null,
+            ),
+            if (ConcertAccess(detail).canManage &&
+                !ref
+                    .watch(concertManagementRepositoryProvider)
+                    .usesLocalManagement(_concertId))
+              ConcertDeleteButton(onPressed: locked ? null : _delete),
+          ],
         ),
       ),
     );
