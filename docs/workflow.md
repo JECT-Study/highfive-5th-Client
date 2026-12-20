@@ -68,6 +68,7 @@ Service를 인터페이스 없이 만들되 생성자 주입으로 받아 테스
 fvm dart format --set-exit-if-changed lib test tool
 fvm flutter analyze
 fvm dart run tool/check_imports.dart   # import 방향 규칙
+fvm dart run tool/check_tokens.dart    # 직접 쓴 색·간격·모서리·글자 크기
 fvm flutter test
 fvm dart run build_runner build --delete-conflicting-outputs && git diff --exit-code   # 생성 파일이 최신인지 (커밋 뒤 깨끗한 트리에서)
 ```
@@ -76,6 +77,7 @@ fvm dart run build_runner build --delete-conflicting-outputs && git diff --exit-
 
 ```bash
 pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm build:dev
+node tools/check-tokens.mjs && node --test tools/test-check-tokens.mjs   # 직접 쓴 색·간격·모서리·글자 크기
 ```
 
 - 하나라도 실패한 채로 PR을 올리지 않는다. CI(`.github/workflows/mobile.yml`, `web.yml`)가 같은 명령을 돌린다. 단, 앱·웹 파일(또는 그 워크플로 파일)이 바뀐 PR에서만 그쪽 검사가 돈다. 문서만 바꾼 PR은 CI가 돌지 않으니 링크·그림을 직접 확인한다.

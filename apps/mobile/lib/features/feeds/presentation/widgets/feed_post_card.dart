@@ -134,7 +134,7 @@ class FeedPostCard extends StatelessWidget {
                       onPressed: onMore,
                     )
                   else
-                    const SizedBox(height: 44),
+                    const SizedBox(height: AppIconButton.extent),
                 ],
               ),
               Padding(
