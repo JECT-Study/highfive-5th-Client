@@ -6,6 +6,7 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/show/show_meta_text.dart';
+import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/band_profile.dart';
 import 'band_invite_share.dart';
 
@@ -60,8 +61,12 @@ class BandProfileHeader extends ConsumerWidget {
                   color: colors.fillStrong,
                   child: imageUrl == null
                       ? null
-                      : Image.network(
-                          imageUrl,
+                      : Image(
+                          image: thumbnailImage(
+                            context,
+                            NetworkImage(imageUrl),
+                            _avatarSize,
+                          ),
                           fit: BoxFit.cover,
                           errorBuilder: (context, error, stackTrace) =>
                               const SizedBox.expand(),

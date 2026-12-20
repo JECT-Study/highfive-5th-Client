@@ -15,6 +15,7 @@ import '../../../../shared/widgets/app_text_area.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/feed_post.dart';
 import '../../models/feed_post_draft.dart';
 import '../view_models/feed_post_form_view_model.dart';
@@ -407,8 +408,12 @@ class _Photos extends StatelessWidget {
                       width: _size,
                       height: _size,
                       color: colors.fillStrong,
-                      child: Image.network(
-                        url,
+                      child: Image(
+                        image: thumbnailImage(
+                          context,
+                          NetworkImage(url),
+                          _size,
+                        ),
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => const SizedBox(),
                       ),

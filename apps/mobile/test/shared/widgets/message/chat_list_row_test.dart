@@ -19,4 +19,34 @@ void main() {
     await _pump(tester, const ChatListRow(name: '조하은'));
     expect(find.byType(AppRoundTag), findsNothing);
   });
+
+  testWidgets('네트워크 사진은 38 x 2 x 3 = 228로 줄여 디코딩한다', (tester) async {
+    await _pump(
+      tester,
+      MediaQuery(
+        data: const MediaQueryData(devicePixelRatio: 3),
+        child: Offstage(
+          child: ChatListRow(
+            name: '조하은',
+            image: const NetworkImage('https://example.invalid/p.jpg'),
+          ),
+        ),
+      ),
+    );
+    final avatar = tester.widget<CircleAvatar>(
+      find.byType(CircleAvatar, skipOffstage: false),
+    );
+    final image = avatar.backgroundImage;
+    expect(image, isA<ResizeImage>());
+    expect((image! as ResizeImage).width, 228);
+  });
+
+  testWidgets('사진이 없으면 backgroundImage는 null이다', (tester) async {
+    await _pump(tester, const ChatListRow(name: '조하은'));
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.widget<CircleAvatar>(find.byType(CircleAvatar)).backgroundImage,
+      isNull,
+    );
+  });
 }

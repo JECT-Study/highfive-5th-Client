@@ -5,6 +5,7 @@ import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_tag.dart';
+import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/band_preview.dart';
 
 /// 방 코드로 찾은 밴드 요약 (Figma `BandInfo`, 확인 시트 `2216:139970`·합류 완료 팝업 `2216:139522`).
@@ -48,8 +49,12 @@ class BandPreviewSummary extends StatelessWidget {
                   color: colors.fillStrong,
                   child: imageUrl == null
                       ? null
-                      : Image.network(
-                          imageUrl,
+                      : Image(
+                          image: thumbnailImage(
+                            context,
+                            NetworkImage(imageUrl),
+                            _avatarSize,
+                          ),
                           fit: BoxFit.cover,
                           errorBuilder: (context, error, stackTrace) =>
                               const SizedBox.expand(),

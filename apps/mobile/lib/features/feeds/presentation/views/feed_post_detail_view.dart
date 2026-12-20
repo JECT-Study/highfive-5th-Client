@@ -16,6 +16,7 @@ import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
+import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/feed_comment.dart';
 import '../../models/feed_failure.dart';
 import '../../models/feed_post.dart';
@@ -617,7 +618,10 @@ class _Avatar extends StatelessWidget {
         shape: BoxShape.circle,
         image: url == null
             ? null
-            : DecorationImage(image: NetworkImage(url), fit: BoxFit.cover),
+            : DecorationImage(
+                image: thumbnailImage(context, NetworkImage(url), _size),
+                fit: BoxFit.cover,
+              ),
       ),
     );
   }

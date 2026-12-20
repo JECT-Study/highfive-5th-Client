@@ -31,7 +31,11 @@ function parseBody(text: string): unknown {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${env.apiBaseUrl}${path}`, {
     ...init,
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    // 본문 없는 GET에 Content-Type: application/json이 붙으면 단순 요청이 아니게 되어 브라우저가 CORS 사전 요청을 보낼 수 있다
+    headers:
+      init?.body == null
+        ? { Accept: 'application/json' }
+        : { Accept: 'application/json', 'Content-Type': 'application/json' },
   });
   const body = parseBody(await res.text());
   if (!res.ok) throw new HttpError(res.status, body);

@@ -6,6 +6,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../app_button.dart';
 import '../app_icon.dart';
+import '../thumbnail_image.dart';
 
 /// Figma `TeamProfile` (홈). 밴드 프로필과 초대 코드 공유 상자를 묶은 카드.
 class HomeTeamProfile extends StatelessWidget {
@@ -47,17 +48,9 @@ class HomeTeamProfile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textStyles = context.textStyles;
-    final pixels = (_avatarSize * 2 * MediaQuery.devicePixelRatioOf(context))
-        .ceil();
-    final avatar = switch (image) {
-      final NetworkImage photo => ResizeImage(
-        photo,
-        width: pixels,
-        height: pixels,
-        policy: ResizeImagePolicy.fit,
-      ),
-      final other => other,
-    };
+    final avatar = image == null
+        ? null
+        : thumbnailImage(context, image!, _avatarSize);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.raisedSurface,

@@ -4,6 +4,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../app_icon.dart';
+import '../thumbnail_image.dart';
 
 /// Figma `HomeList` (홈). 홈의 내 밴드 목록 한 줄 (프로필 + 이름 + 안내 + 오른쪽 화살표).
 class HomeListRow extends StatelessWidget {
@@ -55,7 +56,7 @@ class HomeListRow extends StatelessWidget {
                   shape: BoxShape.circle,
                   image: switch (image) {
                     final image? => DecorationImage(
-                      image: image,
+                      image: thumbnailImage(context, image, _avatarSize),
                       fit: BoxFit.cover,
                     ),
                     null => null,

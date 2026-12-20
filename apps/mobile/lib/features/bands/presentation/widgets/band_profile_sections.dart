@@ -6,6 +6,7 @@ import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/band_profile.dart';
 import '../providers/band_profile_providers.dart';
 
@@ -163,8 +164,12 @@ class BandMediaSection extends ConsumerWidget {
                     fit: StackFit.expand,
                     children: [
                       if (imageUrl != null)
-                        Image.network(
-                          imageUrl,
+                        Image(
+                          image: thumbnailImage(
+                            context,
+                            NetworkImage(imageUrl),
+                            _tileSize,
+                          ),
                           fit: BoxFit.cover,
                           errorBuilder: (context, error, stackTrace) =>
                               const SizedBox.shrink(),

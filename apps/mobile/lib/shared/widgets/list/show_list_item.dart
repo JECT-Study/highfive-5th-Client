@@ -5,6 +5,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../app_icon.dart';
 import '../app_tag.dart';
+import '../thumbnail_image.dart';
 
 /// [ShowListItem] 제목 위 상태 태그 하나 (Figma TagSquare XS: `마감` Default, `D-10` Outline).
 typedef ShowListItemTag = ({String label, AppTagStyle style});
@@ -163,7 +164,11 @@ class ShowListItem extends StatelessWidget {
                         image: poster == null
                             ? null
                             : DecorationImage(
-                                image: poster!,
+                                image: thumbnailImage(
+                                  context,
+                                  poster!,
+                                  _posterWidth,
+                                ),
                                 fit: BoxFit.cover,
                               ),
                       ),

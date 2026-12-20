@@ -5,6 +5,7 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_tag.dart';
+import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/band_profile.dart';
 import '../providers/band_profile_providers.dart';
 
@@ -72,8 +73,12 @@ class MyBandsSection extends ConsumerWidget {
                               child: ColoredBox(
                                 color: colors.fillStrong,
                                 child: switch (band.profileImageUrl) {
-                                  final url? => Image.network(
-                                    url,
+                                  final url? => Image(
+                                    image: thumbnailImage(
+                                      context,
+                                      NetworkImage(url),
+                                      _itemWidth,
+                                    ),
                                     fit: BoxFit.cover,
                                     errorBuilder: (
                                       context,

@@ -10,7 +10,54 @@ Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
   ),
 );
 
+ImageProvider _drawnImage(WidgetTester tester) {
+  final box = tester.widget<Container>(
+    find.byType(Container, skipOffstage: false).first,
+  );
+  final decoration = box.decoration! as BoxDecoration;
+  return decoration.image!.image;
+}
+
 void main() {
+  testWidgets('네트워크 사진은 그리는 크기에 맞춰 줄여 디코딩한다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: MediaQuery(
+          data: const MediaQueryData(devicePixelRatio: 3),
+          child: const Offstage(
+            child: ShowTeamAvatar(
+              image: NetworkImage('https://example.invalid/a.jpg'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final image = _drawnImage(tester);
+    expect(image, isA<ResizeImage>());
+    expect((image as ResizeImage).width, 288);
+  });
+
+  testWidgets('이미 크기를 정한 사진은 다시 감싸지 않는다', (tester) async {
+    const sized = ResizeImage(
+      NetworkImage('https://example.invalid/a.jpg'),
+      width: 96,
+      height: 96,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: MediaQuery(
+          data: const MediaQueryData(devicePixelRatio: 3),
+          child: const Offstage(child: ShowTeamAvatar(image: sized)),
+        ),
+      ),
+    );
+
+    expect(identical(_drawnImage(tester), sized), isTrue);
+  });
+
   testWidgets('주최 배지는 hostLabel이 있을 때만 보인다', (tester) async {
     await _pump(tester, const ShowTeamAvatar(name: '소음공장', hostLabel: '주최'));
     expect(find.text('주최'), findsOneWidget);

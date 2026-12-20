@@ -11,6 +11,7 @@ import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_selection_controls.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/show/show_lineup_item.dart';
+import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/lineup.dart';
 import '../view_models/lineup_view_models.dart';
 import '../providers/lineup_providers.dart';
@@ -290,6 +291,8 @@ class _BandRow extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  static const _avatarSize = 40.0; // CircleAvatar 기본 지름
+
   @override
   Widget build(BuildContext context) => Material(
     color: context.colors.backgroundAlternative,
@@ -303,10 +306,15 @@ class _BandRow extends StatelessWidget {
           spacing: AppSpacing.x3,
           children: [
             CircleAvatar(
+              radius: _avatarSize / 2,
               backgroundColor: context.colors.fillStrong,
               backgroundImage: team.band.profileImageUrl == null
                   ? null
-                  : NetworkImage(team.band.profileImageUrl!),
+                  : thumbnailImage(
+                      context,
+                      NetworkImage(team.band.profileImageUrl!),
+                      _avatarSize,
+                    ),
             ),
             Expanded(
               child: Column(

@@ -11,6 +11,7 @@ import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/band_profile_form.dart';
 import '../view_models/band_edit_view_model.dart';
 
@@ -47,8 +48,8 @@ class BandEditProfilePhoto extends StatelessWidget {
         // 임시 파일이 지워졌으면 빈 원으로 둔다.
         errorBuilder: (_, _, _) => placeholder,
       ),
-      (null, final url?) => Image.network(
-        url,
+      (null, final url?) => Image(
+        image: thumbnailImage(context, NetworkImage(url), _size),
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) => placeholder,
       ),
@@ -386,8 +387,12 @@ class _PhotoTile extends StatelessWidget {
           ClipRRect(
             borderRadius: BorderRadius.circular(AppRadius.md),
             child: switch (photo) {
-              SavedBandEditPhoto(:final url) => Image.network(
-                url,
+              SavedBandEditPhoto(:final url) => Image(
+                image: thumbnailImage(
+                  context,
+                  NetworkImage(url),
+                  BandPhotosEditor._tileSize,
+                ),
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => placeholder,
               ),

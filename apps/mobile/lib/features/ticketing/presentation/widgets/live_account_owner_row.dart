@@ -19,6 +19,7 @@ import '../../../../shared/widgets/app_tag.dart';
 import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
+import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/live_account_owner_candidates.dart';
 import '../../models/live_ticket_page.dart';
 import '../view_models/live_ticket_page_view_model.dart';
@@ -440,8 +441,8 @@ class _Avatar extends StatelessWidget {
         color: context.colors.fillStrong,
         child: url == null || url.isEmpty
             ? null
-            : Image.network(
-                url,
+            : Image(
+                image: thumbnailImage(context, NetworkImage(url), size),
                 fit: BoxFit.cover,
                 excludeFromSemantics: true,
                 errorBuilder: (_, _, _) => const SizedBox.shrink(),
