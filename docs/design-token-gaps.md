@@ -126,3 +126,45 @@
 | padding-block | `40px` | features/tickets/components/MyTicketView.module.css:105 |
 | padding | `5px 0` | features/tickets/components/MyTicketView.module.css:194 |
 | height | `var(--input-height)` (컴포넌트 토큰을 기능 CSS에서 사용) | features/tickets/components/PasswordResetFlow.module.css:53 |
+
+## 6. 이후 변경 반영 (공연 UI 후속 작업)
+
+1~5절은 기준 커밋 `6c9f746c` 시점의 기록이다. 아래는 그 뒤 코드 변화이며, 줄 번호 대신 파일과 심볼로 가리킨다. 정적 패턴 검색 결과라 전수 보증은 아니다. 색·모서리·글자 크기·간격 리터럴은 가드(`tool/check_tokens.dart`, `tools/check-tokens.mjs`)가 막으며, 이 범위에서 새 위반은 없었다.
+
+### 6.1 사라진 항목
+
+- 3절 아이콘 60 `recruit_post_created_sheet.dart`: 파일이 삭제됐다. 성공 안내는 `recruit_post_create_view.dart`의 `_SuccessNotice`가 대신한다.
+- 4절 `band_edit_sections.dart`의 `AppFormSectionTokens.gap`: 모두 `AppSpacing.x2`로 바뀌었다. `features`·`app`의 `App*Tokens.` 사용을 다시 세면 기준 33곳에서 31곳이다.
+- 기준 표에 없었지만 이미 정리된 것: `entry_status_display.dart`의 `colorScheme` 직접 색, `feed_post_card.dart`의 `SizedBox(height: 44)`.
+
+### 6.2 기준 표 정정
+
+- 3절 `feed_post_write_view.dart`의 `dimension: 18`은 아이콘이 아니라 `CircularProgressIndicator`를 담는 스피너 칸이다. `widget_gallery_view.dart`의 `size: 20`은 개발 갤러리 예제다. 둘 다 3절 표에 없었다.
+- 1절 64의 `chat_top_bar.dart` 식은 `_concertHeight = AppTopBarTokens.iconButtonSize + AppSpacing.x2_5 * 2`다. 컴포넌트 토큰이 섞인 연산이고 값은 64다.
+
+### 6.3 새 예외
+
+| 종류 | 결과 |
+| --- | --- |
+| 간격 | 새 단계 밖 간격 없음. `home_show_card.dart` `_BandSlot` 줄 계산 `(width + AppSpacing.x2_5) ~/ (_BandSlot._width + AppSpacing.x2_5)`는 칸 수를 세는 식이며 1절 지역 상수 혼합 목록과 같은 종류다. |
+| 모서리 | 새 항목 없음 |
+| 글자 | 새 항목 없음. `app_skeleton.dart`의 `_autoLineHeight`(1.2)는 행간이 auto인 스타일을 근사하는 뼈대 비율이다. |
+| 색 | 새 직접 색 없음. `concert_setlist_preview.dart`의 `_EndMarkPainter`는 `colors.staticWhite`를 받고, `app_skeleton.dart`의 `_minAlpha`·`_maxAlpha`는 토큰 색에 곱하는 비율이다. |
+| 아이콘·크기 | 아래 표 |
+
+아이콘·크기 (단계 밖 고정값):
+
+| 위치 | 값 | 설명 |
+| --- | --- | --- |
+| `recruit_post_create_view.dart` `_SuccessNotice`의 `_iconSlotSize`, `_checkIconSize` | 24, 20 | Figma로 확인한 private 칸·아이콘 크기. 아이콘 크기 토큰이 아니며 20은 3절 20과 같은 값이다. |
+| `ticket_application_link.dart` `_addressHeight` | 47 | 주소 줄 최소 높이. 단계 없음. |
+| `schedule_detail_view.dart` `_placeLabelWidth` | 40 | Figma 날짜·시간 정보행과 같은 라벨 폭. `loading_view.dart` `_labelWidth`와 기준에 있던 `concert_info_tab.dart` `_valueInset`(`40.0 + AppSpacing.x3`)에도 40이 있다. |
+| `lineup_feedback.dart` `_minHeight` | 40 | 최소 높이 |
+| `concert_participants_preview.dart` `_touchSize` | 44 | 탭 영역 최소 크기(체크리스트 A8) |
+| `loading_view.dart` 스켈레톤 `_avatarSize`, `_posterWidth`, `_posterHeight`, `_profileSize`, `_bannerHeight`, `_cardHeight` | 44, 109, 86, 32, 180, 120 | 다른 위젯 치수를 복사한 뼈대 크기. 원본이 바뀌면 어긋난다. |
+
+의도된 그래픽·레이아웃 치수(후보 아님): `schedule_detail_view.dart` `_mapHeight`(130), `ticket_concert_poster.dart` `_compactHeight`(86), `ticket_application_link.dart` `_dotSize`(2), `concert_setlist_preview.dart` `_EndMarkPainter`의 `_strokeWidth`(2.5, 시안에서 잰 X 굵기), `live_home_carousel.dart` `_baseCardHeight`(304, 기본 글자 크기에서 잰 가장 높은 카드), `lineup_slot_settings.dart` `_avatarSize`(40, `CircleAvatar` 기본 지름).
+
+### 6.4 웹
+
+`TicketPageSkeleton.module.css`의 `width`·`height`(px, em)는 가드 속성 밖이며 새 간격·모서리·글자·색 예외는 없다. 5절 10행은 그대로 남아 있다.

@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/app/live_home_carousel.dart';
 import 'package:highfive/app/live_home_operations_section.dart';
 import 'package:highfive/app/live_home_providers.dart';
 import 'package:highfive/core/error/app_exception.dart';
@@ -23,6 +25,7 @@ import 'package:highfive/features/ticketing/models/ticket_sales_status.dart';
 import 'package:highfive/features/ticketing/presentation/providers/live_ticket_page_providers.dart';
 import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_skeleton.dart';
 import 'package:highfive/shared/widgets/app_notice.dart';
 import 'package:highfive/shared/widgets/home/home_show_card.dart';
@@ -1014,6 +1017,417 @@ void main() {
       },
     );
   }
+
+  // IMG_2573 기기(논리 382×678, 픽셀 비율 3)와 실제 Pretendard로 선택한 카드의 칠해진 집계 칸,
+  // 카드 면, 다음 위젯 위치를 잰다.
+  group('실제 Pretendard 판매 단계 카드', () {
+    setUpAll(() async {
+      final loader = FontLoader('Pretendard');
+      for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+        loader.addFont(
+          rootBundle.load('assets/fonts/pretendard/Pretendard-$weight.otf'),
+        );
+      }
+      await loader.load();
+    });
+
+    void useDevice(WidgetTester tester, double width) {
+      tester.view
+        ..physicalSize = Size(width * 3, 678 * 3)
+        ..devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+    }
+
+    // 이 날 _concert는 D-1이다.
+    DateTime clock() => DateTime.utc(2026, 12, 8);
+    double roomyHeight(WidgetTester tester) => LiveHomeCarousel.cardHeight(
+      tester.element(find.byType(LiveHomeCarousel)),
+    );
+
+    for (final (width, scale) in const [
+      (382.0, 1.0),
+      (320.0, 1.0),
+      (382.0, 2.0),
+      (320.0, 2.0),
+    ]) {
+      testWidgets(
+        '$width 폭 글자 $scale배에서 판매 중 한 건과 추가 카드는 요약 카드 높이를 같이 쓰고 집계 칸은 글자만큼만 그린다',
+        (tester) async {
+          useDevice(tester, width);
+          await _start(
+            tester,
+            concerts: _Concerts([_concert(1)]),
+            clock: clock,
+            load: (_) => _sellingOperations,
+            onCreate: () {},
+            homeBuilder: _withAfterMarker,
+            textScale: scale,
+          );
+          final (:card, :tiles) = _selectedSurface(tester);
+          expect(tiles, hasLength(3));
+          for (final (:tile, :value) in tiles) {
+            // 값 아래에는 칸 안쪽 여백만 남는다.
+            expect(
+              tile.bottom - value.bottom,
+              lessThanOrEqualTo(AppSpacing.x3),
+            );
+          }
+          // 판매 단계만 있는 목록은 공연 당일·개설 전 카드의 높이를 비워 두지 않는다.
+          expect(card.height, lessThan(roomyHeight(tester)));
+          if (scale == 1) {
+            for (final (:tile, value: _) in tiles) {
+              expect(tile.height, closeTo(67, .5)); // Figma 기본형 집계 칸
+            }
+            expect(
+              card.height,
+              inInclusiveRange(
+                HomeShowCard.summaryHeight,
+                HomeShowAddCard.minHeight,
+              ),
+            );
+            expect(
+              card.bottom - tiles.last.tile.bottom,
+              lessThanOrEqualTo(
+                AppSpacing.x4 +
+                    HomeShowAddCard.minHeight -
+                    HomeShowCard.summaryHeight,
+              ),
+            );
+          }
+          final markerTop = tester.getRect(_after).top;
+          expect(markerTop, closeTo(card.bottom, .1));
+          void same(Rect rect, String state, {bool settled = true}) =>
+              _sameSurface(
+                tester,
+                rect,
+                card,
+                markerTop,
+                state,
+                settled: settled,
+              );
+
+          await _swipe(
+            tester,
+            -1,
+            (entering) => same(entering, '추가 카드 미리보기', settled: false),
+          );
+          same(
+            tester.getRect(find.byType(HomeShowAddCard).hitTestable()),
+            '선택된 추가 카드',
+          );
+          await _swipe(
+            tester,
+            1,
+            (entering) => same(entering, '돌아오는 공연 미리보기', settled: false),
+          );
+          same(_selectedSurface(tester).card, '되돌아온 공연');
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    for (final (width, scale) in const [(382.0, 1.0), (320.0, 2.0)]) {
+      testWidgets(
+        '$width 폭 글자 $scale배에서 공연 당일이 섞인 목록은 넓은 같은 면을 쓰고 요약 집계 칸은 머리 바로 아래에 글자만큼만 그린다',
+        (tester) async {
+          useDevice(tester, width);
+          await _start(
+            tester,
+            concerts: _Concerts([
+              _concert(1),
+              _concert(2).copyWith(performDate: '2026-12-08'),
+            ]),
+            clock: clock,
+            load: (selection) => selection.concert.concertId == 1
+                ? _sellingOperations
+                : _dayOperations,
+            onCreate: () {},
+            homeBuilder: _withAfterMarker,
+            textScale: scale,
+          );
+          final (:card, :tiles) = _selectedSurface(tester);
+          expect(card.height, closeTo(roomyHeight(tester), .1));
+          final header = tester.getRect(
+            find
+                .ancestor(
+                  of: find.descendant(
+                    of: find.byType(LiveHomeConcertCard),
+                    matching: find.byKey(const ValueKey('homeShowCard_poster')),
+                  ),
+                  matching: find.byType(Row),
+                )
+                .first,
+          );
+          for (final (:tile, :value) in tiles) {
+            // 남는 자리는 집계 아래에 두고 집계는 머리와 시안 간격만큼 떨어진다.
+            expect(tile.top, closeTo(header.bottom + AppSpacing.x4, .1));
+            expect(
+              tile.bottom - value.bottom,
+              lessThanOrEqualTo(AppSpacing.x3),
+            );
+            if (scale == 1) expect(tile.height, closeTo(67, .5));
+          }
+          final markerTop = tester.getRect(_after).top;
+          expect(markerTop, closeTo(card.bottom, .1));
+          void same(Rect rect, String state, {bool settled = true}) =>
+              _sameSurface(
+                tester,
+                rect,
+                card,
+                markerTop,
+                state,
+                settled: settled,
+              );
+
+          await _swipe(
+            tester,
+            -1,
+            (entering) => same(entering, '공연 당일 미리보기', settled: false),
+          );
+          same(_selectedSurface(tester).card, '공연 당일 카드');
+          await _swipe(
+            tester,
+            -1,
+            (entering) => same(entering, '추가 카드 미리보기', settled: false),
+          );
+          same(
+            tester.getRect(find.byType(HomeShowAddCard).hitTestable()),
+            '선택된 추가 카드',
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    for (final (width, scale) in const [(382.0, 1.0), (320.0, 2.0)]) {
+      testWidgets(
+        '$width 폭 글자 $scale배에서 목록은 판매 중이어도 응답이 개설 전이면 개설 버튼이 카드 안에서 눌린다',
+        (tester) async {
+          useDevice(tester, width);
+          final tickets = <int>[];
+          await _start(
+            tester,
+            concerts: _Concerts([_concert(1).copyWith(isHost: true)]),
+            clock: clock,
+            load: (_) => _beforeSaleOperations,
+            onCreate: () {},
+            onTickets: tickets.add,
+            homeBuilder: _withAfterMarker,
+            textScale: scale,
+          );
+          final card = _selectedSurface(tester).card;
+          final create = find.descendant(
+            of: find.byType(LiveHomeConcertCard),
+            matching: find.byType(AppButton),
+          );
+          expect(create.hitTestable(), findsOneWidget);
+          final button = tester.getRect(create);
+          expect(card.intersect(button), button);
+          expect(
+            tester.getRect(_after).top,
+            greaterThanOrEqualTo(card.bottom - .1),
+          );
+          await tester.tap(create);
+          expect(tickets, [1]);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    testWidgets('응답 전 선택 카드와 옆 카드는 판매 중이라고 단정하지 않고 날짜·일시중지 배지는 유지한다', (
+      tester,
+    ) async {
+      useDevice(tester, 382);
+      final response = Completer<LiveHomeOperations>();
+      await _start(
+        tester,
+        concerts: _Concerts([
+          _concert(1),
+          _concert(2).copyWith(status: ConcertStatus.salePaused),
+          _concert(3).copyWith(performDate: '2026-12-08'),
+        ]),
+        clock: clock,
+        load: (selection) =>
+            selection.concert.concertId == 1 ? response.future : _dayOperations,
+        homeBuilder: _withAfterMarker,
+      );
+      final unknown = _card(tester).statusLabel;
+      expect(unknown, isNot(contains('판매 중')));
+      final previews = tester
+          .widgetList<HomeShowCard>(find.byType(HomeShowCard))
+          .where((card) => card.onTap == null)
+          .toList();
+      expect(previews, hasLength(2));
+      for (final preview in previews) {
+        expect(preview.statusLabel, isNot(contains('판매 중')));
+        // 공연 당일(날짜)과 일시중지는 판매 중이라고 말하지 않으므로 확인 중 문구로 바꾸지 않는다.
+        expect(preview.statusLabel, isNot(unknown));
+      }
+
+      response.complete(_beforeSaleOperations);
+      await tester.pumpAndSettle();
+      expect(_card(tester).statusLabel, _beforeSaleOperations.statusLabel);
+      expect(tester.takeException(), isNull);
+    });
+
+    // 목록을 기다리는 자리표시를 띄운 뒤 [finish]로 결과를 돌려주고 결과의 첫 프레임까지 그린다.
+    Future<({Rect skeleton, double marker})> firstResult(
+      WidgetTester tester,
+      void Function(Completer<MyConcertPage> page) finish, {
+      double width = 382,
+      FutureOr<LiveHomeOperations> Function(_Selection)? load,
+      ValueChanged<int>? onDetail,
+    }) async {
+      useDevice(tester, width);
+      final concerts = _Concerts([]);
+      final page = concerts.pendingPage = Completer<MyConcertPage>();
+      await _start(
+        tester,
+        concerts: concerts,
+        clock: clock,
+        load: load ?? (_) => _sellingOperations,
+        onCreate: () {},
+        onDetail: onDetail,
+        homeBuilder: _withAfterMarker,
+        settle: false,
+      );
+      final skeleton = tester.getRect(_key('home_concertSkeleton'));
+      final marker = tester.getRect(_after).top;
+      finish(page);
+      await tester.idle();
+      await tester.pump();
+      expect(_key('home_concertSkeleton'), findsNothing);
+      return (skeleton: skeleton, marker: marker);
+    }
+
+    // 지금 프레임부터 짧은 전환 시간 동안 같은 간격으로 다음 위젯의 위쪽 위치를 잰다.
+    Future<List<double>> markersOverTransition(WidgetTester tester) async {
+      final markers = [tester.getRect(_after).top];
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(kThemeAnimationDuration ~/ 4);
+        markers.add(tester.getRect(_after).top);
+      }
+      printOnFailure('marker tops $markers');
+      return markers;
+    }
+
+    for (final width in const [382.0, 320.0]) {
+      testWidgets(
+        '$width 폭 첫 목록이 판매 단계뿐이면 카드는 바로 눌리고 다음 위젯은 자리표시 위치에서 짧게 따라 올라온다',
+        (tester) async {
+          final details = <int>[];
+          final (:skeleton, :marker) = await firstResult(
+            tester,
+            (page) => page.complete((items: [_concert(1)], hasNext: false)),
+            width: width,
+            onDetail: details.add,
+          );
+          final card = _selectedSurface(tester).card;
+          expect(card.top, closeTo(skeleton.top, .1));
+          await tester.tap(find.text(_concert(1).title));
+          expect(details, [1]);
+
+          final markers = await markersOverTransition(tester);
+          await tester.pumpAndSettle();
+          final end = tester.getRect(_after).top;
+          // 결과 첫 프레임에는 자리표시 때와 같은 자리에서 시작해 카드 바로 아래에서 멈춘다.
+          expect(markers.first, closeTo(marker, .1));
+          expect(end, closeTo(_selectedSurface(tester).card.bottom, .1));
+          expect(marker - end, closeTo(skeleton.height - card.height, .1));
+          // 중간 프레임은 두 위치 사이에 있고 한 방향으로만 움직인다.
+          expect(markers[2], allOf(lessThan(marker - 1), greaterThan(end + 1)));
+          for (var i = 1; i < markers.length; i++) {
+            expect(markers[i], lessThanOrEqualTo(markers[i - 1] + .1));
+          }
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    testWidgets('동작 줄이기를 켜면 첫 목록의 다음 위젯은 바로 카드 아래에 온다', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await firstResult(
+        tester,
+        (page) => page.complete((items: [_concert(1)], hasNext: false)),
+      );
+      final markers = await markersOverTransition(tester);
+      expect(
+        markers,
+        everyElement(closeTo(_selectedSurface(tester).card.bottom, .1)),
+      );
+    });
+
+    testWidgets('첫 목록에 공연 당일이 있으면 자리표시와 높이가 같아 다음 위젯이 움직이지 않는다', (
+      tester,
+    ) async {
+      final (skeleton: _, :marker) = await firstResult(
+        tester,
+        (page) => page.complete((
+          items: [_concert(1).copyWith(performDate: '2026-12-08')],
+          hasNext: false,
+        )),
+        load: (_) => _dayOperations,
+      );
+      final markers = await markersOverTransition(tester);
+      expect(markers, everyElement(closeTo(marker, .1)));
+    });
+
+    for (final empty in [true, false]) {
+      testWidgets('첫 결과가 ${empty ? '빈 목록' : '오류'}이면 기다리지 않고 바로 그 높이가 된다', (
+        tester,
+      ) async {
+        await firstResult(tester, (page) {
+          if (empty) {
+            page.complete((items: <MyConcert>[], hasNext: false));
+          } else {
+            page.completeError(const NetworkException());
+          }
+        });
+        expect(find.byType(AppNotice), empty ? findsNothing : findsOneWidget);
+        expect(find.byType(LiveHomeConcertCard), findsNothing);
+        final markers = await markersOverTransition(tester);
+        expect(markers, everyElement(closeTo(markers.first, .1)));
+      });
+    }
+
+    testWidgets('첫 목록 뒤 새로고침으로 바뀐 목록은 이전 카드를 남기지 않고 바로 바뀌며 높이를 다시 줄이지 않는다', (
+      tester,
+    ) async {
+      useDevice(tester, 382);
+      late RefreshCallback refresh;
+      final concerts = _Concerts([_concert(1)]);
+      await _start(
+        tester,
+        concerts: concerts,
+        clock: clock,
+        load: (_) => _sellingOperations,
+        onCreate: () {},
+        homeBuilder: (content, reload) {
+          refresh = reload;
+          return _withAfterMarker(content, reload);
+        },
+      );
+      final marker = tester.getRect(_after).top;
+      final page = concerts.pendingPage = Completer<MyConcertPage>();
+      final refreshed = refresh();
+      await tester.pump();
+      // 새 목록을 받는 동안에는 지금 카드를 그대로 둔다.
+      expect(_key('home_live_1'), findsOneWidget);
+      page.complete((items: [_concert(2)], hasNext: false));
+      await tester.idle();
+      await tester.pump();
+      expect(_key('home_live_1'), findsNothing);
+      expect(_key('home_live_2'), findsOneWidget);
+      final markers = await markersOverTransition(tester);
+      expect(markers, everyElement(closeTo(marker, .1)));
+      await tester.pumpAndSettle();
+      await refreshed;
+    });
+  });
 }
 
 const _afterKey = ValueKey('test_after_section');
@@ -1035,6 +1449,57 @@ const _dayOperations = LiveHomeOperations(
   canOpenEntry: true,
   salesStatus: TicketSalesStatus.closed,
 );
+
+// IMG_2573의 하루 전 판매 중 운영 카드: 신청·입금 대기 건수와 다음 일정.
+const _sellingOperations = LiveHomeOperations(
+  type: HomeShowCardType.summary,
+  statusLabel: '티켓 판매 중',
+  teamCount: 3,
+  stats: [(label: '신청', value: '31건'), (label: '입금 대기', value: '4건')],
+  nextSchedule: (label: '다음 일정', value: '12.09 리허설'),
+  canOpenTickets: true,
+);
+
+// 목록은 판매 중인데 티켓 페이지 조회가 미개설(TICKET_001)로 끝난 경우의 응답. 주최 측에는 개설 버튼이 붙는다.
+const _beforeSaleOperations = LiveHomeOperations(
+  type: HomeShowCardType.ticket,
+  statusLabel: '티켓 판매 전',
+  teamCount: 2,
+  bands: [(name: '팀A', image: null), (name: '팀B', image: null)],
+  recruiting: true,
+  canOpenTickets: true,
+);
+
+// 선택한 카드의 면과, 칸마다 실제로 칠해진 회색 상자(DecoratedBox)·값 글자의 위치.
+({Rect card, List<({Rect tile, Rect value})> tiles}) _selectedSurface(
+  WidgetTester tester,
+) {
+  final card = find.descendant(
+    of: find.byType(LiveHomeConcertCard),
+    matching: find.byType(HomeShowCard),
+  );
+  Finder inCard(String text) =>
+      find.descendant(of: card, matching: find.text(text));
+  final surface = (
+    card: tester.getRect(card),
+    tiles: [
+      for (final stat in tester.widget<HomeShowCard>(card).stats)
+        (
+          tile: tester.getRect(
+            find
+                .ancestor(
+                  of: inCard(stat.label),
+                  matching: find.byType(DecoratedBox),
+                )
+                .first,
+          ),
+          value: tester.getRect(inCard(stat.value)),
+        ),
+    ],
+  );
+  printOnFailure('selected surface $surface marker ${tester.getRect(_after)}');
+  return surface;
+}
 
 Widget _withAfterMarker(Widget? content, RefreshCallback refresh) => Column(
   mainAxisSize: MainAxisSize.min,

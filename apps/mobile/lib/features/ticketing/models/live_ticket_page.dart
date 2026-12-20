@@ -18,6 +18,7 @@ class LiveTicketPage {
     this.intro,
     this.notice,
     this.accountOwner,
+    this.account,
   });
 
   final int ticketPageId;
@@ -35,8 +36,24 @@ class LiveTicketPage {
   final String? notice;
   final LiveTicketOwner? accountOwner;
 
+  /// 서버가 준 유료 티켓의 입금 계좌. 무료이거나 값이 불완전하면 null.
+  final LiveTicketAccount? account;
+
   /// 개설 후에 공연을 수정해도 관객 웹에는 개설 당시 제목이 표시된다.
   final String? concertTitle;
+}
+
+/// 관객이 입금할 계좌. 입금 확인 담당자(accountOwner)와 다른 값이다.
+class LiveTicketAccount {
+  const LiveTicketAccount({
+    required this.bankName,
+    required this.accountNumber,
+    required this.accountHolder,
+  });
+
+  final String bankName;
+  final String accountNumber;
+  final String accountHolder;
 }
 
 class LiveTicketOwner {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_selection_controls.dart';
@@ -48,6 +49,31 @@ void main() {
         find.byType(TextField),
         shown ? findsOneWidget : findsNothing,
         reason: 'selected=$selected, controller=$withController',
+      );
+    }
+  });
+
+  testWidgets('기본은 한 줄 말줄임이고, wrapLabel이면 긴 사유를 줄바꿈해 전부 보인다', (tester) async {
+    const label = '계좌이체 요구 혹은 외부 링크로 유도';
+    for (final wrap in [false, true]) {
+      await _pump(
+        tester,
+        SizedBox(
+          width: 160,
+          child: ReportItem(
+            label: label,
+            selected: false,
+            onTap: () {},
+            wrapLabel: wrap,
+          ),
+        ),
+      );
+      expect(
+        tester
+            .renderObject<RenderParagraph>(find.text(label))
+            .didExceedMaxLines,
+        !wrap,
+        reason: 'wrapLabel=$wrap',
       );
     }
   });

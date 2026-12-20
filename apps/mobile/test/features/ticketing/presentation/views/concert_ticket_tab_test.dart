@@ -224,14 +224,13 @@ void main() {
       showAppBottomSheet<void>(
         tester.element(find.byType(ConcertTicketTab)),
         scrollable: true,
-        builder: (sheet) => TicketApplicationLinkPanel(
+        builder: (_) => TicketApplicationLinkPanel(
           uri: AppRoutes.ticketApplicationUri(
             'ticket.example.test',
             page.slug,
           )!,
           page: page,
           concertTitle: page.concertTitle,
-          onClose: () => Navigator.pop(sheet),
         ),
       ),
     );
@@ -364,6 +363,7 @@ void main() {
     expect(h.share.origins.single?.isEmpty, isFalse);
     await openQr(tester, h);
     final panel = find.byType(TicketApplicationLinkPanel);
+    expect(panel, findsOneWidget);
     expect(
       tester.widget<TicketApplicationLinkPanel>(panel).uri.toString(),
       address,
@@ -373,16 +373,34 @@ void main() {
       _pageTitle,
     );
     expect(find.byKey(const ValueKey('ticketLink_qr')), findsOneWidget);
+    // 시안의 동작은 복사·QR 저장·공유뿐이다. 링크 공유와 닫기 버튼을 따로 두지 않는다.
+    expect(
+      find
+          .descendant(of: panel, matching: find.byType(AppButton))
+          .evaluate()
+          .map((element) => element.widget.key),
+      unorderedEquals(const [
+        ValueKey('ticketLink_copy'),
+        ValueKey('ticketLink_saveImage'),
+        ValueKey('ticketLink_shareImage'),
+      ]),
+    );
+    // 화면에는 스킴을 뺀 주소를 보이고 복사·열기에는 전체 주소를 쓴다.
+    expect(find.text(address), findsNothing);
+    expect(find.text('ticket.example.test/t/first-page'), findsOneWidget);
     await capture(tester, 'ticket-qr');
     await tap('ticketLink_copy');
     expect(copied, address);
     await tap('ticketLink_open');
-    await tap('ticketLink_share');
     expect(h.opener.opened, [address, address]);
-    expect(h.share.messages, [address, address]);
-    await tap('ticketLink_close');
+    expect(h.share.messages, [address]);
+    // 닫기 버튼 대신 시스템 뒤로 가기가 시트 하나만 닫고 아래 화면은 남긴다.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
 
     expect(panel, findsNothing);
+    final base = tester.element(find.byType(ConcertTicketTab));
+    expect(ModalRoute.of(base)?.isCurrent, isTrue);
     slug = 'new-page';
     status = 'PAUSED';
     h.container.invalidate(liveTicketPageProvider(7));
@@ -548,6 +566,14 @@ void main() {
       'created',
     ]);
     await capture(tester, 'ticket-created');
+    // 개설 완료 화면은 링크 공유와 돌아가기를 그대로 둔다.
+    final share = find.byKey(const ValueKey('ticketLink_share'));
+    await tester.ensureVisible(share);
+    await tester.pumpAndSettle();
+    await tester.tap(share);
+    await tester.pumpAndSettle();
+    expect(h.share.messages, ['https://ticket.example.test/t/created']);
+    expect(h.share.origins.single?.isEmpty, isFalse);
     final close = find.byKey(const ValueKey('ticketLink_close'));
     await tester.ensureVisible(close);
     await tester.pumpAndSettle();

@@ -17,14 +17,19 @@ class ConcertVenueMap extends StatelessWidget {
     super.key,
     required this.nativeAppKey,
     required ConcertVenue this.venue,
+    this.embedded = false,
   });
 
   /// DEV 갤러리는 홍대 일대의 지도 연결 상태만 보여준다.
   const ConcertVenueMap.preview({super.key, required this.nativeAppKey})
-    : venue = null;
+    : venue = null,
+      embedded = false;
 
   final String nativeAppKey;
   final ConcertVenue? venue;
+
+  /// 정보 탭처럼 세로 스크롤 안에 포함되면 Android 지도의 입력 선점을 해제한다.
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
@@ -57,6 +62,7 @@ class ConcertVenueMap extends StatelessWidget {
       nativeAppKey: nativeAppKey,
       position: position,
       showPin: true,
+      embedded: embedded,
     );
   }
 }
@@ -67,11 +73,13 @@ class _NativeMap extends StatefulWidget {
     required this.nativeAppKey,
     required this.position,
     required this.showPin,
+    this.embedded = false,
   });
 
   final String nativeAppKey;
   final LatLng position;
   final bool showPin;
+  final bool embedded;
 
   @override
   State<_NativeMap> createState() => _NativeMapState();
@@ -116,6 +124,7 @@ class _NativeMapState extends State<_NativeMap> {
     // 부모가 새로고침되거나 핀이 준비돼도 같은 플랫폼 뷰의 생성 옵션을 다시 만들지 않는다.
     setState(() {
       _map = KakaoMap(
+        forceGesture: !widget.embedded,
         option: KakaoMapOption(position: widget.position),
         onMapReady: (controller) => unawaited(_onMapReady(controller, attempt)),
         onMapError: (error) => _fail(attempt, switch (error) {

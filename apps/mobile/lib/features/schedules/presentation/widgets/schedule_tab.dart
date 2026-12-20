@@ -187,7 +187,10 @@ class ScheduleTab extends ConsumerWidget {
       weekday: weekdayLabel(date),
       title: schedule.title,
       type: date == today ? ShowDateCardType.today : ShowDateCardType.normal,
-      details: [?schedule.startTime?.label, ?schedule.place],
+      details: [
+        ?schedule.startTime?.label,
+        ?schedule.selectedPlace?.name ?? schedule.place,
+      ],
       bandLabel: schedule.visibility == ScheduleVisibility.team
           ? bandNames(schedule.bands)
           : null,

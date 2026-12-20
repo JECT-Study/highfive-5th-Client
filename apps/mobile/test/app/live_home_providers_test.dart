@@ -254,17 +254,39 @@ void main() {
     expect(result.canOpenEntry, isFalse);
     expect(result.stats, isEmpty);
   });
-  test('개설 전과 판매 중 배지가 같아도 표시할 동작과 판매 상태는 독립적이다', () async {
+  test('개설 전과 판매 중 배지는 서로 다르고 표시할 동작과 판매 상태도 독립적이다', () async {
     final before = await read(_concert.copyWith(isHost: true));
     reads.page = _page(TicketSalesStatus.open);
     final selling = await read(
       _concert.copyWith(status: ConcertStatus.selling, isHost: false),
     );
-    expect(before.statusLabel, selling.statusLabel);
+    expect(before.statusLabel, isNot(selling.statusLabel));
+    expect(before.statusLabel, contains('판매 전'));
+    expect(before.statusLabel, isNot(contains('판매 중')));
+    expect(selling.statusLabel, contains('판매 중'));
     expect(before.type, HomeShowCardType.ticket);
     expect(before.salesStatus, isNull);
     expect(selling.type, HomeShowCardType.summary);
     expect(selling.stats, isNotEmpty);
+  });
+  test('목록이 판매 중으로 남아도 티켓 페이지가 없으면 판매 전으로 표시한다', () async {
+    final result = await read(
+      _concert.copyWith(status: ConcertStatus.selling, isHost: true),
+    );
+    expect(result.type, HomeShowCardType.ticket);
+    expect(result.salesStatus, isNull);
+    expect(result.statusLabel, contains('판매 전'));
+    expect(result.statusLabel, isNot(contains('판매 중')));
+  });
+  test('목록이 준비 중이어도 실제 티켓 페이지가 열려 있으면 판매 중으로 표시한다', () async {
+    reads.page = _page(TicketSalesStatus.open);
+    final result = await read(
+      _concert.copyWith(status: ConcertStatus.preparing),
+    );
+    expect(result.type, HomeShowCardType.summary);
+    expect(result.salesStatus, isNull);
+    expect(result.statusLabel, contains('판매 중'));
+    expect(result.statusLabel, isNot(contains('판매 전')));
   });
 
   test('주최 밴드의 일반 팀원은 모집 중이어도 개설 버튼을 받지 않는다', () async {

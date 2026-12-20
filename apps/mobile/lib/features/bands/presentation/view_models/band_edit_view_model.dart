@@ -36,7 +36,7 @@ enum BandEditStatus {
   loadFailed,
 }
 
-/// `사진 및 영상` 칸 하나: 이미 올린 사진이거나, 방금 고른 기기 안 사진(저장할 때 올린다).
+/// 사진 칸 하나: 이미 올린 사진이거나, 방금 고른 기기 안 사진(저장할 때 올린다).
 @freezed
 sealed class BandEditPhoto with _$BandEditPhoto {
   const factory BandEditPhoto.saved(String url) = SavedBandEditPhoto;
@@ -51,7 +51,7 @@ abstract class BandEditState with _$BandEditState {
     /// 서버에서 읽은 값. 바뀐 것이 있는지 이것과 비교한다.
     BandProfileForm? original,
 
-    /// 고치는 중인 값. SNS 주소는 빈 줄도 담는다 (저장할 때 뺀다).
+    /// 고치는 중인 값. SNS·영상 주소는 빈 줄도 담는다 (저장할 때 뺀다).
     /// 사진은 [photos], 새 대표 사진은 [profilePhoto]가 들고 저장할 때 주소로 바꿔 넣는다.
     BandProfileForm? form,
 
@@ -65,7 +65,7 @@ abstract class BandEditState with _$BandEditState {
     /// 새로 고른 대표 사진. null이면 [BandProfileForm.profileImageUrl] 그대로다.
     PickedPhoto? profilePhoto,
 
-    /// `사진 및 영상` 칸 (표시 순서).
+    /// 사진 칸 (표시 순서).
     @Default(<BandEditPhoto>[]) List<BandEditPhoto> photos,
 
     /// 앨범·카메라가 열려 있다. 그사이 다시 열지 않는다.
@@ -93,7 +93,10 @@ abstract class BandEditState with _$BandEditState {
       form?.positionCodes.contains(BandDraft.positionCustomCode) ?? false;
 
   bool get canAddSnsUrl =>
-      (form?.snsUrls.length ?? 0) < BandProfileForm.snsUrlMax;
+      !locked && (form?.snsUrls.length ?? 0) < BandProfileForm.snsUrlMax;
+
+  bool get canAddVideoUrl =>
+      !locked && (form?.videoUrls.length ?? 0) < BandProfileForm.videoUrlMax;
 
   /// 사진을 고를 수 있다 (대표 사진·사진 칸).
   bool get canPickPhoto => !locked && !pickingPhoto;
@@ -120,7 +123,7 @@ abstract class BandEditState with _$BandEditState {
       },
   ];
 
-  /// 밴드 만들기와 같은 규칙 (docs/api/band-create.md) + SNS 주소는 http·https만.
+  /// 밴드 만들기와 같은 규칙 (docs/api/band-create.md) + SNS·영상은 http·https만.
   bool get valid {
     final form = this.form;
     if (form == null) return false;
@@ -135,10 +138,16 @@ abstract class BandEditState with _$BandEditState {
         form.districtCodes.isNotEmpty &&
         introduction.isNotEmpty &&
         introduction.length <= introductionMaxLength &&
-        form.snsUrls
-            .map((url) => url.trim())
-            .where((url) => url.isNotEmpty)
-            .every(isValidSnsUrl);
+        _validUrls(form.snsUrls, BandProfileForm.snsUrlMax) &&
+        _validUrls(form.videoUrls, BandProfileForm.videoUrlMax) &&
+        photos.length <= BandProfileForm.photoMax;
+  }
+
+  static bool _validUrls(List<String> urls, int max) {
+    final entered = urls
+        .map((url) => url.trim())
+        .where((url) => url.isNotEmpty);
+    return entered.length <= max && entered.every(isValidBandLink);
   }
 
   /// "수정 완료"를 누를 수 있다.
@@ -168,17 +177,45 @@ abstract class BandEditState with _$BandEditState {
       for (final url in form.snsUrls)
         if (url.trim().isNotEmpty) url.trim(),
     ],
+    videoUrls: [
+      for (final url in form.videoUrls)
+        if (url.trim().isNotEmpty) url.trim(),
+    ],
     photoUrls: const [],
   );
 }
 
-/// 앱 밖 브라우저로 열 수 있는 주소인지 (서버도 http·https만 받는다).
-bool isValidSnsUrl(String value) {
-  final uri = Uri.tryParse(value);
-  return uri != null &&
-      (uri.scheme == 'http' || uri.scheme == 'https') &&
-      uri.host.isNotEmpty;
+enum BandLinkProblem {
+  tooLong,
+  invalidCharacters,
+  invalidScheme,
+  invalidAddress,
 }
+
+/// 빈 행은 저장 대상이 아니다. 입력된 주소의 오류 원인을 화면과 저장 검증이 공유한다.
+BandLinkProblem? bandLinkProblem(String value) {
+  value = value.trim();
+  if (value.isEmpty) return null;
+  if (value.length > BandProfileForm.urlMaxLength) {
+    return BandLinkProblem.tooLong;
+  }
+  if (RegExp(
+    r'[\s\u0000-\u001f\u007f-\u009f\u00a0\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f\u2060\u3000\ufeff]',
+  ).hasMatch(value)) {
+    return BandLinkProblem.invalidCharacters;
+  }
+  final uri = Uri.tryParse(value);
+  if (uri == null) return BandLinkProblem.invalidAddress;
+  if (uri.scheme != 'http' && uri.scheme != 'https') {
+    return BandLinkProblem.invalidScheme;
+  }
+  if (uri.host.isEmpty) return BandLinkProblem.invalidAddress;
+  return null;
+}
+
+/// 앱 밖 브라우저로 열 수 있는 주소인지 (서버도 http·https만 받는다).
+bool isValidBandLink(String value) =>
+    value.trim().isNotEmpty && bandLinkProblem(value) == null;
 
 class BandEditViewModel extends Notifier<BandEditState> {
   BandEditViewModel(this.bandId);
@@ -190,12 +227,21 @@ class BandEditViewModel extends Notifier<BandEditState> {
 
   Timer? _nameValidationTimer;
   int _districtRequest = 0;
+  late int _sessionGeneration;
+
+  // 재발급은 같은 세대를 유지한다. 세션 교체는 라우터가 초안을 폐기하며,
+  // 그 전에 보관된 이전 VM의 명령도 새 세대에서는 실행하지 않는다.
+  bool get _currentSession =>
+      ref.mounted &&
+      _sessionGeneration ==
+          ref.read(bandSessionExpiryProvider).sessionGeneration;
 
   /// 이미 올린 사진 (파일 경로 → 저장소 주소). 올린 뒤 저장이 실패해 다시 누르면 또 올리지 않는다.
   final _uploaded = <String, String>{};
 
   @override
   BandEditState build() {
+    _sessionGeneration = ref.read(bandSessionExpiryProvider).sessionGeneration;
     ref.onDispose(() {
       _nameValidationTimer?.cancel();
       _districtRequest++;
@@ -215,7 +261,7 @@ class BandEditViewModel extends Notifier<BandEditState> {
       if (kDebugMode) debugPrint('[Band] 수정 값 읽기 실패: $error');
       status = BandEditStatus.loadFailed;
     }
-    if (!ref.mounted) return;
+    if (!_currentSession) return;
     state = BandEditState(
       status: status,
       original: form,
@@ -236,7 +282,7 @@ class BandEditViewModel extends Notifier<BandEditState> {
 
   void _update(BandProfileForm Function(BandProfileForm form) change) {
     final form = state.form;
-    if (state.locked || form == null) return;
+    if (!_currentSession || state.locked || form == null) return;
     state = state.copyWith(form: change(form), failure: null);
   }
 
@@ -294,7 +340,7 @@ class BandEditViewModel extends Notifier<BandEditState> {
       () => ref.read(bandRepositoryProvider).fetchDistricts(regionCode),
     );
     // 그사이 다른 시·도를 골랐으면 이전 응답은 버린다.
-    if (!ref.mounted || request != _districtRequest) return;
+    if (!_currentSession || request != _districtRequest) return;
     state = state.copyWith(districtOptions: options);
   }
 
@@ -317,16 +363,22 @@ class BandEditViewModel extends Notifier<BandEditState> {
   void changeIntroduction(String value) =>
       _update((form) => form.copyWith(introduction: value));
 
-  /// "+ 링크 추가": 빈 줄을 하나 더한다. 최대 개수면 무시한다.
+  /// "+ 링크 추가": 화면의 빈 힌트 행도 포함해 한 줄 더한다. 최대 개수면 무시한다.
   void addSnsUrl() {
     if (!state.canAddSnsUrl) return;
-    _update((form) => form.copyWith(snsUrls: [...form.snsUrls, '']));
+    _update(
+      (form) => form.copyWith(
+        snsUrls: [if (form.snsUrls.isEmpty) '', ...form.snsUrls, ''],
+      ),
+    );
   }
 
   void changeSnsUrl(int index, String value) => _update(
     (form) => form.copyWith(
       snsUrls: [
         for (final (i, url) in form.snsUrls.indexed) i == index ? value : url,
+        if (index == form.snsUrls.length && index < BandProfileForm.snsUrlMax)
+          value,
       ],
     ),
   );
@@ -336,6 +388,35 @@ class BandEditViewModel extends Notifier<BandEditState> {
     (form) => form.copyWith(
       snsUrls: [
         for (final (i, url) in form.snsUrls.indexed)
+          if (i != index) url,
+      ],
+    ),
+  );
+
+  void addVideoUrl() {
+    if (!state.canAddVideoUrl) return;
+    _update(
+      (form) => form.copyWith(
+        videoUrls: [if (form.videoUrls.isEmpty) '', ...form.videoUrls, ''],
+      ),
+    );
+  }
+
+  void changeVideoUrl(int index, String value) => _update(
+    (form) => form.copyWith(
+      videoUrls: [
+        for (final (i, url) in form.videoUrls.indexed) i == index ? value : url,
+        if (index == form.videoUrls.length &&
+            index < BandProfileForm.videoUrlMax)
+          value,
+      ],
+    ),
+  );
+
+  void removeVideoUrl(int index) => _update(
+    (form) => form.copyWith(
+      videoUrls: [
+        for (final (i, url) in form.videoUrls.indexed)
           if (i != index) url,
       ],
     ),
@@ -361,7 +442,9 @@ class BandEditViewModel extends Notifier<BandEditState> {
 
   /// 사진 칸의 ✕.
   void removePhoto(int index) {
-    if (state.locked || index >= state.photos.length) return;
+    if (!_currentSession || state.locked || index >= state.photos.length) {
+      return;
+    }
     state = state.copyWith(
       photos: [
         for (final (i, photo) in state.photos.indexed)
@@ -374,7 +457,7 @@ class BandEditViewModel extends Notifier<BandEditState> {
   /// 앨범·카메라에서 사진 한 장을 고른다. 취소·실패면 null이고, 실패 이유는 [BandEditState.photoProblem]에 담는다.
   /// 10MB를 넘거나 받지 않는 형식이면 고르지 않은 것으로 한다 (개인 프로필 사진과 같다).
   Future<PickedPhoto?> _pick(PhotoSource source) async {
-    if (!state.canPickPhoto) return null;
+    if (!_currentSession || !state.canPickPhoto) return null;
     state = state.copyWith(pickingPhoto: true, photoProblem: null);
     PickedPhoto? photo;
     PhotoPickProblem? problem;
@@ -397,7 +480,7 @@ class BandEditViewModel extends Notifier<BandEditState> {
         photo = null;
       }
     }
-    if (!ref.mounted) return null;
+    if (!_currentSession) return null;
     state = state.copyWith(pickingPhoto: false, photoProblem: problem);
     return photo;
   }
@@ -409,7 +492,7 @@ class BandEditViewModel extends Notifier<BandEditState> {
   Future<void> save() async {
     final current = state;
     final form = current.form;
-    if (!current.canSave || form == null) return;
+    if (!_currentSession || !current.canSave || form == null) return;
     _nameValidationTimer?.cancel();
     final expiry = ref.read(bandSessionExpiryProvider);
     final generation = expiry.sessionGeneration;
@@ -422,16 +505,18 @@ class BandEditViewModel extends Notifier<BandEditState> {
         final photo? => await _upload(photo, UploadPurpose.bandProfile),
         null => form.profileImageUrl,
       };
-      final photoUrls = <String>[
-        for (final photo in current.photos)
-          switch (photo) {
-            SavedBandEditPhoto(:final url) => url,
-            PickedBandEditPhoto(:final photo) => await _upload(
-              photo,
-              UploadPurpose.bandPhoto,
-            ),
-          },
-      ];
+      if (!_currentSession) return;
+      final photoUrls = <String>[];
+      for (final photo in current.photos) {
+        photoUrls.add(switch (photo) {
+          SavedBandEditPhoto(:final url) => url,
+          PickedBandEditPhoto(:final photo) => await _upload(
+            photo,
+            UploadPurpose.bandPhoto,
+          ),
+        });
+        if (!_currentSession) return;
+      }
       saved = await ref
           .read(bandProfileRepositoryProvider)
           .updateProfile(
@@ -439,6 +524,14 @@ class BandEditViewModel extends Notifier<BandEditState> {
             form.copyWith(
               profileImageUrl: profileImageUrl,
               photoUrls: photoUrls,
+              snsUrls: [
+                for (final url in form.snsUrls)
+                  if (url.trim().isNotEmpty) url.trim(),
+              ],
+              videoUrls: [
+                for (final url in form.videoUrls)
+                  if (url.trim().isNotEmpty) url.trim(),
+              ],
             ),
           );
     } on BandFailure catch (error) {
@@ -455,7 +548,8 @@ class BandEditViewModel extends Notifier<BandEditState> {
       if (kDebugMode) debugPrint('[Band] 수정 실패: $error');
       failure = BandFailureReason.unknown;
     }
-    // 계정이 바뀐 뒤 도착한 이전 계정의 응답은 버린다.
+    // 이전 세대의 응답은 버린다. 여기서 잠금을 풀어 이전 초안을 다시 열지 않는다.
+    // 같은 세대의 성공·실패는 아래에서 saving을 해제한다.
     if (generation != expiry.sessionGeneration) return;
     if (failure == BandFailureReason.userNotFound) expiry.notify('USER_005');
     if (saved) revision.bump();

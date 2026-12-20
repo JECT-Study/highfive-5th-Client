@@ -41,20 +41,24 @@ class ConcertParticipantRemoveButton extends ConsumerWidget {
     return AppIconButton(
       key: ValueKey('concert_remove_${participant.bandId}'),
       // 터치 영역은 프로필 안에 두고 빼기 표시만 오른쪽 위에 맞춘다.
+      // Figma 편집 시안: 지름 16 원의 가운데가 아바타 오른쪽 끝 근처(x≈44)라 영역 밖으로 조금 그린다.
       icon: Align(
         alignment: Alignment.topRight,
-        child: Container(
-          width: AppSpacing.x5,
-          height: AppSpacing.x5,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: context.colors.statusDestructive,
-          ),
-          alignment: Alignment.center,
-          child: SizedBox(
-            width: AppSpacing.x2,
-            height: AppSpacing.x0_5,
-            child: ColoredBox(color: context.colors.staticWhite),
+        child: Transform.translate(
+          offset: const Offset(AppSpacing.x1_5, 0),
+          child: Container(
+            width: AppSpacing.x4,
+            height: AppSpacing.x4,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: context.colors.statusDestructive,
+            ),
+            alignment: Alignment.center,
+            child: SizedBox(
+              width: AppSpacing.x2_5,
+              height: AppSpacing.x0_5,
+              child: ColoredBox(color: context.colors.staticWhite),
+            ),
           ),
         ),
       ),

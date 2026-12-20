@@ -5,7 +5,7 @@ part 'band_profile_form.freezed.dart';
 /// 밴드 프로필 수정(기능명세서 50)이 읽어 채우고 저장하는 값 (docs/api/band-profile.md "프로필 수정").
 ///
 /// `GET /api/v1/bands/{bandId}`의 코드를 그대로 담고 `PUT /api/v1/bands/{bandId}`로 통째로 보낸다.
-/// 서버는 보내지 않은 SNS·사진·영상 목록을 지우므로 화면에 없는 [videoUrls]도 읽은 그대로 다시 보낸다.
+/// SNS·영상·사진은 각각 순서를 유지해 전체 목록을 보낸다. 빈 목록은 모두 삭제한다.
 @freezed
 abstract class BandProfileForm with _$BandProfileForm {
   const factory BandProfileForm({
@@ -39,12 +39,18 @@ abstract class BandProfileForm with _$BandProfileForm {
     /// 올린 사진 주소 (표시 순서).
     @Default(<String>[]) List<String> photoUrls,
 
-    /// 영상 링크. 수정 화면(Figma 1372:21851)에 자리가 없어 고치지 않고 그대로 보낸다.
+    /// 별도로 편집하는 영상 링크 (표시 순서).
     @Default(<String>[]) List<String> videoUrls,
   }) = _BandProfileForm;
 
-  /// SNS 링크 최대 개수 (서버 규칙. Figma 문구는 5개).
+  /// SNS 링크 최대 개수 (서버 BandUpdateRequest).
   static const snsUrlMax = 3;
+
+  /// 영상 링크 최대 개수.
+  static const videoUrlMax = 5;
+
+  /// 링크 한 개의 최대 길이.
+  static const urlMaxLength = 500;
 
   /// 사진 최대 개수.
   static const photoMax = 10;

@@ -58,22 +58,29 @@ Future<void> shareTicketApplication(
   }
 }
 
-/// Figma 2216:136026 / 2217:124599. 공개 링크만 인코딩하며 입장 처리용 QR과 구분한다.
+/// Figma 2216:136026(개설 완료, [created]) / 2217:124599(공연 당일 홈 QR 시트).
+/// 공개 링크만 인코딩하며 입장 처리용 QR과 구분한다.
 class TicketApplicationLinkPanel extends ConsumerStatefulWidget {
   const TicketApplicationLinkPanel({
     super.key,
     required this.uri,
     required this.concertTitle,
     required this.page,
-    required this.onClose,
+    this.onClose,
     this.created = false,
-  });
+    this.clock,
+  }) : assert(!created || onClose != null, '개설 완료 화면에는 돌아가기 동작이 필요하다.');
 
   final Uri uri;
   final LiveTicketPage page;
   final String? concertTitle;
-  final VoidCallback onClose;
+
+  /// 개설 완료 화면의 돌아가기 버튼. 홈 QR 시트는 닫기 버튼 없이 바깥 누르기·끌어내리기·뒤로 가기로 닫는다.
+  final VoidCallback? onClose;
   final bool created;
+
+  /// 신청 마감이 한국 시간으로 오늘인지 판단할 현재 시각. 없으면 기기 시각을 쓴다.
+  final DateTime Function()? clock;
 
   @override
   ConsumerState<TicketApplicationLinkPanel> createState() =>
@@ -84,6 +91,10 @@ enum _ImageAction { save, share }
 
 class _TicketApplicationLinkPanelState
     extends ConsumerState<TicketApplicationLinkPanel> {
+  // Figma 2217:124599: 주소 줄 높이와 일시·남은 자리 사이의 점.
+  static const _addressHeight = 47.0;
+  static const _dotSize = 2.0;
+
   final _qr = GlobalKey();
   _ImageAction? _exporting;
   bool _copied = false;
@@ -199,7 +210,7 @@ class _TicketApplicationLinkPanelState
                 child: Text(
                   widget.uri.toString(),
                   style: context.textStyles.body1Medium,
-                  maxLines: widget.created ? 1 : 2,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -221,12 +232,13 @@ class _TicketApplicationLinkPanelState
     builder: (button) => AppButton(
       key: const ValueKey('ticketLink_share'),
       label: '링크 공유하기',
-      size: widget.created ? AppButtonSize.compactLarge : AppButtonSize.medium,
+      size: AppButtonSize.compactLarge,
       onPressed: () => shareTicketApplication(button, ref, widget.uri),
     ),
   );
 
   Widget _imageActions() {
+    final created = widget.created;
     Widget action(_ImageAction type) {
       final save = type == _ImageAction.save;
       return Builder(
@@ -235,20 +247,24 @@ class _TicketApplicationLinkPanelState
             save ? 'ticketLink_saveImage' : 'ticketLink_shareImage',
           ),
           label: save
-              ? '이미지 저장'
-              : widget.created
-              ? '공유하기'
-              : 'QR 공유하기',
-          size: widget.created ? AppButtonSize.small : AppButtonSize.medium,
-          variant: AppButtonVariant.weak,
-          onRaisedSurface: widget.created,
+              ? created
+                    ? '이미지 저장'
+                    : 'QR 이미지 저장'
+              : '공유하기',
+          size: created ? AppButtonSize.small : AppButtonSize.large,
+          variant: created || save
+              ? AppButtonVariant.weak
+              : AppButtonVariant.fill,
+          onRaisedSurface: created,
+          // 홈 시트의 나란한 두 버튼은 좁은 화면에서도 글자가 잘리지 않게 좌우 여백만 줄인다.
+          horizontalPadding: created ? null : AppSpacing.x3,
           loading: _exporting == type,
           onPressed: _exporting == null ? () => _export(button, type) : null,
         ),
       );
     }
 
-    if (widget.created) {
+    if (created) {
       return Wrap(
         spacing: AppSpacing.x1_5,
         runSpacing: AppSpacing.x1_5,
@@ -284,7 +300,7 @@ class _TicketApplicationLinkPanelState
                 Text(
                   title,
                   style: text.body1SemiBold,
-                  maxLines: widget.created ? 1 : 2,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               Text('신청 링크 QR', style: help),
@@ -312,15 +328,93 @@ class _TicketApplicationLinkPanelState
     );
   }
 
-  Widget _priceDetails() {
+  /// Figma 2217:124599 공연당일-티켓신청 페이지 QR. 손잡이와 좌우·아래 여백은 바텀시트가 둔다.
+  /// 닫기 버튼 없이 바깥 누르기·끌어내리기·뒤로 가기로 닫는다.
+  List<Widget> _homeSheet() {
+    final text = context.textStyles;
+    final title = widget.concertTitle;
+    final closing = ticketClosingDay(
+      widget.page.autoClosesAt,
+      (widget.clock ?? DateTime.now)(),
+    );
+    return [
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.x0_5),
+        child: Text(
+          '티켓 신청 페이지 QR',
+          style: text.title2SemiBold,
+          textAlign: TextAlign.center,
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.x2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.x1,
+          children: [
+            if (title != null && title.trim().isNotEmpty)
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: text.head,
+              ),
+            _schedule(closing),
+          ],
+        ),
+      ),
+      Center(child: _code(compact: false)),
+      _details(closing),
+      _homeAddress(),
+      _imageActions(),
+    ];
+  }
+
+  /// 일시와 남은 자리 사이는 글자 대신 작은 점으로 나눈다.
+  Widget _schedule(String closing) {
+    final colors = context.colors;
+    final page = widget.page;
+    final style = context.textStyles.body1Regular.copyWith(
+      color: colors.labelNeutral,
+    );
+    return MergeSemantics(
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: AppSpacing.x1,
+        children: [
+          Text(closing, style: style),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.labelNeutral,
+              shape: BoxShape.circle,
+            ),
+            child: const SizedBox.square(dimension: _dotSize),
+          ),
+          Text(switch (page.status) {
+            TicketSalesStatus.open => '남은 자리 ${page.remainingCount}',
+            TicketSalesStatus.paused => '일시중지',
+            TicketSalesStatus.closed => '판매 마감',
+          }, style: style),
+        ],
+      ),
+    );
+  }
+
+  /// 계좌는 서버가 유료 페이지에 준 값이 있을 때만 행을 만든다.
+  Widget _details(String closing) {
     final colors = context.colors;
     final text = context.textStyles;
+    final price = widget.page.price;
+    final account = widget.page.account;
     Widget line(String label, String value) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       spacing: AppSpacing.x3,
       children: [
         Text(
           label,
-          style: text.body1Regular.copyWith(color: colors.labelAlternative),
+          style: text.body1Regular.copyWith(color: colors.labelNeutral),
         ),
         Expanded(
           child: Text(
@@ -332,18 +426,102 @@ class _TicketApplicationLinkPanelState
       ],
     );
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.x4),
+      key: const ValueKey('ticketLink_details'),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.x4_5,
+        vertical: AppSpacing.x3_5,
+      ),
       decoration: BoxDecoration(
         color: colors.backgroundAlternative,
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.x1_5,
+        children: [
+          line(
+            '티켓 가격',
+            price == null
+                ? formatTicketPrice(null)
+                : '1장당 ${formatTicketPrice(price)}',
+          ),
+          if (account != null) ...[
+            line('입금 계좌', '${account.bankName} ${account.accountNumber}'),
+            line('예금주', account.accountHolder),
+          ],
+          line('신청 마감', closing),
+        ],
+      ),
+    );
+  }
+
+  /// 화면에는 스킴을 뺀 주소를 한 줄로 보이고 열기·복사·QR에는 전체 주소를 쓴다.
+  Widget _homeAddress() {
+    final uri = widget.uri;
+    return Material(
+      key: const ValueKey('ticketLink_address'),
+      color: context.colors.backgroundAlternative,
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
         spacing: AppSpacing.x2,
         children: [
-          line('티켓 가격', formatTicketPrice(widget.page.price)),
-          if (widget.page.price != null) line('입금 계좌', '신청 완료 후 안내'),
-          line('신청 마감', ticketClosingTime(widget.page.autoClosesAt)),
+          Expanded(
+            child: Semantics(
+              link: true,
+              child: InkWell(
+                key: const ValueKey('ticketLink_open'),
+                onTap: () => openTicketApplication(context, ref, uri),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: _addressHeight),
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: AppSpacing.x3_5),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      heightFactor: 1,
+                      child: Text(
+                        uri.toString().replaceFirst('${uri.scheme}://', ''),
+                        style: context.textStyles.body1Medium,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpacing.x2),
+            child: _copyButton(),
+          ),
         ],
+      ),
+    );
+  }
+
+  /// Figma의 보라색 Btn Mini. 공용 버튼은 그대로 두고 채움 바탕·글자 역할만 보라 토큰으로 바꾼다.
+  Widget _copyButton() {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    return Theme(
+      data: theme.copyWith(
+        extensions: [
+          ...theme.extensions.values,
+          colors.copyWith(
+            actionFill: colors.entryAvailableSurface,
+            actionForeground: colors.entryAvailableLabel,
+          ),
+        ],
+      ),
+      child: AppButton(
+        key: const ValueKey('ticketLink_copy'),
+        label: _copied ? '복사 완료' : '복사',
+        size: AppButtonSize.small,
+        // 보라 바탕은 테마와 상관없이 같아 시안의 검은 아이콘도 고정 색으로 둔다.
+        icon: AppIcon(AppIcons.copy16, color: colors.staticBlack),
+        iconGap: AppSpacing.x1,
+        onPressed: _copy,
       ),
     );
   }
@@ -353,8 +531,6 @@ class _TicketApplicationLinkPanelState
     final colors = context.colors;
     final text = context.textStyles;
     final help = text.caption1Regular.copyWith(color: colors.labelAlternative);
-    final label = widget.concertTitle;
-    final page = widget.page;
     final heading = text.body1SemiBold;
     return Column(
       key: const ValueKey('ticketLink_panel'),
@@ -403,39 +579,15 @@ class _TicketApplicationLinkPanelState
             ],
           ),
           const SizedBox(height: AppSpacing.x4),
-        ] else ...[
-          Text(
-            '티켓 신청 페이지 QR',
-            style: text.title2Bold,
-            textAlign: TextAlign.center,
+          AppButton(
+            key: const ValueKey('ticketLink_close'),
+            label: '합동공연 페이지로 돌아가기',
+            size: AppButtonSize.compactLarge,
+            variant: AppButtonVariant.weak,
+            onPressed: widget.onClose,
           ),
-          if (label != null && label.trim().isNotEmpty)
-            Text(label, textAlign: TextAlign.center, style: text.head),
-          Text(
-            '${ticketClosingTime(page.autoClosesAt)} · ${switch (page.status) {
-              TicketSalesStatus.open => '남은 자리 ${page.remainingCount}석',
-              TicketSalesStatus.paused => '일시중지',
-              TicketSalesStatus.closed => '판매 마감',
-            }}',
-            textAlign: TextAlign.center,
-            style: text.body1Regular.copyWith(color: colors.labelSupporting),
-          ),
-          Center(child: _code(compact: false)),
-          _priceDetails(),
-          _address(),
-          _imageActions(),
-          _shareLink(),
-        ],
-        AppButton(
-          key: const ValueKey('ticketLink_close'),
-          label: widget.created ? '합동공연 페이지로 돌아가기' : '닫기',
-          size: widget.created
-              ? AppButtonSize.compactLarge
-              : AppButtonSize.large,
-          variant: AppButtonVariant.weak,
-          onRaisedSurface: !widget.created,
-          onPressed: widget.onClose,
-        ),
+        ] else
+          ..._homeSheet(),
       ],
     );
   }

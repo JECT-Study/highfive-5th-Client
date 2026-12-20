@@ -83,7 +83,6 @@ import '../features/recruitments/presentation/views/recruit_post_edit_view.dart'
 import '../features/recruitments/presentation/views/recruit_search_view.dart';
 import '../features/recruitments/presentation/views/recruitment_list_view.dart';
 import '../features/recruitments/presentation/widgets/recruit_favorite_list_body.dart';
-import '../features/recruitments/presentation/widgets/recruit_post_created_sheet.dart';
 import '../features/ticketing/models/ticket_preview_concert.dart';
 import '../features/ticketing/presentation/providers/ticket_page_providers.dart';
 import '../features/ticketing/presentation/providers/ticket_settings_providers.dart';
@@ -99,6 +98,7 @@ import 'band_profile_inquiry_button.dart';
 import 'chat_composition.dart';
 import 'concert_chat_entry.dart';
 import 'concert_creation_entry.dart';
+import 'schedule_place_composition.dart';
 import 'dev_home_demo.dart';
 import 'dev_mock_concert_session.dart';
 import 'env.dart';
@@ -673,6 +673,7 @@ GoRoute scheduleWriteRoute({required bool editing}) => GoRoute(
         concertId: editing && scheduleId == null ? null : concertId,
         scheduleId: scheduleId,
         onClose: close,
+        onPickPlace: pickSchedulePlace,
       ),
     );
   },
@@ -705,6 +706,8 @@ GoRoute scheduleDetailRoute() => GoRoute(
         concertId: concertId,
         scheduleId: scheduleId,
         onBack: back,
+        placeMapBuilder: schedulePlaceMap,
+        onOpenPlace: openSchedulePlace,
         onEdit:
             hasRoutePath(
               GoRouter.of(context).configuration,
@@ -719,8 +722,8 @@ GoRoute scheduleDetailRoute() => GoRoute(
   },
 );
 
-/// 공연 페이지에서 push하는 모집 공고 작성. 닫거나 "공연 페이지로 돌아가기"면 공연 페이지로,
-/// "팀 모집에서 보기"면 팀 모집 탭으로 간다. 직접 연 주소도 닫으면 공연 페이지로 간다.
+/// 공연 페이지에서 push하는 모집 공고 작성. 생성 성공 알림 뒤 공연 정보로 복귀한다.
+/// 직접 연 주소도 닫으면 공연 페이지로 간다.
 GoRoute recruitPostCreateRoute() => GoRoute(
   path: AppRoutes.showRecruitNew,
   builder: (context, state) {
@@ -744,13 +747,7 @@ GoRoute recruitPostCreateRoute() => GoRoute(
       child: RecruitPostCreateView(
         concertId: concertId,
         onClose: close,
-        onCreated: (action) => switch (action) {
-          // 팀 모집 목록은 아직 없어 탭으로만 간다 (docs/api/recruit-post-create.md).
-          RecruitPostCreatedAction.viewRecruitments => context.go(
-            AppRoutes.recruit,
-          ),
-          RecruitPostCreatedAction.backToConcert => close(),
-        },
+        onCreated: close,
       ),
     );
   },

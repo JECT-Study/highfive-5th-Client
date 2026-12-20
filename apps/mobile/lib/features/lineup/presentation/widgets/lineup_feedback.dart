@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_radius.dart';
+import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/error_view.dart';
 
@@ -30,6 +31,51 @@ class LineupLoadFailure extends StatelessWidget {
       actionLabel: '다시 시도',
       actionKey: retryKey,
       onAction: onRetry,
+    );
+  }
+}
+
+/// 직접 입력한 곡을 넣었을 때 목록 아래에 보이는 안내 (Figma 셋리스트 편집 알림: 왼쪽 정렬, 아이콘·동작 없음).
+/// 제목이 길면 줄을 바꿔 모두 보인다.
+class LineupAddedNotice extends StatelessWidget {
+  const LineupAddedNotice({super.key, required this.title});
+
+  final String title;
+
+  static const _minHeight = 40.0;
+
+  /// 한글로 끝나면 받침에 따라 을/를, 그 밖의 글자는 를로 붙인다.
+  static String message(String title) {
+    final last = title.runes.isEmpty ? 0 : title.runes.last;
+    final hasFinalConsonant =
+        last >= 0xAC00 && last <= 0xD7A3 && (last - 0xAC00) % 28 != 0;
+    return "'$title'${hasFinalConsonant ? '을' : '를'} 추가했어요";
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: _minHeight),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.x3,
+          vertical: AppSpacing.x2,
+        ),
+        alignment: Alignment.centerLeft,
+        decoration: BoxDecoration(
+          color: colors.primaryTintSurface,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+        child: Text(
+          message(title),
+          textAlign: TextAlign.start,
+          style: context.textStyles.body1Medium.copyWith(
+            color: colors.statusPositive,
+          ),
+        ),
+      ),
     );
   }
 }

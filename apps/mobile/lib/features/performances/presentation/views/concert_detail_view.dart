@@ -407,10 +407,10 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
           SliverVisibility(
             visible: selected == ConcertPageTab.info,
             maintainState: true,
-            sliver: SliverToBoxAdapter(
-              // 스크롤로 위치만 바뀔 때 화면 밖의 라인업과 빈 자리까지 다시 그리지 않는다.
-              child: RepaintBoundary(
-                child: ConcertInfoTab(
+            sliver: Builder(
+              builder: (context) {
+                final info = ConcertInfoTab(
+                  sectioned: true,
                   detail: concert,
                   ticketOverview:
                       selected == ConcertPageTab.info && hasTicketPage
@@ -456,8 +456,9 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
                     },
                     _ => null,
                   },
-                ),
-              ),
+                );
+                return info.buildSlivers(context);
+              },
             ),
           ),
           // 피드·일정 탭의 내용은 피드·일정 기능(리자 담당)이 채운다.

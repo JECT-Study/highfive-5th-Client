@@ -106,6 +106,8 @@ class _LiveHomeOperationsSectionState
   bool _adding = false;
   bool _visited = false;
   bool _showingQr = false;
+  bool _firstListResolved = false;
+  bool _coldSkeletonShown = false;
   Future<void>? _refreshing;
   Timer? _midnight;
   late final AppLifecycleListener _lifecycle;
@@ -268,22 +270,32 @@ class _LiveHomeOperationsSectionState
     final provider = _ongoingPageProvider(_page);
     final page = ref.watch(provider);
     return page.when(
-      loading: () => const _ConcertSkeleton(),
-      error: (_, _) => _inset(
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.x2,
-          children: [
-            AppNotice(
-              message: '내 공연을 불러오지 못했어요.',
-              actionLabel: '다시 시도',
-              onAction: () => ref.invalidate(provider),
-            ),
-            if (_page > 1) _pageControls(_page, hasNext: false),
-          ],
-        ),
-      ),
+      loading: () {
+        if (!_firstListResolved) _coldSkeletonShown = true;
+        return const _ConcertSkeleton();
+      },
+      error: (_, _) {
+        _firstListResolved = true;
+        _coldSkeletonShown = false;
+        return _inset(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.x2,
+            children: [
+              AppNotice(
+                message: '내 공연을 불러오지 못했어요.',
+                actionLabel: '다시 시도',
+                onAction: () => ref.invalidate(provider),
+              ),
+              if (_page > 1) _pageControls(_page, hasNext: false),
+            ],
+          ),
+        );
+      },
       data: (page) {
+        final settleFirstList = !_firstListResolved && _coldSkeletonShown;
+        _firstListResolved = true;
+        _coldSkeletonShown = false;
         final concerts = page.items;
         if (concerts.isEmpty && !_hasPageControls(page)) return null;
         final pageNumber = _page;
@@ -293,6 +305,8 @@ class _LiveHomeOperationsSectionState
         final adding = canAdd && _adding;
         final days = daysUntilLocalDate(selected?.performDate, today);
         final title = _headingText(days);
+        final height = LiveHomeCarousel.listHeight(context, concerts, today);
+        final reduceMotion = MediaQuery.disableAnimationsOf(context);
         bool isCurrent() {
           if (!mounted ||
               !_visible ||
@@ -316,31 +330,51 @@ class _LiveHomeOperationsSectionState
                   child: Text(title, style: HomeView.headlineStyle(context)),
                 ),
               ),
-              LiveHomeCarousel(
-                concerts: concerts,
-                today: today,
-                index: adding ? concerts.length : concerts.indexOf(selected),
-                onCreate: canAdd ? widget.onCreate : null,
-                onSelected: (index) => setState(() {
-                  _adding = index == concerts.length;
-                  if (!_adding) _selectedId = concerts[index].concertId;
-                }),
-                current: IgnorePointer(
-                  ignoring: !_visible,
-                  child: TickerMode(
-                    enabled: _visible,
-                    child: _SelectedConcert(
-                      key: ValueKey(selected.concertId),
-                      concert: selected,
-                      onRefreshList: () => unawaited(_refresh()),
-                      isCurrent: isCurrent,
-                      today: today,
-                      onOpenDetail: widget.onOpenDetail,
-                      onOpenTickets: widget.onOpenTickets,
-                      onOpenEntry: widget.onOpenEntry,
-                      onOpenApplicationQr: widget.applicationUriFor == null
-                          ? null
-                          : () => unawaited(_openQr(selected)),
+              // 첫 목록의 카드만 즉시 교체하고, 넓은 자리표시 아래의 빈자리만 짧게 줄인다.
+              // 자식은 자연 높이로 위에 붙여 새 동작·오류·권한 회수를 가리거나 기다리게 하지 않는다.
+              TweenAnimationBuilder<double>(
+                tween: Tween(
+                  begin: settleFirstList && !reduceMotion
+                      ? LiveHomeCarousel.cardHeight(context)
+                      : height,
+                  end: height,
+                ),
+                duration: settleFirstList && !reduceMotion
+                    ? kThemeAnimationDuration
+                    : Duration.zero,
+                curve: Curves.easeOut,
+                builder: (_, reservedHeight, child) => ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: reduceMotion ? height : reservedHeight,
+                  ),
+                  child: Align(alignment: Alignment.topCenter, child: child),
+                ),
+                child: LiveHomeCarousel(
+                  concerts: concerts,
+                  today: today,
+                  index: adding ? concerts.length : concerts.indexOf(selected),
+                  onCreate: canAdd ? widget.onCreate : null,
+                  onSelected: (index) => setState(() {
+                    _adding = index == concerts.length;
+                    if (!_adding) _selectedId = concerts[index].concertId;
+                  }),
+                  current: IgnorePointer(
+                    ignoring: !_visible,
+                    child: TickerMode(
+                      enabled: _visible,
+                      child: _SelectedConcert(
+                        key: ValueKey(selected.concertId),
+                        concert: selected,
+                        onRefreshList: () => unawaited(_refresh()),
+                        isCurrent: isCurrent,
+                        today: today,
+                        onOpenDetail: widget.onOpenDetail,
+                        onOpenTickets: widget.onOpenTickets,
+                        onOpenEntry: widget.onOpenEntry,
+                        onOpenApplicationQr: widget.applicationUriFor == null
+                            ? null
+                            : () => unawaited(_openQr(selected)),
+                      ),
                     ),
                   ),
                 ),

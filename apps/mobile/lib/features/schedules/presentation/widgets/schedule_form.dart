@@ -10,11 +10,14 @@ import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_dropdown.dart';
 import '../../../../shared/widgets/app_form_section.dart';
+import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_text_area.dart';
 import '../../../../shared/widgets/app_text_field.dart';
+import '../../../../shared/widgets/app_top_bar.dart';
 import '../../models/concert_schedule.dart';
 import '../../models/schedule_draft.dart';
 import '../../models/schedule_failure.dart';
+import '../../models/schedule_place.dart';
 import '../providers/schedule_providers.dart';
 import '../view_models/schedule_form_view_model.dart';
 import 'schedule_date_sheet.dart';
@@ -34,6 +37,7 @@ class ScheduleForm extends ConsumerStatefulWidget {
     this.allowsPastDates = true,
     required this.onClose,
     required this.onSaved,
+    this.onPickPlace,
   });
 
   final NotifierProvider<ScheduleFormViewModel, ScheduleFormState> provider;
@@ -48,6 +52,7 @@ class ScheduleForm extends ConsumerStatefulWidget {
   final bool allowsPastDates;
   final VoidCallback onClose;
   final ValueChanged<int> onSaved;
+  final Future<SchedulePlace?> Function(BuildContext context)? onPickPlace;
 
   static const titleKey = ValueKey('scheduleForm_title');
   static const dateKey = ValueKey('scheduleForm_date');
@@ -56,6 +61,8 @@ class ScheduleForm extends ConsumerStatefulWidget {
   static const timeErrorKey = ValueKey('scheduleForm_timeError');
   static const teamPickerKey = ValueKey('scheduleForm_teamPicker');
   static const placeKey = ValueKey('scheduleForm_place');
+  static const searchPlaceKey = ValueKey('scheduleForm_searchPlace');
+  static const placeLengthErrorKey = ValueKey('scheduleForm_placeLengthError');
   static const memoKey = ValueKey('scheduleForm_memo');
   static const submitKey = ValueKey('scheduleForm_submit');
   static ValueKey<String> typeKey(ScheduleType type) =>
@@ -70,13 +77,31 @@ class ScheduleForm extends ConsumerStatefulWidget {
 }
 
 class _ScheduleFormState extends ConsumerState<ScheduleForm> {
-  late final ScheduleDraft _initial = ref.read(widget.provider).draft;
-  late final _title = TextEditingController(text: _initial.title);
-  late final _place = TextEditingController(text: _initial.place);
-  late final _memo = TextEditingController(text: _initial.memo);
+  final _title = TextEditingController();
+  final _place = TextEditingController();
+  final _memo = TextEditingController();
 
   /// 날짜·시각 시트를 여는 중. 연타로 시트가 두 개 뜨지 않게 한다.
   bool _picking = false;
+
+  bool Function() _captureForm() {
+    final provider = widget.provider;
+    final current = ref.read(provider.notifier).captureForm();
+    return () => mounted && widget.provider == provider && current();
+  }
+
+  Future<void> _pickPlace() async {
+    final pick = widget.onPickPlace;
+    if (_picking || pick == null || ref.read(widget.provider).locked) return;
+    final model = ref.read(widget.provider.notifier);
+    _picking = true;
+    FocusScope.of(context).unfocus();
+    try {
+      await model.pickPlace(() => pick(context));
+    } finally {
+      _picking = false;
+    }
+  }
 
   @override
   void dispose() {
@@ -88,6 +113,8 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
 
   Future<void> _pickDate() async {
     if (_picking) return;
+    final current = _captureForm();
+    final model = ref.read(widget.provider.notifier);
     _picking = true;
     final picked = await showScheduleDateSheet(
       context,
@@ -96,12 +123,14 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
       allowsPastDates: widget.allowsPastDates,
     );
     _picking = false;
-    if (picked == null || !mounted) return;
-    ref.read(widget.provider.notifier).setDate(picked);
+    if (picked == null || !current()) return;
+    model.setDate(picked);
   }
 
   Future<void> _pickTime({required bool start}) async {
     if (_picking) return;
+    final current = _captureForm();
+    final model = ref.read(widget.provider.notifier);
     _picking = true;
     final draft = ref.read(widget.provider).draft;
     final picked = await showScheduleTimeSheet(
@@ -110,12 +139,13 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
       selected: start ? draft.startTime : draft.endTime,
     );
     _picking = false;
-    if (picked == null || !mounted) return;
-    final viewModel = ref.read(widget.provider.notifier);
-    start ? viewModel.setStartTime(picked.$1) : viewModel.setEndTime(picked.$1);
+    if (picked == null || !current()) return;
+    start ? model.setStartTime(picked.$1) : model.setEndTime(picked.$1);
   }
 
   Future<void> _failed(ScheduleFailureReason reason) async {
+    final current = _captureForm();
+    final model = ref.read(widget.provider.notifier);
     final (title, message, leave) = switch (reason) {
       ScheduleFailureReason.missing => (
         '일정을 찾을 수 없어요',
@@ -139,8 +169,8 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
       message: message,
       confirmLabel: '확인',
     );
-    if (!mounted) return;
-    ref.read(widget.provider.notifier).dismissFailure();
+    if (!current()) return;
+    model.dismissFailure();
     if (leave) widget.onClose();
   }
 
@@ -156,9 +186,27 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
     });
     final state = ref.watch(provider);
     final viewModel = ref.read(provider.notifier);
+    final current = _captureForm();
+    void edit(VoidCallback action) {
+      if (current()) action();
+    }
+
     final colors = context.colors;
     final textStyles = context.textStyles;
     final draft = state.draft;
+    // 같은 값은 건드리지 않아 진행 중인 조합 영역과 커서를 보존한다.
+    for (final (controller, text) in [
+      (_title, draft.title),
+      (_place, draft.place),
+      (_memo, draft.memo),
+    ]) {
+      if (controller.text != text) {
+        controller.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+      }
+    }
     final locked = state.locked;
     final hint = textStyles.caption1Regular.copyWith(
       color: colors.labelAlternative,
@@ -188,7 +236,8 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
                       enabled: !locked,
                       hintText: '일정 이름 (ex. 합동 리허설)',
                       textInputAction: TextInputAction.next,
-                      onChanged: viewModel.setTitle,
+                      onChanged: (value) =>
+                          edit(() => viewModel.setTitle(value)),
                     ),
                   ],
                 ),
@@ -207,7 +256,7 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
                             selected: draft.type == type,
                             onTap: locked
                                 ? null
-                                : () => viewModel.selectType(type),
+                                : () => edit(() => viewModel.selectType(type)),
                           ),
                       ],
                     ),
@@ -225,7 +274,7 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
                         null => null,
                       },
                       hintText: '날짜를 골라 주세요',
-                      onTap: locked ? null : _pickDate,
+                      onTap: locked ? null : () => edit(_pickDate),
                     ),
                   ],
                 ),
@@ -241,7 +290,9 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
                             key: ScheduleForm.startTimeKey,
                             value: draft.startTime?.label,
                             hintText: '시작',
-                            onTap: locked ? null : () => _pickTime(start: true),
+                            onTap: locked
+                                ? null
+                                : () => edit(() => _pickTime(start: true)),
                           ),
                         ),
                         Text('-', style: hint),
@@ -253,7 +304,7 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
                             // 시작을 먼저 고른다.
                             onTap: locked || draft.startTime == null
                                 ? null
-                                : () => _pickTime(start: false),
+                                : () => edit(() => _pickTime(start: false)),
                           ),
                         ),
                       ],
@@ -283,8 +334,11 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
                               selected: draft.visibility == visibility,
                               onTap: locked
                                   ? null
-                                  : () =>
-                                        viewModel.selectVisibility(visibility),
+                                  : () => edit(
+                                      () => viewModel.selectVisibility(
+                                        visibility,
+                                      ),
+                                    ),
                             ),
                           ),
                       ],
@@ -296,7 +350,10 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
                           key: ScheduleForm.teamPickerKey,
                           bands: widget.bands,
                           selected: draft.bandIds,
-                          onTap: locked ? null : viewModel.toggleBand,
+                          onTap: locked
+                              ? null
+                              : (band) =>
+                                    edit(() => viewModel.toggleBand(band)),
                         ),
                     ],
                   ],
@@ -310,13 +367,37 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
                       controller: _place,
                       enabled: !locked,
                       invalid:
-                          draft.place.trim().length >
-                          ScheduleDraft.placeMaxLength,
-                      // 서버에 주소 칸이 따로 없어 Figma의 장소·주소 두 칸을 한 칸으로 둔다.
+                          draft.storedPlace.length >
+                              ScheduleDraft.placeMaxLength ||
+                          !(draft.selectedPlace?.canStore ?? true),
                       hintText: '장소 이름이나 주소 (ex. 홍대 합주실 A룸)',
                       textInputAction: TextInputAction.next,
-                      onChanged: viewModel.setPlace,
+                      onChanged: (value) =>
+                          edit(() => viewModel.setPlace(value)),
+                      suffix: widget.onPickPlace == null
+                          ? null
+                          : AppIconButton(
+                              key: ScheduleForm.searchPlaceKey,
+                              icon: const AppIcon(AppIcons.search),
+                              tooltip: '장소 검색',
+                              onPressed: locked ? null : () => edit(_pickPlace),
+                            ),
                     ),
+                    if (draft.selectedPlace case final place?
+                        when place.address.trim().isNotEmpty)
+                      Text(place.address, style: hint),
+                    if (draft.storedPlace.length > ScheduleDraft.placeMaxLength)
+                      Text(
+                        key: ScheduleForm.placeLengthErrorKey,
+                        draft.selectedPlace == null
+                            ? '장소는 ${draft.storedPlace.length}/200자예요. 입력 내용을 줄여 주세요.'
+                            : '이름·주소·좌표를 합쳐 ${draft.storedPlace.length}/200자예요. '
+                                  '장소 검색에서 상세 주소를 줄여 다시 선택하거나 장소 입력을 직접 수정해 주세요. '
+                                  '직접 수정하면 주소와 지도 위치가 해제돼요.',
+                        style: textStyles.caption1Regular.copyWith(
+                          color: colors.statusDestructive,
+                        ),
+                      ),
                   ],
                 ),
                 AppFormSection(
@@ -329,7 +410,8 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
                       enabled: !locked,
                       maxLength: ScheduleDraft.memoMaxLength,
                       hintText: '준비물이나 참고할 내용을 적어주세요.',
-                      onChanged: viewModel.setMemo,
+                      onChanged: (value) =>
+                          edit(() => viewModel.setMemo(value)),
                     ),
                   ],
                 ),
@@ -350,7 +432,7 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
               key: ScheduleForm.submitKey,
               label: widget.submitLabel,
               loading: state.submitting,
-              onPressed: state.canSubmit ? viewModel.submit : null,
+              onPressed: state.canSubmit ? () => edit(viewModel.submit) : null,
             ),
           ),
         ),

@@ -2,9 +2,13 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/core/sdk/photo_picker.dart';
+import 'package:highfive/core/storage/secure_store.dart';
+import 'package:highfive/features/auth/data/repositories/session_repository.dart';
+import 'package:highfive/features/auth/models/session.dart';
 import 'package:highfive/features/auth/models/photo_pick_problem.dart';
 import 'package:highfive/features/bands/data/repositories/band_repository.dart';
 import 'package:highfive/features/bands/data/repositories/fake_band_profile_repository.dart';
@@ -103,6 +107,7 @@ class _FakeUploadRepository extends UploadRepository {
 
   /// 이 순번(1부터)의 업로드는 실패한다.
   final failingCalls = <int>{};
+  Completer<String>? pendingUpload;
   final uploads = <({UploadPurpose purpose, String path})>[];
 
   @override
@@ -113,6 +118,7 @@ class _FakeUploadRepository extends UploadRepository {
     required String contentType,
   }) async {
     uploads.add((purpose: purpose, path: path));
+    if (pendingUpload case final pending?) return pending.future;
     if (failingCalls.contains(uploads.length)) {
       throw const UploadFailure(UploadFailureReason.unknown);
     }
@@ -162,6 +168,396 @@ class _Setup {
 }
 
 void main() {
+  test('실제 로그인 세대가 바뀌면 보관된 이전 초안의 입력과 첫 저장을 차단한다', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final store = SecureStore(const FlutterSecureStorage());
+    final sessions = SessionRepository(store);
+    await sessions.save(const Session(accessToken: 'fixture-A'));
+    final setup = _Setup(
+      expiry: SessionExpiry(currentGeneration: () => store.sessionGeneration),
+    );
+    await setup.loaded();
+    setup.viewModel.changeIntroduction('A의 저장 전 초안');
+    final retained = setup.state.form;
+    await sessions.save(const Session(accessToken: 'fixture-B'));
+
+    setup.viewModel
+      ..changeIntroduction('B에서 고친 값')
+      ..changeSnsUrl(0, 'https://example.com/B')
+      ..changeVideoUrl(0, 'https://youtu.be/B')
+      ..removeVideoUrl(0)
+      ..addVideoUrl();
+    await setup.viewModel.save();
+
+    expect(setup.state.form, retained);
+    expect(setup.profiles.saves, isEmpty);
+    expect(setup.upload.uploads, isEmpty);
+    expect(setup.revision, 0);
+  });
+
+  test('이전 저장의 성공·실패 응답은 새 세대 초안의 저장과 잠금에 영향을 주지 않는다', () async {
+    for (final fail in [false, true]) {
+      FlutterSecureStorage.setMockInitialValues({});
+      final store = SecureStore(const FlutterSecureStorage());
+      final sessions = SessionRepository(store);
+      final expiry = SessionExpiry(
+        currentGeneration: () => store.sessionGeneration,
+      );
+      await sessions.save(const Session(accessToken: 'fixture-A'));
+      final old = _Setup(expiry: expiry);
+      await old.loaded();
+      old.viewModel.changeIntroduction('A의 이전 초안');
+      old.profiles.pendingSave = Completer<bool>();
+      final oldSave = old.viewModel.save();
+
+      await sessions.save(const Session(accessToken: 'fixture-B'));
+      final fresh = _Setup(
+        expiry: expiry,
+        profiles: _ProfileRepository(
+          form: _form.copyWith(introduction: 'B에서 다시 읽은 값'),
+        ),
+      );
+      await fresh.loaded();
+      fresh.viewModel.changeIntroduction('B의 새 초안');
+      fresh.profiles.pendingSave = Completer<bool>();
+      final freshSave = fresh.viewModel.save();
+      if (fail) {
+        old.profiles.pendingSave!.completeError(
+          const BandFailure(BandFailureReason.network),
+        );
+      } else {
+        old.profiles.pendingSave!.complete(true);
+      }
+      await oldSave;
+      old.viewModel.changeIntroduction('B에서 이전 초안 수정 시도');
+      await old.viewModel.save();
+
+      expect(old.profiles.saves, hasLength(1));
+      expect(old.state.form!.introduction, 'A의 이전 초안');
+      expect(old.state.saved, isFalse);
+      expect(old.revision, 0);
+      expect(fresh.state.saving, isTrue);
+      expect(fresh.state.form!.introduction, 'B의 새 초안');
+      fresh.profiles.pendingSave!.complete(true);
+      await freshSave;
+      expect(fresh.state.saving, isFalse);
+      expect(fresh.state.saved, isTrue);
+      expect(fresh.profiles.saves.single.introduction, 'B의 새 초안');
+      expect(fresh.revision, 1);
+    }
+  });
+
+  test('같은 세대의 토큰 회전 뒤 저장 실패는 잠금을 풀고 같은 초안으로 재시도한다', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final store = SecureStore(const FlutterSecureStorage());
+    final sessions = SessionRepository(store);
+    await sessions.save(const Session(accessToken: 'fixture-A'));
+    final generation = store.sessionGeneration;
+    final setup = _Setup(
+      expiry: SessionExpiry(currentGeneration: () => store.sessionGeneration),
+    );
+    await setup.loaded();
+    setup.viewModel.changeIntroduction('같은 세대의 초안');
+    setup.profiles.pendingSave = Completer<bool>();
+    final saving = setup.viewModel.save();
+    // AuthInterceptor의 재발급 저장처럼 replaceSession 없이 같은 저장 큐를 쓴다.
+    await store.withSessionStorage(
+      () => store.write(SecureStore.accessTokenKey, 'fixture-A-refreshed'),
+    );
+    expect(store.sessionGeneration, generation);
+    setup.profiles.pendingSave!.completeError(
+      const BandFailure(BandFailureReason.network),
+    );
+    await saving;
+
+    expect(setup.state.saving, isFalse);
+    expect(setup.state.locked, isFalse);
+    expect(setup.state.canSave, isTrue);
+    expect(setup.state.form!.introduction, '같은 세대의 초안');
+    setup.profiles.pendingSave = Completer<bool>()..complete(true);
+    await setup.viewModel.save();
+    expect(setup.state.saving, isFalse);
+    expect(setup.state.saved, isTrue);
+    expect(setup.profiles.saves, hasLength(2));
+  });
+
+  test('빈 목록의 링크 추가 첫 탭은 두 빈 행을 만들고 한도까지 추가해도 변경이 아니다', () async {
+    final setup = _Setup(
+      profiles: _ProfileRepository(
+        form: _form.copyWith(snsUrls: [], videoUrls: []),
+      ),
+    );
+    await setup.loaded();
+    setup.viewModel
+      ..addSnsUrl()
+      ..addVideoUrl();
+    expect(setup.state.form!.snsUrls, ['', '']);
+    expect(setup.state.form!.videoUrls, ['', '']);
+    for (var i = 0; i < 5; i++) {
+      setup.viewModel
+        ..addSnsUrl()
+        ..addVideoUrl();
+    }
+    expect(setup.state.form!.snsUrls, List.filled(3, ''));
+    expect(setup.state.form!.videoUrls, List.filled(5, ''));
+    expect(setup.state.hasChanges, isFalse);
+    expect(setup.state.canSave, isFalse);
+    await setup.viewModel.save();
+    expect(setup.profiles.saves, isEmpty);
+  });
+
+  test('UTF-16 501자 기존 링크를 자르지 않고 500자로 직접 고치면 저장한다', () async {
+    final boundary = 'https://example.com/${'😀' * 240}';
+    expect(boundary.length, 500);
+    final legacy = '${boundary}x';
+    final setup = _Setup(
+      profiles: _ProfileRepository(form: _form.copyWith(videoUrls: [legacy])),
+    );
+    await setup.loaded();
+    setup.viewModel.changeIntroduction('소개만 수정');
+    expect(setup.state.form!.videoUrls.single, legacy);
+    await setup.viewModel.save();
+    expect(setup.profiles.saves, isEmpty);
+    setup.viewModel.changeVideoUrl(0, boundary);
+    expect(setup.state.canSave, isTrue);
+    await setup.viewModel.save();
+    expect(setup.profiles.saves.single.videoUrls, [boundary]);
+  });
+
+  test('기존 초과·잘못된 링크를 보존하고 고친 뒤 저장 잠금과 실패 복구를 지킨다', () async {
+    final longUrl = 'https://example.com/${'😀' * 241}';
+    final legacy = _form.copyWith(
+      snsUrls: [for (var i = 0; i < 4; i++) 'https://example.com/sns/$i'],
+      videoUrls: [longUrl, for (var i = 1; i < 6; i++) 'https://youtu.be/$i'],
+    );
+    final setup = _Setup(profiles: _ProfileRepository(form: legacy));
+    await setup.loaded();
+    setup.viewModel.changeIntroduction('소개만 수정');
+    expect(setup.state.form!.snsUrls, legacy.snsUrls);
+    expect(setup.state.form!.videoUrls, legacy.videoUrls);
+    expect(setup.state.canSave, isFalse);
+    await setup.viewModel.save();
+    expect(setup.profiles.saves, isEmpty);
+
+    setup.viewModel
+      ..removeSnsUrl(3)
+      ..removeVideoUrl(5);
+    expect(setup.state.canSave, isFalse);
+    setup.viewModel.changeVideoUrl(0, 'https://youtu.be/corrected?t=42');
+    expect(setup.state.canSave, isTrue);
+    final corrected = setup.state.form!;
+    setup.profiles.pendingSave = Completer<bool>();
+    final saving = setup.viewModel.save();
+    setup.viewModel
+      ..removeVideoUrl(1)
+      ..changeSnsUrl(0, 'https://example.com/ignored');
+    expect(setup.state.locked, isTrue);
+    expect(setup.state.form, corrected);
+    setup.profiles.pendingSave!.completeError(
+      const BandFailure(BandFailureReason.network),
+    );
+    await saving;
+    expect(setup.state.failure, BandFailureReason.network);
+    expect(setup.state.locked, isFalse);
+    expect(setup.state.form, corrected);
+    expect(setup.state.canSave, isTrue);
+    setup.profiles.pendingSave = Completer<bool>()..complete(true);
+    await setup.viewModel.save();
+    expect(setup.profiles.saves, hasLength(2));
+    expect(setup.profiles.saves.last.videoUrls, corrected.videoUrls);
+    expect(setup.state.saved, isTrue);
+  });
+
+  test('기존 잘못된 링크는 소개만 고쳐도 저장되지 않고 수정하면 저장 가능하다', () async {
+    for (final invalid in [
+      'https://example.com/${'😀' * 241}',
+      'https://example.com/a b',
+      'https://example.com/a\u200bb',
+      'https://example.com/a\u0000b',
+      'ftp://example.com/video',
+      'https:///video',
+    ]) {
+      for (final video in [false, true]) {
+        final legacy = video
+            ? _form.copyWith(videoUrls: [invalid])
+            : _form.copyWith(snsUrls: [invalid]);
+        final setup = _Setup(profiles: _ProfileRepository(form: legacy));
+        await setup.loaded();
+        setup.viewModel.changeIntroduction('소개만 수정');
+        expect(setup.state.form!.snsUrls, legacy.snsUrls);
+        expect(setup.state.form!.videoUrls, legacy.videoUrls);
+        await setup.viewModel.save();
+        expect(setup.profiles.saves, isEmpty, reason: invalid);
+        if (video) {
+          setup.viewModel.changeVideoUrl(0, 'https://youtu.be/corrected');
+        } else {
+          setup.viewModel.changeSnsUrl(0, 'https://example.com/corrected');
+        }
+        expect(setup.state.canSave, isTrue);
+      }
+    }
+  });
+
+  test('영상 5줄과 SNS 3줄 제한은 독립이고 가운데 삭제 후 순서대로 저장한다', () async {
+    final setup = _Setup();
+    await setup.loaded();
+    final vm = setup.viewModel;
+    for (var i = 0; i < 6; i++) {
+      vm.addVideoUrl();
+      vm.addSnsUrl();
+    }
+    expect(setup.state.form!.videoUrls, hasLength(5));
+    expect(setup.state.form!.snsUrls, hasLength(3));
+    expect(setup.state.canAddVideoUrl, isFalse);
+    expect(setup.state.canAddSnsUrl, isFalse);
+    vm
+      ..changeVideoUrl(0, ' https://youtube.com/watch?v=edited&t=99 ')
+      ..changeVideoUrl(1, 'https://youtu.be/middle')
+      ..changeVideoUrl(2, 'https://youtu.be/last')
+      ..removeVideoUrl(1)
+      ..changeSnsUrl(1, ' https://example.com/contact ');
+    expect(setup.state.canAddVideoUrl, isTrue);
+    expect(setup.state.canAddSnsUrl, isFalse);
+    await vm.save();
+    final saved = setup.profiles.saves.single;
+    expect(saved.videoUrls, [
+      'https://youtube.com/watch?v=edited&t=99',
+      'https://youtu.be/last',
+    ]);
+    expect(saved.snsUrls, [
+      'https://instagram.com/dawn3',
+      'https://example.com/contact',
+    ]);
+    expect(saved.profileImageUrl, _form.profileImageUrl);
+    expect(saved.photoUrls, _form.photoUrls);
+    expect(await setup.profiles.fetchForm(3), saved);
+  });
+
+  test('영상만 있는 밴드에서 소개를 저장해도 쿼리와 순서가 유지된다', () async {
+    final videos = [
+      'https://youtube.com/watch?v=first&list=live&t=42',
+      'https://youtu.be/second?si=a%2Bb',
+    ];
+    final setup = _Setup(
+      profiles: _ProfileRepository(
+        form: _form.copyWith(snsUrls: [], photoUrls: [], videoUrls: videos),
+      ),
+    );
+    await setup.loaded();
+    setup.viewModel
+      ..addVideoUrl()
+      ..changeIntroduction('새 소개');
+    await setup.viewModel.save();
+    final saved = setup.profiles.saves.single;
+    expect(saved.videoUrls, videos);
+    expect(saved.photoUrls, isEmpty);
+    expect(saved.snsUrls, isEmpty);
+  });
+
+  test('빈 영상 줄은 변경이 아니며 모든 SNS·영상을 지울 수 있다', () async {
+    final setup = _Setup();
+    await setup.loaded();
+    setup.viewModel.addVideoUrl();
+    expect(setup.state.hasChanges, isFalse);
+    setup.viewModel
+      ..removeVideoUrl(1)
+      ..removeVideoUrl(0)
+      ..removeSnsUrl(0);
+    expect(setup.state.canSave, isTrue);
+    await setup.viewModel.save();
+    expect(setup.profiles.saves.single.videoUrls, isEmpty);
+    expect(setup.profiles.saves.single.snsUrls, isEmpty);
+    expect(setup.profiles.saves.single.photoUrls, _form.photoUrls);
+  });
+
+  test('잘못된 영상 주소는 저장 호출을 막는다', () async {
+    final setup = _Setup();
+    await setup.loaded();
+    setup.viewModel.changeVideoUrl(0, 'https://example.com/a\u2028b');
+    await setup.viewModel.save();
+    expect(setup.profiles.saves, isEmpty);
+    expect(setup.state.canSave, isFalse);
+  });
+
+  test('저장 중에는 영상 추가·변경·삭제를 무시한다', () async {
+    final setup = _Setup();
+    await setup.loaded();
+    setup.viewModel.changeVideoUrl(0, 'https://youtu.be/edited');
+    setup.profiles.pendingSave = Completer<bool>();
+    final saving = setup.viewModel.save();
+    setup.viewModel
+      ..addVideoUrl()
+      ..changeVideoUrl(0, 'https://youtu.be/other')
+      ..removeVideoUrl(0);
+    expect(setup.state.form!.videoUrls, ['https://youtu.be/edited']);
+    expect(setup.state.canAddVideoUrl, isFalse);
+    setup.profiles.pendingSave!.complete(true);
+    await saving;
+  });
+
+  test('사진 업로드 중 계정이 바뀌면 이전 계정의 프로필을 저장하지 않는다', () async {
+    var generation = 0;
+    final setup = _Setup(
+      expiry: SessionExpiry(currentGeneration: () => generation),
+    );
+    await setup.loaded();
+    setup.picker.result = _photo('/tmp/cover.jpg');
+    await setup.viewModel.pickProfilePhoto(PhotoSource.album);
+    setup.upload.pendingUpload = Completer<String>();
+    final saving = setup.viewModel.save();
+    generation++;
+    setup.upload.pendingUpload!.complete('https://cdn.test/cover.jpg');
+    await saving;
+    setup.viewModel.changeVideoUrl(0, 'https://youtu.be/other');
+    expect(setup.profiles.saves, isEmpty);
+    expect(setup.state.form!.videoUrls, _form.videoUrls);
+    expect(setup.revision, 0);
+  });
+
+  test('SNS와 영상은 각각 안전한 주소·길이·개수로 검증한다', () {
+    for (final invalid in [
+      'javascript:alert(1)',
+      'file:///tmp/video',
+      'https:///watch',
+      'https://example.com/a b',
+      'https://example.com/a\u2003b',
+      'https://example.com/a\u0085b',
+      'https://example.com/a\u0000b',
+      'https://example.com/${'a' * 481}',
+    ]) {
+      for (final form in [
+        _form.copyWith(snsUrls: [invalid]),
+        _form.copyWith(videoUrls: [invalid]),
+      ]) {
+        expect(BandEditState(form: form).valid, isFalse, reason: invalid);
+      }
+    }
+    expect(
+      BandEditState(
+        form: _form.copyWith(
+          snsUrls: List.filled(4, 'https://example.com/sns'),
+        ),
+      ).valid,
+      isFalse,
+    );
+    expect(
+      BandEditState(
+        form: _form.copyWith(
+          videoUrls: List.filled(6, 'https://example.com/video'),
+        ),
+      ).valid,
+      isFalse,
+    );
+    expect(
+      BandEditState(
+        form: _form.copyWith(
+          videoUrls: [' https://www.youtube.com/watch?v=x&t=42 ', '  '],
+        ),
+      ).valid,
+      isTrue,
+    );
+  });
+
   test('읽은 값과 사진·시·군·구로 채우고, 바뀐 것이 없으면 저장할 수 없다', () async {
     final setup = _Setup();
     await setup.loaded();
@@ -180,6 +576,12 @@ void main() {
     await setup.loaded();
 
     expect(setup.state.status, BandEditStatus.notEditable);
+    setup.viewModel
+      ..addVideoUrl()
+      ..changeVideoUrl(0, 'https://youtu.be/not-a-member')
+      ..removeVideoUrl(0);
+    await setup.viewModel.save();
+    expect(setup.profiles.saves, isEmpty);
   });
 
   test('공백만 바꾸면 바뀐 것이 아니고, 소개를 고치면 저장할 수 있다', () async {

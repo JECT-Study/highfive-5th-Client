@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/schedules/models/concert_schedule.dart';
 import 'package:highfive/features/schedules/models/schedule_draft.dart';
+import 'package:highfive/features/schedules/models/schedule_place.dart';
 import 'package:highfive/features/schedules/presentation/providers/schedule_providers.dart';
 import 'package:highfive/features/schedules/presentation/widgets/schedule_tab.dart';
 import 'package:highfive/shared/theme/app_spacing.dart';
@@ -88,6 +89,26 @@ ScheduleDraft _draft(
 );
 
 void main() {
+  testWidgets('저장한 검색 장소는 달력 카드에 이름만 보이고 좌표 행은 숨긴다', (tester) async {
+    final repository = FakeScheduleRepository();
+    await repository.create(
+      5,
+      _draft('합주').copyWith(
+        selectedPlace: () => const SchedulePlace(
+          name: '검색한 연습실',
+          address: '서울 마포구 테스트로',
+          latitude: 37.55,
+          longitude: 126.92,
+        ),
+      ),
+    );
+    await _pump(tester, source: repository);
+    expect(find.textContaining('검색한 연습실'), findsOneWidget);
+    expect(find.textContaining('위치:'), findsNothing);
+    expect(find.textContaining('126.92'), findsNothing);
+    expect(find.textContaining('서울 마포구 테스트로'), findsNothing);
+  });
+
   testWidgets('읽는 동안 스켈레톤은 읽은 첫 카드와 같은 자리에서 시작한다', (tester) async {
     final repository = _GatedSchedules();
     final id = await repository.create(5, _draft('합동 리허설'), myBands: _bands);

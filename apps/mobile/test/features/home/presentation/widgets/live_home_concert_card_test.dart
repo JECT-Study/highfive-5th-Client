@@ -5,6 +5,7 @@ import 'package:highfive/app/live_home_carousel.dart';
 import 'package:highfive/features/performances/models/concert_status.dart';
 import 'package:highfive/features/performances/models/my_concert.dart';
 import 'package:highfive/features/home/presentation/widgets/live_home_concert_card.dart';
+import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_icon.dart';
@@ -378,6 +379,119 @@ void main() {
       }
       await tester.tap(button);
       expect((created, detail), (1, 0));
+    });
+
+    // 판매 단계 공연(하루 전 판매 중)만 있는 목록과 추가 카드.
+    final selling = concert.copyWith(
+      status: ConcertStatus.selling,
+      performDate: '2026-12-21',
+    );
+
+    Future<({Rect card, Rect add})> pumpSelling(
+      WidgetTester tester,
+      Widget card, {
+      required double width,
+      required double scale,
+    }) async {
+      tester.view
+        ..physicalSize = Size(width, 1600)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _show(
+        tester,
+        MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: LiveHomeCarousel(
+              concerts: [selling],
+              today: DateTime(2026, 12, 20),
+              index: 0,
+              onSelected: (_) {},
+              onCreate: () {},
+              current: card,
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      return (
+        card: tester.getRect(find.byType(HomeShowCard)),
+        add: tester.getRect(find.byType(HomeShowAddCard)),
+      );
+    }
+
+    for (final (width, scale) in const [(382.0, 1.0), (320.0, 3.12)]) {
+      testWidgets(
+        '판매 단계 목록의 요약 카드는 폭 $width, 글자 $scale배에서 추가 카드와 같은 면을 쓰고 집계 칸은 글자만큼만 그린다',
+        (tester) async {
+          const stats = [
+            (label: '신청', value: '31건'),
+            (label: '입금 대기', value: '4건'),
+          ];
+          const schedule = (label: '다음 일정', value: '12.21 리허설');
+          final (:card, :add) = await pumpSelling(
+            tester,
+            LiveHomeConcertCard(
+              title: selling.title,
+              statusLabel: '티켓 판매 중',
+              type: HomeShowCardType.summary,
+              isHost: false,
+              details: const ['12.21(월)', '홍대', '3팀'],
+              stats: stats,
+              nextSchedule: schedule,
+              onOpenDetail: () {},
+            ),
+            width: width,
+            scale: scale,
+          );
+          expect(card.top, closeTo(add.top, .1));
+          expect(card.height, closeTo(add.height, .1));
+          for (final stat in [...stats, schedule]) {
+            final tile = tester.getRect(
+              find
+                  .ancestor(
+                    of: find.text(stat.label),
+                    matching: find.byType(DecoratedBox),
+                  )
+                  .first,
+            );
+            final value = tester.getRect(find.text(stat.value));
+            expect(
+              tile.bottom - value.bottom,
+              lessThanOrEqualTo(AppSpacing.x3),
+            );
+            expect(card.intersect(tile), tile);
+          }
+        },
+      );
+    }
+
+    testWidgets('판매 중 목록에 개설 전 응답이 오면 가장 큰 글자의 좁은 폭에서도 개설 버튼이 카드 안에서 눌린다', (
+      tester,
+    ) async {
+      var created = 0;
+      final (:card, add: _) = await pumpSelling(
+        tester,
+        LiveHomeConcertCard(
+          title: selling.title,
+          statusLabel: '티켓 판매 전',
+          type: HomeShowCardType.ticket,
+          isHost: true,
+          bands: [for (var i = 1; i <= 9; i++) (name: '밴드$i', image: null)],
+          recruiting: true,
+          onOpenDetail: () {},
+          onOpenTickets: () => created++,
+        ),
+        width: 320,
+        scale: 3.12,
+      );
+      final button = find.byType(AppButton);
+      expect(button.hitTestable(), findsOneWidget);
+      final rect = tester.getRect(button);
+      expect(card.intersect(rect), rect);
+      await tester.tap(button);
+      expect(created, 1);
     });
   });
 }

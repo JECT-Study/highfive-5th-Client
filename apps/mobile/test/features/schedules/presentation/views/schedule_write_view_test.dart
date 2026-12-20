@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/schedules/models/concert_schedule.dart';
 import 'package:highfive/features/schedules/models/schedule_draft.dart';
+import 'package:highfive/features/schedules/models/schedule_place.dart';
 import 'package:highfive/features/schedules/presentation/providers/schedule_providers.dart';
+import 'package:highfive/features/schedules/presentation/view_models/schedule_form_view_model.dart';
 import 'package:highfive/features/schedules/presentation/views/schedule_write_view.dart';
 import 'package:highfive/features/schedules/presentation/widgets/schedule_date_sheet.dart';
 import 'package:highfive/features/schedules/presentation/widgets/schedule_form.dart';
@@ -11,6 +15,7 @@ import 'package:highfive/features/schedules/presentation/widgets/schedule_time_s
 import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_text_field.dart';
 import 'package:highfive/shared/widgets/show/calendar_day_cell.dart';
 
 import '../../fake_schedule_repository.dart';
@@ -25,6 +30,7 @@ Future<({FakeScheduleRepository repository, List<String> events})> _pump(
   int? scheduleId,
   List<ScheduleBand> bands = _bands,
   FakeScheduleRepository? repository,
+  Future<SchedulePlace?> Function(BuildContext)? onPickPlace,
 }) async {
   final schedules =
       repository ?? FakeScheduleRepository(clock: () => DateTime(2026, 10, 2));
@@ -47,6 +53,7 @@ Future<({FakeScheduleRepository repository, List<String> events})> _pump(
           concertId: 5,
           scheduleId: scheduleId,
           onClose: () => events.add('close'),
+          onPickPlace: onPickPlace,
         ),
       ),
     ),
@@ -81,6 +88,272 @@ CalendarDayCell _day(WidgetTester tester, DateTime date) =>
     tester.widget<CalendarDayCell>(find.byKey(ScheduleDateSheet.dayKey(date)));
 
 void main() {
+  const selected = SchedulePlace(
+    name: '연습실',
+    address: '서울 마포구 테스트로',
+    latitude: 37.55,
+    longitude: 126.92,
+  );
+
+  EditableText editor(WidgetTester tester, Key key) =>
+      tester.widget<EditableText>(
+        find.descendant(
+          of: find.byKey(key),
+          matching: find.byType(EditableText),
+        ),
+      );
+
+  testWidgets('같은 폼을 invalidate하면 제목·장소·메모 표시도 새 draft와 일치한다', (tester) async {
+    await _pump(tester);
+    final form = tester.state(find.byType(ScheduleForm));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ScheduleForm)),
+    );
+    for (final key in [
+      ScheduleForm.titleKey,
+      ScheduleForm.placeKey,
+      ScheduleForm.memoKey,
+    ]) {
+      await tester.ensureVisible(find.byKey(key));
+      await tester.enterText(find.byKey(key), '이전 입력');
+    }
+    container.invalidate(scheduleCreateProvider(5));
+    await tester.pump();
+    expect(tester.state(find.byType(ScheduleForm)), same(form));
+    final draft = container.read(scheduleCreateProvider(5)).draft;
+    expect(editor(tester, ScheduleForm.titleKey).controller.text, draft.title);
+    expect(editor(tester, ScheduleForm.placeKey).controller.text, draft.place);
+    expect(editor(tester, ScheduleForm.memoKey).controller.text, draft.memo);
+    expect(draft.title, isEmpty);
+    expect(draft.place, isEmpty);
+    expect(draft.memo, isEmpty);
+  });
+
+  testWidgets('폼 수명 이전에 받은 입력 콜백은 새 draft를 덮어쓰지 않는다', (tester) async {
+    await _pump(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ScheduleForm)),
+    );
+    final oldTitle = tester
+        .widget<AppTextField>(find.byKey(ScheduleForm.titleKey))
+        .onChanged!;
+    final oldPlace = tester
+        .widget<AppTextField>(find.byKey(ScheduleForm.placeKey))
+        .onChanged!;
+    container.invalidate(scheduleCreateProvider(5));
+    await tester.pump();
+    final model = container.read(scheduleCreateProvider(5).notifier);
+    model.setTitle('새 입력');
+    model.setPlace('새 장소');
+    await tester.pump();
+    oldTitle('늦은 이전 제목');
+    oldPlace('늦은 이전 장소');
+    await tester.pump();
+    final draft = container.read(scheduleCreateProvider(5)).draft;
+    expect(draft.title, '새 입력');
+    expect(draft.place, '새 장소');
+    expect(editor(tester, ScheduleForm.titleKey).controller.text, draft.title);
+    expect(editor(tester, ScheduleForm.placeKey).controller.text, draft.place);
+  });
+
+  testWidgets('값이 같은 입력의 커서와 IME는 다른 필드 상태가 바뀌어도 유지한다', (tester) async {
+    await _pump(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ScheduleForm)),
+    );
+    final model = container.read(scheduleCreateProvider(5).notifier);
+    model.setTitle('조합 중');
+    model.setPlace('기존 장소');
+    await tester.pump();
+    final controller = editor(tester, ScheduleForm.titleKey).controller;
+    const composing = TextEditingValue(
+      text: '조합 중',
+      selection: TextSelection.collapsed(offset: 2),
+      composing: TextRange(start: 0, end: 2),
+    );
+    controller.value = composing;
+    model.setMemo('다른 필드 변경');
+    await tester.pump();
+    expect(controller.value, composing);
+    expect(editor(tester, ScheduleForm.memoKey).controller.text, '다른 필드 변경');
+    model.setPlace('바뀐 장소');
+    await tester.pump();
+    expect(controller.value, composing);
+    expect(editor(tester, ScheduleForm.placeKey).controller.text, '바뀐 장소');
+  });
+
+  testWidgets('이전 폼 수명에서 연 날짜 시트는 새 draft 날짜를 덮어쓰지 않는다', (tester) async {
+    await _pump(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ScheduleForm)),
+    );
+    await _tap(tester, find.byKey(ScheduleForm.dateKey));
+    container.invalidate(scheduleCreateProvider(5));
+    await tester.pump();
+    await tester.tap(
+      find.byKey(ScheduleDateSheet.dayKey(DateTime(2026, 10, 28))),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(ScheduleDateSheet.confirmKey));
+    await tester.pumpAndSettle();
+    expect(container.read(scheduleCreateProvider(5)).draft.date, isNull);
+  });
+
+  testWidgets('선택 장소 총 길이를 안내하고 직접 수정으로 잘림 없이 복구할 수 있다', (tester) async {
+    final overlength = SchedulePlace(
+      name: '연습실',
+      address: '긴 주소' * 60,
+      latitude: 37.55,
+      longitude: 126.92,
+    );
+    await _pump(tester, onPickPlace: (_) async => overlength);
+    await _fillRequired(tester);
+    await _tap(
+      tester,
+      find.byKey(ScheduleForm.visibilityKey(ScheduleVisibility.all)),
+    );
+    await _tap(tester, find.byKey(ScheduleForm.searchPlaceKey));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ScheduleForm)),
+    );
+    final before = container.read(scheduleCreateProvider(5)).draft;
+    expect(before.selectedPlace?.address, overlength.address);
+    expect(
+      editor(tester, ScheduleForm.placeKey).controller.text,
+      overlength.name,
+    );
+    expect(_submit(tester).onPressed, isNull);
+    expect(
+      tester.widget<Text>(find.byKey(ScheduleForm.placeLengthErrorKey)).data,
+      contains('${before.storedPlace.length}/200'),
+    );
+    await tester.enterText(find.byKey(ScheduleForm.placeKey), '직접 수정한 장소');
+    await tester.pump();
+    final after = container.read(scheduleCreateProvider(5)).draft;
+    expect(after.selectedPlace, isNull);
+    expect(after.storedPlace, '직접 수정한 장소');
+    expect(after.title, before.title);
+    expect(after.date, before.date);
+    expect(_submit(tester).onPressed, isNotNull);
+    expect(find.byKey(ScheduleForm.placeLengthErrorKey), findsNothing);
+  });
+
+  testWidgets('직접 입력한 기존 장소 문장은 다른 상태 변경 뒤에도 그대로 유지한다', (tester) async {
+    await _pump(tester);
+    const legacy = '직접 입력 장소 (37.55, 126.92)';
+    await tester.ensureVisible(find.byKey(ScheduleForm.placeKey));
+    await tester.enterText(find.byKey(ScheduleForm.placeKey), legacy);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ScheduleForm)),
+    );
+    container.read(scheduleCreateProvider(5).notifier).setTitle('다른 필드 변경');
+    await tester.pump();
+    final draft = container.read(scheduleCreateProvider(5)).draft;
+    expect(editor(tester, ScheduleForm.placeKey).controller.text, legacy);
+    expect(draft.selectedPlace, isNull);
+    expect(draft.storedPlace, legacy);
+  });
+
+  testWidgets('검색 선택은 기존 입력을 보존하고 직접 입력과 지우기는 좌표를 지운다', (tester) async {
+    await _pump(tester, onPickPlace: (_) async => selected);
+    await _fillRequired(tester);
+    await _tap(
+      tester,
+      find.byKey(ScheduleForm.visibilityKey(ScheduleVisibility.all)),
+    );
+    await tester.enterText(find.byKey(ScheduleForm.memoKey), '기존 메모');
+    await _tap(tester, find.byKey(ScheduleForm.searchPlaceKey));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ScheduleForm)),
+    );
+    final provider = scheduleCreateProvider(5);
+    var draft = container.read(provider).draft;
+    expect(draft.title, '합동 리허설');
+    expect(draft.memo, '기존 메모');
+    expect(draft.date, DateTime(2026, 10, 28));
+    expect(draft.selectedPlace, same(selected));
+    expect(find.text(selected.address), findsOneWidget);
+    await tester.enterText(find.byKey(ScheduleForm.placeKey), '직접 입력');
+    draft = container.read(provider).draft;
+    expect(draft.place, '직접 입력');
+    expect(draft.selectedPlace, isNull);
+    await _tap(tester, find.byKey(ScheduleForm.searchPlaceKey));
+    await tester.enterText(find.byKey(ScheduleForm.placeKey), '');
+    expect(container.read(provider).draft.place, isEmpty);
+    expect(container.read(provider).draft.selectedPlace, isNull);
+  });
+
+  testWidgets('수정 폼에서 검색 취소는 기존 장소와 나머지 값을 보존한다', (tester) async {
+    final repository = FakeScheduleRepository();
+    final id = await repository.create(
+      5,
+      ScheduleDraft(
+        title: '기존 일정',
+        type: ScheduleType.practice,
+        date: DateTime(2026, 10, 28),
+        visibility: ScheduleVisibility.team,
+        bandIds: const {7},
+        place: '기존 장소',
+        memo: '기존 메모',
+      ),
+    );
+    await _pump(
+      tester,
+      scheduleId: id,
+      repository: repository,
+      onPickPlace: (_) async => null,
+    );
+    await _tap(tester, find.byKey(ScheduleForm.searchPlaceKey));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ScheduleForm)),
+    );
+    final draft = container
+        .read(scheduleEditProvider((concertId: 5, scheduleId: id)))
+        .draft;
+    expect(draft.place, '기존 장소');
+    expect(draft.title, '기존 일정');
+    expect(draft.memo, '기존 메모');
+    expect(draft.visibility, ScheduleVisibility.team);
+  });
+
+  testWidgets('검색 연타를 막고 폼 폐기 후 늦은 선택을 무시한다', (tester) async {
+    final selection = Completer<SchedulePlace?>();
+    var calls = 0;
+    await _pump(
+      tester,
+      onPickPlace: (_) {
+        calls++;
+        return selection.future;
+      },
+    );
+    await _tap(tester, find.byKey(ScheduleForm.searchPlaceKey));
+    await _tap(tester, find.byKey(ScheduleForm.searchPlaceKey));
+    expect(calls, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    selection.complete(selected);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('검색 도중 폼 상태 수명이 바뀌면 늦은 장소 선택을 새 폼에 적용하지 않는다', (tester) async {
+    final selection = Completer<SchedulePlace?>();
+    await _pump(tester, onPickPlace: (_) => selection.future);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ScheduleForm)),
+    );
+    await _tap(tester, find.byKey(ScheduleForm.searchPlaceKey));
+    container.invalidate(scheduleCreateProvider(5));
+    await tester.pump();
+    selection.complete(selected);
+    await tester.pump();
+    expect(
+      container.read(scheduleCreateProvider(5)).draft.selectedPlace,
+      isNull,
+    );
+    expect(container.read(scheduleCreateProvider(5)).draft.place, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('좁은 화면에서 긴 글을 입력할 때 마지막 줄과 저장 버튼이 키보드 위에 보인다', (tester) async {
     await _pump(tester);
     tester.view

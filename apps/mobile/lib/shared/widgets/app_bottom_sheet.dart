@@ -12,6 +12,11 @@ import '../theme/app_typography.dart';
 ///
 /// 꼭 끝내야 하는 단계(예: 약관 동의)는 [isDismissible]·[enableDrag]를 false로 넘겨
 /// 바깥 누르기·끌어내리기로 닫히지 않게 한다. 뒤로 가기는 내용 쪽 `PopScope`가 막는다.
+///
+/// [useRootNavigator]를 켜면 하단 탭 같은 셸 위, 앱 전체 화면에 연다. 기본은 가까운 Navigator.
+/// [maxHeightFactor]를 주면 시트를 현재 화면 높이의 그 비율까지만 키우고(회전·크기 변경도 따라간다)
+/// 손잡이는 고정한 채 내용만 스크롤한다.
+/// [scrollable]과 함께 쓰지 않는다.
 Future<T?> showAppBottomSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -20,9 +25,13 @@ Future<T?> showAppBottomSheet<T>(
   double horizontalPadding = AppBottomSheetTokens.paddingX,
   bool scrollable = false,
   Color? backgroundColor,
+  bool useRootNavigator = false,
+  double? maxHeightFactor,
 }) {
+  assert(maxHeightFactor == null || !scrollable);
   return showModalBottomSheet<T>(
     context: context,
+    useRootNavigator: useRootNavigator,
     isScrollControlled: true,
     useSafeArea: true,
     isDismissible: isDismissible,
@@ -35,11 +44,22 @@ Future<T?> showAppBottomSheet<T>(
     ),
     barrierColor: context.colors.materialDimmer,
     builder: (context) {
-      final sheet = AppBottomSheet(
+      Widget sheet = AppBottomSheet(
         horizontalPadding: horizontalPadding,
         backgroundColor: backgroundColor,
+        scrollBody: maxHeightFactor != null,
         child: Builder(builder: builder),
       );
+      if (maxHeightFactor != null) {
+        // 빌드마다 현재 화면 높이로 다시 계산해 회전·창 크기 변경을 따라간다.
+        sheet = ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * maxHeightFactor,
+          ),
+          child: sheet,
+        );
+      }
+      if (scrollable) sheet = SingleChildScrollView(child: sheet);
       // 모달은 Scaffold 바깥에 열린다. 키보드만큼 스크롤 영역까지 줄이고
       // 하위 입력 폼이 같은 높이를 다시 더하지 않도록 소비한다.
       return Padding(
@@ -49,7 +69,7 @@ Future<T?> showAppBottomSheet<T>(
         child: MediaQuery.removeViewInsets(
           context: context,
           removeBottom: true,
-          child: scrollable ? SingleChildScrollView(child: sheet) : sheet,
+          child: sheet,
         ),
       );
     },
@@ -63,11 +83,15 @@ class AppBottomSheet extends StatelessWidget {
     required this.child,
     this.horizontalPadding = AppBottomSheetTokens.paddingX,
     this.backgroundColor,
+    this.scrollBody = false,
   });
 
   final Widget child;
   final double horizontalPadding;
   final Color? backgroundColor;
+
+  /// 높이가 제한된 시트에서 손잡이는 두고 [child]만 스크롤한다.
+  final bool scrollBody;
 
   @override
   Widget build(BuildContext context) {
@@ -79,6 +103,12 @@ class AppBottomSheet extends StatelessWidget {
     final bottom = math.max(
       AppBottomSheetTokens.paddingBottom,
       MediaQuery.paddingOf(context).bottom + clearance,
+    );
+    // 하단 여백은 시트에서 확보했으므로 내부 SafeArea가 다시 더하지 않는다.
+    final body = MediaQuery.removePadding(
+      context: context,
+      removeBottom: true,
+      child: child,
     );
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -111,12 +141,9 @@ class AppBottomSheet extends StatelessWidget {
                 ),
               ),
             ),
-            // 하단 여백은 시트에서 확보했으므로 내부 SafeArea가 다시 더하지 않는다.
-            MediaQuery.removePadding(
-              context: context,
-              removeBottom: true,
-              child: child,
-            ),
+            scrollBody
+                ? Flexible(child: SingleChildScrollView(child: body))
+                : body,
           ],
         ),
       ),

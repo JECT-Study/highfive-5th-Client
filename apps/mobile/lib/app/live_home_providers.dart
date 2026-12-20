@@ -198,8 +198,8 @@ Future<LiveHomeOperations> _load(Ref ref, LiveHomeQuery query) async {
     // 주최 밴드 소속만으로 개설 권한을 추정하지 않는다. 빈자리는 서버가 계산한다.
     return LiveHomeOperations(
       type: HomeShowCardType.ticket,
-      // Figma 2217:123799의 개설 전 배지다. 생성·신청 가능 여부는 문구로 판정하지 않는다.
-      statusLabel: '티켓 판매 중',
+      // 티켓 페이지가 없으면 판매 이력이 없다. 목록 상태가 판매 중이어도 판매 전으로 표시한다.
+      statusLabel: '티켓 판매 전',
       canOpenTickets: concert != null && ConcertAccess(concert).canManage,
       teamCount: lineup.value?.teams.length,
       recruiting:

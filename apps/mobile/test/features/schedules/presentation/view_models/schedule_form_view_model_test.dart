@@ -229,6 +229,31 @@ void main() {
     expect(container.read(scheduleCreateProvider(5)).scheduleId, isNull);
   });
 
+  test('살아 있는 폼을 invalidate한 뒤 이전 저장 응답은 새 입력을 덮어쓰지 않는다', () async {
+    final schedules = _Schedules();
+    final pending = Completer<int>();
+    schedules.respond = () => pending.future;
+    final container = await _container(schedules);
+    container.listen(scheduleCreateProvider(5), (_, _) {});
+    final model = container.read(scheduleCreateProvider(5).notifier);
+    _fill(model);
+    final submitting = model.submit();
+    container.invalidate(scheduleCreateProvider(5));
+    container.read(scheduleCreateProvider(5).notifier)
+      ..setTitle('새 폼의 제목')
+      ..setPlace('새 폼의 장소')
+      ..setMemo('새 폼의 메모');
+    pending.complete(41);
+    await submitting;
+    final state = container.read(scheduleCreateProvider(5));
+    expect(state.scheduleId, isNull);
+    expect(state.draft.title, '새 폼의 제목');
+    expect(state.draft.place, '새 폼의 장소');
+    expect(state.draft.memo, '새 폼의 메모');
+    expect(state.locked, isFalse);
+    expect(schedules.created, hasLength(1));
+  });
+
   test('등록 중 폼을 닫아도 저장된 일정은 열린 목록에 보인다', () async {
     final saving = Completer<void>();
     final repository = _SlowRepository(saving.future);
