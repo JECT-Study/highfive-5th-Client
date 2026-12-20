@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/error/app_exception.dart';
 import 'package:highfive/core/sdk/photo_picker.dart';
 import 'package:highfive/features/performances/data/repositories/concert_edit_repository.dart';
+import 'package:highfive/features/performances/data/repositories/concert_management_repository.dart';
 import 'package:highfive/features/performances/data/repositories/concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_edit_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
@@ -29,6 +30,7 @@ import 'package:highfive/shared/widgets/show/concert_date_sheet.dart';
 import 'package:highfive/features/uploads/data/repositories/upload_repository.dart';
 import 'package:highfive/features/uploads/models/upload_purpose.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_chip.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
@@ -41,6 +43,7 @@ import 'package:highfive/shared/widgets/show/image_input.dart';
 import 'package:highfive/shared/widgets/show/show_confirm_popup.dart';
 
 import '../../../../helpers/concert_http_adapter.dart';
+import '../../../../helpers/concert_delete_repository.dart';
 import '../../../../helpers/concert_poster_album.dart';
 
 const _sample = FakeConcertRepository.sample;
@@ -51,7 +54,7 @@ class _Callbacks {
   int deleted = 0;
 }
 
-class _PendingDelete extends FakeConcertManagementRepository {
+class _PendingDelete extends TestConcertDeleteRepository {
   _PendingDelete(ConcertRepository details)
     : super(details, FakeConcertParticipantsRepository());
 
@@ -102,6 +105,41 @@ class _HeldRefetch implements ConcertRepository {
   }
 }
 
+class _DeleteRefetch implements ConcertRepository {
+  _DeleteRefetch(this.detail);
+
+  final ConcertDetail detail;
+  var hold = false;
+  final requested = Completer<void>();
+  final response = Completer<ConcertDetail>();
+
+  @override
+  Future<ConcertDetail> fetchDetail(int concertId) async {
+    if (!hold) return detail;
+    if (!requested.isCompleted) requested.complete();
+    return response.future;
+  }
+}
+
+class _RecoveryDetails implements ConcertRepository {
+  ConcertDetail value = _sample.copyWith(
+    status: ConcertStatus.preparing,
+    myPermissions: const ConcertPermissions(
+      isHostLeader: true,
+      isTeamLeader: true,
+    ),
+  );
+  Object? error;
+  Completer<ConcertDetail>? pending;
+
+  @override
+  Future<ConcertDetail> fetchDetail(int concertId) async {
+    if (pending case final response?) return response.future;
+    if (error case final failure?) throw failure;
+    return value;
+  }
+}
+
 Future<_Callbacks> _open(
   WidgetTester tester, {
   FakeConcertEditRepository? repository,
@@ -110,7 +148,7 @@ Future<_Callbacks> _open(
   UploadRepository? uploads,
   ConcertRepository? details,
   ConcertEditRepository? edits,
-  FakeConcertManagementRepository? management,
+  ConcertManagementRepository? management,
   double width = 375,
   int concertId = 12,
 }) async {
@@ -206,38 +244,519 @@ Future<void> _saveTitle(
   }
 }
 
-void main() {
-  testWidgets('키보드가 올라온 좁은 화면에서 대관비와 저장 버튼이 보인다', (tester) async {
-    await _open(tester, width: 404);
-    tester.view
-      ..physicalSize = const Size(404, 568)
-      ..padding = const FakeViewPadding(right: 84)
-      ..viewPadding = const FakeViewPadding(right: 84, bottom: 34);
-    await tester.pumpAndSettle();
-    final fee = _field('rentalFee');
-    await tester.scrollUntilVisible(
-      fee,
-      180,
-      scrollable: find
-          .descendant(
-            of: find.byKey(const ValueKey('concertEdit_scroll')),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.enterText(fee, '50000');
-    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
-    await tester.pumpAndSettle();
+const _sensitiveDraft = '이전 계정에 남기면 안 되는 초안';
 
-    final save = find.byKey(const ValueKey('concertEdit_save'));
-    expect(tester.getRect(save).bottom, lessThanOrEqualTo(568 - 300));
-    expect(
-      tester.getRect(fee).bottom,
-      lessThanOrEqualTo(tester.getRect(save).top),
+Future<(VoidCallback, VoidCallback)> _failDeleteRefresh(
+  WidgetTester tester,
+  _RecoveryDetails details,
+  _PendingDelete commands, {
+  Object readError = const NetworkException(),
+}) async {
+  await tester.enterText(_field('title'), _sensitiveDraft);
+  await tester.enterText(_field('rentalFee'), '50001');
+  await tester.pump();
+  final save = _save(tester).onPressed!;
+  final remove = tester
+      .widget<TextButton>(find.byKey(const ValueKey('concert_delete')))
+      .onPressed!;
+  await tester.tap(find.byKey(const ValueKey('concert_delete')));
+  await tester.pumpAndSettle();
+  await tester.tap(_popupButtons().last);
+  await tester.pump();
+  details.error = readError;
+  commands.response.completeError(const NetworkException());
+  await tester.pumpAndSettle();
+  await tester.tap(_popupButtons());
+  await tester.pumpAndSettle();
+  expect(find.byType(TextField, skipOffstage: false), findsNothing);
+  expect(find.text(_sensitiveDraft, skipOffstage: false), findsNothing);
+  expect(find.byKey(const ValueKey('concertEdit_save')), findsNothing);
+  expect(find.byKey(const ValueKey('concert_delete')), findsNothing);
+  save();
+  remove();
+  await tester.pumpAndSettle();
+  expect(find.byType(ShowConfirmPopup), findsNothing);
+  expect(commands.requests, 1);
+  return (save, remove);
+}
+
+void main() {
+  for (final error in const [
+    NetworkException(),
+    ApiException(statusCode: 403, code: 'AUTH_005'),
+  ]) {
+    testWidgets('$error 조회 오류가 확정된 같은 프레임의 이전 폼 콜백도 차단한다', (tester) async {
+      final details = _RecoveryDetails();
+      final commands = _PendingDelete(details);
+      var writes = 0;
+      await _open(
+        tester,
+        details: details,
+        management: commands,
+        edits: _Edits(() async => writes++),
+      );
+      await tester.enterText(_field('title'), _sensitiveDraft);
+      await tester.pump();
+      final save = _save(tester).onPressed!;
+      final remove = tester
+          .widget<TextButton>(find.byKey(const ValueKey('concert_delete')))
+          .onPressed!;
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ConcertEditView)),
+      );
+      final failed = Completer<void>();
+      final subscription = container.listen(concertDetailProvider(12), (
+        _,
+        next,
+      ) {
+        if (next.hasError && !failed.isCompleted) failed.complete();
+      });
+      addTearDown(subscription.close);
+      details.error = error;
+      container.invalidate(concertDetailProvider(12), asReload: true);
+      container.read(concertDetailProvider(12));
+      await failed.future;
+      expect(container.read(concertDetailProvider(12)).error, same(error));
+      // 오류는 확정됐지만 이전 폼을 해제할 다음 프레임은 아직 그리지 않았다.
+      save();
+      remove();
+      await tester.pumpAndSettle();
+      expect(find.byType(ShowConfirmPopup), findsNothing);
+      expect(find.byType(TextField, skipOffstage: false), findsNothing);
+      expect(writes, 0);
+      expect(commands.requests, 0);
+    });
+  }
+
+  testWidgets('삭제와 상세 재조회가 네트워크 실패해도 같은 권한 버전 재시도는 초안을 복구한다', (tester) async {
+    final details = _RecoveryDetails();
+    final commands = _PendingDelete(details);
+    var writes = 0;
+    final callbacks = await _open(
+      tester,
+      details: details,
+      management: commands,
+      edits: _Edits(() async => writes++),
     );
-    expect(fee.hitTestable(), findsOneWidget);
-    expect(save.hitTestable(), findsOneWidget);
+    final (oldSave, oldDelete) = await _failDeleteRefresh(
+      tester,
+      details,
+      commands,
+    );
+    details.error = null;
+    details.pending = Completer<ConcertDetail>();
+    await tester.tap(find.byKey(const ValueKey('concertEdit_loadAction')));
+    await tester.pump();
+    expect(find.byType(TextField, skipOffstage: false), findsNothing);
+    expect(find.byKey(const ValueKey('concertEdit_save')), findsNothing);
+    expect(find.byKey(const ValueKey('concert_delete')), findsNothing);
+    details.pending!.complete(details.value);
+    await tester.pumpAndSettle();
+    expect(_text(tester, 'title').controller!.text, _sensitiveDraft);
+    expect(_text(tester, 'rentalFee').controller!.text, '50,001');
+    expect(_save(tester).onPressed, isNotNull);
+    oldSave();
+    oldDelete();
+    await tester.pumpAndSettle();
+    expect(find.byType(ShowConfirmPopup), findsNothing);
+    expect(writes, 0);
+    expect(commands.requests, 1);
+    await tester.tap(find.byKey(const ValueKey('concertEdit_close')));
+    await tester.pumpAndSettle();
+    expect(callbacks.closed, 0);
+    await tester.tap(_popupButtons().first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('concertEdit_save')));
+    await tester.pumpAndSettle();
+    final popup = tester.widget<ShowConfirmPopup>(
+      find.byType(ShowConfirmPopup),
+    );
+    expect(popup.details, hasLength(2));
+    expect(popup.details.first.value, contains(_sensitiveDraft));
+    await tester.tap(_popupButtons().last);
+    await tester.pumpAndSettle();
+    expect(writes, 1);
+    expect(callbacks.saved, 1);
   });
+
+  for (final (boundary, label) in [
+    ('role', '주최 역할'),
+    ('membership', '참여 권한'),
+    ('version', '버전'),
+    ('ended', '공연 종료 상태'),
+    ('forbidden', '접근 거절'),
+    ('session', '로그인 세션'),
+  ]) {
+    testWidgets('$label 변경 뒤 같은 공연을 다시 읽어도 이전 초안을 복구하지 않는다', (tester) async {
+      final details = _RecoveryDetails();
+      final original = details.value;
+      final commands = _PendingDelete(details);
+      var writes = 0;
+      await _open(
+        tester,
+        details: details,
+        management: commands,
+        edits: _Edits(() async => writes++),
+      );
+      await _failDeleteRefresh(
+        tester,
+        details,
+        commands,
+        readError: boundary == 'forbidden'
+            ? const ApiException(statusCode: 403, code: 'AUTH_005')
+            : const NetworkException(),
+      );
+      details.error = null;
+      details.value = switch (boundary) {
+        'role' => original.copyWith(
+          myPermissions: const ConcertPermissions(
+            isHostLeader: false,
+            isTeamLeader: true,
+          ),
+        ),
+        'membership' => original.copyWith(myBandIds: []),
+        'version' => original.copyWith(version: original.version + 1),
+        'ended' => original.copyWith(status: ConcertStatus.ended),
+        _ => original,
+      };
+      if (boundary == 'session') {
+        commands.endSession();
+        await _open(
+          tester,
+          details: details,
+          management: TestConcertDeleteRepository(
+            details,
+            FakeConcertParticipantsRepository(),
+          ),
+          edits: _Edits(() async => writes++),
+        );
+      }
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ConcertEditView)),
+      );
+      if (boundary == 'forbidden') {
+        // 권한 오류 화면은 다시 시도 대신 나가기를 제공한다. 서버에서 권한이
+        // 돌아와도 이미 폐기한 민감 초안이 되살아나면 안 된다.
+        container.invalidate(concertDetailProvider(12));
+      } else if (boundary != 'session') {
+        await tester.tap(find.byKey(const ValueKey('concertEdit_loadAction')));
+      }
+      await tester.pumpAndSettle();
+      if (boundary == 'membership' || boundary == 'ended') {
+        expect(find.byType(TextField, skipOffstage: false), findsNothing);
+        expect(find.byKey(const ValueKey('concertEdit_save')), findsNothing);
+        expect(find.byKey(const ValueKey('concert_delete')), findsNothing);
+      } else {
+        expect(_text(tester, 'title').controller!.text, original.title);
+        expect(_save(tester).onPressed, isNull);
+        if (boundary == 'role') {
+          expect(find.byKey(const ValueKey('concert_delete')), findsNothing);
+        }
+      }
+      expect(writes, 0);
+      expect(commands.requests, 1);
+      details.value = original;
+      container.invalidate(concertDetailProvider(12));
+      await tester.pumpAndSettle();
+      expect(_text(tester, 'title').controller!.text, original.title);
+      expect(_text(tester, 'rentalFee').controller!.text, '500,000');
+      expect(_save(tester).onPressed, isNull);
+    });
+  }
+
+  testWidgets('실공연 삭제는 수정 완료 아래의 빨간 텍스트 버튼으로만 제공한다', (tester) async {
+    final repository = FakeConcertEditRepository(
+      concerts: [
+        _sample.copyWith(
+          status: ConcertStatus.preparing,
+          myPermissions: const ConcertPermissions(
+            isHostLeader: true,
+            isTeamLeader: true,
+          ),
+        ),
+      ],
+    );
+    await _open(
+      tester,
+      repository: repository,
+      management: TestConcertDeleteRepository(
+        repository,
+        FakeConcertParticipantsRepository(),
+      ),
+      width: 320,
+    );
+    final remove = find.byKey(const ValueKey('concert_delete'));
+    final save = find.byKey(const ValueKey('concertEdit_save'));
+    expect(
+      find.descendant(of: remove, matching: find.text('공연 삭제하기')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getRect(remove).top,
+      greaterThanOrEqualTo(tester.getRect(save).bottom),
+    );
+    expect(
+      tester.getSize(remove).height,
+      greaterThanOrEqualTo(kMinInteractiveDimension),
+    );
+    expect(remove.hitTestable(), findsOneWidget);
+    expect(tester.widget(remove), isA<TextButton>());
+    final button = tester.widget<TextButton>(remove);
+    expect(
+      button.style!.foregroundColor!.resolve({}),
+      tester.element(remove).colors.statusDestructive,
+    );
+    expect(button.style!.backgroundColor?.resolve({}), isNull);
+    final semantics = tester.ensureSemantics();
+    expect(
+      tester.getSemantics(remove),
+      matchesSemantics(
+        label: '공연 삭제하기',
+        isButton: true,
+        hasEnabledState: true,
+        isEnabled: true,
+        isFocusable: true,
+        hasTapAction: true,
+        hasFocusAction: true,
+      ),
+    );
+    semantics.dispose();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('로컬 전용 공연은 주최 대표자여도 삭제나 숨기기 쓰기를 제공하지 않는다', (tester) async {
+    final repository = FakeConcertEditRepository(
+      concerts: [
+        _sample.copyWith(
+          myPermissions: const ConcertPermissions(
+            isHostLeader: true,
+            isTeamLeader: true,
+          ),
+        ),
+      ],
+    );
+    await _open(tester, repository: repository);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('concertEdit_recruitTeamCount')),
+    );
+    expect(find.byKey(const ValueKey('concert_delete')), findsNothing);
+    expect(find.byType(TextButton), findsNothing);
+    expect((await repository.fetchDetail(12)).version, _sample.version);
+  });
+
+  for (final deleteFirst in [false, true]) {
+    testWidgets(
+      '${deleteFirst ? '삭제' : '저장'} 확인 중 이전 콜백을 연타해도 반대 명령 없이 한 번만 실행한다',
+      (tester) async {
+        final repository = FakeConcertEditRepository(
+          concerts: [
+            _sample.copyWith(
+              status: ConcertStatus.preparing,
+              myPermissions: const ConcertPermissions(
+                isHostLeader: true,
+                isTeamLeader: true,
+              ),
+            ),
+          ],
+        );
+        final commands = _PendingDelete(repository);
+        final saved = Completer<void>();
+        var writes = 0;
+        final callbacks = await _open(
+          tester,
+          repository: repository,
+          management: commands,
+          edits: _Edits(() {
+            writes++;
+            return saved.future;
+          }),
+        );
+        await tester.enterText(_field('title'), '유지할 입력');
+        await tester.pump();
+        final save = _save(tester).onPressed!;
+        final remove = tester
+            .widget<TextButton>(find.byKey(const ValueKey('concert_delete')))
+            .onPressed!;
+        final first = deleteFirst ? remove : save;
+        final second = deleteFirst ? save : remove;
+        first();
+        second();
+        first();
+        await tester.pumpAndSettle();
+        expect(find.byType(ShowConfirmPopup), findsOneWidget);
+        expect(writes, 0);
+        expect(commands.requests, 0);
+        await tester.tap(_popupButtons().last);
+        await tester.pump();
+        second();
+        first();
+        await tester.pump();
+        expect(writes, deleteFirst ? 0 : 1);
+        expect(commands.requests, deleteFirst ? 1 : 0);
+        expect(_save(tester).onPressed, isNull);
+        expect(_text(tester, 'title').controller!.text, '유지할 입력');
+        if (deleteFirst) {
+          commands.response.complete();
+        } else {
+          saved.complete();
+        }
+        await tester.pumpAndSettle();
+        expect(callbacks.saved, deleteFirst ? 0 : 1);
+        expect(callbacks.deleted, deleteFirst ? 1 : 0);
+      },
+    );
+  }
+
+  testWidgets('삭제를 취소하고 나간 폼의 이전 저장·삭제 콜백은 새 확인창을 열지 않는다', (tester) async {
+    final repository = FakeConcertEditRepository(
+      concerts: [
+        _sample.copyWith(
+          status: ConcertStatus.preparing,
+          myPermissions: const ConcertPermissions(
+            isHostLeader: true,
+            isTeamLeader: true,
+          ),
+        ),
+      ],
+    );
+    final commands = _PendingDelete(repository);
+    final callbacks = await _open(
+      tester,
+      repository: repository,
+      management: commands,
+    );
+    await tester.enterText(_field('title'), '지우지 않을 입력');
+    await tester.pump();
+    final save = _save(tester).onPressed!;
+    final remove = tester
+        .widget<TextButton>(find.byKey(const ValueKey('concert_delete')))
+        .onPressed!;
+    remove();
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.tap(_popupButtons().first);
+    await tester.pumpAndSettle();
+    expect(_text(tester, 'title').controller!.text, '지우지 않을 입력');
+    await tester.tap(find.byKey(const ValueKey('concertEdit_close')));
+    await tester.pumpAndSettle();
+    await tester.tap(_popupButtons().last);
+    await tester.pumpAndSettle();
+    expect(callbacks.closed, 1);
+    save();
+    remove();
+    await tester.pumpAndSettle();
+    expect(find.byType(ShowConfirmPopup), findsNothing);
+    expect(commands.requests, 0);
+    expect(callbacks.saved, 0);
+    expect(callbacks.deleted, 0);
+  });
+
+  testWidgets('삭제 실패 뒤 재조회가 지연돼도 입력은 보존하고 확인 전에는 쓰기를 막는다', (tester) async {
+    final detail = _sample.copyWith(
+      status: ConcertStatus.preparing,
+      myPermissions: const ConcertPermissions(
+        isHostLeader: true,
+        isTeamLeader: true,
+      ),
+    );
+    final details = _DeleteRefetch(detail);
+    final commands = _PendingDelete(details);
+    await _open(tester, details: details, management: commands);
+    await tester.enterText(_field('title'), '다시 쓸 필요 없는 입력');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('concert_delete')));
+    await tester.pumpAndSettle();
+    await tester.tap(_popupButtons().last);
+    await tester.pump();
+    details.hold = true;
+    commands.response.completeError(const NetworkException());
+    await tester.pump();
+    await details.requested.future;
+    try {
+      expect(_field('title'), findsOneWidget);
+      expect(_text(tester, 'title').controller!.text, '다시 쓸 필요 없는 입력');
+      expect(_text(tester, 'title').enabled, isFalse);
+      expect(_save(tester).onPressed, isNull);
+      expect(
+        tester
+            .widget<TextButton>(find.byKey(const ValueKey('concert_delete')))
+            .onPressed,
+        isNull,
+      );
+    } finally {
+      details.response.complete(detail);
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(_popupButtons());
+    await tester.pumpAndSettle();
+    expect(_text(tester, 'title').controller!.text, '다시 쓸 필요 없는 입력');
+    expect(_save(tester).onPressed, isNotNull);
+    expect(commands.requests, 1);
+  });
+
+  for (final host in [false, true]) {
+    testWidgets('키보드가 올라온 좁은 화면에서 ${host ? '주최자의 삭제와' : ''} 대관비와 저장 버튼이 보인다', (
+      tester,
+    ) async {
+      final repository = FakeConcertEditRepository(
+        concerts: [
+          _sample.copyWith(
+            status: ConcertStatus.preparing,
+            myPermissions: ConcertPermissions(
+              isHostLeader: host,
+              isTeamLeader: true,
+            ),
+          ),
+        ],
+      );
+      await _open(
+        tester,
+        width: 404,
+        repository: repository,
+        management: TestConcertDeleteRepository(
+          repository,
+          FakeConcertParticipantsRepository(),
+        ),
+      );
+      tester.view
+        ..physicalSize = const Size(404, 568)
+        ..padding = const FakeViewPadding(right: 84)
+        ..viewPadding = const FakeViewPadding(right: 84, bottom: 34);
+      await tester.pumpAndSettle();
+      final fee = _field('rentalFee');
+      await tester.scrollUntilVisible(
+        fee,
+        180,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const ValueKey('concertEdit_scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.enterText(fee, '50000');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+
+      final save = find.byKey(const ValueKey('concertEdit_save'));
+      expect(tester.getRect(save).bottom, lessThanOrEqualTo(568 - 300));
+      expect(
+        tester.getRect(fee).bottom,
+        lessThanOrEqualTo(tester.getRect(save).top),
+      );
+      expect(fee.hitTestable(), findsOneWidget);
+      expect(save.hitTestable(), findsOneWidget);
+      if (host) {
+        final remove = find.byKey(const ValueKey('concert_delete'));
+        expect(remove.hitTestable(), findsOneWidget);
+        expect(
+          tester.getRect(remove).top,
+          greaterThanOrEqualTo(tester.getRect(save).bottom),
+        );
+        expect(tester.getRect(remove).bottom, lessThanOrEqualTo(568 - 300));
+      }
+    });
+  }
 
   testWidgets('공연 입력 영역이 오른쪽 시스템 표시 영역을 침범하지 않는다', (tester) async {
     tester.view.padding = const FakeViewPadding(right: 84, bottom: 34);
@@ -488,7 +1007,7 @@ void main() {
     await tester.pump();
     expect(commands.requests, 1);
     expect(_save(tester).onPressed, isNull);
-    expect(tester.widget<AppButton>(remove).onPressed, isNull);
+    expect(tester.widget<TextButton>(remove).onPressed, isNull);
     commands.response.complete();
     await tester.pumpAndSettle();
     expect(callbacks.deleted, 1);

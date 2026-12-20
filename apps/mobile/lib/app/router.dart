@@ -40,7 +40,6 @@ import '../features/home/presentation/widgets/home_recruiting_section.dart';
 import '../features/lineup/presentation/providers/lineup_providers.dart';
 import '../features/lineup/presentation/views/lineup_view.dart';
 import '../features/lineup/presentation/views/setlist_view.dart';
-import '../features/lineup/presentation/widgets/setlist_duration_summary.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
 import '../features/my_page/presentation/views/settings_view.dart';
 import '../features/notifications/models/app_notification.dart';
@@ -339,18 +338,6 @@ GoRoute concertShowRoute({
                 onOpen: (id) => context.push<void>(AppRoutes.chatRoomOf(id)),
               )
             : null,
-        teamDurationBuilder: concertId == null
-            ? null
-            : (bandId) =>
-                  SetlistDurationSummary(concertId: concertId, bandId: bandId),
-        onViewLineup:
-            concertId != null &&
-                hasRoutePath(
-                  GoRouter.of(context).configuration,
-                  AppRoutes.showLineup,
-                )
-            ? () => context.push<void>(AppRoutes.showLineupOf(concertId))
-            : null,
         onBack: back,
         onDeleted: goHome,
         onOpenReceivedInquiries:
@@ -363,8 +350,20 @@ GoRoute concertShowRoute({
             ? () => context.push(AppRoutes.showEditOf(showId))
             : null,
         onBandTap:
-            hasRoutePath(GoRouter.of(context).configuration, AppRoutes.showBand)
-            ? (bandId) => context.push(AppRoutes.showBandOf(showId, '$bandId'))
+            concertId != null &&
+                hasRoutePath(
+                  GoRouter.of(context).configuration,
+                  AppRoutes.showSetlist,
+                )
+            ? (bandId) async {
+                if (!context.mounted ||
+                    ModalRoute.of(context)?.isCurrent != true) {
+                  return;
+                }
+                await context.push<void>(
+                  AppRoutes.showSetlistOf(showId, '$bandId'),
+                );
+              }
             : null,
         onCreateRecruitPost:
             hasRoutePath(

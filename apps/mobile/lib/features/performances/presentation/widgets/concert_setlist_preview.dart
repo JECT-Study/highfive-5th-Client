@@ -11,18 +11,18 @@ import 'concert_thumbnail.dart';
 
 /// 정보 탭의 라인업 (Figma `라인업` Section, 2220:137235). 서버 순서대로 팀 카드를 시간축 옆에 쌓는다.
 /// 라인업 응답에는 팀별 시각이 없어 모든 팀이 한 시점(미정)을 함께 쓴다.
-/// 목록 응답으로 곡 요약을 그리고, 사용자가 선택한 팀의 연주 시간만 불러온다.
-class ConcertSetlistPreview extends StatefulWidget {
+/// 목록 응답으로 곡 요약을 그리고, 팀을 누르면 그 팀의 셋리스트를 연다.
+class ConcertSetlistPreview extends StatelessWidget {
   const ConcertSetlistPreview({
     super.key,
     required this.teams,
-    this.teamDurationBuilder,
+    this.onBandTap,
     this.showPendingSlot = false,
     this.onAddTeam,
   });
 
   final List<ConcertParticipant> teams;
-  final Widget Function(int bandId)? teamDurationBuilder;
+  final ValueChanged<int>? onBandTap;
 
   /// 빈 자리가 남아 있으면 마지막에 합류 대기 줄과 끝 표시를 둔다.
   final bool showPendingSlot;
@@ -36,72 +36,44 @@ class ConcertSetlistPreview extends StatefulWidget {
   static const axisLineKey = ValueKey('concertLineup_axis');
 
   @override
-  State<ConcertSetlistPreview> createState() => _ConcertSetlistPreviewState();
-}
-
-class _ConcertSetlistPreviewState extends State<ConcertSetlistPreview> {
-  int? _expandedBandId;
-
-  @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final durationBuilder = widget.teamDurationBuilder;
+    final openBand = onBandTap;
     final cards = [
-      for (final team in widget.teams)
+      for (final team in teams)
         if (team.setlistTotalCount case final count?)
-          Column(
+          ShowLineupItem(
             key: ValueKey(team.bandId),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppSpacing.x2,
-            children: [
-              ShowLineupItem(
-                name: team.name,
-                roleLabel: team.isHost ? '주최' : null,
-                // Figma `Line up` 2220:137252: 주최 태그 Blue-500, 곡 태그 Background/Normal.
-                roleTagBackgroundColor: colors.fillEmphasis,
-                roleTagForegroundColor: colors.labelNormal,
-                setListTagBackgroundColor: colors.backgroundNormal,
-                // 응답에 있는 장르·인원·곡 수만 싣는다. 팀별 연주 시간은 카드를 눌러야 조회한다.
-                details: [
-                  ...team.genres
-                      .map(
-                        (code) => concertGenreLabel(
-                          code,
-                          genreCustomName: team.genreCustomName,
-                        ),
-                      )
-                      .nonNulls,
-                  if (team.memberCount case final members?) '$members명',
-                  '$count곡',
-                ],
-                image: concertBandThumbnail(context, team.profileImageUrl),
-                setList: team.setlistPreview,
-                setListMoreLabel: count > team.setlistPreview.length
-                    ? '+${count - team.setlistPreview.length}'
-                    : null,
-                onTap: durationBuilder == null || count <= 0
-                    ? null
-                    : () => setState(() {
-                        _expandedBandId = _expandedBandId == team.bandId
-                            ? null
-                            : team.bandId;
-                      }),
-              ),
-              if (durationBuilder != null &&
-                  count > 0 &&
-                  _expandedBandId == team.bandId)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.x4,
-                  ),
-                  child: durationBuilder(team.bandId),
-                ),
+            name: team.name,
+            roleLabel: team.isHost ? '주최' : null,
+            // Figma `Line up` 2220:137252: 주최 태그 Blue-500, 곡 태그 Background/Normal.
+            roleTagBackgroundColor: colors.fillEmphasis,
+            roleTagForegroundColor: colors.labelNormal,
+            setListTagBackgroundColor: colors.backgroundNormal,
+            // 응답에 있는 장르·인원·곡 수만 싣는다.
+            details: [
+              ...team.genres
+                  .map(
+                    (code) => concertGenreLabel(
+                      code,
+                      genreCustomName: team.genreCustomName,
+                    ),
+                  )
+                  .nonNulls,
+              if (team.memberCount case final members?) '$members명',
+              '$count곡',
             ],
+            image: concertBandThumbnail(context, team.profileImageUrl),
+            setList: team.setlistPreview,
+            setListMoreLabel: count > team.setlistPreview.length
+                ? '+${count - team.setlistPreview.length}'
+                : null,
+            onTap: openBand == null ? null : () => openBand(team.bandId),
           ),
     ];
     if (cards.isEmpty) return const SizedBox.shrink();
-    final pending = widget.showPendingSlot;
-    final onAddTeam = pending ? widget.onAddTeam : null;
+    final pending = showPendingSlot;
+    final onAddTeam = pending ? this.onAddTeam : null;
     return ConcertSection(
       title: '라인업',
       summary: '${cards.length}팀 · 시간 미정',

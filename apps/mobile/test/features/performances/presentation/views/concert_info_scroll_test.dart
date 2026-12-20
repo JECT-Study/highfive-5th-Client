@@ -23,6 +23,7 @@ import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_tab_list.dart';
 import 'package:highfive/shared/widgets/error_view.dart';
 import 'package:highfive/shared/widgets/loading_view.dart';
+import 'package:highfive/shared/widgets/show/show_lineup_item.dart';
 import 'package:kakao_map_sdk/kakao_map_sdk.dart';
 
 import '../../../../helpers/concert_map_channels.dart';
@@ -97,7 +98,7 @@ void main() {
               nativeAppKey: 'info-scroll-$teams',
               onBack: () {},
               onEdit: null,
-              onViewLineup: () async => lineupOpens++,
+              onBandTap: (_) async => lineupOpens++,
               ticketOverviewBuilder: (_) => const SizedBox(height: 180),
               clock: () => DateTime(2026, 12, 20),
             ),
@@ -164,9 +165,9 @@ void main() {
         'INFO teams=$teams extent=$extent venueBottom=$venueBottom '
         'viewportTop=$viewportTop offscreenLayers=${layers()}',
       );
-      await tester.ensureVisible(find.byKey(ConcertInfoTab.viewLineupKey));
+      await tester.ensureVisible(find.byType(ShowLineupItem).last);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(ConcertInfoTab.viewLineupKey));
+      await tester.tap(find.byType(ShowLineupItem).last);
       await tester.pumpAndSettle();
       expect(lineupOpens, 1);
       position.jumpTo(0);

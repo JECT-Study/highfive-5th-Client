@@ -57,7 +57,7 @@ Future<void> _pump(
   WidgetTester tester,
   ConcertParticipantsRepository repository, {
   int? recruitTeamCount,
-  Widget Function(int)? teamDurationBuilder,
+  ValueChanged<int>? onBandTap,
   ConcertDetail detail = FakeConcertRepository.sample,
   bool readOnly = false,
   VoidCallback? onStartRecruitPost,
@@ -86,7 +86,7 @@ Future<void> _pump(
             child: ConcertParticipantsPreview(
               concertId: 12,
               recruitTeamCount: recruitTeamCount,
-              teamDurationBuilder: teamDurationBuilder,
+              onBandTap: onBandTap,
               readOnly: readOnly,
               onStartRecruitPost: onStartRecruitPost,
               onOpenReceivedInquiries: onOpenReceivedInquiries,
@@ -132,7 +132,7 @@ void main() {
     expect(repository.calls, 1);
   });
 
-  testWidgets('연주 시간을 펼친 한 팀만 조회하고 빈 셋리스트는 조회하지 않는다', (tester) async {
+  testWidgets('카드 탭은 명단을 다시 읽지 않고 빈 셋리스트를 포함한 선택한 팀만 연다', (tester) async {
     final teams = [
       for (final id in [3, 7, 9])
         ConcertParticipant(
@@ -142,15 +142,10 @@ void main() {
           setlistTotalCount: id == 9 ? 0 : 2,
         ),
     ];
-    final requested = <int>{};
-    await _pump(
-      tester,
-      _ControlledParticipantsRepository()..respond = (() async => teams),
-      teamDurationBuilder: (bandId) {
-        requested.add(bandId);
-        return Text('시간 $bandId', key: ValueKey('duration_$bandId'));
-      },
-    );
+    final repository = _ControlledParticipantsRepository()
+      ..respond = (() async => teams);
+    final requested = <int>[];
+    await _pump(tester, repository, onBandTap: requested.add);
     Finder card(int id) => find.byWidgetPredicate(
       (w) => w is ShowLineupItem && w.name == '밴드 $id',
     );
@@ -161,16 +156,18 @@ void main() {
     }
 
     expect(requested, isEmpty);
-    expect(tester.widget<ShowLineupItem>(card(9)).onTap, isNull);
+    expect(tester.widget<ShowLineupItem>(card(9)).onTap, isNotNull);
     await tapCard(3);
-    expect(requested, {3});
-    expect(find.byKey(const ValueKey('duration_3')), findsOneWidget);
+    expect(requested, [3]);
     await tapCard(7);
-    expect(requested, {3, 7});
-    expect(find.byKey(const ValueKey('duration_3')), findsNothing);
-    expect(find.byKey(const ValueKey('duration_7')), findsOneWidget);
+    expect(requested, [3, 7]);
+    expect(repository.calls, 1);
     await tapCard(7);
-    expect(find.byKey(const ValueKey('duration_7')), findsNothing);
+    expect(requested, [3, 7, 7]);
+    expect(repository.calls, 1);
+    await tapCard(9);
+    expect(requested, [3, 7, 7, 9]);
+    expect(repository.calls, 1);
   });
 
   testWidgets('참여 밴드를 공연 순서대로 보이고 주최 팀에만 주최 배지를 단다', (tester) async {
@@ -184,6 +181,81 @@ void main() {
       FakeConcertParticipantsRepository.sample.map((team) => team.name),
     );
     expect(avatars.map((avatar) => avatar.hostLabel != null), [true, false]);
+  });
+
+  testWidgets('편집 중에는 주최·참여 팀 탭이 이동하지 않고 편집을 닫으면 다시 연다', (tester) async {
+    final opened = <int>[];
+    final repository = _ControlledParticipantsRepository()
+      ..respond = () async => [
+        for (final team in FakeConcertParticipantsRepository.sample)
+          team.copyWith(setlistTotalCount: 0),
+      ];
+    await _pump(
+      tester,
+      repository,
+      detail: FakeConcertRepository.sample.copyWith(
+        myPermissions: const ConcertPermissions(
+          isHostLeader: true,
+          isTeamLeader: true,
+        ),
+      ),
+      onBandTap: opened.add,
+    );
+    final oldCardTap = tester
+        .widget<ShowLineupItem>(find.byType(ShowLineupItem).first)
+        .onTap!;
+    final edit = find.byKey(const ValueKey('concert_participantsEdit'));
+    await tester.ensureVisible(edit);
+    await tester.tap(edit);
+    await tester.pump();
+    oldCardTap();
+    for (final avatar in find.byType(ShowTeamAvatar).evaluate().toList()) {
+      final ink = find.ancestor(
+        of: find.byWidget(avatar.widget),
+        matching: find.byType(InkWell),
+      );
+      expect(tester.widget<InkWell>(ink).onTap, isNull);
+    }
+    expect(
+      tester
+          .widgetList<ShowLineupItem>(find.byType(ShowLineupItem))
+          .map((card) => card.onTap),
+      everyElement(isNull),
+    );
+    expect(opened, isEmpty);
+    expect(find.byKey(const ValueKey('concert_remove_3')), findsNothing);
+    expect(find.byKey(const ValueKey('concert_remove_9001')), findsOneWidget);
+    await tester.tap(edit);
+    await tester.pump();
+    final card = find.byType(ShowLineupItem).last;
+    await tester.ensureVisible(card);
+    await tester.tap(card);
+    expect(opened, [9001]);
+  });
+
+  testWidgets('이전 명단에서 보관한 팀 콜백은 명단 교체 뒤 이동하지 않는다', (tester) async {
+    final opened = <int>[];
+    final repository = _ControlledParticipantsRepository()
+      ..respond = () async => [
+        for (final team in FakeConcertParticipantsRepository.sample)
+          team.copyWith(setlistTotalCount: 0),
+      ];
+    await _pump(tester, repository, onBandTap: opened.add);
+    final tap = tester
+        .widget<ShowLineupItem>(find.byType(ShowLineupItem).last)
+        .onTap!;
+    final scope = ProviderScope.containerOf(
+      tester.element(find.byType(ConcertParticipantsPreview)),
+    );
+    repository.respond = () async => [
+      FakeConcertParticipantsRepository.sample.first,
+    ];
+    scope.invalidate(concertParticipantsProvider(12));
+    await tester.pump();
+    await tester.pump();
+    tap();
+    expect(opened, isEmpty);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('삭제된 밴드가 목록에서 빠져도 서버가 준 빈자리 수만 보인다', (tester) async {

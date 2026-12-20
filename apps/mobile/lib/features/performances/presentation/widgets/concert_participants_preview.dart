@@ -33,7 +33,6 @@ class ConcertParticipantsPreview extends ConsumerStatefulWidget {
     this.recruitTeamCount,
     this.readOnly = false,
     this.onBandTap,
-    this.teamDurationBuilder,
     this.recruiting = false,
     this.onStartRecruitPost,
     this.onOpenReceivedInquiries,
@@ -43,7 +42,6 @@ class ConcertParticipantsPreview extends ConsumerStatefulWidget {
   final bool readOnly;
   final int? recruitTeamCount;
   final ValueChanged<int>? onBandTap;
-  final Widget Function(int bandId)? teamDurationBuilder;
   final bool recruiting;
 
   /// "팀 추가하기"가 여는 기존 경로. 공고가 없으면 공고 작성, 모집 중이면 받은 문의다.
@@ -66,6 +64,7 @@ class _ConcertParticipantsPreviewState
 
   @override
   Widget build(BuildContext context) {
+    final concertId = widget.concertId;
     final provider = concertParticipantsProvider(widget.concertId);
     ref.listen(provider, (_, next) {
       if (_retrying && (!next.isLoading || next.retrying)) {
@@ -89,6 +88,19 @@ class _ConcertParticipantsPreviewState
     final teams = participants.roster?.teams
         .where((team) => !command.removedBandIds.contains(team.bandId))
         .toList();
+    void openBand(int bandId) {
+      if (!mounted ||
+          widget.concertId != concertId ||
+          !identical(ref.read(provider).asData?.value, participants.roster) ||
+          !identical(
+            ref.read(concertDetailProvider(concertId)).asData?.value,
+            detail,
+          )) {
+        return;
+      }
+      _openBand(bandId);
+    }
+
     // 공연 다크 시안(Profile 2217:123308)의 색 역할: 주최 배지 Blue-400(#59595D), 모집 중 이름 Label/Assistive.
     // 라이트 팔레트에는 같은 값의 의미 토큰이 없어 기존 색을 둔다.
     final concertDark = Theme.of(context).brightness == Brightness.dark;
@@ -140,7 +152,7 @@ class _ConcertParticipantsPreviewState
             ? '총 $total팀 · $openSlots팀 더 들어와야 해요'
             : '총 $total팀 · 빈 자리 $openSlots팀';
       }
-      final onBandTap = widget.onBandTap;
+      final onBandTap = _editing && canManage ? null : widget.onBandTap;
       content = Wrap(
         spacing: AppSpacing.x4,
         runSpacing: AppSpacing.x4,
@@ -151,11 +163,11 @@ class _ConcertParticipantsPreviewState
               children: [
                 Semantics(
                   button: onBandTap != null,
-                  label: '${team.name} 밴드 프로필',
+                  label: '${team.name} 셋리스트',
                   child: InkWell(
                     onTap: onBandTap == null
                         ? null
-                        : () => onBandTap(team.bandId),
+                        : () => openBand(team.bandId),
                     child: ShowTeamAvatar(
                       name: team.name,
                       hostLabel: team.isHost ? '주최' : null,
@@ -212,7 +224,9 @@ class _ConcertParticipantsPreviewState
         ConcertSetlistPreview(
           key: ValueKey(widget.concertId),
           teams: teams,
-          teamDurationBuilder: widget.teamDurationBuilder,
+          onBandTap: widget.onBandTap == null || (_editing && canManage)
+              ? null
+              : openBand,
           showPendingSlot: openSlots > 0,
           onAddTeam: switch (detail) {
             final detail? when canManage && openSlots > 0 => _addTeamRoute(
@@ -223,6 +237,33 @@ class _ConcertParticipantsPreviewState
         ),
       ],
     );
+  }
+
+  void _openBand(int bandId) {
+    if (!mounted) return;
+    final detail = ref
+        .read(concertDetailProvider(widget.concertId))
+        .asData
+        ?.value;
+    final command = ref.read(
+      concertManagementViewModelProvider(widget.concertId),
+    );
+    final participants = ref.read(
+      concertParticipantsProvider(widget.concertId),
+    );
+    if ((_editing &&
+            !widget.readOnly &&
+            detail != null &&
+            ConcertAccess(detail).canManage) ||
+        command.submitting ||
+        command.removedBandIds.contains(bandId) ||
+        participants.isLoading ||
+        participants.hasError ||
+        participants.asData?.value.teams.any((team) => team.bandId == bandId) !=
+            true) {
+      return;
+    }
+    widget.onBandTap?.call(bandId);
   }
 
   /// 빈 자리를 채우는 기존 경로. 공고가 없으면 공고 작성, 모집 중인 공고면 받은 문의다.

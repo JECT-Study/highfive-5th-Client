@@ -15,7 +15,6 @@ import '../../models/concert_status.dart';
 import '../../models/concert_venue.dart';
 import '../../models/recruitment_status.dart';
 import '../providers/concert_participants_providers.dart';
-import 'concert_delete_button.dart';
 import 'concert_participants_preview.dart';
 import 'concert_recruitment_overview.dart';
 import 'concert_section.dart';
@@ -30,8 +29,6 @@ class ConcertInfoTab extends StatelessWidget {
     this.ticketOverview,
     this.nativeAppKey,
     this.onBandTap,
-    this.onViewLineup,
-    this.teamDurationBuilder,
     this.onStartRecruitPost,
     this.onManageRecruitPost,
     this.onViewRecruitPost,
@@ -47,10 +44,6 @@ class ConcertInfoTab extends StatelessWidget {
   final String? nativeAppKey;
   final ValueChanged<int>? onBandTap;
 
-  /// 정보 탭에서 선택한 팀의 전체 셋리스트 길이를 읽는다.
-  final Widget Function(int bandId)? teamDurationBuilder;
-  final VoidCallback? onViewLineup;
-
   /// 공고가 없을 때 "모집 공고 올리기"를 누르면 부른다. null이면 카드를 보이지 않는다.
   final VoidCallback? onStartRecruitPost;
 
@@ -61,7 +54,6 @@ class ConcertInfoTab extends StatelessWidget {
   final VoidCallback? onViewRecruitPost;
   final VoidCallback? onOpenReceivedInquiries;
 
-  static const viewLineupKey = ValueKey('concertInfo_viewLineup');
   static const startRecruitPostKey = ValueKey('concertInfo_startRecruitPost');
 
   // Figma: 정보 줄의 이름 칸 40 + 간격 12. 주소도 오른쪽 값과 같은 곳에서 시작한다.
@@ -297,39 +289,18 @@ class ConcertInfoTab extends StatelessWidget {
 
   Widget _buildParticipants(BuildContext context) {
     final ended = detail.status == ConcertStatus.ended;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ConcertParticipantsPreview(
-          concertId: detail.concertId,
-          recruitTeamCount: detail.recruitTeamCount,
-          readOnly: ended,
-          recruiting:
-              (detail.status == ConcertStatus.recruiting ||
-                  detail.status == ConcertStatus.preparing) &&
-              detail.recruitment?.status == RecruitmentStatus.recruiting,
-          onBandTap: onBandTap,
-          teamDurationBuilder: teamDurationBuilder,
-          // 라인업의 "팀 추가하기"는 요약 카드와 같은 공고 작성·받은 문의 경로를 쓴다.
-          onStartRecruitPost: onStartRecruitPost,
-          onOpenReceivedInquiries: onOpenReceivedInquiries,
-        ),
-        if (onViewLineup case final openLineup?)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
-            child: AppButton(
-              key: viewLineupKey,
-              label: '라인업 보기',
-              onPressed: openLineup,
-              variant: AppButtonVariant.weak,
-            ),
-          ),
-        if (!ended)
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.x5),
-            child: ConcertDeleteButton(concertId: detail.concertId),
-          ),
-      ],
+    return ConcertParticipantsPreview(
+      concertId: detail.concertId,
+      recruitTeamCount: detail.recruitTeamCount,
+      readOnly: ended,
+      recruiting:
+          (detail.status == ConcertStatus.recruiting ||
+              detail.status == ConcertStatus.preparing) &&
+          detail.recruitment?.status == RecruitmentStatus.recruiting,
+      onBandTap: onBandTap,
+      // 라인업의 "팀 추가하기"는 요약 카드와 같은 공고 작성·받은 문의 경로를 쓴다.
+      onStartRecruitPost: onStartRecruitPost,
+      onOpenReceivedInquiries: onOpenReceivedInquiries,
     );
   }
 }

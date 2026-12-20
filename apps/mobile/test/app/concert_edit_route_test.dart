@@ -12,8 +12,8 @@ import 'package:highfive/core/storage/secure_store.dart';
 import 'package:highfive/features/auth/data/repositories/session_repository.dart';
 import 'package:highfive/features/auth/presentation/providers/session_providers.dart';
 import 'package:highfive/features/home/presentation/views/home_view.dart';
+import 'package:highfive/features/home/presentation/providers/home_providers.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_edit_repository.dart';
-import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/features/performances/models/concert_detail.dart';
@@ -23,6 +23,9 @@ import 'package:highfive/features/performances/presentation/providers/concert_ed
 import 'package:highfive/features/performances/presentation/views/concert_edit_view.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/show/show_confirm_popup.dart';
+
+import '../helpers/concert_delete_repository.dart';
+import '../features/recruitments/fake_recruit_post_list_repository.dart';
 
 Future<ProviderContainer> _start(
   WidgetTester tester,
@@ -34,6 +37,9 @@ Future<ProviderContainer> _start(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        homeRecruitPostRepositoryProvider.overrideWithValue(
+          FakeRecruitPostListRepository(),
+        ),
         appEnvProvider.overrideWithValue(
           const AppEnv(
             flavor: Flavor.prod,
@@ -48,7 +54,7 @@ Future<ProviderContainer> _start(
           SessionRepository(SecureStore(const FlutterSecureStorage())),
         ),
         sessionConcertRepositoryProvider.overrideWith((ref) {
-          final session = FakeConcertManagementRepository(
+          final session = TestConcertDeleteRepository(
             repository,
             FakeConcertParticipantsRepository(),
           );
@@ -123,49 +129,54 @@ void main() {
     expect(find.byType(HomeView), findsOneWidget);
   });
 
-  testWidgets('공연 상세에서 연 수정 화면에서 삭제하면 상세를 닫고 홈으로 돌아간다', (tester) async {
-    final repository = FakeConcertEditRepository(
-      concerts: [
-        FakeConcertRepository.sample.copyWith(
-          status: ConcertStatus.preparing,
-          myPermissions: const ConcertPermissions(
-            isHostLeader: true,
-            isTeamLeader: true,
-          ),
-        ),
-      ],
+  for (final fromDetail in [true, false]) {
+    testWidgets(
+      '${fromDetail ? '상세 위에서' : '딥링크로'} 연 수정 화면에서 삭제하면 상세를 남기지 않고 홈으로 돌아간다',
+      (tester) async {
+        final repository = FakeConcertEditRepository(
+          concerts: [
+            FakeConcertRepository.sample.copyWith(
+              status: ConcertStatus.preparing,
+              myPermissions: const ConcertPermissions(
+                isHostLeader: true,
+                isTeamLeader: true,
+              ),
+            ),
+          ],
+        );
+        final container = await _start(tester, repository);
+        final router = container.read(routerProvider);
+        if (fromDetail) {
+          router.push<void>(AppRoutes.showOf('12'));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const ValueKey('concert_delete')), findsNothing);
+          await tester.tap(find.text('정보 수정'));
+        } else {
+          router.go(AppRoutes.showEditOf('12'));
+        }
+        await tester.pumpAndSettle();
+        final remove = find.byKey(const ValueKey('concert_delete'));
+        expect(remove.hitTestable(), findsOneWidget);
+        await tester.tap(remove);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find
+              .descendant(
+                of: find.byType(ShowConfirmPopup),
+                matching: find.byType(AppButton),
+              )
+              .last,
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(HomeView), findsOneWidget);
+        expect(router.state.uri.path, AppRoutes.home);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(HomeView), findsOneWidget);
+        expect(find.byType(ConcertEditView), findsNothing);
+      },
     );
-    final container = await _start(tester, repository);
-    final router = container.read(routerProvider);
-    router.push<void>(AppRoutes.showOf('12'));
-    await tester.pumpAndSettle();
-    router.push<void>(AppRoutes.showEditOf('12'));
-    await tester.pumpAndSettle();
-    final remove = find.byKey(const ValueKey('concert_delete'));
-    await tester.scrollUntilVisible(
-      remove,
-      400,
-      scrollable: find
-          .descendant(
-            of: find.byKey(const ValueKey('concertEdit_scroll')),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.tap(remove);
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find
-          .descendant(
-            of: find.byType(ShowConfirmPopup),
-            matching: find.byType(AppButton),
-          )
-          .last,
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(HomeView), findsOneWidget);
-    expect(router.state.uri.path, AppRoutes.home);
-  });
+  }
 
   testWidgets('저장 뒤 true를 돌려받고 공용 상세가 갱신된다', (tester) async {
     final repository = FakeConcertEditRepository();
