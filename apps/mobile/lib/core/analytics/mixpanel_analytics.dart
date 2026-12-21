@@ -7,126 +7,203 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'analytics.dart';
 
-/// Mixpanel 이벤트 분석과 세션 녹화. 녹화는 이벤트와 같은 사용자 ID로 묶는다.
-///
-/// 허용 여부는 Mixpanel SDK가 기기에 저장한다 (opt-in/opt-out). 처음에는 꺼져 있다.
-/// 동의 팝업에 답했는지는 [_prefs]에 둔다 (값은 true/false뿐이다).
+typedef _CreateReplay = Future<MixpanelSessionReplay?> Function(
+  String owner,
+  SessionReplayOptions options,
+);
+
+/// 앱의 계정과 SDK의 저장된 신원이 일치할 때만 수집을 복원한다.
+/// prefs에는 팝업 응답 여부만 남기고 계정 ID는 추가 저장하지 않는다.
 class MixpanelAnalytics implements Analytics {
-  MixpanelAnalytics._(this._token, this._prefs, this._mixpanel);
+  MixpanelAnalytics(this._events, this._prefs, this._createReplay);
 
   static const _answeredKey = 'analytics_consent_answered';
+  static const _options = SessionReplayOptions(
+    autoRecordSessionsPercent: 0,
+    autoMaskedViews: {AutoMaskedView.text, AutoMaskedView.image},
+  );
 
   static Future<MixpanelAnalytics> init(
     String token,
     SharedPreferencesAsync prefs,
   ) async {
-    final analytics = MixpanelAnalytics._(
+    final events = await Mixpanel.init(
       token,
-      prefs,
-      await Mixpanel.init(
-        token,
-        trackAutomaticEvents: true,
-        optOutTrackingDefault: true,
-      ),
+      trackAutomaticEvents: false,
+      optOutTrackingDefault: true,
     );
-    // 첫 화면을 늦추지 않게 녹화는 기다리지 않고 시작한다.
-    analytics._enqueue(() async {
-      if (await analytics._enabled()) await analytics._startReplay();
+    return MixpanelAnalytics(events, prefs, (owner, options) async {
+      final result = await MixpanelSessionReplay.initialize(
+        token: token,
+        distinctId: owner,
+        options: options,
+      );
+      return result.success ? result.instance : null;
     });
-    return analytics;
   }
 
-  final String _token;
+  final Mixpanel _events;
   final SharedPreferencesAsync _prefs;
-  final Mixpanel _mixpanel;
-
-  /// 녹화 SDK. 허용해서 시작하기 전에는 null이다. `SessionReplayHost`가 듣는다.
+  final _CreateReplay _createReplay;
   final replay = ValueNotifier<MixpanelSessionReplay?>(null);
-
-  /// 로그인한 사용자. 꺼진 동안 식별이 무시되므로 허용할 때 다시 식별한다.
-  String? _userId;
-
-  /// 식별·초기화·허용·이벤트를 부른 순서대로 보낸다. 로그아웃 직후 이벤트가 이전 계정에 붙지 않게 한다.
   Future<void> _queue = Future.value();
+  String? _userId;
+  int _generation = 0;
+  bool _enabled = false;
+  bool _answered = false;
+  bool _restoreOnLaunch = true;
+  bool _foreground = true;
 
   @override
   bool get available => true;
 
   @override
   Future<bool> isEnabled() async {
-    var enabled = false;
-    await _enqueue(() async => enabled = await _enabled());
-    return enabled;
+    await _queue;
+    return _enabled;
   }
 
   @override
   Future<bool> shouldAskConsent() async {
-    var answered = true;
-    await _enqueue(
-      () async => answered = await _prefs.getBool(_answeredKey) ?? false,
-    );
-    return !answered;
+    await _queue;
+    return _userId != null && !_answered;
   }
 
   @override
-  Future<void> setEnabled(bool enabled) => _enqueue(() async {
-    await _prefs.setBool(_answeredKey, true);
-    if (enabled) {
-      _mixpanel.optInTracking();
-      if (_userId case final userId?) await _mixpanel.identify(userId);
-      await _startReplay();
-    } else {
-      _mixpanel.optOutTracking();
-      replay.value?.stopRecording();
-    }
-  });
-
-  @override
-  void track(String event, [Map<String, Object> properties = const {}]) =>
-      _enqueue(() => _mixpanel.track(event, properties: properties));
-
-  @override
   void identify(String userId) {
+    if (_userId == userId) return;
+    if (_userId != null) reset();
     _userId = userId;
-    _enqueue(() async {
-      await _mixpanel.identify(userId);
-      replay.value?.identify(userId);
+    final generation = ++_generation;
+    // 로그아웃 시 저장소 삭제가 실패해도 다음 로그인에서 이전 답을 재사용하지 않는다.
+    if (!_restoreOnLaunch) return;
+    _restoreOnLaunch = false;
+    unawaited(_enqueue(() => _restore(userId, generation)));
+  }
+
+  Future<void> _restore(String userId, int generation) async {
+    final bool answered;
+    final bool optedIn;
+    final bool ownerMatches;
+    try {
+      answered = await _prefs.getBool(_answeredKey) ?? false;
+      optedIn = await _events.hasOptedOutTracking() == false;
+      ownerMatches = optedIn && await _events.getDistinctId() == userId;
+    } catch (_) {
+      if (generation == _generation) _stop();
+      rethrow;
+    }
+    if (generation != _generation) return;
+    if (answered && ownerMatches) {
+      _answered = true;
+      _enabled = true;
+      await _startReplay(userId, generation);
+    } else if (optedIn) {
+      _stop();
+      await _clearIdentity();
+    } else {
+      _answered = answered;
+    }
+  }
+
+  @override
+  Future<void> setEnabled(bool enabled) {
+    final userId = _userId;
+    if (userId == null) return Future.value();
+    final generation = ++_generation;
+    if (!enabled) {
+      // 저장 실패나 이전 SDK 요청을 기다리는 동안에도 수집을 허용하지 않는다.
+      _stop();
+      _answered = true;
+      return _enqueue(() => _prefs.setBool(_answeredKey, true));
+    }
+    return _enqueue(() async {
+      if (generation != _generation || _enabled) return;
+      await _prefs.setBool(_answeredKey, true);
+      if (generation != _generation) return;
+      try {
+        _events.optInTracking();
+        await _events.identify(userId);
+        if (generation != _generation) return;
+        if (await _events.hasOptedOutTracking() != false ||
+            await _events.getDistinctId() != userId) {
+          _stop();
+          return;
+        }
+      } catch (_) {
+        _stop();
+        rethrow;
+      }
+      if (generation != _generation) return;
+      _answered = true;
+      _enabled = true;
+      await _startReplay(userId, generation);
     });
+  }
+
+  @override
+  void track(String event, [Map<String, Object> properties = const {}]) {
+    final generation = _generation;
+    unawaited(
+      _enqueue(() async {
+        if (_enabled && generation == _generation) {
+          await _events.track(event, properties: properties);
+        }
+      }),
+    );
   }
 
   @override
   void reset() {
+    _generation++;
+    _restoreOnLaunch = false;
     _userId = null;
-    _enqueue(() async {
-      _mixpanel.optOutTracking();
-      replay.value?.stopRecording();
-      await _prefs.remove(_answeredKey);
-      await _mixpanel.reset();
-      replay.value?.identify(await _mixpanel.getDistinctId());
-    });
+    _answered = false;
+    _stop();
+    unawaited(_enqueue(_clearIdentity));
   }
 
-  Future<bool> _enabled() async =>
-      await _mixpanel.hasOptedOutTracking() == false;
+  void _stop() {
+    _enabled = false;
+    final previous = replay.value;
+    replay.value = null;
+    try {
+      previous?.stopRecording();
+    } finally {
+      _events.optOutTracking();
+    }
+  }
 
-  /// 화면은 가리지 않고 녹화한다. 입력칸은 SDK가 항상 가리고,
-  /// 화면에 보이는 계좌번호·전화번호는 `ReplayMask`로 감싼 곳만 가린다.
-  Future<void> _startReplay() async {
-    if (replay.value case final current?) {
-      current.startRecording();
+  Future<void> _clearIdentity() async {
+    try {
+      await _events.reset();
+    } finally {
+      _events.optOutTracking();
+      await _prefs.remove(_answeredKey);
+    }
+  }
+
+  Future<void> _startReplay(String userId, int generation) async {
+    final instance = await _createReplay(userId, _options);
+    if (instance == null) return;
+    instance.disableEventTriggers();
+    if (!_enabled || generation != _generation) {
+      instance.stopRecording();
       return;
     }
-    final result = await MixpanelSessionReplay.initialize(
-      token: _token,
-      distinctId: await _mixpanel.getDistinctId(),
-      options: const SessionReplayOptions(autoMaskedViews: {}),
-    );
-    if (result.success) {
-      replay.value = result.instance;
-    } else if (kDebugMode) {
-      debugPrint('[Analytics] 녹화 시작 실패: ${result.error}');
-    }
+    replay.value = instance;
+    if (_foreground) instance.startRecording();
   }
+
+  /// 자동 녹화는 끈 상태로 유지한다. 앱이 다시 활성화될 때 현재 동의만 따른다.
+  void onForeground() {
+    _foreground = true;
+    if (_enabled) replay.value?.startRecording();
+  }
+
+  // 녹화 중지는 SDK의 기본 백그라운드 정책이 담당한다. 늦게 초기화된
+  // 인스턴스는 아직 SDK 위젯이 없어 전환 신호를 받지 못하므로 따로 막는다.
+  void onBackground() => _foreground = false;
 
   Future<void> _enqueue(Future<void> Function() action) =>
       _queue = _queue.then((_) => action()).catchError((Object error) {

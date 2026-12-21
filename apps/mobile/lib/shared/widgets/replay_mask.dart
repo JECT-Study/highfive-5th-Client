@@ -3,7 +3,7 @@ import 'package:mixpanel_flutter_session_replay/mixpanel_flutter_session_replay.
 
 /// 세션 녹화에서 [child]를 가린다. 화면에는 그대로 보인다.
 ///
-/// 녹화는 입력칸만 자동으로 가리므로, 화면에 보이는 계좌번호·전화번호는 이것으로 감싼다.
+/// 텍스트·이미지 자동 마스킹과 별도로 계좌번호·전화번호 영역 전체를 가린다.
 class ReplayMask extends StatelessWidget {
   const ReplayMask({super.key, required this.child});
 

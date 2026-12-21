@@ -189,6 +189,7 @@ Future<List<Object>> _pump(
   FakeConcertRepository? concerts,
   _Posts? posts,
   double textScale = 1,
+  VoidCallback? onPostCreated,
 }) async {
   final events = <Object>[];
   await tester.pumpWidget(
@@ -213,6 +214,7 @@ Future<List<Object>> _pump(
           concertId: 12,
           onClose: () => events.add('close'),
           onCreated: () => events.add('created'),
+          onPostCreated: onPostCreated,
         ),
       ),
     ),
@@ -1005,5 +1007,37 @@ void main() {
 
     expect(find.byKey(RecruitPostCreateView.formKey), findsNothing);
     expect(find.byType(ErrorView), findsOneWidget);
+  });
+
+  testWidgets('생성이 확정되면 닫기를 기다리지 않고 한 번만 알린다', (tester) async {
+    var confirmed = 0;
+    final events = await _pump(tester, onPostCreated: () => confirmed++);
+    await _fill(tester);
+    await _tap(tester, find.byKey(RecruitPostForm.submitKey));
+
+    expect(confirmed, 1);
+    expect(events, isEmpty);
+    await _finishNotice(tester);
+    expect(confirmed, 1);
+    expect(events, ['created']);
+    await tester.pump(RecruitPostCreateView.successNoticeDuration);
+    await tester.pumpAndSettle();
+    expect(confirmed, 1);
+    expect(events, ['created']);
+  });
+
+  testWidgets('성공 알림 중 화면을 떠나도 확정 알림은 이미 한 번 갔고 닫기는 부르지 않는다', (tester) async {
+    var confirmed = 0;
+    final events = await _pump(tester, onPostCreated: () => confirmed++);
+    await _fill(tester);
+    await _tap(tester, find.byKey(RecruitPostForm.submitKey));
+    expect(confirmed, 1);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(RecruitPostCreateView.successNoticeDuration);
+    await tester.pumpAndSettle();
+
+    expect(confirmed, 1);
+    expect(events, isEmpty);
   });
 }

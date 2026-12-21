@@ -27,6 +27,7 @@ class RecruitPostCreateView extends ConsumerStatefulWidget {
     required this.concertId,
     required this.onClose,
     required this.onCreated,
+    this.onPostCreated,
   });
 
   /// 주소의 공연 ID. null이면 주소가 잘못된 것으로 보고 요청 없이 없는 공연 안내를 보인다.
@@ -35,6 +36,9 @@ class RecruitPostCreateView extends ConsumerStatefulWidget {
   /// 공연 페이지로 돌아간다. 공고 상태가 바뀌었을 수 있어 공연 페이지가 다시 읽는다.
   final VoidCallback onClose;
   final VoidCallback onCreated;
+
+  /// 생성이 확정된 즉시 한 번 부른다. 성공 알림 중에 화면을 떠나도 [onCreated]와 달리 건너뛰지 않는다.
+  final VoidCallback? onPostCreated;
 
   static const formKey = ValueKey('recruitPostCreate_form');
   static const successNoticeKey = ValueKey('recruitPostCreate_successNotice');
@@ -92,6 +96,7 @@ class _RecruitPostCreateViewState extends ConsumerState<RecruitPostCreateView> {
       _saved = (concert: concert, postId: postId);
       _showNotice = true;
     });
+    widget.onPostCreated?.call();
     _noticeTimer = Timer(RecruitPostCreateView.successNoticeDuration, () {
       if (!mounted) return;
       final current =
