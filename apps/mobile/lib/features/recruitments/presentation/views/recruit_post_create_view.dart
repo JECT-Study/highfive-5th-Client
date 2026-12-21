@@ -222,36 +222,42 @@ class _SuccessNotice extends StatelessWidget {
     liveRegion: true,
     label: '공고가 등록됐어요.',
     excludeSemantics: true,
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: context.colors.primaryTintSurface,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.x3,
-          vertical: AppSpacing.x2_5,
+    child: Material(
+      type: MaterialType.transparency,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.colors.primaryTintSurface,
+          borderRadius: BorderRadius.circular(AppRadius.xl),
         ),
-        child: Row(
-          spacing: AppSpacing.x1,
-          children: [
-            const SizedBox(
-              width: _iconSlotSize,
-              height: _iconSlotSize,
-              child: Center(
-                child: AppIcon(AppIcons.entryCheckCircle, size: _checkIconSize),
-              ),
-            ),
-            Expanded(
-              child: Text(
-                '공고가 등록됐어요.',
-                style: context.textStyles.body1Regular.copyWith(
-                  color: context.colors.statusPositive,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.x3,
+            vertical: AppSpacing.x2_5,
+          ),
+          child: Row(
+            spacing: AppSpacing.x1,
+            children: [
+              const SizedBox(
+                width: _iconSlotSize,
+                height: _iconSlotSize,
+                child: Center(
+                  child: AppIcon(
+                    AppIcons.entryCheckCircle,
+                    size: _checkIconSize,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: _iconSlotSize),
-          ],
+              Expanded(
+                child: Text(
+                  '공고가 등록됐어요.',
+                  style: context.textStyles.body1Regular.copyWith(
+                    color: context.colors.statusPositive,
+                  ),
+                ),
+              ),
+              const SizedBox(width: _iconSlotSize),
+            ],
+          ),
         ),
       ),
     ),
