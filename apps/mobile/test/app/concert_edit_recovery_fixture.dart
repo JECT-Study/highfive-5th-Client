@@ -23,6 +23,7 @@ import 'package:highfive/features/performances/presentation/providers/concert_ed
 import 'package:highfive/features/performances/presentation/view_models/concert_management_view_model.dart';
 import 'package:highfive/features/performances/presentation/views/concert_detail_view.dart';
 import 'package:highfive/features/performances/presentation/views/concert_edit_view.dart';
+import 'package:highfive/features/performances/presentation/widgets/concert_page_header.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_participant_remove_button.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/show/show_confirm_popup.dart';
@@ -139,8 +140,13 @@ class ConcertEditRecoveryFixture {
   }
 
   Future<void> openEditor() async {
-    await tester.ensureVisible(find.text('정보 수정'));
-    await tester.tap(find.text('정보 수정'));
+    final editButton = find.descendant(
+      of: find.byType(ConcertPageHeader),
+      matching: find.byType(AppButton),
+    );
+    expect(editButton, findsOneWidget);
+    await tester.ensureVisible(editButton);
+    await tester.tap(editButton);
     await tester.pumpAndSettle();
     expect(
       ProviderScope.containerOf(tester.element(find.byType(ConcertEditView))),
