@@ -10,6 +10,7 @@ import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../models/concert_venue.dart';
+import 'venue_map_playback.dart';
 
 /// 공연장 위치에 네이티브 지도 핀을 고정한다. 기기 위치 권한은 쓰지 않는다.
 class ConcertVenueMap extends StatelessWidget {
@@ -28,7 +29,7 @@ class ConcertVenueMap extends StatelessWidget {
   final String nativeAppKey;
   final ConcertVenue? venue;
 
-  /// 정보 탭처럼 세로 스크롤 안에 포함되면 Android 지도의 입력 선점을 해제한다.
+  /// 정보 탭의 지도는 세로 입력을 부모에 넘기고 iOS에서 스크롤 중 렌더링을 쉰다.
   final bool embedded;
 
   @override
@@ -58,7 +59,7 @@ class ConcertVenueMap extends StatelessWidget {
     }
     final position = LatLng(coordinates.latitude, coordinates.longitude);
     return _NativeMap(
-      key: ValueKey(position),
+      key: ValueKey((position, embedded)),
       nativeAppKey: nativeAppKey,
       position: position,
       showPin: true,
@@ -90,6 +91,7 @@ class _NativeMapState extends State<_NativeMap> {
   static ({String appKey, Future<void> ready})? _sdk;
   int _attempt = 0;
   KakaoMap? _map;
+  VenueMapPlayback? _playback;
   bool _ready = false;
   String? _error;
 
@@ -103,6 +105,12 @@ class _NativeMapState extends State<_NativeMap> {
   void didUpdateWidget(_NativeMap oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.nativeAppKey != oldWidget.nativeAppKey) _restart();
+  }
+
+  @override
+  void dispose() {
+    _playback?.dispose();
+    super.dispose();
   }
 
   Future<void> _initializeSdk() async {
@@ -123,9 +131,18 @@ class _NativeMapState extends State<_NativeMap> {
     if (!mounted || attempt != _attempt) return;
     // 부모가 새로고침되거나 핀이 준비돼도 같은 플랫폼 뷰의 생성 옵션을 다시 만들지 않는다.
     setState(() {
+      if (widget.embedded &&
+          !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.iOS) {
+        _playback = VenueMapPlayback(
+          onResumeFailed: () =>
+              _fail(attempt, '지도를 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.'),
+        );
+      }
       _map = KakaoMap(
         forceGesture: !widget.embedded,
         option: KakaoMapOption(position: widget.position),
+        onMapLifecycle: _playback,
         onMapReady: (controller) => unawaited(_onMapReady(controller, attempt)),
         onMapError: (error) => _fail(attempt, switch (error) {
           KakaoAuthError(code: 401 || 403) =>
@@ -162,15 +179,21 @@ class _NativeMapState extends State<_NativeMap> {
       }
     }
     if (mounted && attempt == _attempt && _error == null && !_ready) {
+      _playback?.ready(controller);
       setState(() => _ready = true);
     }
   }
 
   void _fail(int attempt, String message) {
-    if (mounted && attempt == _attempt) setState(() => _error = message);
+    if (!mounted || attempt != _attempt || _error != null) return;
+    _playback?.dispose();
+    _playback = null;
+    setState(() => _error = message);
   }
 
   void _restart() {
+    _playback?.dispose();
+    _playback = null;
     _ready = false;
     _map = null;
     _error = null;
@@ -194,6 +217,7 @@ class _NativeMapState extends State<_NativeMap> {
     }
     final map = _map;
     if (map == null) return const LoadingView();
+    _playback?.bind(context);
     return Stack(
       fit: StackFit.expand,
       children: [map, if (!_ready) const LoadingView()],
