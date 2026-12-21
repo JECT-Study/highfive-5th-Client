@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/analytics/mixpanel_analytics.dart';
+import 'package:highfive/core/storage/secure_store.dart';
 import 'package:mixpanel_flutter/mixpanel_flutter.dart';
 import 'package:mixpanel_flutter_session_replay/mixpanel_flutter_session_replay.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -37,6 +39,14 @@ class _Prefs extends Fake implements SharedPreferencesAsync {
     if (storage.failWrites) throw StateError('remove failed');
     storage.answered = null;
   }
+}
+
+class _FailingWriteStore extends SecureStore {
+  _FailingWriteStore() : super(const FlutterSecureStorage());
+
+  @override
+  Future<void> write(String key, String value) async =>
+      throw StateError('secure write failed');
 }
 
 class _Events extends Fake implements Mixpanel {
@@ -90,16 +100,24 @@ void main() {
   final owners = <String>[];
   late SessionReplayOptions options;
 
-  setUp(() {
-    owners.clear();
-    prefs = _Storage();
-    events = _Events();
-    replay = _Replay();
-    analytics = MixpanelAnalytics(events, _Prefs(prefs), (owner, config) async {
+  MixpanelAnalytics launch([SecureStore? store]) => MixpanelAnalytics(
+    events,
+    _Prefs(prefs),
+    store ?? SecureStore(const FlutterSecureStorage()),
+    (owner, config) async {
       owners.add(owner);
       options = config;
       return replay;
-    });
+    },
+  );
+
+  setUp(() {
+    owners.clear();
+    prefs = _Storage();
+    FlutterSecureStorage.setMockInitialValues({});
+    events = _Events();
+    replay = _Replay();
+    analytics = launch();
   });
 
   test('세션 확정 전에는 복원·전송하지 않고 같은 사용자에게만 기존 허용을 복원한다', () async {
@@ -133,6 +151,67 @@ void main() {
     expect(await analytics.isEnabled(), isFalse);
     expect(events.disabled, isTrue);
     expect(owners, isEmpty);
+  });
+
+  for (final (user, shouldAsk) in [('7', false), ('8', true)]) {
+    test(
+      '거부 후 재시작하면 ${shouldAsk ? '다른 계정에는 새로 묻는다' : '같은 계정의 답을 유지한다'}',
+      () async {
+        analytics.identify('7');
+        await analytics.setEnabled(false);
+
+        // 거부 기록이 남은 상태에서 앱 객체만 새로 만든다.
+        final restarted = launch()..identify(user);
+        expect(await restarted.shouldAskConsent(), shouldAsk);
+        expect(await restarted.isEnabled(), isFalse);
+        expect(owners, isEmpty);
+      },
+    );
+  }
+
+  test('이전 버전의 계정 없는 응답만 남으면 수집하지 않고 새로 묻는다', () async {
+    prefs.answered = true;
+    analytics.identify('8');
+    expect(await analytics.shouldAskConsent(), isTrue);
+    expect(await analytics.isEnabled(), isFalse);
+    expect(owners, isEmpty);
+  });
+
+  test('일반 설정 저장이 실패해도 같은 계정의 과거 SDK 허용을 복원하지 않는다', () async {
+    analytics.identify('7');
+    await analytics.setEnabled(true);
+    prefs.failWrites = true;
+    await analytics.setEnabled(false);
+    events.disabled = false;
+
+    final restarted = launch()..identify('7');
+    expect(await restarted.isEnabled(), isFalse);
+    expect(events.disabled, isTrue);
+    expect(owners, ['7']);
+  });
+
+  test('거부한 계정 저장만 실패하면 과거 허용을 쓰지 않고 다시 묻는다', () async {
+    final first = launch(_FailingWriteStore())..identify('7');
+    await first.setEnabled(true);
+    await first.setEnabled(false);
+    // 앱 종료 직전 SDK의 영속 상태가 아직 허용이더라도 수집하면 안 된다.
+    events.disabled = false;
+
+    final restarted = launch()..identify('7');
+    expect(await restarted.shouldAskConsent(), isTrue);
+    expect(await restarted.isEnabled(), isFalse);
+    expect(events.disabled, isTrue);
+    expect(owners, ['7']);
+  });
+
+  test('거부 후 설정에서 직접 허용하면 다음 실행에서 해당 계정의 허용을 복원한다', () async {
+    analytics.identify('7');
+    await analytics.setEnabled(false);
+    await analytics.setEnabled(true);
+
+    final restarted = launch()..identify('7');
+    expect(await restarted.isEnabled(), isTrue);
+    expect(await restarted.shouldAskConsent(), isFalse);
   });
 
   test('동의를 읽지 못하면 SDK에 남아 있던 허용도 중단하고 다시 묻는다', () async {
@@ -216,11 +295,16 @@ void main() {
   test('늦게 끝난 녹화 초기화는 철회 뒤 화면에 연결하거나 다시 시작하지 않는다', () async {
     final init = Completer<void>();
     final entered = Completer<void>();
-    analytics = MixpanelAnalytics(events, _Prefs(prefs), (owner, config) async {
-      entered.complete();
-      await init.future;
-      return replay;
-    });
+    analytics = MixpanelAnalytics(
+      events,
+      _Prefs(prefs),
+      SecureStore(const FlutterSecureStorage()),
+      (owner, config) async {
+        entered.complete();
+        await init.future;
+        return replay;
+      },
+    );
     analytics.identify('7');
     final enabled = analytics.setEnabled(true);
     await entered.future;

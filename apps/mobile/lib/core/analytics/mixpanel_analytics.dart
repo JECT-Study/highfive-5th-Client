@@ -5,6 +5,7 @@ import 'package:mixpanel_flutter/mixpanel_flutter.dart';
 import 'package:mixpanel_flutter_session_replay/mixpanel_flutter_session_replay.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../storage/secure_store.dart';
 import 'analytics.dart';
 
 typedef _CreateReplay = Future<MixpanelSessionReplay?> Function(
@@ -13,9 +14,9 @@ typedef _CreateReplay = Future<MixpanelSessionReplay?> Function(
 );
 
 /// 앱의 계정과 SDK의 저장된 신원이 일치할 때만 수집을 복원한다.
-/// prefs에는 팝업 응답 여부만 남기고 계정 ID는 추가 저장하지 않는다.
+/// 거부한 계정은 SDK로 식별하지 않는다. 마지막 거부의 주인은 보안 저장소에만 둔다.
 class MixpanelAnalytics implements Analytics {
-  MixpanelAnalytics(this._events, this._prefs, this._createReplay);
+  MixpanelAnalytics(this._events, this._prefs, this._store, this._createReplay);
 
   static const _answeredKey = 'analytics_consent_answered';
   static const _options = SessionReplayOptions(
@@ -26,13 +27,14 @@ class MixpanelAnalytics implements Analytics {
   static Future<MixpanelAnalytics> init(
     String token,
     SharedPreferencesAsync prefs,
+    SecureStore store,
   ) async {
     final events = await Mixpanel.init(
       token,
       trackAutomaticEvents: false,
       optOutTrackingDefault: true,
     );
-    return MixpanelAnalytics(events, prefs, (owner, options) async {
+    return MixpanelAnalytics(events, prefs, store, (owner, options) async {
       final result = await MixpanelSessionReplay.initialize(
         token: token,
         distinctId: owner,
@@ -44,6 +46,7 @@ class MixpanelAnalytics implements Analytics {
 
   final Mixpanel _events;
   final SharedPreferencesAsync _prefs;
+  final SecureStore _store;
   final _CreateReplay _createReplay;
   final replay = ValueNotifier<MixpanelSessionReplay?>(null);
   Future<void> _queue = Future.value();
@@ -83,10 +86,12 @@ class MixpanelAnalytics implements Analytics {
 
   Future<void> _restore(String userId, int generation) async {
     final bool answered;
+    final String? declinedBy;
     final bool optedIn;
     final bool ownerMatches;
     try {
       answered = await _prefs.getBool(_answeredKey) ?? false;
+      declinedBy = await _store.read(SecureStore.analyticsDeclinedByKey);
       optedIn = await _events.hasOptedOutTracking() == false;
       ownerMatches = optedIn && await _events.getDistinctId() == userId;
     } catch (_) {
@@ -94,15 +99,17 @@ class MixpanelAnalytics implements Analytics {
       rethrow;
     }
     if (generation != _generation) return;
-    if (answered && ownerMatches) {
+    // SDK에 이전 허용이 남더라도 명시적으로 거부한 기록을 우선한다.
+    if (declinedBy == userId) {
+      _stop();
+      _answered = true;
+    } else if (declinedBy == null && answered && ownerMatches) {
       _answered = true;
       _enabled = true;
       await _startReplay(userId, generation);
-    } else if (optedIn) {
+    } else if (optedIn || declinedBy != null || answered) {
       _stop();
       await _clearIdentity();
-    } else {
-      _answered = answered;
     }
   }
 
@@ -115,13 +122,20 @@ class MixpanelAnalytics implements Analytics {
       // 저장 실패나 이전 SDK 요청을 기다리는 동안에도 수집을 허용하지 않는다.
       _stop();
       _answered = true;
-      return _enqueue(() => _prefs.setBool(_answeredKey, true));
+      return _enqueue(() async {
+        await Future.wait([
+          _store.write(SecureStore.analyticsDeclinedByKey, userId),
+          _prefs.setBool(_answeredKey, false),
+        ]);
+      });
     }
     return _enqueue(() async {
       if (generation != _generation || _enabled) return;
       await _prefs.setBool(_answeredKey, true);
       if (generation != _generation) return;
       try {
+        await _store.delete(SecureStore.analyticsDeclinedByKey);
+        if (generation != _generation) return;
         _events.optInTracking();
         await _events.identify(userId);
         if (generation != _generation) return;
@@ -179,7 +193,10 @@ class MixpanelAnalytics implements Analytics {
       await _events.reset();
     } finally {
       _events.optOutTracking();
-      await _prefs.remove(_answeredKey);
+      await Future.wait([
+        _prefs.remove(_answeredKey),
+        _store.delete(SecureStore.analyticsDeclinedByKey),
+      ]);
     }
   }
 

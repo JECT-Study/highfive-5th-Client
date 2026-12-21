@@ -11,6 +11,7 @@ import 'package:highfive/features/ticketing/presentation/view_models/live_bookin
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
+import 'package:mixpanel_flutter_session_replay/mixpanel_flutter_session_replay.dart';
 
 class _Repository implements BookingManagementRepository {
   final reads = <({LiveBookingStatus? status, String keyword})>[];
@@ -534,6 +535,27 @@ void main() {
     expect(repository.confirmed, [
       [1],
     ]);
+  });
+
+  testWidgets('입금·확인 취소·취소 완료 창에서 신청자와 연락처·입금자를 녹화에서 가린다', (tester) async {
+    await _mount(tester);
+    for (final (action, id) in [
+      ('confirmOne', 1),
+      ('revert', 3),
+      ('cancel', 4),
+    ]) {
+      await _tap(tester, '${action}_$id');
+      for (final value in ['관객$id', '1234', '입금자$id']) {
+        final field = _inDialog(value);
+        expect(field, findsOneWidget);
+        expect(
+          find.ancestor(of: field, matching: find.byType(MixpanelMask)),
+          findsOneWidget,
+          reason: '$action: $value',
+        );
+      }
+      await _closeDialog(tester);
+    }
   });
 
   testWidgets('앱 복귀 시 늦은 연락처 응답과 회수된 역할을 재사용하지 않는다', (tester) async {
