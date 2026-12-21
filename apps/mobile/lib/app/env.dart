@@ -22,6 +22,7 @@ class AppEnv {
     this.concertMockEnabled = false,
     this.notificationMockEnabled = false,
     this.accountMock = '',
+    this.mixpanelToken = '',
   });
 
   /// `FLUTTER_APP_FLAVOR` → `FLAVOR` 순서로 읽고, 둘 다 없으면 dev.
@@ -55,6 +56,7 @@ class AppEnv {
         kakaoNativeAppKey: '68320ddfa8016bae212ff9306cf24c8d', // Default 키
         googleIosClientId: '620350281095-gadtuaqoi2aatm5bcgapgcgcq14eem35.apps.googleusercontent.com',
         googleServerClientId: _googleServerClientId,
+        mixpanelToken: '69075538a22df31997d31e958e86cc32', // Mixpanel prod 프로젝트
       ),
     };
   }
@@ -94,6 +96,10 @@ class AppEnv {
   /// Google OAuth iOS 클라이언트 ID (bundle ID별). iOS 빌드 설정 `GOOGLE_REVERSED_CLIENT_ID`에
   /// 뒤집은 값이 같이 있다. Android는 패키지명·SHA-1로 Google 콘솔에서 알아보므로 코드에 ID가 없다.
   final String googleIosClientId;
+
+  /// Mixpanel 프로젝트 토큰 (공개 클라이언트 키). prod에만 두고 dev는 비워
+  /// 개발 중 이벤트·녹화가 운영 퍼널에 섞이지 않게 한다. 비어 있으면 분석·녹화를 켜지 않는다 (`app/di.dart`의 `startAnalytics`).
+  final String mixpanelToken;
 
   /// Google OAuth 웹(서버) 클라이언트 ID. 로그인 ID 토큰이 이 서버용으로 나오고 BE가 이 값으로 검증한다.
   final String googleServerClientId;

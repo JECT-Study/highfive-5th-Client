@@ -27,6 +27,7 @@ class SettingsView extends StatelessWidget {
     required this.onOpenPrivacy,
     required this.notifications,
     required this.withdrawal,
+    this.analyticsConsent,
     this.loginProvider,
     this.appVersion,
     this.openMail = openMailTo,
@@ -44,6 +45,9 @@ class SettingsView extends StatelessWidget {
 
   /// "탈퇴하기" 줄.
   final Widget withdrawal;
+
+  /// "서비스 이용 분석 허용" 토글. 분석 설정을 앱이 갖고 있어 라우터가 넣는다.
+  final Widget? analyticsConsent;
 
   /// 로그인한 소셜 계정. 이전 버전에서 로그인해 모르면 null이라 "계정" 묶음을 숨긴다.
   final SocialProvider? loginProvider;
@@ -125,6 +129,7 @@ class SettingsView extends StatelessWidget {
               title: '개인정보 처리방침',
               onTap: onOpenPrivacy,
             ),
+            ?analyticsConsent,
             NotificationSettingRow.text(
               key: versionKey,
               title: '앱 버전',

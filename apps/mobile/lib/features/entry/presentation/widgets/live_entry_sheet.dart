@@ -11,6 +11,7 @@ import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/qr/qr_list_card.dart';
+import '../../../../shared/widgets/replay_mask.dart';
 import '../../models/live_entry.dart';
 import '../view_models/live_entry_view_model.dart';
 import 'live_entry_guest_details.dart';
@@ -168,10 +169,12 @@ class _GuestInfo extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(guest.name, style: text.title2SemiBold),
-                  Text(
-                    '***-****-${guest.phoneLast4}',
-                    style: text.body1Medium.copyWith(
-                      color: context.colors.labelAlternative,
+                  ReplayMask(
+                    child: Text(
+                      '***-****-${guest.phoneLast4}',
+                      style: text.body1Medium.copyWith(
+                        color: context.colors.labelAlternative,
+                      ),
                     ),
                   ),
                 ],

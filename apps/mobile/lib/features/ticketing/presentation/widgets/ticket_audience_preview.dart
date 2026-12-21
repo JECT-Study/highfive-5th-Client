@@ -8,6 +8,7 @@ import '../../../../shared/utils/date_format.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_tag.dart';
 import '../../../../shared/widgets/loading_view.dart';
+import '../../../../shared/widgets/replay_mask.dart';
 import '../../models/live_ticket_page.dart';
 import '../../models/ticket_preview_concert.dart';
 import 'ticket_concert_poster.dart';
@@ -273,11 +274,13 @@ class _TicketAudiencePreviewState extends State<TicketAudiencePreview> {
                         spacing: AppSpacing.x2_5,
                         children: [
                           if (phone.isNotEmpty)
-                            _DetailRow(
-                              label: '전화',
-                              compact: true,
-                              value: phone,
-                              emphasized: true,
+                            ReplayMask(
+                              child: _DetailRow(
+                                label: '전화',
+                                compact: true,
+                                value: phone,
+                                emphasized: true,
+                              ),
                             ),
                           if (link.isNotEmpty)
                             _DetailRow(

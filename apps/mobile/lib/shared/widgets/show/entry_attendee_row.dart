@@ -6,6 +6,7 @@ import '../../theme/app_typography.dart';
 import '../app_button.dart';
 import '../app_icon.dart';
 import '../app_top_bar.dart';
+import '../replay_mask.dart';
 import 'show_meta_text.dart';
 
 /// Figma `이름으로 찾기` (공연페이지 · 현장 입장). 이름으로 찾은 신청자 한 명:
@@ -71,7 +72,8 @@ class EntryAttendeeRow extends StatelessWidget {
                     style: nameStyle,
                   ),
                 ),
-                if (phone != null) Text(phone, maxLines: 1, style: nameStyle),
+                if (phone != null)
+                  ReplayMask(child: Text(phone, maxLines: 1, style: nameStyle)),
               ],
             ),
             Row(

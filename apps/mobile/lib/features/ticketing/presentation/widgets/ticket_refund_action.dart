@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_dialog.dart';
+import '../../../../shared/widgets/replay_mask.dart';
 import '../../models/ticket_applicant.dart';
 import '../../models/ticket_reversal.dart';
 import '../../models/ticket_roster_scope.dart';
@@ -66,16 +67,18 @@ class TicketRefundAction extends ConsumerWidget {
                   final placeholder = identical(current, detail)
                       ? detail.placeholder
                       : null;
-                  return AppDialog(
-                    key: ValueKey(
-                      placeholder == null
-                          ? 'ticketRefund_unavailable'
-                          : 'ticketRefund_detail',
+                  return ReplayMask(
+                    child: AppDialog(
+                      key: ValueKey(
+                        placeholder == null
+                            ? 'ticketRefund_unavailable'
+                            : 'ticketRefund_detail',
+                      ),
+                      title: placeholder == null ? '환불 계좌를 볼 수 없어요' : '환불 계좌',
+                      message:
+                          placeholder?.label ?? '현재 담당 권한과 공연 종료 여부를\n확인해 주세요.',
+                      confirmLabel: '닫기',
                     ),
-                    title: placeholder == null ? '환불 계좌를 볼 수 없어요' : '환불 계좌',
-                    message:
-                        placeholder?.label ?? '현재 담당 권한과 공연 종료 여부를\n확인해 주세요.',
-                    confirmLabel: '닫기',
                   );
                 },
               ),

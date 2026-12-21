@@ -17,6 +17,9 @@ void main() {
           ? '준비와 핀 등록이 끝난 임베디드 지도 위 세로 드래그는 부모를 스크롤한다'
           : '일반 지도 위 세로 드래그의 기존 플랫폼별 입력 우선권을 유지한다',
       (tester) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         final platform = defaultTargetPlatform;
         final observed = ConcertMapChannels(tester);
         final sdkCalls = observed.sdkCalls;

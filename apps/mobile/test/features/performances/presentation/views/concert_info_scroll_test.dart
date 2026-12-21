@@ -55,6 +55,7 @@ void main() {
     testWidgets('실제 INFO $teams팀: 화면 밖 공연장 레이어만 제외하고 왕복·갱신·탭 전환에 지도를 보존한다', (
       tester,
     ) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       tester.view
         ..devicePixelRatio = 1
         ..physicalSize = const Size(390, 720);
@@ -137,6 +138,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(position.pixels - visibleOffset, 80);
       expect(gestures, contains('rejectGesture'));
+      final movement = await tester.startGesture(tester.getCenter(map));
+      await movement.moveBy(const Offset(0, 40));
+      await movement.moveBy(const Offset(0, 30));
+      await tester.pump();
+      expect(mapCalls.last, 'pause');
+      await movement.up();
+      await tester.pumpAndSettle();
+      expect(mapCalls.last, 'resume');
       position.jumpTo(visibleOffset);
       await tester.pump();
       gestures.clear();

@@ -7,7 +7,11 @@ import 'package:kakao_map_sdk/kakao_map_sdk.dart';
 
 /// 실제 지도 위젯을 실행하되 SDK 초기화와 네이티브 채널 경계만 대체한다.
 class ConcertMapChannels {
-  ConcertMapChannels(WidgetTester tester) {
+  ConcertMapChannels(
+    WidgetTester tester, {
+    Future<void> Function(int id, String method)? onPlayback,
+    Future<void> Function()? onPin,
+  }) {
     final messenger = tester.binding.defaultBinaryMessenger;
     final channels = <MethodChannel>[ChannelType.sdk.channel];
     messenger.setMockMethodCallHandler(channels.single, (call) async {
@@ -26,6 +30,10 @@ class ConcertMapChannels {
         channels.addAll([view, overlay]);
         messenger.setMockMethodCallHandler(view, (call) async {
           mapCalls.add(call.method);
+          if (call.method == 'pause' || call.method == 'resume') {
+            await onPlayback?.call(id, call.method);
+            return null;
+          }
           return switch (call.method) {
             'getBuildingHeightScale' => 1.0,
             'setEventHandler' => null,
@@ -34,6 +42,7 @@ class ConcertMapChannels {
         });
         messenger.setMockMethodCallHandler(overlay, (call) async {
           mapCalls.add(call.method);
+          if (call.method == 'addPoi') await onPin?.call();
           return switch (call.method) {
             'addPoiStyle' => 'test-style',
             'addPoi' => 'test-poi',
@@ -67,14 +76,16 @@ class ConcertMapChannels {
   int get pins => mapCalls.where((call) => call == 'addPoi').length;
   int get styles => mapCalls.where((call) => call == 'addPoiStyle').length;
 
-  void signalReady() {
+  void signalReady({int? id}) => signal('onMapReady', id: id);
+
+  void signal(String method, {int? id}) {
     const codec = StandardMethodCodec();
     ui.channelBuffers.push(
-      ChannelType.view.channelWithId(views.single).name,
-      codec.encodeMethodCall(const MethodCall('onMapReady')),
+      ChannelType.view.channelWithId(id ?? views.single).name,
+      codec.encodeMethodCall(MethodCall(method)),
       (response) {
         codec.decodeEnvelope(response!);
-        readyReplies++;
+        if (method == 'onMapReady') readyReplies++;
       },
     );
   }

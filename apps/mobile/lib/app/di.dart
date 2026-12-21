@@ -5,6 +5,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/analytics/analytics.dart';
+import '../core/analytics/mixpanel_analytics.dart';
 import '../core/push/push_service.dart';
 import '../core/di/locator.dart';
 import '../core/network/auth_interceptor.dart';
@@ -347,3 +349,18 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
 /// 재설치 후 첫 실행이면 키체인에 남은 세션을 지운다. `setupDi` 다음, 화면을 띄우기 전에 부른다.
 Future<void> clearSessionIfReinstalled() => getIt<SessionRepository>()
     .clearIfReinstalled(getIt<SharedPreferencesAsync>());
+
+/// 인증과 동일한 보안 저장소를 사용한다. 분석 시작 실패는 앱 시작을 막지 않는다.
+Future<Analytics> startAnalytics(AppEnv env) async {
+  if (env.mixpanelToken.isEmpty) return const NoopAnalytics();
+  try {
+    return await MixpanelAnalytics.init(
+      env.mixpanelToken,
+      getIt<SharedPreferencesAsync>(),
+      getIt<SecureStore>(),
+    );
+  } catch (error) {
+    if (kDebugMode) debugPrint('[Analytics] 시작 실패: ${error.runtimeType}');
+    return const NoopAnalytics();
+  }
+}

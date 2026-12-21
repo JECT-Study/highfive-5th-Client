@@ -40,6 +40,9 @@ class SecureStore {
   /// 로그인한 소셜 계정 종류 (`kakao` 등). 토큰과 같이 저장하고 같이 지운다.
   static const providerKey = 'auth.provider';
 
+  /// 녹화를 거부한 계정. SDK가 익명 상태여도 타인의 답을 재사용하지 않는다.
+  static const analyticsDeclinedByKey = 'analytics.declinedBy';
+
   Future<String?> read(String key) async {
     if (!_sessionReadable) return null;
     final generation = _sessionGeneration;
