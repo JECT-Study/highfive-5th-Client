@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../core/analytics/analytics.dart';
 import '../core/di/locator.dart';
 import '../features/auth/models/session.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
@@ -17,6 +18,9 @@ import 'env.dart';
 /// View·ViewModel은 getIt 대신 연결 Provider를 watch/read 한다.
 /// 테스트는 `ProviderScope(overrides: [...])`로 바꿔 끼우고 전역 getIt 등록에 기대지 않는다.
 final appEnvProvider = Provider<AppEnv>((ref) => getIt<AppEnv>());
+
+/// 사용 분석. `main.dart`만 Mixpanel 구현으로 바꾼다. 테스트는 아무것도 보내지 않는다.
+final analyticsProvider = Provider<Analytics>((ref) => const NoopAnalytics());
 
 /// 설정 > 앱 버전. 스토어에 올린 빌드 이름(pubspec `version`의 앞부분)이다.
 final appVersionProvider = FutureProvider<String>(

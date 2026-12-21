@@ -11,6 +11,7 @@ import '../shared/theme/app_colors.dart';
 import '../shared/theme/app_spacing.dart';
 import '../shared/theme/app_theme.dart';
 import '../shared/theme/app_typography.dart';
+import 'analytics_session_binding.dart';
 import 'chat_composition.dart';
 import 'concert_session_scope.dart';
 import 'providers.dart';
@@ -47,6 +48,7 @@ class HighfiveApp extends ConsumerWidget {
           ),
         );
         if (pushAvailable) child = PushSessionBinding(child: child);
+        child = AnalyticsSessionBinding(child: child);
         child = ProviderScope(
           overrides: [
             bandInviteUriProvider.overrideWithValue(

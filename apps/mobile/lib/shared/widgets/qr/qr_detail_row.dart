@@ -5,6 +5,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../app_icon.dart';
 import '../app_tag.dart';
+import '../replay_mask.dart';
 
 /// Figma `DetailList` (qr). 예매자 목록 한 줄: 이름·전화번호, 매수·팀 같은 설명, 남은 인원 태그, 오른쪽 화살표.
 class QrDetailRow extends StatelessWidget {
@@ -67,7 +68,7 @@ class QrDetailRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: primary,
                         ),
-                        Text(phone, style: primary),
+                        ReplayMask(child: Text(phone, style: primary)),
                       ],
                     ),
                     Text(

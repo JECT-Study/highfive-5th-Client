@@ -8,6 +8,7 @@ import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_tag.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/replay_mask.dart';
 import '../../../../shared/widgets/show/show_meta_text.dart';
 import '../../models/live_booking.dart';
 
@@ -102,10 +103,12 @@ class LiveBookingPaymentRow extends StatelessWidget {
                           Semantics(
                             label: '전화번호 끝 네 자리 ${booking.phoneLast4}',
                             excludeSemantics: true,
-                            child: Text(
-                              booking.phoneLast4,
-                              style: text.body1SemiBold.copyWith(
-                                color: colors.labelAlternative,
+                            child: ReplayMask(
+                              child: Text(
+                                booking.phoneLast4,
+                                style: text.body1SemiBold.copyWith(
+                                  color: colors.labelAlternative,
+                                ),
                               ),
                             ),
                           ),
@@ -184,12 +187,14 @@ class LiveBookingPaymentRow extends StatelessWidget {
                             ])
                               _DetailLine(label: label, value: value),
                             if (phoneNumber case final number?)
-                              _DetailLine(
-                                key: ValueKey(
-                                  'live_booking_number_${booking.bookingId}',
+                              ReplayMask(
+                                child: _DetailLine(
+                                  key: ValueKey(
+                                    'live_booking_number_${booking.bookingId}',
+                                  ),
+                                  label: '연락처',
+                                  value: number,
                                 ),
-                                label: '연락처',
-                                value: number,
                               ),
                             if (phoneAction case final phone?)
                               Align(
