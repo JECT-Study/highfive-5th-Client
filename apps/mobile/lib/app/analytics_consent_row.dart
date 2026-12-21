@@ -14,11 +14,16 @@ class AnalyticsConsent extends AsyncNotifier<bool> {
   @override
   Future<bool> build() => ref.watch(analyticsProvider).isEnabled();
 
-  /// 토글을 바꾼다. 바로 바꿔 보이고, 끄면 이후 이벤트·녹화를 보내지 않는다.
+  /// 저장 실패나 네이티브 거부를 허용으로 표시하지 않도록 실제 상태를 다시 읽는다.
   Future<void> set(bool enabled) async {
-    if (!state.hasValue || state.value == enabled) return;
-    state = AsyncData(enabled);
-    await ref.read(analyticsProvider).setEnabled(enabled);
+    if (state.isLoading || !state.hasValue || state.value == enabled) return;
+    final analytics = ref.read(analyticsProvider);
+    state = const AsyncLoading();
+    try {
+      await analytics.setEnabled(enabled);
+    } finally {
+      if (ref.mounted) ref.invalidateSelf();
+    }
   }
 }
 
@@ -36,7 +41,7 @@ class AnalyticsConsentRow extends ConsumerWidget {
       key: toggleKey,
       title: '서비스 이용 분석 허용',
       checked: consent.value ?? false,
-      onChanged: consent.hasValue
+      onChanged: !consent.isLoading && consent.hasValue
           ? ref.read(analyticsConsentProvider.notifier).set
           : null,
     );

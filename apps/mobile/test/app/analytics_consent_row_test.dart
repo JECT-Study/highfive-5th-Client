@@ -11,6 +11,7 @@ class _ConsentAnalytics implements Analytics {
   _ConsentAnalytics({required this.enabled});
 
   bool enabled;
+  bool acceptWrite = true;
   final answers = <bool>[];
 
   @override
@@ -22,7 +23,7 @@ class _ConsentAnalytics implements Analytics {
   @override
   Future<void> setEnabled(bool enabled) async {
     answers.add(enabled);
-    this.enabled = enabled;
+    if (acceptWrite) this.enabled = enabled;
   }
 
   @override
@@ -59,6 +60,19 @@ AppToggle _toggle(WidgetTester tester) => tester.widget<AppToggle>(
 );
 
 void main() {
+  testWidgets('SDK에 반영되지 않은 허용은 끔으로 되돌리고 다시 시도할 수 있다', (tester) async {
+    final analytics = _ConsentAnalytics(enabled: false)..acceptWrite = false;
+    await _pump(tester, analytics);
+    await tester.tap(find.byType(AppToggle));
+    await tester.pumpAndSettle();
+    expect(_toggle(tester).checked, isFalse);
+    analytics.acceptWrite = true;
+    await tester.tap(find.byType(AppToggle));
+    await tester.pumpAndSettle();
+    expect(_toggle(tester).checked, isTrue);
+    expect(analytics.answers, [true, true]);
+  });
+
   testWidgets('분석을 쓰지 않는 빌드에서는 토글을 숨긴다', (tester) async {
     await _pump(tester, const NoopAnalytics());
 

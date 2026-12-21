@@ -747,10 +747,9 @@ GoRoute recruitPostCreateRoute() => GoRoute(
       child: RecruitPostCreateView(
         concertId: concertId,
         onClose: close,
-        onCreated: () {
-          _track(context, 'recruit_post_created', {'concert_id': ?concertId});
-          close();
-        },
+        onPostCreated: () =>
+            _track(context, 'recruit_post_created', {'concert_id': ?concertId}),
+        onCreated: close,
       ),
     );
   },

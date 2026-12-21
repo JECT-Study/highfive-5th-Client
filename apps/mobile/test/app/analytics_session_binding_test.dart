@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:highfive/app/analytics_consent_row.dart';
 import 'package:highfive/app/analytics_session_binding.dart';
 import 'package:highfive/app/providers.dart';
 import 'package:highfive/app/router.dart';
@@ -17,6 +19,7 @@ class _RecordingAnalytics implements Analytics {
 
   /// 아직 동의 팝업에 답하지 않았는지.
   bool askConsent;
+  bool enabled = false;
   final calls = <String>[];
   final screens = <Map<String, Object>>[];
 
@@ -24,11 +27,12 @@ class _RecordingAnalytics implements Analytics {
   bool get available => true;
 
   @override
-  Future<bool> isEnabled() async => false;
+  Future<bool> isEnabled() async => enabled;
 
   @override
   Future<void> setEnabled(bool enabled) async {
     askConsent = false;
+    this.enabled = enabled;
     calls.add('enabled:$enabled');
   }
 
@@ -50,12 +54,13 @@ class _RecordingAnalytics implements Analytics {
 
 /// 저장소 없이 테스트가 세션을 바꾼다.
 class _FakeSession extends SessionViewModel {
-  _FakeSession(this._initial);
+  _FakeSession(this._initial, this.pending);
 
   final Session? _initial;
+  final Future<Session?>? pending;
 
   @override
-  Future<Session?> build() async => _initial;
+  Future<Session?> build() async => pending == null ? _initial : await pending;
 
   void set(AsyncValue<Session?> value) => state = value;
 }
@@ -72,10 +77,11 @@ Future<({_RecordingAnalytics analytics, _FakeSession session, GoRouter router})>
 _open(
   WidgetTester tester, {
   Session? signedIn,
+  Future<Session?>? pending,
   _RecordingAnalytics? analytics,
 }) async {
   final recording = analytics ?? _RecordingAnalytics();
-  final session = _FakeSession(signedIn);
+  final session = _FakeSession(signedIn, pending);
   final router = GoRouter(
     initialLocation: '/recruit',
     routes: [
@@ -106,6 +112,52 @@ _open(
 }
 
 void main() {
+  testWidgets('콜드 스타트의 첫 화면은 세션 복원 직후에 한 번만 전달한다', (tester) async {
+    final session = Completer<Session?>();
+    final app = await _open(tester, pending: session.future);
+    expect(app.analytics.screens, isEmpty);
+    session.complete(_sessionOf(7));
+    await tester.pumpAndSettle();
+    expect(app.analytics.calls, ['identify:7', 'screen_viewed']);
+    expect(app.analytics.screens, [
+      {'path': '/recruit'},
+    ]);
+  });
+
+  testWidgets('세션 삭제 오류가 확정되면 이전 분석 신원을 한 번 지운다', (tester) async {
+    final app = await _open(tester, signedIn: _sessionOf(7));
+    app.analytics.calls.clear();
+    app.session.set(const AsyncLoading());
+    await tester.pump();
+    expect(app.analytics.calls, isEmpty);
+    app.session.set(AsyncError(StateError('clear'), StackTrace.current));
+    await tester.pumpAndSettle();
+    expect(app.analytics.calls, ['reset']);
+    app.session.set(AsyncData(_sessionOf(8)));
+    await tester.pumpAndSettle();
+    expect(app.analytics.calls, ['reset', 'identify:8']);
+  });
+
+  testWidgets('팝업이 열려 있을 때 조회한 설정도 응답 직후 갱신한다', (tester) async {
+    final app = await _open(
+      tester,
+      signedIn: _sessionOf(7),
+      analytics: _RecordingAnalytics(askConsent: true),
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(AnalyticsSessionBinding)),
+      listen: false,
+    );
+    final subscription = container.listen(analyticsConsentProvider, (_, _) {});
+    addTearDown(subscription.close);
+    await tester.pumpAndSettle();
+    expect(subscription.read().requireValue, isFalse);
+    await tester.tap(find.text('동의'));
+    await tester.pumpAndSettle();
+    expect(subscription.read().requireValue, isTrue);
+    expect(app.analytics.calls.where((e) => e == 'enabled:true'), hasLength(1));
+  });
+
   testWidgets('로그인 상태로 열면 서버 사용자 ID로 식별한다', (tester) async {
     final app = await _open(tester, signedIn: _sessionOf(7));
 

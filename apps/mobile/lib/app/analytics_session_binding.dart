@@ -8,6 +8,7 @@ import '../features/auth/models/next_step.dart';
 import '../features/auth/models/session.dart';
 import '../features/auth/presentation/view_models/session_view_model.dart';
 import '../shared/widgets/app_dialog.dart';
+import 'analytics_consent_row.dart';
 import 'providers.dart';
 import 'router.dart';
 
@@ -33,6 +34,8 @@ class _AnalyticsSessionBindingState
     extends ConsumerState<AnalyticsSessionBinding> {
   late final GoRouter _router;
   String? _userId;
+  int _session = 0;
+  bool _synced = false;
   String? _path;
 
   /// 이 계정에게 물어야 하는지 확인을 시작했는지. 계정이 바뀌면 다시 확인한다.
@@ -46,27 +49,29 @@ class _AnalyticsSessionBindingState
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _syncSession();
-      _onRouteChanged();
     });
   }
 
-  /// 저장소를 바꾸는 중(로딩)이나 실패는 건너뛰고, 확정된 사용자 ID가 바뀔 때만 보낸다.
+  /// 저장 중인 로딩만 건너뛴다. 세션 복원·삭제 실패는 라우터와 같이 로그아웃으로 본다.
   void _syncSession() {
     final session = ref.read(sessionProvider);
-    if (session.isLoading || session.hasError) return;
-    final userId = session.value?.userId;
-    if (userId != _userId) {
+    if (session.isLoading && !session.hasError) return;
+    final userId = session.hasError ? null : session.value?.userId;
+    if (!_synced || userId != _userId) {
       final analytics = ref.read(analyticsProvider);
-      if (_userId != null) analytics.reset();
+      if (_userId != null || userId == null) analytics.reset();
+      _synced = true;
+      _session++;
       _userId = userId;
       _consentChecked = false;
       if (userId != null) analytics.identify(userId);
+      ref.invalidate(analyticsConsentProvider);
     }
-    _askConsentIfNeeded();
+    _onRouteChanged();
   }
 
   void _onRouteChanged() {
-    if (_router.routerDelegate.currentConfiguration.isEmpty) return;
+    if (!_synced || _router.routerDelegate.currentConfiguration.isEmpty) return;
     _askConsentIfNeeded();
     final path = _router.state.fullPath;
     if (path == null || path.isEmpty || path == _path) return;
@@ -93,12 +98,12 @@ class _AnalyticsSessionBindingState
   }
 
   Future<void> _askConsent(String userId) async {
+    final session = _session;
     final analytics = ref.read(analyticsProvider);
     if (!await analytics.shouldAskConsent()) return;
+    if (!mounted || session != _session || userId != _userId) return;
     final context = _router.routerDelegate.navigatorKey.currentContext;
-    if (!mounted || userId != _userId || context == null || !context.mounted) {
-      return;
-    }
+    if (context == null || !context.mounted) return;
     final agreed = await showAppDialog(
       context,
       title: '앱 이용 기록 수집에 동의할까요?',
@@ -111,8 +116,11 @@ class _AnalyticsSessionBindingState
       confirmLabel: '동의',
     );
     // 답하는 사이 로그아웃·계정 전환했으면 이전 계정의 답은 버린다.
-    if (!mounted || userId != _userId) return;
+    if (!mounted || session != _session || userId != _userId) return;
     await analytics.setEnabled(agreed);
+    if (mounted && session == _session) {
+      ref.invalidate(analyticsConsentProvider);
+    }
   }
 
   @override
