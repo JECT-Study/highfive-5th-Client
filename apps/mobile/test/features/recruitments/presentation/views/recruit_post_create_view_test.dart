@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -267,6 +268,38 @@ Future<void> _fill(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('실제 작성 route의 성공 알림은 장식 없이 body1 토큰으로 그린다', (tester) async {
+    await _pumpRoute(tester);
+    await _fill(tester);
+    await _tap(tester, find.byKey(RecruitPostForm.submitKey));
+
+    final notice = find.byKey(RecruitPostCreateView.successNoticeKey);
+    final richText = find.descendant(
+      of: notice,
+      matching: find.byType(RichText),
+    );
+    expect(richText, findsOneWidget);
+    final paragraph = tester.renderObject<RenderParagraph>(richText);
+    final span = paragraph.text as TextSpan;
+    final style = span.style!;
+    final body = AppTextStyles.standard.body1Regular;
+    // 상속이 합쳐진 실제 렌더 문단을 검사해 기본 오류 장식의 유입을 잡는다.
+    expect(paragraph.hasSize, isTrue);
+    expect(paragraph.size.isEmpty, isFalse);
+    expect(
+      style.decoration ?? TextDecoration.none,
+      TextDecoration.none,
+      reason: paragraph.toStringDeep(),
+    );
+    expect(style.fontFamily, body.fontFamily);
+    expect(style.fontSize, body.fontSize);
+    expect(style.fontWeight, body.fontWeight);
+    expect(style.height, body.height);
+    expect(style.letterSpacing, body.letterSpacing);
+    expect(style.color, AppColors.concertDark.statusPositive);
+    await _finishNotice(tester);
+  });
+
   testWidgets('작은 화면의 커서와 올리기 버튼을 보이고 성공 알림 뒤 한 번 복귀한다', (tester) async {
     const safe = FakeViewPadding(right: 84, bottom: 34, top: 24);
     const size = Size(404, 568);
