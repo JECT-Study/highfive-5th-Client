@@ -26,6 +26,11 @@ void main() {
     expect(dev.kakaoNativeAppKey, isNot(prod.kakaoNativeAppKey));
   });
 
+  test('Mixpanel 분석·녹화는 prod에서만 켠다', () {
+    expect(AppEnv.forFlavorName('dev').mixpanelToken, isEmpty);
+    expect(AppEnv.forFlavorName('prod').mixpanelToken, isNotEmpty);
+  });
+
   test('Google iOS 클라이언트는 flavor별로 다르고 서버 클라이언트는 같다', () {
     final dev = AppEnv.forFlavorName('dev');
     final prod = AppEnv.forFlavorName('prod');

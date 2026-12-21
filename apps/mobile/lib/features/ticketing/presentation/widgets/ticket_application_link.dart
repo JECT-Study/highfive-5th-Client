@@ -14,6 +14,7 @@ import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_toast.dart';
+import '../../../../shared/widgets/replay_mask.dart';
 import '../../models/live_ticket_page.dart';
 import '../../models/ticket_sales_status.dart';
 import '../providers/live_ticket_page_providers.dart';
@@ -445,10 +446,17 @@ class _TicketApplicationLinkPanelState
                 ? formatTicketPrice(null)
                 : '1장당 ${formatTicketPrice(price)}',
           ),
-          if (account != null) ...[
-            line('입금 계좌', '${account.bankName} ${account.accountNumber}'),
-            line('예금주', account.accountHolder),
-          ],
+          if (account != null)
+            ReplayMask(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: AppSpacing.x1_5,
+                children: [
+                  line('입금 계좌', '${account.bankName} ${account.accountNumber}'),
+                  line('예금주', account.accountHolder),
+                ],
+              ),
+            ),
           line('신청 마감', closing),
         ],
       ),

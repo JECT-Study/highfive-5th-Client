@@ -19,6 +19,7 @@ import '../shared/utils/date_format.dart';
 import '../shared/widgets/app_bottom_sheet.dart';
 import '../shared/widgets/empty_view.dart';
 import 'chat_composition.dart';
+import 'providers.dart';
 
 final _linkedInquiryPostProvider = FutureProvider.autoDispose
     .family<RecruitPostDetail, int>(
@@ -110,6 +111,8 @@ class RecruitInquiryComposition extends StatelessWidget {
       await _showError(context, const ChatException(ChatFailure.unavailable));
       return;
     }
+    final analytics = ref.read(analyticsProvider)
+      ..track('recruit_inquiry_started', {'recruit_post_id': postId});
     // 버튼을 누른 시점부터 조회·선택·전송이 끝날 때까지만 같은 목록과 명령을 유지한다.
     ref.invalidate(hostBandsProvider);
     final bands = ref.listenManual(hostBandsProvider, (_, _) {});
@@ -171,6 +174,7 @@ class RecruitInquiryComposition extends StatelessWidget {
           .createInquiry(recruitPostId: '$postId', bandId: '${sender.id}');
       if (!context.mounted || !isCurrent()) return;
       if (room != null) {
+        analytics.track('recruit_inquiry_sent', {'recruit_post_id': postId});
         onOpenRoom(room);
       } else if (command.read().error case final error?) {
         await _showError(context, error);

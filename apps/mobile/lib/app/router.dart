@@ -93,6 +93,7 @@ import '../shared/theme/app_colors.dart';
 import '../shared/theme/app_spacing.dart';
 import '../shared/utils/date_format.dart';
 import '../shared/widgets/show/show_meta_text.dart';
+import 'analytics_consent_row.dart';
 import 'band_profile_inquiry_button.dart';
 import 'chat_composition.dart';
 import 'concert_chat_entry.dart';
@@ -746,7 +747,10 @@ GoRoute recruitPostCreateRoute() => GoRoute(
       child: RecruitPostCreateView(
         concertId: concertId,
         onClose: close,
-        onCreated: close,
+        onCreated: () {
+          _track(context, 'recruit_post_created', {'concert_id': ?concertId});
+          close();
+        },
       ),
     );
   },
@@ -927,6 +931,7 @@ void _finishConcertCreation(BuildContext context, int id) {
     _leave(context, id);
     return;
   }
+  _track(context, 'concert_created', {'concert_id': id});
   final detail = AppRoutes.showOf('$id');
   if (router.canPop()) {
     router.pop(id);
@@ -935,6 +940,16 @@ void _finishConcertCreation(BuildContext context, int id) {
     router.go(detail);
   }
 }
+
+/// 최상위 라우트 함수는 ref가 없어 화면의 ProviderScope에서 분석을 꺼낸다.
+void _track(
+  BuildContext context,
+  String event,
+  Map<String, Object> properties,
+) => ProviderScope.containerOf(
+  context,
+  listen: false,
+).read(analyticsProvider).track(event, properties);
 
 Future<Map<String, String>> _venueRegionNames(Ref ref) async {
   try {
@@ -1426,6 +1441,7 @@ final routerProvider = Provider<GoRouter>(
                   AppRoutes.settingsTermOf(TermDocumentView.privacyCode),
                 ),
                 notifications: const NotificationSettingsSection(),
+                analyticsConsent: const AnalyticsConsentRow(),
                 withdrawal: WithdrawalRow(
                   onWithdrawn: () async {
                     // 늦게 끝난 탈퇴가 새 계정의 세션을 지우지 않게 한다.

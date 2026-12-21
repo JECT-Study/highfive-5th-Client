@@ -4,6 +4,7 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_tag.dart';
+import '../../../../shared/widgets/replay_mask.dart';
 import '../../models/ticket_applicant.dart';
 
 /// Figma 2216:134788/134898/134969의 명단 정보 영역.
@@ -47,9 +48,11 @@ class TicketApplicantRow extends StatelessWidget {
             spacing: AppSpacing.x2,
             children: [
               Expanded(
-                child: Text(
-                  '${row.maskedLabel}  ${row.phoneSuffix}',
-                  style: context.textStyles.body1SemiBold,
+                child: ReplayMask(
+                  child: Text(
+                    '${row.maskedLabel}  ${row.phoneSuffix}',
+                    style: context.textStyles.body1SemiBold,
+                  ),
                 ),
               ),
               AppTag(label: status),
