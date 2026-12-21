@@ -7,6 +7,7 @@ import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_selection_controls.dart';
+import '../../../../shared/widgets/replay_mask.dart';
 import '../../models/live_booking.dart';
 import '../view_models/live_booking_view_model.dart';
 import 'live_booking_payment_row.dart';
@@ -99,7 +100,7 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
     );
   }
 
-  AppDialog _dialog(_Operation operation, List<LiveBooking> bookings) {
+  Widget _dialog(_Operation operation, List<LiveBooking> bookings) {
     final single = bookings.length == 1 ? bookings.single : null;
     var quantity = 0;
     var amount = 0;
@@ -136,7 +137,7 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
         '취소 완료',
       ),
     };
-    return AppDialog(
+    final dialog = AppDialog(
       adaptiveLayout: true,
       title: title,
       message: message,
@@ -157,6 +158,8 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
       confirmLabel: confirmLabel,
       raisedSurface: true,
     );
+    // 단건 창은 명단과 별도의 경로에서 신청자·연락처·입금자명을 표시한다.
+    return single == null ? dialog : ReplayMask(child: dialog);
   }
 
   Future<void> _togglePhone(int id) async {

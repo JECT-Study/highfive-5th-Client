@@ -98,7 +98,7 @@ class AppEnv {
   final String googleIosClientId;
 
   /// Mixpanel 프로젝트 토큰 (공개 클라이언트 키). prod에만 두고 dev는 비워
-  /// 개발 중 이벤트·녹화가 운영 퍼널에 섞이지 않게 한다. 비어 있으면 분석·녹화를 켜지 않는다 (`app/analytics_setup.dart`).
+  /// 개발 중 이벤트·녹화가 운영 퍼널에 섞이지 않게 한다. 비어 있으면 분석·녹화를 켜지 않는다 (`app/di.dart`의 `startAnalytics`).
   final String mixpanelToken;
 
   /// Google OAuth 웹(서버) 클라이언트 ID. 로그인 ID 토큰이 이 서버용으로 나오고 BE가 이 값으로 검증한다.
