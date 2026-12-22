@@ -178,95 +178,30 @@ class ShowLineupItem extends StatelessWidget {
 }
 
 /// Figma `LineUp` (공연페이지). `Property 1 = 모집중 · 합류 준비`: 라인업의 빈자리를 점선 상자와 안내 글로 보인다.
-/// [filled]면 점선 없이 카드 표면 색으로 채운다.
 class ShowLineupPlaceholder extends StatelessWidget {
-  const ShowLineupPlaceholder({
-    super.key,
-    required this.message,
-    this.filled = false,
-  });
+  const ShowLineupPlaceholder({super.key, required this.message});
 
   /// 예: 1팀 더 모집 중이에요, 합류한 팀이 순서대로 여기에 쌓여요.
   final String message;
 
-  /// 점선 대신 카드와 같은 표면 색으로 채운다 (공연 정보 탭 라인업의 합류 대기 줄).
-  final bool filled;
-
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final box = DecoratedBox(
-      decoration: BoxDecoration(
-        color: filled ? colors.backgroundAlternative : colors.backgroundNormal,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.x3_5),
-        child: Text(
-          message,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: context.textStyles.body1Regular.copyWith(
-            color: colors.labelAlternative,
-          ),
-        ),
-      ),
-    );
-    if (filled) return box;
     return CustomPaint(
       foregroundPainter: _DashedBorderPainter(color: colors.lineStrong),
-      child: box,
-    );
-  }
-}
-
-/// Figma `LineUp` (공연페이지). `Property 1 = 팀추가`: 주최자가 라인업에 팀을 직접 더하는 강조색 버튼 줄.
-class ShowLineupAddButton extends StatelessWidget {
-  const ShowLineupAddButton({
-    super.key,
-    required this.label,
-    required this.onTap,
-  });
-
-  /// 예: 팀 추가하기.
-  final String label;
-  final VoidCallback? onTap;
-
-  static const _iconSize = 16.0; // Figma: add20 아이콘을 16으로 놓음
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Semantics(
-      button: true,
-      enabled: onTap != null,
-      child: Material(
-        color: colors.actionFill,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.x3_5),
-            child: Row(
-              spacing: AppSpacing.x3_5,
-              children: [
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.textStyles.body1Regular.copyWith(
-                      color: colors.actionForeground,
-                    ),
-                  ),
-                ),
-                AppIcon(
-                  AppIcons.add20,
-                  size: _iconSize,
-                  color: colors.actionForeground,
-                ),
-              ],
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.backgroundNormal,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.x3_5),
+          child: Text(
+            message,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.textStyles.body1Regular.copyWith(
+              color: colors.labelAlternative,
             ),
           ),
         ),

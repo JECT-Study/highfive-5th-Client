@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_tag.dart';
 import 'package:highfive/shared/widgets/show/show_lineup_item.dart';
@@ -75,53 +74,5 @@ void main() {
       Color(0xFF000003),
     ]);
     expect(tags().first.foregroundColor, const Color(0xFF000002));
-  });
-
-  testWidgets('채운 대기 줄은 점선 없이 카드 표면 색으로 그린다', (tester) async {
-    final colors = AppTheme.light.extension<AppColors>()!;
-    Finder inPlaceholder(Type type) => find.descendant(
-      of: find.byType(ShowLineupPlaceholder),
-      matching: find.byType(type),
-    );
-    bool dashed() => tester
-        .widgetList<CustomPaint>(inPlaceholder(CustomPaint))
-        .any((paint) => paint.foregroundPainter != null);
-    Color? fill() =>
-        (tester.widget<DecoratedBox>(inPlaceholder(DecoratedBox)).decoration
-                as BoxDecoration)
-            .color;
-
-    await _pump(tester, const ShowLineupPlaceholder(message: '대기'));
-    expect(dashed(), isTrue);
-    expect(fill(), colors.backgroundNormal);
-
-    await _pump(
-      tester,
-      const ShowLineupPlaceholder(message: '대기', filled: true),
-    );
-    expect(dashed(), isFalse);
-    expect(fill(), colors.backgroundAlternative);
-  });
-
-  testWidgets('팀 추가 버튼을 누르면 onTap을 부르고, onTap이 없으면 비활성으로 읽힌다', (tester) async {
-    final semantics = tester.ensureSemantics();
-    var taps = 0;
-    await _pump(
-      tester,
-      ShowLineupAddButton(label: '팀 추가하기', onTap: () => taps++),
-    );
-
-    await tester.tap(find.text('팀 추가하기'));
-    expect(taps, 1);
-
-    await _pump(
-      tester,
-      const ShowLineupAddButton(label: '팀 추가하기', onTap: null),
-    );
-    expect(
-      tester.getSemantics(find.byType(ShowLineupAddButton)),
-      isSemantics(isButton: true, hasEnabledState: true, isEnabled: false),
-    );
-    semantics.dispose();
   });
 }
