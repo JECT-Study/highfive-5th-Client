@@ -92,7 +92,6 @@ void main() {
       AppRoutes.showSetlist: AppRoutes.showSetlistOf('s1', 'b1'),
       AppRoutes.showBand: AppRoutes.showBandOf('s1', 'b1'),
       AppRoutes.showRoles: AppRoutes.showRolesOf('s1'),
-      AppRoutes.showAccountOwner: AppRoutes.showAccountOwnerOf('s1'),
       AppRoutes.showEntry: AppRoutes.showEntryOf('s1'),
       AppRoutes.showEntrySearch: AppRoutes.showEntrySearchOf('s1'),
       AppRoutes.band: AppRoutes.bandOf('b1'),

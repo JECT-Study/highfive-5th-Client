@@ -13,17 +13,11 @@ void main() {
   late LiveTicketSalesRepository repository;
   late ConcertHttpAdapter adapter;
 
-  void respondWith(
-    ResponseBody Function(RequestOptions request) respond, {
-    Future<Map<String, String>> Function()? positionLabels,
-  }) {
+  void respondWith(ResponseBody Function(RequestOptions request) respond) {
     adapter = ConcertHttpAdapter(respond);
     final dio = Dio(BaseOptions(baseUrl: 'https://example.test'))
       ..httpClientAdapter = adapter;
-    repository = LiveTicketSalesRepository(
-      LiveTicketSalesService(dio),
-      positionLabels: positionLabels,
-    );
+    repository = LiveTicketSalesRepository(LiveTicketSalesService(dio));
     addTearDown(() => dio.close(force: true));
   }
 
@@ -98,125 +92,6 @@ void main() {
       );
       expect(adapter.requests.length, i + 1);
     }
-  });
-
-  test('계좌 주인 후보는 참여 팀 순서, 겸임 팀, 닉네임이 없는 멤버를 유지한다', () async {
-    respondWith(
-      (_) => concertResponse({
-        'currentOwnerUserId': 52,
-        'bands': [
-          {
-            'bandId': 8,
-            'name': '오프닝',
-            'members': [
-              {
-                'userId': 52,
-                'nickname': null,
-                'profileImageUrl': 'https://example.test/photo.jpg',
-                'role': 'LEADER',
-                'currentOwner': true,
-                'positionCodes': ['VOCAL', 'CUSTOM', 'UNKNOWN'],
-                'positionCustomName': '  바이올린  ',
-                'otherBandNames': ['앙코르'],
-              },
-            ],
-          },
-          {'bandId': 2, 'name': '앙코르', 'members': []},
-        ],
-      }),
-      positionLabels: () async => {'VOCAL': '보컬', 'CUSTOM': '직접입력'},
-    );
-
-    final result = await repository.candidates(84);
-
-    expect(adapter.requests.single.method, 'GET');
-    expect(adapter.requests.single.path, '$basePath/account-owner/candidates');
-    expect(adapter.bodies.single, isNull);
-    expect(result.currentOwnerUserId, 52);
-    expect(result.bands.map((b) => b.id), [8, 2]);
-    expect(result.bands.first.name, '오프닝');
-    final member = result.bands.first.members.single;
-    expect(member.id, 52);
-    expect(member.nickname, isNull);
-    expect(member.profileImageUrl, 'https://example.test/photo.jpg');
-    expect(member.isLeader, isTrue);
-    expect(member.currentOwner, isTrue);
-    expect(member.positions, ['보컬', '바이올린']);
-    expect(member.otherBandNames, ['앙코르']);
-  });
-
-  test('포지션 코드 조회가 실패해도 직접입력과 후보는 남긴다', () async {
-    respondWith(
-      (_) => concertResponse({
-        'bands': [
-          {
-            'bandId': 1,
-            'name': '공연 팀',
-            'members': [
-              {
-                'userId': 8,
-                'positionCodes': ['VOCAL', 'CUSTOM'],
-                'positionCustomName': '카혼',
-              },
-            ],
-          },
-        ],
-      }),
-      positionLabels: () async => throw const UnknownApiException('코드 오류'),
-    );
-    final candidate = (await repository.candidates(84))
-        .bands
-        .single
-        .members
-        .single;
-    expect(candidate.id, 8);
-    expect(candidate.positions, ['카혼']);
-    expect(candidate.isLeader, isFalse);
-  });
-
-  test('현재 주인이 없고 후보가 없으면 빈 목록을 허용한다', () async {
-    respondWith(
-      (_) => concertResponse({'currentOwnerUserId': null, 'bands': []}),
-    );
-    final result = await repository.candidates(84);
-    expect(result.currentOwnerUserId, isNull);
-    expect(result.bands, isEmpty);
-  });
-
-  test('후보 목록 형식이 손상되면 빈 목록으로 대체하지 않는다', () async {
-    respondWith(
-      (_) => concertResponse({
-        'bands': [
-          {'bandId': 8, 'name': '오프닝', 'members': '잘못된 타입'},
-        ],
-      }),
-    );
-    await expectLater(
-      repository.candidates(84),
-      throwsA(isA<UnknownApiException>()),
-    );
-  });
-
-  test('계좌 주인 변경은 선택한 사용자 ID만 보내고 서버가 적용한 ID를 확인한다', () async {
-    var returnedUserId = 52;
-    respondWith((_) => concertResponse({'userId': returnedUserId}));
-    await repository.changeOwner(84, 52);
-    expect(adapter.requests.single.method, 'PUT');
-    expect(adapter.requests.single.path, '$basePath/account-owner');
-    expect(adapter.bodies.single, {'userId': 52});
-
-    returnedUserId = 53;
-    await expectLater(
-      repository.changeOwner(84, 52),
-      throwsA(isA<UnknownApiException>()),
-    );
-    expect(adapter.requests, hasLength(2));
-  });
-
-  test('계좌 주인 ID가 유효하지 않으면 요청을 보내지 않는다', () async {
-    respondWith((_) => concertResponse({}));
-    await expectLater(repository.changeOwner(84, 0), throwsArgumentError);
-    expect(adapter.requests, isEmpty);
   });
 
   test('서버가 거부한 판매 변경은 오류 코드를 유지하고 재전송하지 않는다', () async {

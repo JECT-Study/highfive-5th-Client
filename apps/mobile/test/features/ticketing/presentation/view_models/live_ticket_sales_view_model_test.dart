@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/ticketing/data/repositories/live_ticket_page_repository.dart';
 import 'package:highfive/features/ticketing/data/repositories/live_ticket_sales_repository.dart';
-import 'package:highfive/features/ticketing/models/live_account_owner_candidates.dart';
 import 'package:highfive/features/ticketing/models/live_ticket_page.dart';
 import 'package:highfive/features/ticketing/models/ticket_sales_status.dart';
 import 'package:highfive/features/ticketing/presentation/providers/live_ticket_page_providers.dart';
@@ -47,8 +46,6 @@ class _Sales extends Fake implements LiveTicketSalesRepository {
   bool failRecreate = false;
   int recreations = 0;
   final actions = <TicketSalesAction>[];
-  final owners = <int>[];
-  int reads = 0;
 
   @override
   Future<void> changeSales(int concertId, TicketSalesAction action) async {
@@ -60,28 +57,6 @@ class _Sales extends Fake implements LiveTicketSalesRepository {
   Future<void> recreate(int concertId, LiveTicketPageDraft draft) async {
     recreations++;
     if (failRecreate) throw TimeoutException('POST');
-  }
-
-  @override
-  Future<void> changeOwner(int concertId, int userId) async =>
-      owners.add(userId);
-
-  @override
-  Future<LiveAccountOwnerCandidates> candidates(int concertId) async {
-    reads++;
-    return const LiveAccountOwnerCandidates(
-      currentOwnerUserId: 2,
-      bands: [
-        LiveAccountOwnerBand(
-          id: 10,
-          name: '참여 팀',
-          members: [
-            LiveAccountOwnerMember(id: 2, nickname: null),
-            LiveAccountOwnerMember(id: 8, nickname: null),
-          ],
-        ),
-      ],
-    );
   }
 }
 
@@ -96,7 +71,6 @@ const _draft = LiveTicketPageDraft(
 void main() {
   final pageProvider = liveTicketPageProvider(1);
   final salesProvider = liveTicketSalesProvider(1);
-  final candidatesProvider = liveOwnerCandidatesProvider(1);
   late _Pages pages;
   late _Sales sales;
   late ProviderContainer container;
@@ -151,27 +125,11 @@ void main() {
     expect(sales.actions, [TicketSalesAction.close]);
   });
 
-  test('관리 권한이 없으면 판매 명령과 계좌 주인 후보 조회를 전송하지 않는다', () async {
+  test('관리 권한이 없으면 판매 명령을 전송하지 않는다', () async {
     pages.page = _page(TicketSalesStatus.open, manager: false);
     final readOnly = (await container.refresh(pageProvider.future))!;
     expect(await vm.change(readOnly, TicketSalesAction.close), isFalse);
-    await expectLater(
-      container.read(candidatesProvider.future),
-      throwsA(anything),
-    );
-    expect(sales.reads, 0);
     expect(sales.actions, isEmpty);
-  });
-
-  test('현재 계좌 주인과 후보가 아닌 사용자는 저장하지 않는다', () async {
-    final page = (await container.read(pageProvider.future))!;
-    container.listen(candidatesProvider, (_, _) {});
-    await container.read(candidatesProvider.future);
-    expect(await vm.changeOwner(page, 2), isFalse);
-    expect(await vm.changeOwner(page, 99), isFalse);
-    expect(await vm.changeOwner(page, 8), isTrue);
-    expect(sales.owners, [8]);
-    expect(pages.reads, 2);
   });
 
   test('이전 세션에서 완료된 쓰기 응답은 다음 세션의 데이터를 다시 읽지 않는다', () async {

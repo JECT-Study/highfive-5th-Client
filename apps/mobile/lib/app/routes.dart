@@ -180,9 +180,6 @@ abstract final class AppRoutes {
   }
 
   static String showRolesOf(String showId) => '/shows/$showId/roles';
-  static const showAccountOwner = '/shows/:showId/account-owner';
-  static String showAccountOwnerOf(String showId) =>
-      '/shows/$showId/account-owner';
   static const showEntry = '/shows/:showId/entry';
   static String showEntryOf(String showId) => '/shows/$showId/entry';
   static const showEntrySearch = '/shows/:showId/entry/search';

@@ -16,6 +16,7 @@ import '../view_models/chat_command_view_model.dart';
 import '../view_models/chat_leave_view_model.dart';
 import '../view_models/chat_moderation_view_model.dart';
 import '../view_models/chat_room_mute_view_model.dart';
+import '../widgets/chat_date_separator.dart';
 import '../widgets/chat_leave_confirmation.dart';
 import '../widgets/chat_room_actions.dart';
 import '../widgets/chat_read_boundary.dart';
@@ -277,10 +278,6 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
                         ConstrainedBox(
                           constraints: BoxConstraints(maxHeight: footerLimit),
                           child: ConcertChatFooter(
-                            compact:
-                                keyboardOpen &&
-                                footerLimit <
-                                    ConcertChatFooter.heightWithNotice,
                             canSend: room.access.canSend,
                             invalid: _rejectedText != null,
                             controls: [
@@ -374,13 +371,13 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
         );
       },
     );
-    return AppToastInset(
-      bottom: ConcertChatFooter.heightWithNotice,
-      child: page,
-    );
+    return AppToastInset(bottom: ConcertChatFooter.composerHeight, child: page);
   }
 
   static const _roomRules = '대표자만 메시지를 보낼 수 있고, 팀원은 읽기만 해요.';
+
+  /// 보낼 수 있는 대표자에게만 붙인다. 입력창 위에 고정하지 않고 대화 처음에 한 번 보인다.
+  static const _leaderRules = '$_roomRules\n확정된 내용은 정보, 피드, 일정 탭에 기록해 주세요.';
 
   Widget _openingNotices(ChatRoom room) {
     final joins = room.joins.where((join) => join.afterMessageId == null);
@@ -394,7 +391,10 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
         for (final join in joins)
           _joinNotice(join, includeRules: identical(join, joinWithRules)),
         if (!room.hasOlder && joinWithRules == null)
-          const SystemMessage(message: _roomRules, width: 317),
+          SystemMessage(
+            message: room.access.canSend ? _leaderRules : _roomRules,
+            width: 317,
+          ),
       ],
     );
   }
@@ -402,7 +402,9 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
   /// 대화 중의 합류는 서버·저장소가 기록한 위치에 그대로 표시한다.
   List<Widget> _timeline(ChatRoom room) => [
     _openingNotices(room),
-    for (final message in room.messages) ...[
+    for (final (index, message) in room.messages.indexed) ...[
+      if (ChatDateSeparator.startsDay(room.messages, index))
+        ChatDateSeparator(sentAt: message.sentAt),
       Padding(
         padding: const EdgeInsets.only(top: AppSpacing.x5),
         child: KeyedSubtree(
@@ -465,7 +467,7 @@ class _ConcertChatRoomViewState extends ConsumerState<ConcertChatRoomView> {
     return SystemMessage(
       key: ValueKey('concert_join_${join.team.id}'),
       // 합류 안내는 실제 밴드명에 따라 필요한 폭을 쓰고, 화면 양쪽 여백 안에서 줄바꿈한다.
-      message: includeRules ? '$message\n$_roomRules' : message,
+      message: includeRules ? '$message\n$_leaderRules' : message,
     );
   }
 

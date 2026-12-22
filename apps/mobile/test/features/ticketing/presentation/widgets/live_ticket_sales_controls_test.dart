@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/ticketing/data/repositories/live_ticket_page_repository.dart';
 import 'package:highfive/features/ticketing/data/repositories/live_ticket_sales_repository.dart';
-import 'package:highfive/features/ticketing/models/live_account_owner_candidates.dart';
 import 'package:highfive/features/ticketing/models/live_ticket_page.dart';
 import 'package:highfive/features/ticketing/models/ticket_preview_concert.dart';
 import 'package:highfive/features/ticketing/models/ticket_sales_status.dart';
@@ -18,8 +17,6 @@ import 'package:highfive/features/ticketing/presentation/widgets/live_ticket_sal
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
-import 'package:highfive/shared/widgets/app_selection_controls.dart';
-import 'package:highfive/shared/widgets/app_bottom_sheet.dart';
 
 class _PageRepository extends Fake implements LiveTicketPageRepository {
   LiveTicketPage page = _page();
@@ -29,12 +26,9 @@ class _PageRepository extends Fake implements LiveTicketPageRepository {
 }
 
 class _SalesRepository extends Fake implements LiveTicketSalesRepository {
-  int fetches = 0;
   final writes = <TicketSalesAction>[];
-  final owners = <int>[];
   final drafts = <LiveTicketPageDraft>[];
   Completer<void>? gate;
-  bool failOwner = false;
 
   @override
   Future<void> changeSales(int concertId, TicketSalesAction action) async {
@@ -46,52 +40,10 @@ class _SalesRepository extends Fake implements LiveTicketSalesRepository {
   Future<void> recreate(int concertId, LiveTicketPageDraft draft) async {
     drafts.add(draft);
   }
-
-  @override
-  Future<void> changeOwner(int concertId, int userId) async {
-    owners.add(userId);
-    await gate?.future;
-    if (failOwner) throw Exception('권한 이전 실패');
-  }
-
-  @override
-  Future<LiveAccountOwnerCandidates> candidates(int concertId) async {
-    fetches++;
-    return const LiveAccountOwnerCandidates(
-      currentOwnerUserId: 5,
-      bands: [
-        LiveAccountOwnerBand(
-          id: 1,
-          name: '첫 밴드',
-          members: [
-            LiveAccountOwnerMember(id: 5, nickname: '대표'),
-            LiveAccountOwnerMember(
-              id: 7,
-              nickname: '팀원',
-              positions: ['보컬'],
-              otherBandNames: ['둘째 밴드'],
-            ),
-          ],
-        ),
-        LiveAccountOwnerBand(
-          id: 2,
-          name: '둘째 밴드',
-          members: [
-            LiveAccountOwnerMember(
-              id: 7,
-              nickname: '팀원',
-              otherBandNames: ['첫 밴드'],
-            ),
-          ],
-        ),
-      ],
-    );
-  }
 }
 
 LiveTicketPage _page({
   bool canManage = true,
-  int ownerId = 5,
   TicketSalesStatus status = TicketSalesStatus.open,
 }) => LiveTicketPage(
   ticketPageId: 4,
@@ -105,11 +57,7 @@ LiveTicketPage _page({
   canManage: canManage,
   autoClosesAt: DateTime.utc(2032, 6),
   cancelDeadline: DateTime.utc(2032, 5),
-  accountOwner: LiveTicketOwner(
-    userId: ownerId,
-    nickname: ownerId == 5 ? '대표' : '팀원',
-    bandNames: ['첫 밴드'],
-  ),
+  accountOwner: LiveTicketOwner(userId: 5, nickname: '대표', bandNames: ['첫 밴드']),
 );
 
 void main() {
@@ -208,14 +156,22 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('참여자에게 담당자만 보이고 후보 조회는 발생하지 않는다', (tester) async {
-    pages.page = _page(canManage: false);
-    await mount(tester);
-    expect(action('owners'), findsNothing);
-    expect(action('pause'), findsNothing);
-    expect(action('close'), findsNothing);
-    expect(find.textContaining('대표'), findsOneWidget);
-    expect(sales.fetches, 0);
+  testWidgets('계좌 주인은 이름만 보이고 주최 대표자에게도 바꾸는 동작이 없다', (tester) async {
+    for (final canManage in [true, false]) {
+      pages.page = _page(canManage: canManage);
+      container.invalidate(liveTicketPageProvider(3));
+      await mount(tester);
+      final owner = action('owner');
+      expect(
+        find.descendant(of: owner, matching: find.textContaining('대표')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: owner, matching: find.byType(InkWell)),
+        findsNothing,
+      );
+      expect(action('manage'), canManage ? findsOneWidget : findsNothing);
+    }
   });
 
   testWidgets('판매 마감 취소와 연속 확인은 각각 0회, 1회 전송한다', (tester) async {
@@ -255,55 +211,10 @@ void main() {
     expect(sales.writes, [TicketSalesAction.pause, TicketSalesAction.resume]);
   });
 
-  testWidgets('팀별 후보에서 현 담당자는 비활성이고 교체는 확인 후 전송한다', (tester) async {
-    await mount(tester);
-    expect(sales.fetches, 0);
-    await tap(tester, 'owners');
-    await tester.pumpAndSettle();
-    expect(sales.fetches, 1);
-    expect(find.byType(AppBottomSheet), findsOneWidget);
-    AppRadio radio(String id) => tester.widget<AppRadio>(
-      find.descendant(of: action(id), matching: find.byType(AppRadio)),
-    );
-    expect(radio('owner_1_5').onTap, isNull);
-    expect(action('owner_2_7'), findsNothing);
-    expect(tester.widget<AppButton>(action('confirmOwner')).onPressed, isNull);
-    await tap(tester, 'owner_1_7');
-    expect(radio('owner_1_7').selected, isTrue);
-    await tap(tester, 'band_2');
-    expect(action('owner_1_7'), findsNothing);
-    expect(radio('owner_2_7').selected, isTrue);
-    await tap(tester, 'confirmOwner');
-    expect(find.byType(AppDialog), findsOneWidget);
-    expect(sales.owners, isEmpty);
-    await tap(tester, 'cancel');
-    expect(radio('owner_2_7').selected, isTrue);
-    await tap(tester, 'confirmOwner');
-    pages.page = _page(ownerId: 7);
-    await tap(tester, 'confirm');
-    expect(sales.owners, [7]);
-    expect(find.byType(AppBottomSheet), findsNothing);
-    expect(find.byType(SnackBar), findsOneWidget);
-  });
-
-  testWidgets('지정 실패를 성공으로 알리지 않고 쓰기를 자동 재시도하지 않는다', (tester) async {
-    sales.failOwner = true;
-    await mount(tester);
-    await tap(tester, 'owners');
-    await tap(tester, 'owner_1_7');
-    await tap(tester, 'confirmOwner');
-    await tap(tester, 'confirm');
-    expect(sales.owners, [7]);
-    expect(find.byType(AppBottomSheet), findsNothing);
-    expect(find.byType(SnackBar), findsNothing);
-    expect(action('owners'), findsOneWidget);
-  });
-
   testWidgets('공연이 이미 시작했으면 마감한 페이지의 재생성 진입을 닫는다', (tester) async {
     pages.page = _page(status: TicketSalesStatus.closed);
     await mount(tester, performDate: '2000-01-01');
     expect(action('recreate'), findsNothing);
-    expect(action('owners'), findsOneWidget);
     expect(sales.drafts, isEmpty);
   });
 
@@ -330,7 +241,7 @@ void main() {
     expect(sales.drafts, isEmpty);
   });
 
-  testWidgets('재생성은 별도 확인을 거치며 권한 변경 시 폼과 후보를 닫는다', (tester) async {
+  testWidgets('재생성은 별도 확인을 거치며 권한 변경 시 폼을 닫는다', (tester) async {
     pages.page = _page(status: TicketSalesStatus.closed);
     await mount(tester, overview: true);
     await tap(tester, 'recreate');
@@ -359,7 +270,6 @@ void main() {
     container.invalidate(liveTicketPageProvider(3));
     await tester.pumpAndSettle();
     expect(find.byType(ConcertTicketCreateForm), findsNothing);
-    expect(action('owners'), findsNothing);
     expect(sales.drafts, isEmpty);
   });
 
@@ -424,22 +334,5 @@ void main() {
     await tap(tester, 'manage');
     expect(action('resume'), findsOneWidget);
     expect(action('recreate'), findsNothing);
-  });
-
-  testWidgets('권한이 사라지면 열어 둔 계좌 주인 확인도 사라진다', (tester) async {
-    await mount(tester);
-    await tap(tester, 'owners');
-    await tester.pumpAndSettle();
-    await tap(tester, 'owner_1_7');
-    await tap(tester, 'confirmOwner');
-    expect(find.byType(AppDialog), findsOneWidget);
-    pages.page = _page(canManage: false);
-    container.invalidate(liveTicketPageProvider(3));
-    await tester.pumpAndSettle();
-    expect(action('confirmOwner'), findsNothing);
-    expect(action('owner_1_7'), findsNothing);
-    expect(find.byType(AppDialog), findsNothing);
-    expect(find.byType(AppBottomSheet), findsNothing);
-    expect(sales.owners, isEmpty);
   });
 }

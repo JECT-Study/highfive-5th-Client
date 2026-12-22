@@ -7,6 +7,7 @@ import 'package:highfive/features/chat/data/services/chat_service.dart';
 import 'package:highfive/features/chat/models/chat_room.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/chat/presentation/views/concert_chat_room_view.dart';
+import 'package:highfive/features/chat/presentation/widgets/chat_date_separator.dart';
 import 'package:highfive/shared/theme/app_component_tokens.dart';
 import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
@@ -105,6 +106,28 @@ Finder get _sendButton => find.descendant(
 );
 
 void main() {
+  testWidgets('공연방도 날짜가 바뀐 첫 메시지 위에만 날짜를 보인다', (tester) async {
+    final api = ChatApiStub()
+      ..reply(_detail, _concert())
+      ..reply(_history, {
+        'messages': [
+          for (final (id, day) in [(12, 30), (11, 30), (10, 29)])
+            {...chatMessageJson(id), 'createdAt': '2026-11-${day}T14:00:00'},
+        ],
+        'hasNext': false,
+      })
+      ..reply(_read, null);
+    await _mount(tester, api);
+    final dates = find.byType(ChatDateSeparator);
+    expect(dates, findsNWidgets(2));
+    double bubble(int id) =>
+        tester.getTopLeft(find.byKey(ValueKey('concert_message_$id'))).dy;
+    // 목록이 뒤집혀 있어 늦은 날짜가 먼저 나온다.
+    expect(tester.getTopLeft(dates.last).dy, lessThan(bubble(10)));
+    expect(tester.getTopLeft(dates.first).dy, greaterThan(bubble(10)));
+    expect(tester.getTopLeft(dates.first).dy, lessThan(bubble(11)));
+  });
+
   testWidgets('공연방의 대화를 위로 스크롤하면 서버 커서로 이전 페이지를 받아 표시한다', (tester) async {
     final ids = List.generate(30, (index) => 40 - index);
     final api = ChatApiStub()
@@ -509,7 +532,7 @@ void main() {
     expect(backedOut, 1);
   });
 
-  testWidgets('비대칭 안전 영역과 키보드가 바뀌어도 공연 대화와 안내·입력창을 같은 폭으로 맞춘다', (tester) async {
+  testWidgets('비대칭 안전 영역과 키보드가 바뀌어도 공연 대화와 입력창을 같은 폭으로 맞춘다', (tester) async {
     const size = Size(466, 678);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
@@ -536,13 +559,10 @@ void main() {
           find.byKey(const ValueKey('concert_chat_messages')),
         );
         final composer = tester.getRect(find.byType(MessageInputBar));
-        final notice = tester.getRect(find.byType(AppNotice));
         expect(messages.left, padding.left);
         expect(messages.right, size.width - padding.right);
         expect(composer.left, messages.left + AppSpacing.x5);
         expect(composer.right, messages.right - AppSpacing.x5);
-        expect(notice.left, composer.left);
-        expect(notice.right, composer.right);
         expect(
           composer.bottom,
           size.height -
@@ -554,7 +574,7 @@ void main() {
     }
   });
 
-  testWidgets('짧은 화면에서 공연 채팅 입력 중에는 안내를 접고 최신 메시지를 보여 준다', (tester) async {
+  testWidgets('짧은 화면에서 공연 채팅 입력 중에도 고정 안내 없이 최신 메시지를 보여 준다', (tester) async {
     tester.view
       ..devicePixelRatio = 1
       ..physicalSize = const Size(404, 568)
@@ -595,14 +615,14 @@ void main() {
       ..viewInsets = FakeViewPadding.zero
       ..padding = tester.view.viewPadding;
     await tester.pumpAndSettle();
-    expect(find.byType(AppNotice), findsOneWidget);
+    expect(find.byType(AppNotice), findsNothing);
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
       isNotEmpty,
     );
   });
 
-  testWidgets('작은 화면에서 큰 글자와 키보드로도 안내·전송 오류에 접근한다', (tester) async {
+  testWidgets('작은 화면에서 큰 글자와 키보드로도 전송 오류에 접근한다', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 568);
     tester.view.padding = tester.view.viewPadding = const FakeViewPadding(
@@ -638,17 +658,11 @@ void main() {
     final controls = find.byKey(const ValueKey('concert_chat_controls'));
 
     final error = find.byKey(const ValueKey('concert_chat_send_error'));
-    final notice = find.descendant(
-      of: controls,
-      matching: find.byType(AppNotice),
-    );
-    for (final item in [error, notice]) {
-      await tester.ensureVisible(item);
-      await tester.pump();
-      expect(tester.getRect(controls).overlaps(tester.getRect(item)), isTrue);
-      expect(_sendButton.hitTestable(), findsOneWidget);
-      expect(tester.getRect(find.byType(MessageInputBar)), composerBounds);
-    }
+    await tester.ensureVisible(error);
+    await tester.pump();
+    expect(tester.getRect(controls).overlaps(tester.getRect(error)), isTrue);
+    expect(_sendButton.hitTestable(), findsOneWidget);
+    expect(tester.getRect(find.byType(MessageInputBar)), composerBounds);
     expect(tester.takeException(), isNull);
   });
 
