@@ -1,4 +1,5 @@
 import '../../models/app_notification.dart';
+import 'notification_dto.dart';
 
 /// 서버 푸시의 `data` (BE 알림 연동 가이드 3-1).
 ///
@@ -14,10 +15,10 @@ class NotificationPushDto {
   /// 숫자가 아니거나 모르는 값은 없는 것으로 본다. 그러면 누를 때 알림 화면을 연다.
   factory NotificationPushDto.fromData(Map<String, Object?> data) {
     final type = switch (data['targetType']) {
-      'BAND' => NotificationTargetType.band,
-      'CHAT_ROOM' => NotificationTargetType.chatRoom,
-      'CONCERT' => NotificationTargetType.concert,
-      'TICKET_APPLICATION' => NotificationTargetType.ticketApplication,
+      'BAND' => NotificationTargetTypeDto.band,
+      'CHAT_ROOM' => NotificationTargetTypeDto.chatRoom,
+      'CONCERT' => NotificationTargetTypeDto.concert,
+      'TICKET_APPLICATION' => NotificationTargetTypeDto.ticketApplication,
       _ => null,
     };
     final targetId = _id(data['targetId']);
@@ -26,7 +27,13 @@ class NotificationPushDto {
       isChatMessage: data['type'] == 'CHAT_MESSAGE',
       target: type == null || targetId == null
           ? null
-          : (type: type, id: targetId),
+          : (
+              type: type.toModel(switch (data['type']) {
+                final String type => type,
+                _ => null,
+              }),
+              id: targetId,
+            ),
     );
   }
 

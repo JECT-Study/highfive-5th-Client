@@ -146,7 +146,7 @@ void main() {
         'targetId': '12',
       });
       expect(full.notificationId, 101);
-      expect(full.target, (type: NotificationTargetType.concert, id: 12));
+      expect(full.target, (type: NotificationTargetType.concertFeed, id: 12));
 
       final noTarget = NotificationPushDto.fromData(const {
         'type': 'CONCERT_DELETED',
@@ -179,6 +179,44 @@ void main() {
         }).target,
         (type: NotificationTargetType.ticketApplication, id: 7),
       );
+    });
+
+    test('서버 알림 종류마다 목록과 푸시가 같은 대상을 연다', () {
+      const cases = {
+        ('LEADER_DELEGATED', 'BAND'): NotificationTargetType.band,
+        ('ACCOUNT_OWNER_ASSIGNED', 'CONCERT'):
+            NotificationTargetType.concertTickets,
+        ('CONCERT_INFO_UPDATED', 'CONCERT'): NotificationTargetType.concert,
+        ('NOTIFY_APPLICANTS_REMINDER', 'CONCERT'):
+            NotificationTargetType.concertTickets,
+        ('NOTICE_POSTED', 'CONCERT'): NotificationTargetType.concertFeed,
+        ('COMMENT_POSTED', 'CONCERT'): NotificationTargetType.concertFeed,
+        ('SCHEDULE_CREATED', 'CONCERT'): NotificationTargetType.concertSchedule,
+        ('CONCERT_INVITED', 'CONCERT'): NotificationTargetType.concert,
+        ('CONCERT_TEAM_REMOVED', 'BAND'): NotificationTargetType.band,
+        ('INQUIRY_RECEIVED', 'CHAT_ROOM'): NotificationTargetType.chatRoom,
+        ('TICKET_CANCELED', 'TICKET_APPLICATION'):
+            NotificationTargetType.ticketApplication,
+        ('REFUND_REQUESTED', 'TICKET_APPLICATION'):
+            NotificationTargetType.ticketApplication,
+        // 앱보다 먼저 생긴 새 종류는 공연 정보 탭을 연다.
+        ('NEW_CONCERT_NEWS', 'CONCERT'): NotificationTargetType.concert,
+      };
+      for (final MapEntry(key: (type, targetType), value: expected)
+          in cases.entries) {
+        final listed = NotificationDto.fromJson({
+          ...json(targetType: targetType),
+          'type': type,
+          'targetId': 12,
+        }).toModel();
+        final pushed = NotificationPushDto.fromData({
+          'type': type,
+          'targetType': targetType,
+          'targetId': '12',
+        });
+        expect(listed.target, (type: expected, id: 12), reason: type);
+        expect(pushed.target, listed.target, reason: type);
+      }
     });
 
     test('분류마다 칩이 정해진다', () {

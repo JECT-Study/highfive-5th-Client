@@ -37,7 +37,7 @@ List<AppNotification> devNotificationSamples(DateTime now) => [
     title: '새 공지',
     message: '소음공장 합동공연에 새 공지가 올라왔어요.',
     receivedAt: now.subtract(const Duration(days: 1)),
-    target: (type: NotificationTargetType.concert, id: 990100),
+    target: (type: NotificationTargetType.concertFeed, id: 990100),
   ),
   AppNotification(
     id: 5,
@@ -45,6 +45,7 @@ List<AppNotification> devNotificationSamples(DateTime now) => [
     title: '새 댓글',
     message: '오프비트가 공연 소식에 댓글을 남겼어요.',
     receivedAt: now.subtract(const Duration(days: 1, hours: 3)),
+    target: (type: NotificationTargetType.concertFeed, id: 990100),
     read: true,
   ),
   AppNotification(
@@ -53,6 +54,7 @@ List<AppNotification> devNotificationSamples(DateTime now) => [
     title: '새 일정',
     message: '소음공장 합동공연에 리허설 일정이 추가됐어요.',
     receivedAt: now.subtract(const Duration(days: 2)),
+    target: (type: NotificationTargetType.concertSchedule, id: 990100),
     read: true,
   ),
   AppNotification(
@@ -79,6 +81,7 @@ List<AppNotification> devNotificationSamples(DateTime now) => [
     title: '계좌 주인 지정',
     message: '소음공장 합동공연의 계좌 주인으로 지정되었어요.',
     receivedAt: now.subtract(const Duration(days: 9)),
+    target: (type: NotificationTargetType.concertTickets, id: 990100),
     read: true,
   ),
 ];

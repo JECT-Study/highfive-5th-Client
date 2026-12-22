@@ -19,7 +19,7 @@ class NotificationPageDto {
       (items: [for (final item in content) item.toModel()], hasNext: hasNext);
 }
 
-/// 알림 하나. `type`은 화면이 쓰지 않아 받지 않는다 (제목은 서버 `title`).
+/// 알림 하나. 제목은 서버 `title`이고, `type`은 공연에서 열 탭을 고를 때만 쓴다.
 @JsonSerializable(createToJson: false)
 class NotificationDto {
   const NotificationDto({
@@ -28,6 +28,7 @@ class NotificationDto {
     required this.title,
     required this.isRead,
     required this.createdAt,
+    this.type,
     this.body,
     this.targetType,
     this.targetId,
@@ -41,6 +42,9 @@ class NotificationDto {
   @JsonKey(unknownEnumValue: NotificationCategoryDto.unknown)
   final NotificationCategoryDto category;
   final String title;
+
+  /// 알림 종류 (예: `NOTICE_POSTED`). 모르는 종류도 그대로 받는다.
+  final String? type;
 
   /// 본문 요약. 없으면 null.
   final String? body;
@@ -69,7 +73,7 @@ class NotificationDto {
     receivedAt: createdAt,
     // 종류와 ID가 모두 있을 때만 연다.
     target: switch ((targetType, targetId)) {
-      (final type?, final id?) => (type: type.toModel(), id: id),
+      (final target?, final id?) => (type: target.toModel(type), id: id),
       _ => null,
     },
     read: isRead,
@@ -98,10 +102,17 @@ enum NotificationTargetTypeDto {
   @JsonValue('TICKET_APPLICATION')
   ticketApplication;
 
-  NotificationTargetType toModel() => switch (this) {
+  /// 공연은 [notificationType]에 맞는 탭을 고른다. 탭을 정하지 않은 종류는 정보 탭이다.
+  NotificationTargetType toModel(String? notificationType) => switch (this) {
     band => NotificationTargetType.band,
     chatRoom => NotificationTargetType.chatRoom,
-    concert => NotificationTargetType.concert,
+    concert => switch (notificationType) {
+      'NOTICE_POSTED' || 'COMMENT_POSTED' => NotificationTargetType.concertFeed,
+      'SCHEDULE_CREATED' => NotificationTargetType.concertSchedule,
+      'ACCOUNT_OWNER_ASSIGNED' ||
+      'NOTIFY_APPLICANTS_REMINDER' => NotificationTargetType.concertTickets,
+      _ => NotificationTargetType.concert,
+    },
     ticketApplication => NotificationTargetType.ticketApplication,
   };
 }

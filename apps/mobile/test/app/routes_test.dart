@@ -76,6 +76,7 @@ void main() {
     'showId': 's1',
     'scheduleId': 'sc1',
     'bandId': 'b1',
+    'bookingId': 'bk1',
   };
 
   test('이동용 함수는 같은 이름의 경로 상수를 채운 값과 같다', () {
@@ -94,6 +95,8 @@ void main() {
       AppRoutes.showRoles: AppRoutes.showRolesOf('s1'),
       AppRoutes.showEntry: AppRoutes.showEntryOf('s1'),
       AppRoutes.showEntrySearch: AppRoutes.showEntrySearchOf('s1'),
+      AppRoutes.ticketBooking: AppRoutes.ticketBookingOf('bk1'),
+      '${AppRoutes.show}?tab=feed': AppRoutes.showOf('s1', tab: 'feed'),
       AppRoutes.band: AppRoutes.bandOf('b1'),
       AppRoutes.bandEdit: AppRoutes.bandEditOf('b1'),
       AppRoutes.bandMembers: AppRoutes.bandMembersOf('b1'),
