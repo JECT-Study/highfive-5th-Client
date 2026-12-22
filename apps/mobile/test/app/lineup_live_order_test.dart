@@ -73,6 +73,9 @@ void main() {
           return concertResponse({});
         }
       }
+      if (request.path == '/api/v1/concerts/84' && request.method == 'GET') {
+        return concertResponse(concertData());
+      }
       if (request.path == '/api/v1/songs' && request.method == 'GET') {
         expect(request.queryParameters['keyword'], 'Oasis');
         return concertResponse({
