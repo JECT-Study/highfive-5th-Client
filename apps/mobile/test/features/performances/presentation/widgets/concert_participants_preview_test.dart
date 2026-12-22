@@ -12,8 +12,6 @@ import 'package:highfive/features/performances/presentation/providers/concert_de
 import 'package:highfive/features/performances/presentation/providers/concert_management_providers.dart';
 import 'package:highfive/features/performances/models/concert_detail.dart';
 import 'package:highfive/features/performances/models/concert_participant.dart';
-import 'package:highfive/features/performances/models/concert_status.dart';
-import 'package:highfive/features/performances/models/recruitment_status.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_participants_providers.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_participants_preview.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_section.dart';
@@ -60,8 +58,6 @@ Future<void> _pump(
   ValueChanged<int>? onBandTap,
   ConcertDetail detail = FakeConcertRepository.sample,
   bool readOnly = false,
-  VoidCallback? onStartRecruitPost,
-  VoidCallback? onOpenReceivedInquiries,
   ThemeData? theme,
 }) async {
   await tester.pumpWidget(
@@ -88,8 +84,6 @@ Future<void> _pump(
               recruitTeamCount: recruitTeamCount,
               onBandTap: onBandTap,
               readOnly: readOnly,
-              onStartRecruitPost: onStartRecruitPost,
-              onOpenReceivedInquiries: onOpenReceivedInquiries,
             ),
           ),
         ),
@@ -451,144 +445,28 @@ void main() {
     }
   });
 
-  group('팀 추가하기', () {
-    final lineup = [
+  testWidgets('빈 자리가 남은 주최 대표자에게도 라인업에는 합류한 팀만 보인다', (tester) async {
+    final teams = [
       for (final team in FakeConcertParticipantsRepository.sample)
         team.copyWith(setlistTotalCount: 1),
     ];
-    _ControlledParticipantsRepository roster({int emptySlots = 1}) =>
-        _ControlledParticipantsRepository()
-          ..respond = (() async => lineup)
-          ..emptySlotCount = emptySlots;
-    final recruiting = FakeConcertRepository.sample.copyWith(
-      myPermissions: _hostLeader,
+    await _pump(
+      tester,
+      _ControlledParticipantsRepository()
+        ..respond = (() async => teams)
+        ..emptySlotCount = 2,
+      detail: FakeConcertRepository.sample.copyWith(myPermissions: _hostLeader),
     );
-    final noPost = recruiting.copyWith(
-      recruitment: null,
-      status: ConcertStatus.preparing,
+
+    expect(find.byType(ShowLineupItem), findsNWidgets(teams.length));
+    expect(find.byType(ShowLineupPlaceholder), findsNothing);
+    // 빈 자리 수는 참여 밴드의 자리 표시로만 알린다.
+    expect(
+      tester
+          .widgetList<ShowTeamAvatar>(find.byType(ShowTeamAvatar))
+          .where((avatar) => avatar.recruiting),
+      hasLength(2),
     );
-    final add = find.byType(ShowLineupAddButton);
-    final pending = find.byType(ShowLineupPlaceholder);
-
-    testWidgets('공고가 없으면 공고 작성, 모집 중이면 받은 문의를 합류 대기 줄 아래에서 연다', (tester) async {
-      var started = 0;
-      var inquiries = 0;
-      for (final (detail, expected) in [
-        (noPost, (1, 0)),
-        (recruiting, (1, 1)),
-      ]) {
-        await _pump(
-          tester,
-          roster(),
-          detail: detail,
-          onStartRecruitPost: () => started++,
-          onOpenReceivedInquiries: () => inquiries++,
-        );
-        await tester.pump();
-
-        expect(
-          tester.getTopLeft(add).dy,
-          greaterThan(tester.getBottomLeft(pending).dy),
-        );
-        await tester.ensureVisible(add);
-        await tester.tap(add);
-        expect((started, inquiries), expected);
-      }
-    });
-
-    testWidgets('서버 빈 자리 수가 없는 응답은 모집 목표로 계산한 실제 빈 자리에서만 보인다', (tester) async {
-      // 비주최 팀이 하나 합류했다. 목표 3이면 2자리가 남고, 목표 1이면 찼다.
-      for (final (recruitTeamCount, expected) in [
-        (3, findsOneWidget),
-        (1, findsNothing),
-      ]) {
-        await _pump(
-          tester,
-          _ControlledParticipantsRepository()..respond = (() async => lineup),
-          recruitTeamCount: recruitTeamCount,
-          detail: noPost,
-          onStartRecruitPost: () {},
-        );
-        await tester.pump();
-
-        expect(add, expected, reason: '모집 목표 $recruitTeamCount');
-      }
-    });
-
-    testWidgets('권한·빈 자리·진행 중 공연·열린 공고·연결된 경로 중 하나라도 없으면 숨긴다', (tester) async {
-      final recruitment = recruiting.recruitment!;
-      for (final (reason, detail, emptySlots, readOnly, start, open) in [
-        (
-          '일반 참여자',
-          noPost.copyWith(
-            myPermissions: FakeConcertRepository.sample.myPermissions,
-          ),
-          1,
-          false,
-          true,
-          true,
-        ),
-        (
-          '마감한 공고',
-          recruiting.copyWith(
-            recruitment: recruitment.copyWith(status: RecruitmentStatus.closed),
-          ),
-          1,
-          false,
-          true,
-          true,
-        ),
-        (
-          '알 수 없는 공고 상태',
-          recruiting.copyWith(
-            recruitment: recruitment.copyWith(
-              status: RecruitmentStatus.unknown,
-            ),
-          ),
-          1,
-          false,
-          true,
-          true,
-        ),
-        (
-          '종료된 공연',
-          noPost.copyWith(status: ConcertStatus.ended),
-          1,
-          true,
-          true,
-          true,
-        ),
-        (
-          '알 수 없는 공연 상태',
-          noPost.copyWith(status: ConcertStatus.unknown),
-          1,
-          false,
-          true,
-          true,
-        ),
-        ('빈 자리 없음', noPost, 0, false, true, true),
-        ('공고 작성 경로 없음', noPost, 1, false, false, true),
-        ('받은 문의 경로 없음', recruiting, 1, false, true, false),
-      ]) {
-        await _pump(
-          tester,
-          roster(emptySlots: emptySlots),
-          detail: detail,
-          readOnly: readOnly,
-          onStartRecruitPost: start ? () {} : null,
-          onOpenReceivedInquiries: open ? () {} : null,
-        );
-        await tester.pump();
-
-        expect(add, findsNothing, reason: reason);
-        // 합류 대기 줄은 권한과 상관없이 실제 빈 자리가 있을 때만 보인다.
-        expect(
-          pending,
-          emptySlots > 0 && !readOnly ? findsOneWidget : findsNothing,
-          reason: reason,
-        );
-      }
-    });
   });
 }
 

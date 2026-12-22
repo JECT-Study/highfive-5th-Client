@@ -10,10 +10,7 @@ import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../../../shared/widgets/show/show_team_avatar.dart';
-import '../../models/concert_detail.dart';
 import '../../models/concert_lineup_unavailable.dart';
-import '../../models/concert_status.dart';
-import '../../models/recruitment_status.dart';
 import '../providers/concert_participants_providers.dart';
 import '../providers/concert_detail_providers.dart';
 import '../../models/concert_access.dart';
@@ -24,7 +21,7 @@ import 'concert_setlist_preview.dart';
 import 'concert_thumbnail.dart';
 
 /// 정보 탭의 참여 밴드 미리보기 (Figma `참여 밴드` Section, 2217:123297). 팀 수·빈자리·프로필을 보여 주고 주최 대표자에게만 편집을 제공한다.
-/// 아래 라인업의 "팀 추가하기"도 주최 대표자에게만 빈 자리를 채우는 기존 경로로 연다.
+/// 아래 라인업에는 실제로 합류한 팀만 둔다.
 /// 참여 팀 멤버가 아니거나 공연이 없으면(403·404) 공연 페이지가 내용을 통째로 막는다.
 class ConcertParticipantsPreview extends ConsumerStatefulWidget {
   const ConcertParticipantsPreview({
@@ -34,8 +31,6 @@ class ConcertParticipantsPreview extends ConsumerStatefulWidget {
     this.readOnly = false,
     this.onBandTap,
     this.recruiting = false,
-    this.onStartRecruitPost,
-    this.onOpenReceivedInquiries,
   });
 
   final int concertId;
@@ -43,10 +38,6 @@ class ConcertParticipantsPreview extends ConsumerStatefulWidget {
   final int? recruitTeamCount;
   final ValueChanged<int>? onBandTap;
   final bool recruiting;
-
-  /// "팀 추가하기"가 여는 기존 경로. 공고가 없으면 공고 작성, 모집 중이면 받은 문의다.
-  final VoidCallback? onStartRecruitPost;
-  final VoidCallback? onOpenReceivedInquiries;
 
   @override
   ConsumerState<ConcertParticipantsPreview> createState() =>
@@ -227,13 +218,6 @@ class _ConcertParticipantsPreviewState
           onBandTap: widget.onBandTap == null || (_editing && canManage)
               ? null
               : openBand,
-          showPendingSlot: openSlots > 0,
-          onAddTeam: switch (detail) {
-            final detail? when canManage && openSlots > 0 => _addTeamRoute(
-              detail,
-            ),
-            _ => null,
-          },
         ),
       ],
     );
@@ -265,17 +249,6 @@ class _ConcertParticipantsPreviewState
     }
     widget.onBandTap?.call(bandId);
   }
-
-  /// 빈 자리를 채우는 기존 경로. 공고가 없으면 공고 작성, 모집 중인 공고면 받은 문의다.
-  /// 종료·알 수 없는 공연과 마감·알 수 없는 공고는 열지 않는다. 합류 허용은 서버가 최종 판단한다.
-  VoidCallback? _addTeamRoute(ConcertDetail detail) => switch (detail.status) {
-    ConcertStatus.ended || ConcertStatus.unknown => null,
-    _ => switch (detail.recruitment?.status) {
-      null => widget.onStartRecruitPost,
-      RecruitmentStatus.recruiting => widget.onOpenReceivedInquiries,
-      RecruitmentStatus.closed || RecruitmentStatus.unknown => null,
-    },
-  };
 }
 
 /// Figma `참여 밴드`의 편집 표시 (TagSquare, 2217:123306). 칩은 시안 크기로 두고 누르는 영역만 44로 넓힌다.

@@ -286,7 +286,7 @@ dev 빌드의 컴포넌트 모음 화면(`/dev/widgets`, DEV 띠 길게 누르�
 | | `Container` (공고보기 · 내공고보기) | `PostLinkBar` |
 | | `ReportItem` | `ReportItem` |
 | | `Top` (채팅창 · 합동공연채팅) | `ChatTopBar` |
-| `show/` | `Line up` (card / 모집중 · 합류 준비 / 팀추가) | `ShowLineupItem` / `ShowLineupPlaceholder` / `ShowLineupAddButton` |
+| `show/` | `Line up` (card / 모집중 · 합류 준비) | `ShowLineupItem` / `ShowLineupPlaceholder` |
 | | `Badge` (주최 · 모집중), `Profile` (Default · 모집중) | `ShowTeamAvatar` |
 | | `Component` (Inquiry · Link · copy) | `ShowActionRow` |
 | | `Date` (default · today · Detail) | `ShowDateCard` |
