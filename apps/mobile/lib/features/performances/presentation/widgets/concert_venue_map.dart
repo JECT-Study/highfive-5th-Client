@@ -29,7 +29,8 @@ class ConcertVenueMap extends StatelessWidget {
   final String nativeAppKey;
   final ConcertVenue? venue;
 
-  /// 정보 탭의 지도는 세로 입력을 부모에 넘기고 iOS에서 스크롤 중 렌더링을 쉰다.
+  /// 스크롤 화면 안의 지도(정보 탭, 티켓 미리보기). 세로 입력을 부모에 넘기고
+  /// iOS에서는 스크롤 중이거나 가려진 동안 렌더링을 쉰다.
   final bool embedded;
 
   @override
@@ -96,15 +97,20 @@ class _NativeMapState extends State<_NativeMap> {
   String? _error;
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(_initializeSdk());
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 티켓 탭으로 바로 들어오면 정보 탭은 숨은 채 만들어진다. 지도 엔진은 처음 보일 때 띄운다.
+    if (_attempt == 0 && TickerMode.valuesOf(context).enabled) {
+      unawaited(_initializeSdk());
+    }
   }
 
   @override
   void didUpdateWidget(_NativeMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.nativeAppKey != oldWidget.nativeAppKey) _restart();
+    if (_attempt > 0 && widget.nativeAppKey != oldWidget.nativeAppKey) {
+      _restart();
+    }
   }
 
   @override

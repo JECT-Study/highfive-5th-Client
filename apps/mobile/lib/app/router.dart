@@ -282,6 +282,7 @@ GoRoute concertShowRoute({
             venueMap: switch ((nativeAppKey, concert.coordinates)) {
               (final key?, final coordinates?) when key.trim().isNotEmpty =>
                 ConcertVenueMap(
+                  embedded: true,
                   nativeAppKey: key,
                   venue: ConcertVenue(
                     name: concert.place ?? '',

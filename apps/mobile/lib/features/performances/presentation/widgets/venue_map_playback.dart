@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:kakao_map_sdk/kakao_map_sdk.dart';
 
-/// 정보 탭의 iOS 지도 한 개에만 연결한다. 뷰와 핀은 유지하고 엔진만 제어한다.
+/// 스크롤 화면 안의 iOS 지도 하나를 맡는다. 뷰와 핀은 유지하고 엔진만 제어한다.
+/// 부모가 움직이는 동안과 다른 탭·화면에 가려진 동안 렌더링을 쉰다.
+/// 플러그인은 앱이 비활성일 때만 엔진을 멈추므로 가려진 지도는 여기서 멈춰야 한다.
 class VenueMapPlayback with WidgetsBindingObserver, KakaoMapLifecycle {
   VenueMapPlayback({required this.onResumeFailed}) {
     WidgetsBinding.instance.addObserver(this);
@@ -63,11 +65,11 @@ class VenueMapPlayback with WidgetsBindingObserver, KakaoMapLifecycle {
     _schedule();
   }
 
-  bool get _shouldPause => !_skipFirstScroll && _scrolling?.value == true;
+  bool get _shouldPause =>
+      !_visible || (!_skipFirstScroll && _scrolling?.value == true);
 
   bool get _canSync =>
       _controller != null &&
-      _visible &&
       _nativeActive &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
