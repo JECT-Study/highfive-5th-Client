@@ -171,6 +171,35 @@ void main() {
     expect(preview.commands, ['pause', 'resume']);
   }, variant: ios);
 
+  testWidgets(
+    '숨은 탭에서는 지도를 만들지 않고 처음 보일 때 한 번만 만든다',
+    (tester) async {
+      final preview = _Preview(tester);
+      await preview.mount(visible: false);
+      await tester.pump();
+      expect(preview.channel.sdkCalls, isEmpty);
+      expect(preview.channel.views, isEmpty);
+
+      await preview.mount();
+      await tester.pump();
+      preview.channel.signalReady();
+      await tester.pumpAndSettle();
+      expect(preview.channel.pins, 1);
+
+      // 한 번 만든 지도는 다시 숨겨도 유지한다.
+      await preview.mount(visible: false);
+      await tester.pumpAndSettle();
+      await preview.mount();
+      await tester.pumpAndSettle();
+      expect(preview.channel.views, hasLength(1));
+      expect(preview.channel.pins, 1);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    }),
+  );
+
   testWidgets('정지한 지도를 숨기면 다른 탭의 이동을 무시하고 복귀한 뒤 재개한다', (tester) async {
     final preview = _Preview(tester);
     await preview.ready();
@@ -187,6 +216,49 @@ void main() {
     expect(preview.commands, ['pause', 'resume']);
     expect(preview.channel.views, hasLength(1));
   }, variant: ios);
+
+  for (final covered in [false, true]) {
+    testWidgets(
+      '${covered ? '다른 화면에 덮인' : '다른 탭에 숨은'} 지도는 멈추고 돌아오면 같은 지도를 재개한다',
+      (tester) async {
+        final preview = _Preview(tester);
+        await preview.ready();
+        expect(preview.commands, isEmpty);
+        final navigator = Navigator.of(tester.element(find.byType(KakaoMap)));
+        if (covered) {
+          unawaited(
+            navigator.push<void>(
+              MaterialPageRoute(builder: (_) => const SizedBox.expand()),
+            ),
+          );
+        } else {
+          await preview.mount(visible: false);
+        }
+        await tester.pumpAndSettle();
+        expect(preview.commands, ['pause']);
+
+        // 가려진 동안 앱을 나갔다 오면 iOS 플러그인이 엔진을 직접 켠다.
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        preview.channel.signal('onMapPaused');
+        await tester.pump();
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        preview.channel.signal('onMapResumed');
+        await tester.pumpAndSettle();
+        expect(preview.commands, ['pause', 'pause']);
+
+        covered ? navigator.pop() : await preview.mount();
+        await tester.pumpAndSettle();
+        expect(preview.commands, ['pause', 'pause', 'resume']);
+        expect(preview.channel.views, hasLength(1));
+        expect(preview.channel.pins, 1);
+      },
+      variant: ios,
+    );
+  }
 
   testWidgets('앱이 비활성일 때 이동이 끝나면 네이티브 자동 재개와 중복 호출하지 않는다', (tester) async {
     final preview = _Preview(tester);

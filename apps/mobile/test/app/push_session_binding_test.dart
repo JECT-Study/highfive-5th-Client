@@ -453,29 +453,40 @@ void main() {
       expect(notifications.markReadIds, [101]);
     });
 
-    for (final (name, type, id) in [
-      ('대상이 없는', null, null),
-      ('열 화면이 없는(티켓 신청)', 'TICKET_APPLICATION', '7'),
-    ]) {
-      testWidgets('$name 푸시를 누르면 읽음으로 바꾸고 알림 화면을 연다', (tester) async {
-        final push = _FakePushService();
-        final notifications = FakeNotificationRepository([
-          testNotification(101),
-        ]);
-        final container = await _open(
-          tester,
-          push: push,
-          notifications: notifications,
-        );
+    testWidgets('대상이 없는 푸시를 누르면 읽음으로 바꾸고 알림 화면을 연다', (tester) async {
+      final push = _FakePushService();
+      final notifications = FakeNotificationRepository([testNotification(101)]);
+      final container = await _open(
+        tester,
+        push: push,
+        notifications: notifications,
+      );
 
-        push.opened.add(serverPush(targetType: type, targetId: id));
-        await tester.pumpAndSettle();
+      push.opened.add(serverPush());
+      await tester.pumpAndSettle();
 
-        expect(_path(container), AppRoutes.notifications);
-        expect(notifications.markReadIds, [101]);
-        expect(_row(101), findsOneWidget);
-      });
-    }
+      expect(_path(container), AppRoutes.notifications);
+      expect(notifications.markReadIds, [101]);
+      expect(_row(101), findsOneWidget);
+    });
+
+    testWidgets('티켓 신청 푸시를 누르면 읽음으로 바꾸고 그 신청의 공연을 찾는 화면을 연다', (tester) async {
+      final push = _FakePushService();
+      final notifications = FakeNotificationRepository([testNotification(101)]);
+      final container = await _open(
+        tester,
+        push: push,
+        notifications: notifications,
+      );
+
+      push.opened.add(
+        serverPush(targetType: 'TICKET_APPLICATION', targetId: '7'),
+      );
+      await tester.pump();
+
+      expect(_path(container), AppRoutes.ticketBookingOf('7'));
+      expect(notifications.markReadIds, [101]);
+    });
 
     testWidgets('읽음 처리가 실패해도 대상 화면은 연다', (tester) async {
       final push = _FakePushService();

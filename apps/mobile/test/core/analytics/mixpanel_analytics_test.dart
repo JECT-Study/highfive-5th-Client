@@ -80,6 +80,28 @@ class _Events extends Fake implements Mixpanel {
   }
 }
 
+/// iOS SDK(mixpanel-swift 7.1.0)처럼 허용·거부·식별을 대기열에서 순서대로 늦게 반영한다.
+/// 상태는 바로 읽히고, 아직 거부 상태일 때 부른 identify는 버린다.
+class _QueuedEvents extends _Events {
+  /// 허용을 끝내 반영하지 않는 SDK.
+  bool refuses = false;
+
+  @override
+  void optInTracking() => Timer.run(() {
+    if (!refuses) disabled = false;
+  });
+  @override
+  void optOutTracking() => Timer.run(() {
+    disabled = true;
+    id = 'device';
+  });
+  @override
+  Future<void> identify(String distinctId) async {
+    if (disabled) return;
+    Timer.run(() => id = distinctId);
+  }
+}
+
 class _Replay extends Fake implements MixpanelSessionReplay {
   int started = 0;
   int stopped = 0;
@@ -109,6 +131,7 @@ void main() {
       options = config;
       return replay;
     },
+    settleDelay: Duration.zero,
   );
 
   setUp(() {
@@ -225,6 +248,46 @@ void main() {
     expect(events.disabled, isTrue);
     expect(events.events, isEmpty);
     expect(owners, isEmpty);
+  });
+
+  group('SDK가 허용과 식별을 늦게 반영해도', () {
+    late _QueuedEvents queued;
+
+    setUp(() {
+      events = queued = _QueuedEvents();
+      analytics = launch()..identify('7');
+    });
+
+    test('켜기·끄기·다시 켜기가 그대로 남는다', () async {
+      for (final enabled in [true, false, true]) {
+        await analytics.setEnabled(enabled);
+        expect(await analytics.isEnabled(), enabled);
+      }
+      // 대기열이 비워진 뒤에도 현재 계정으로 허용된 상태다.
+      await pumpEventQueue();
+      expect((queued.disabled, queued.id), (false, '7'));
+      analytics.track('after');
+      expect(await analytics.isEnabled(), isTrue);
+      expect(events.events, ['after']);
+    });
+
+    test('기다리는 동안 끄면 켜지 않는다', () async {
+      final grant = analytics.setEnabled(true);
+      await Future<void>.delayed(Duration.zero);
+      final revoke = analytics.setEnabled(false);
+      await Future.wait([grant, revoke]);
+      await pumpEventQueue();
+      expect(await analytics.isEnabled(), isFalse);
+      expect(queued.disabled, isTrue);
+      expect(analytics.replay.value, isNull);
+    });
+
+    test('끝내 반영되지 않으면 켜진 것으로 보지 않는다', () async {
+      queued.refuses = true;
+      await analytics.setEnabled(true);
+      expect(await analytics.isEnabled(), isFalse);
+      expect(owners, isEmpty);
+    });
   });
 
   test('저장 완료를 기다리는 허용은 철회한 뒤 뒤늦게 수집을 켜지 않는다', () async {

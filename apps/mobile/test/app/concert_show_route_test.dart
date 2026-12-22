@@ -9,14 +9,17 @@ import 'package:highfive/shared/widgets/app_dialog.dart';
 import 'package:go_router/go_router.dart';
 import 'package:highfive/app/router.dart';
 import 'package:highfive/app/routes.dart';
+import 'package:highfive/core/di/locator.dart';
 import 'package:highfive/features/entry/data/repositories/live_entry_repository.dart';
 import 'package:highfive/features/entry/data/services/live_entry_service.dart';
 import 'package:highfive/features/entry/presentation/providers/live_entry_providers.dart';
 import 'package:highfive/features/entry/presentation/views/live_concert_entry_view.dart';
 import 'package:highfive/features/entry/presentation/widgets/live_entry_scanner.dart';
+import 'package:highfive/features/feeds/data/repositories/feed_repository.dart';
 import 'package:highfive/features/lineup/data/repositories/fake_lineup_repository.dart';
 import 'package:highfive/features/lineup/models/lineup.dart';
 import 'package:highfive/features/lineup/presentation/providers/lineup_providers.dart';
+import 'package:highfive/features/performances/data/repositories/concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/dev_mock_concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
@@ -30,6 +33,7 @@ import 'package:highfive/features/performances/presentation/providers/concert_ma
 import 'package:highfive/features/performances/presentation/views/concert_detail_view.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_page_header.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_venue_map.dart';
+import 'package:highfive/features/schedules/data/repositories/schedule_repository.dart';
 import 'package:highfive/features/ticketing/data/repositories/booking_management_repository.dart';
 import 'package:highfive/features/ticketing/data/services/booking_management_service.dart';
 import 'package:highfive/features/ticketing/presentation/providers/booking_management_providers.dart';
@@ -49,7 +53,9 @@ import 'package:highfive/shared/widgets/show/show_action_row.dart';
 
 import 'package:kakao_map_sdk/kakao_map_sdk.dart' show ChannelType;
 
+import '../features/schedules/fake_schedule_repository.dart';
 import '../helpers/concert_http_adapter.dart';
+import '../helpers/fake_feed_repository.dart';
 
 const _homeKey = ValueKey('test_home');
 const _myKey = ValueKey('test_my');
@@ -323,6 +329,34 @@ void main() {
     });
   }
 
+  testWidgets('주소의 탭으로 공연을 열고, 모르는 탭이면 정보 탭을 연다', (tester) async {
+    final sample = FakeConcertRepository.sample;
+    final performances = FakeConcertRepository(concerts: [sample]);
+    getIt
+      ..registerSingleton<FeedRepository>(FakeFeedRepository([]))
+      ..registerSingleton<ScheduleRepository>(FakeScheduleRepository())
+      ..registerSingleton<ConcertRepository>(performances)
+      ..registerSingleton<ConcertParticipantsRepository>(
+        FakeConcertParticipantsRepository(),
+      );
+    addTearDown(getIt.reset);
+    for (final (tab, expected) in [
+      (null, ConcertPageTab.info),
+      ('unknown', ConcertPageTab.info),
+      ('schedule', ConcertPageTab.schedule),
+      ('feed', ConcertPageTab.feed),
+    ]) {
+      await _pumpRouter(
+        tester,
+        initialLocation: AppRoutes.showOf('${sample.concertId}', tab: tab),
+        concerts: performances,
+      );
+      final tabs = tester.widget<AppTabList>(find.byType(AppTabList));
+      expect(tabs.labels[tabs.selectedIndex], expected.label, reason: tab);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
   testWidgets('장소와 주소만 있는 이전 공연은 티켓 탭에서 같은 공연의 위치를 수정할 수 있다', (tester) async {
     final sample = FakeConcertRepository.sample.copyWith(
       myPermissions: const ConcertPermissions(
@@ -403,6 +437,8 @@ void main() {
     expect(tab.isHostLeader, isTrue);
     final venueMap = tab.venueMap! as ConcertVenueMap;
     expect(venueMap.venue?.coordinates, sample.coordinates);
+    // 미리보기도 긴 스크롤 안에 있어 정보 탭과 같은 방식으로 그린다.
+    expect(venueMap.embedded, isTrue);
     expect(tab.performDate, sample.performDate);
     expect(tab.startTime, sample.startTime);
     expect(tab.concert.posterImageUrl, sample.posterImageUrl);

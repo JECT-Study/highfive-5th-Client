@@ -103,6 +103,10 @@ abstract final class AppRoutes {
   static const settingsTermSegment = 'terms/:code';
   static String settingsTermOf(String code) => '/settings/terms/$code';
   static const notifications = '/notifications';
+  // 티켓 취소·환불 알림. 신청 ID로 공연을 찾아 그 공연의 티켓 관리 탭으로 바꾼다.
+  static const ticketBooking = '/tickets/bookings/:bookingId';
+  static String ticketBookingOf(String bookingId) =>
+      '/tickets/bookings/$bookingId';
 
   /// 관객 웹의 routes.ticketPage와 동일한 공개 신청 경로다.
   /// 응답 값을 URL 전체로 열지 않고, 유효한 단일 경로 조각만 허용한다.
@@ -118,7 +122,11 @@ abstract final class AppRoutes {
   static const venueConfirmSegment = 'confirm';
   static const showNewPlaceConfirm = '$showNewPlace/$venueConfirmSegment';
   static const show = '/shows/:showId';
-  static String showOf(String showId) => '/shows/$showId';
+  static const showTabQuery = 'tab';
+
+  /// [tab]은 `ConcertPageTab`의 이름. 없으면 정보 탭이다.
+  static String showOf(String showId, {String? tab}) =>
+      '/shows/$showId${tab == null ? '' : '?$showTabQuery=$tab'}';
   static const showEdit = '/shows/:showId/edit';
   static String showEditOf(String showId) => '/shows/$showId/edit';
   static String showEditPlaceOf(String showId) =>

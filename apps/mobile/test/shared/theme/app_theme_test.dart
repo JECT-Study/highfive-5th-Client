@@ -134,4 +134,36 @@ void main() {
     // 기존 화면이 쓰는 head는 Head(SB) 그대로다.
     expect(s.head.fontWeight, FontWeight.w600);
   });
+
+  testWidgets('어느 테마에서도 목록과 버튼을 눌렀을 때 물결이 퍼지지 않는다', (tester) async {
+    for (final theme in [AppTheme.light, AppTheme.concertDark]) {
+      final controls = [
+        const ListTile(title: SizedBox(), onTap: _noop),
+        const InkWell(onTap: _noop, child: SizedBox(width: 80, height: 48)),
+        const TextButton(onPressed: _noop, child: SizedBox()),
+        const FilledButton(onPressed: _noop, child: SizedBox()),
+        const IconButton(onPressed: _noop, icon: SizedBox()),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(body: Column(children: controls)),
+        ),
+      );
+      for (final control in controls) {
+        final ink = find.descendant(
+          of: find.byWidget(control),
+          matching: find.byWidgetPredicate((widget) => widget is InkResponse),
+          matchRoot: true,
+        );
+        final response = tester.widget<InkResponse>(ink.first);
+        final factory =
+            response.splashFactory ??
+            Theme.of(tester.element(ink.first)).splashFactory;
+        expect(factory, NoSplash.splashFactory, reason: '$control');
+      }
+    }
+  });
 }
+
+void _noop() {}
