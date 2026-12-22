@@ -3,7 +3,7 @@ import 'package:dio/dio.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../../../core/network/api_error_mapper.dart';
 
-/// 티켓 판매·계좌 주인 API. 본문에는 계좌와 연락처가 포함될 수 있다.
+/// 티켓 판매 API. 본문에는 계좌와 연락처가 포함될 수 있다.
 class LiveTicketSalesService {
   LiveTicketSalesService(this._dio);
 
@@ -36,22 +36,6 @@ class LiveTicketSalesService {
       return;
     }
     throw const UnknownApiException('재생성 응답을 확인할 수 없어요.');
-  }
-
-  Future<Map<String, dynamic>> candidates(int concertId) =>
-      _request(concertId, 'account-owner/candidates', method: 'GET');
-
-  Future<void> changeOwner(int concertId, int userId) async {
-    if (userId <= 0) throw ArgumentError.value(userId, 'userId');
-    final data = await _request(
-      concertId,
-      'account-owner',
-      method: 'PUT',
-      body: {'userId': userId},
-    );
-    if (data['userId'] != userId || data['userId'] is! int) {
-      throw const UnknownApiException('계좌 주인 변경 응답을 확인할 수 없어요.');
-    }
   }
 
   Future<Map<String, dynamic>> _request(

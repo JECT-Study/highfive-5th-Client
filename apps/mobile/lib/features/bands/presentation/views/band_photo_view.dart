@@ -14,7 +14,7 @@ import '../../models/band_failure.dart';
 import '../../models/created_band.dart';
 import '../view_models/band_create_view_model.dart';
 import '../widgets/band_created_dialog.dart';
-import '../widgets/band_photo_picker.dart';
+import '../../../../shared/widgets/photo_source_sheet.dart';
 
 /// Figma 사진 원 지름·카메라 버튼 지름 (개인 프로필 사진 화면과 같다).
 const _avatarSize = 136.0;
@@ -52,7 +52,7 @@ class BandPhotoView extends ConsumerWidget {
     final textStyles = context.textStyles;
 
     Future<void> choosePhoto() async {
-      final source = await pickBandPhotoSource(context);
+      final source = await pickPhotoSource(context);
       if (source != null) await viewModel.pickPhoto(source);
     }
 
@@ -61,7 +61,7 @@ class BandPhotoView extends ConsumerWidget {
       problem,
     ) {
       if (problem != null) {
-        showBandPhotoProblem(context, problem, retry: choosePhoto);
+        showPhotoProblem(context, problem, retry: choosePhoto);
       }
     });
     ref.listen(bandCreateViewModelProvider, (previous, next) {

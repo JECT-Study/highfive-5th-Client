@@ -3,22 +3,15 @@ import 'package:flutter/material.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_component_tokens.dart';
 import '../../../../shared/theme/app_spacing.dart';
-import '../../../../shared/theme/app_typography.dart';
-import '../../../../shared/widgets/app_icon.dart';
-import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/message/message_input_bar.dart';
+import 'chat_read_only_notice.dart';
 
 /// 권한은 저장소가 계산하고 화면은 그 결과만 표시한다.
-/// Figma 2216:138342 / 2216:138380: 팀원에게는 읽기 전용 안내를 표시한다.
+/// 대표자에게는 입력창만, 팀원에게는 읽기 전용 한 줄만 보인다.
 class ConcertChatFooter extends StatelessWidget {
-  // 좁은 화면에서 두 줄로 접히는 안내와 입력창 위에 토스트를 띄운다.
-  static const _guidanceGap = AppSpacing.x7_5;
-  static const heightWithNotice =
-      AppInputTokens.height +
-      AppInputTokens.concertComposerBottomPadding +
-      _guidanceGap +
-      AppNoticeTokens.paddingY * 2 +
-      AppFontSize.body1 * AppLineHeight.body1 * 2;
+  /// 입력창 위에 토스트를 띄울 때 비우는 높이.
+  static const composerHeight =
+      AppInputTokens.height + AppInputTokens.concertComposerBottomPadding;
 
   const ConcertChatFooter({
     super.key,
@@ -26,7 +19,6 @@ class ConcertChatFooter extends StatelessWidget {
     required this.controller,
     required this.onSend,
     this.controls = const [],
-    this.compact = false,
     this.invalid = false,
   });
 
@@ -34,7 +26,6 @@ class ConcertChatFooter extends StatelessWidget {
   final TextEditingController controller;
   final VoidCallback? onSend;
   final List<Widget> controls;
-  final bool compact;
 
   /// 보낸 글이 거절돼 입력창을 오류로 표시한다 ([MessageInputBar.invalid]).
   final bool invalid;
@@ -46,8 +37,7 @@ class ConcertChatFooter extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 키보드 때문에 한 줄의 대화도 읽기 어려우면 일반 안내만 잠시 접는다.
-        if (!compact || !canSend || controls.isNotEmpty)
+        if (!canSend || controls.isNotEmpty)
           Flexible(
             child: SafeArea(
               top: false,
@@ -59,26 +49,18 @@ class ConcertChatFooter extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ...controls,
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        AppSpacing.x5,
-                        0,
-                        AppSpacing.x5,
-                        canSend ? _guidanceGap : AppSpacing.x4,
-                      ),
-                      child: AppNotice(
-                        key: canSend
-                            ? null
-                            : const ValueKey('concert_chat_read_only'),
-                        message: canSend
-                            ? '확정된 내용은 정보, 피드, 일정 탭에 기록해 주세요.'
-                            : '대표자만 메시지를 보낼 수 있어요.\n하고 싶은 말은 우리 팀 대표자에게 전해주세요.',
-                        icon: AppIcon(
-                          canSend ? AppIcons.infoFilled : AppIcons.lock,
+                    if (canSend)
+                      const SizedBox(height: AppSpacing.x2)
+                    else
+                      const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: AppSpacing.x5,
+                          vertical: AppSpacing.x3,
                         ),
-                        backgroundColor: colors.fillStrong,
+                        child: ChatReadOnlyNotice(
+                          key: ValueKey('concert_chat_read_only'),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -103,13 +85,11 @@ class ConcertChatFooter extends StatelessWidget {
             child: SafeArea(
               top: false,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(
+                padding: const EdgeInsets.fromLTRB(
                   AppSpacing.x5,
                   0,
                   AppSpacing.x5,
-                  compact
-                      ? AppSpacing.x1_5
-                      : AppInputTokens.concertComposerBottomPadding,
+                  AppInputTokens.concertComposerBottomPadding,
                 ),
                 child: MessageInputBar(
                   key: const ValueKey('concert_chat_composer'),

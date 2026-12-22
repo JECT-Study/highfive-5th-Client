@@ -59,11 +59,6 @@ class ShowGallerySection extends StatelessWidget {
             ],
           ),
         ),
-        GalleryItem(
-          code: 'ShowLineupAddButton',
-          figma: 'LineUp (Property 1 = 팀추가)',
-          child: ShowLineupAddButton(label: '팀 추가하기', onTap: () {}),
-        ),
         const GalleryItem(
           code: 'ShowTeamAvatar',
           figma: 'Badge (주최 · 모집중) · Profile (Default · 모집중)',

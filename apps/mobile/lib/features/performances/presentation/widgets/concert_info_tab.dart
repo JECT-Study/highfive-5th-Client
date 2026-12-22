@@ -298,9 +298,6 @@ class ConcertInfoTab extends StatelessWidget {
               detail.status == ConcertStatus.preparing) &&
           detail.recruitment?.status == RecruitmentStatus.recruiting,
       onBandTap: onBandTap,
-      // 라인업의 "팀 추가하기"는 요약 카드와 같은 공고 작성·받은 문의 경로를 쓴다.
-      onStartRecruitPost: onStartRecruitPost,
-      onOpenReceivedInquiries: onOpenReceivedInquiries,
     );
   }
 }

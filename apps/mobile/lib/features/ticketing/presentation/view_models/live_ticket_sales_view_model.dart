@@ -1,36 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/error/app_exception.dart';
 import '../../data/repositories/live_ticket_sales_repository.dart';
-import '../../models/live_account_owner_candidates.dart';
 import '../../models/live_ticket_page.dart';
 import '../../models/ticket_sales_status.dart';
 import '../providers/live_ticket_sales_providers.dart';
 import 'live_ticket_page_view_model.dart';
 
-final liveOwnerCandidatesProvider = FutureProvider.autoDispose
-    .family<LiveAccountOwnerCandidates, int>(
-      (ref, concertId) {
-        final page = ref.watch(liveTicketPageProvider(concertId));
-        if (page.isLoading || page.asData?.value?.canManage != true) {
-          throw const ApiException(statusCode: 403, code: 'AUTH_005');
-        }
-        return ref
-            .watch(liveTicketSalesRepositoryProvider)
-            .candidates(concertId);
-      },
-      dependencies: [liveTicketSalesRepositoryProvider, liveTicketPageProvider],
-      retry: (_, _) => null,
-    );
-
 final liveTicketSalesProvider = NotifierProvider.autoDispose
     .family<LiveTicketSalesViewModel, AsyncValue<void>, int>(
       LiveTicketSalesViewModel.new,
-      dependencies: [
-        liveTicketSalesRepositoryProvider,
-        liveTicketPageProvider,
-        liveOwnerCandidatesProvider,
-      ],
+      dependencies: [liveTicketSalesRepositoryProvider, liveTicketPageProvider],
     );
 
 class LiveTicketSalesViewModel extends Notifier<AsyncValue<void>> {
@@ -60,21 +39,6 @@ class LiveTicketSalesViewModel extends Notifier<AsyncValue<void>> {
   Future<bool> recreate(LiveTicketPage page, LiveTicketPageDraft draft) {
     if (page.status != TicketSalesStatus.closed) return Future.value(false);
     return _submit(page, (repository) => repository.recreate(concertId, draft));
-  }
-
-  Future<bool> changeOwner(LiveTicketPage page, int userId) {
-    final choices = ref.read(liveOwnerCandidatesProvider(concertId));
-    final snapshot = choices.asData?.value;
-    if (choices.isLoading ||
-        snapshot == null ||
-        page.accountOwner?.userId == userId ||
-        !snapshot.selectableUserIds.contains(userId)) {
-      return Future.value(false);
-    }
-    return _submit(
-      page,
-      (repository) => repository.changeOwner(concertId, userId),
-    );
   }
 
   Future<bool> _submit(

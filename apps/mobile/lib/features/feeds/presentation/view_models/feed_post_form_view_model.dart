@@ -1,6 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/sdk/photo_pick_problem.dart';
+import '../../../../core/sdk/photo_picker.dart';
+import '../../../uploads/models/upload_failure.dart';
+import '../../../uploads/models/upload_purpose.dart';
 import '../../models/feed_failure.dart';
 import '../../models/feed_post.dart';
 import '../../models/feed_post_draft.dart';
@@ -10,6 +14,7 @@ import '../providers/feed_providers.dart';
 class FeedPostFormState {
   const FeedPostFormState({
     this.draft = const FeedPostDraft(),
+    this.newPhotos = const [],
     this.issues = const {},
     this.serverReasons = const {},
     this.submitting = false,
@@ -18,6 +23,9 @@ class FeedPostFormState {
   });
 
   final FeedPostDraft draft;
+
+  /// 새로 골라 아직 올리지 않은 사진. 화면과 글에서 [FeedPostDraft.images] 뒤에 온다.
+  final List<PickedPhoto> newPhotos;
 
   /// 고쳐야 할 항목. 올리기를 누른 뒤에만 채운다.
   final Map<FeedPostField, FeedPostIssue> issues;
@@ -37,16 +45,25 @@ class FeedPostFormState {
   /// 다시 보낼 수 없다: 보내는 중이거나 이미 저장했다.
   bool get locked => submitting || saved;
 
-  /// 올리기 버튼을 켠다: 본문이 있고 보내는 중이 아니다. 제목은 없어도 된다.
-  bool get canSubmit => !locked && draft.body.trim().isNotEmpty;
+  /// 올리기 버튼을 켠다: 제목과 본문이 있고 보내는 중이 아니다.
+  bool get canSubmit =>
+      !locked && draft.title.trim().isNotEmpty && draft.body.trim().isNotEmpty;
 
-  FeedPostFormState _editing(FeedPostDraft draft, [FeedPostField? field]) =>
-      FeedPostFormState(
-        draft: draft,
-        // 고친 칸의 안내만 지운다.
-        issues: {...issues}..remove(field),
-        serverReasons: {...serverReasons}..remove(field),
-      );
+  int get photoCount => draft.images.length + newPhotos.length;
+
+  bool get canAddPhoto => !locked && photoCount < FeedPostDraft.photoMaxCount;
+
+  FeedPostFormState _editing(
+    FeedPostDraft draft, [
+    FeedPostField? field,
+    List<PickedPhoto>? newPhotos,
+  ]) => FeedPostFormState(
+    draft: draft,
+    newPhotos: newPhotos ?? this.newPhotos,
+    // 고친 칸의 안내만 지운다.
+    issues: {...issues}..remove(field),
+    serverReasons: {...serverReasons}..remove(field),
+  );
 }
 
 /// 글 폼의 입력·검증·보내기. 작성과 수정은 처음 값과 [send]만 다르다.
@@ -95,13 +112,48 @@ abstract class FeedPostFormViewModel extends Notifier<FeedPostFormState> {
     );
   }
 
-  /// 이미 올린 사진을 뺀다. 새 사진은 업로드 API가 없어 붙일 수 없다.
+  /// 앨범·카메라에서 한 장을 골라 맨 뒤에 붙인다. 올리기를 누를 때 업로드한다.
+  /// 고르지 못했으면 그 이유를 돌려준다. 취소했거나 붙였으면 null이다.
+  Future<PhotoPickProblem?> addPhoto(PhotoSource source) async {
+    if (!state.canAddPhoto) return null;
+    final operation = ref;
+    final PickedPhoto? photo;
+    try {
+      photo = await ref.read(feedPhotoPickerProvider).pick(source);
+    } on PhotoAccessDenied catch (error) {
+      return error.source == PhotoSource.camera
+          ? PhotoPickProblem.cameraDenied
+          : PhotoPickProblem.albumDenied;
+    } on Exception catch (error) {
+      if (kDebugMode) debugPrint('[FeedPostForm] 사진 고르기 실패: $error');
+      return PhotoPickProblem.unknown;
+    }
+    if (photo == null || !operation.mounted || !state.canAddPhoto) return null;
+    if (photo.sizeBytes > FeedPostDraft.photoMaxBytes) {
+      return PhotoPickProblem.tooLarge;
+    }
+    if (photo.contentType == null) return PhotoPickProblem.unsupportedType;
+    state = state._editing(state.draft, FeedPostField.photos, [
+      ...state.newPhotos,
+      photo,
+    ]);
+    return null;
+  }
+
+  /// 화면에 보이는 순서([FeedPostDraft.images] 다음 새 사진)의 [index]번째 사진을 뺀다.
   void removePhoto(int index) {
     if (state.locked) return;
-    final images = [...state.draft.images]..removeAt(index);
+    final images = [...state.draft.images];
+    final newPhotos = [...state.newPhotos];
+    if (index < images.length) {
+      images.removeAt(index);
+    } else {
+      newPhotos.removeAt(index - images.length);
+    }
     state = state._editing(
       state.draft.copyWith(images: images),
       FeedPostField.photos,
+      newPhotos,
     );
   }
 
@@ -139,40 +191,81 @@ abstract class FeedPostFormViewModel extends Notifier<FeedPostFormState> {
     );
   }
 
-  /// 입력값을 검사하고, 통과하면 보낸다.
+  /// 입력값을 검사하고, 통과하면 새 사진을 올린 뒤 글을 보낸다.
+  /// 사진을 하나라도 못 올리면 글을 보내지 않는다. 이미 올린 사진은 남겨 다시 눌러도 또 올리지 않는다.
   Future<void> submit() async {
     if (state.locked) return;
-    final draft = state.draft;
+    var draft = state.draft;
+    var newPhotos = state.newPhotos;
     final issues = draft.validate();
     if (issues.isNotEmpty) {
-      state = FeedPostFormState(draft: draft, issues: issues);
-      return;
-    }
-    state = FeedPostFormState(draft: draft, submitting: true);
-    final operation = ref;
-    try {
-      await send(draft);
-      if (!operation.mounted) return;
-      state = FeedPostFormState(draft: draft, saved: true);
-    } on FeedFailure catch (failure) {
-      if (!operation.mounted) return;
-      if (kDebugMode) debugPrint('[FeedPostForm] 저장 실패: $failure');
       state = FeedPostFormState(
         draft: draft,
-        issues: {
-          for (final field in failure.serverReasons.keys)
-            field: FeedPostIssue.rejected,
-        },
-        serverReasons: failure.serverReasons,
-        failure: failure.reason,
+        newPhotos: newPhotos,
+        issues: issues,
       );
-    } catch (error) {
+      return;
+    }
+    state = FeedPostFormState(
+      draft: draft,
+      newPhotos: newPhotos,
+      submitting: true,
+    );
+    final operation = ref;
+    void fail(
+      FeedFailureReason reason,
+      Object error, [
+      Map<FeedPostField, String> serverReasons = const {},
+    ]) {
       if (!operation.mounted) return;
       if (kDebugMode) debugPrint('[FeedPostForm] 저장 실패: $error');
       state = FeedPostFormState(
         draft: draft,
-        failure: FeedFailureReason.failed,
+        newPhotos: newPhotos,
+        issues: {
+          for (final field in serverReasons.keys) field: FeedPostIssue.rejected,
+        },
+        serverReasons: serverReasons,
+        failure: reason,
       );
+    }
+
+    try {
+      while (newPhotos.isNotEmpty) {
+        final photo = newPhotos.first;
+        final file = await ref
+            .read(feedUploadRepositoryProvider)
+            .upload(
+              purpose: UploadPurpose.feedImage,
+              path: photo.path,
+              sizeBytes: photo.sizeBytes,
+              // addPhoto가 형식을 아는 사진만 담는다.
+              contentType: photo.contentType!,
+            );
+        // 올리는 동안 화면을 닫았으면 글을 보내지 않는다.
+        if (!operation.mounted) return;
+        draft = draft.copyWith(
+          images: [
+            ...draft.images,
+            FeedImage(fileKey: file.fileKey, url: file.fileUrl),
+          ],
+        );
+        newPhotos = newPhotos.sublist(1);
+      }
+      await send(draft);
+      if (!operation.mounted) return;
+      state = FeedPostFormState(draft: draft, saved: true);
+    } on FeedFailure catch (failure) {
+      fail(failure.reason, failure, failure.serverReasons);
+    } on UploadFailure catch (failure) {
+      fail(
+        failure.reason == UploadFailureReason.rejected
+            ? FeedFailureReason.photoRejected
+            : FeedFailureReason.photoUploadFailed,
+        failure,
+      );
+    } catch (error) {
+      fail(FeedFailureReason.failed, error);
     }
   }
 
@@ -181,6 +274,7 @@ abstract class FeedPostFormViewModel extends Notifier<FeedPostFormState> {
     if (state.failure == null) return;
     state = FeedPostFormState(
       draft: state.draft,
+      newPhotos: state.newPhotos,
       issues: state.issues,
       serverReasons: state.serverReasons,
     );
@@ -194,7 +288,11 @@ abstract class FeedPostFormViewModel extends Notifier<FeedPostFormState> {
 final feedPostCreateProvider = NotifierProvider.autoDispose
     .family<FeedPostCreateViewModel, FeedPostFormState, int>(
       FeedPostCreateViewModel.new,
-      dependencies: [feedRepositoryProvider],
+      dependencies: [
+        feedRepositoryProvider,
+        feedPhotoPickerProvider,
+        feedUploadRepositoryProvider,
+      ],
     );
 
 class FeedPostCreateViewModel extends FeedPostFormViewModel {
@@ -224,7 +322,12 @@ final feedPostEditableProvider = FutureProvider.autoDispose
 final feedPostEditProvider = NotifierProvider.autoDispose
     .family<FeedPostEditViewModel, FeedPostFormState, (int, int)>(
       FeedPostEditViewModel.new,
-      dependencies: [feedRepositoryProvider, feedPostEditableProvider],
+      dependencies: [
+        feedRepositoryProvider,
+        feedPostEditableProvider,
+        feedPhotoPickerProvider,
+        feedUploadRepositoryProvider,
+      ],
     );
 
 class FeedPostEditViewModel extends FeedPostFormViewModel {

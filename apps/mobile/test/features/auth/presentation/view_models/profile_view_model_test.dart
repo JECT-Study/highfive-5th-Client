@@ -14,7 +14,7 @@ import 'package:highfive/features/auth/data/repositories/session_repository.dart
 import 'package:highfive/features/auth/data/services/profile_service.dart';
 import 'package:highfive/features/auth/models/next_step.dart';
 import 'package:highfive/features/auth/models/nickname_check_result.dart';
-import 'package:highfive/features/auth/models/photo_pick_problem.dart';
+import 'package:highfive/core/sdk/photo_pick_problem.dart';
 import 'package:highfive/features/auth/models/profile_draft.dart';
 import 'package:highfive/features/auth/models/profile_failure.dart';
 import 'package:highfive/features/auth/models/session.dart';

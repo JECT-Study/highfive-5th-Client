@@ -56,7 +56,7 @@
 | 96 | `_bottomInset` | features/schedules/presentation/widgets/schedule_tab.dart:31 |
 | 28 | `_trailingGap` | shared/widgets/list/notification_row.dart:185 |
 | 3 | `_concertSubtitleGap` | shared/widgets/message/chat_top_bar.dart:50 |
-| 3 | `_dashGap` | shared/widgets/show/show_lineup_item.dart:251 |
+| 3 | `_dashGap` | shared/widgets/show/show_lineup_item.dart:221 |
 | 3 | `_gap` | shared/widgets/show/show_team_avatar.dart:126 |
 
 ### 모서리
@@ -90,7 +90,7 @@
 
 | 토큰 | 곳 수 | 위치 |
 | --- | --- | --- |
-| `AppSelectionTokens.touchSize` | 4 | live_account_owner_row.dart:51, live_account_owner_row.dart:87, live_account_owner_row.dart:171, live_booking_payment_row.dart:89 |
+| `AppSelectionTokens.touchSize` | 2 | live_account_owner_row.dart:22, live_booking_payment_row.dart:89 |
 | `AppBottomSheetTokens.gap` | 3 | terms_agreement_sheet.dart:66, band_member_menu_sheet.dart:39, manual_song_form.dart:31 |
 | `AppListRowTokens.height` | 3 | schedule_time_sheet.dart:42, schedule_time_sheet.dart:59, schedule_time_sheet.dart:98 |
 | `AppListRowTokens.gap` | 2 | terms_agreement_sheet.dart:212, band_member_menu_sheet.dart:47 |

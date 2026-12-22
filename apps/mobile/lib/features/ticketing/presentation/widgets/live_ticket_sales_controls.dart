@@ -12,7 +12,7 @@ import 'live_account_owner_row.dart';
 import 'ticket_sales_card.dart';
 import 'ticket_sales_menu.dart';
 
-/// 공연 세션 안에서 열린 티켓 페이지에 대해서만 판매와 입금 확인 담당자를 관리한다.
+/// 공연 세션 안에서 열린 티켓 페이지에 대해서만 판매를 관리하고 입금 확인 담당자를 보인다.
 class LiveTicketSalesControls extends ConsumerStatefulWidget {
   const LiveTicketSalesControls({
     super.key,
@@ -143,7 +143,6 @@ class _LiveTicketSalesControlsState
             type: AppNoticeType.warning,
             message: switch (state.error) {
               ApiException(code: 'AUTH_005') => '티켓을 관리할 권한이 없어요.',
-              ApiException(code: 'TICKET_008') => '참여 팀원을 다시 선택해 주세요.',
               ApiException(code: 'TICKET_007') =>
                 '판매 상태가 달라졌어요. 현재 상태를 확인해 주세요.',
               ApiException(code: 'TICKET_002' || 'TICKET_003') =>
@@ -152,7 +151,7 @@ class _LiveTicketSalesControlsState
                 code: 'TICKET_004' || 'TICKET_005' || 'TICKET_006',
               ) =>
                 '문의처와 취소 마감 시간을 확인해 주세요.',
-              _ => '변경 결과를 확인하지 못했어요. 현재 판매 상태와 계좌 주인을 확인해 주세요.',
+              _ => '변경 결과를 확인하지 못했어요. 현재 판매 상태를 확인해 주세요.',
             },
           ),
         if (busy && !widget.showCard) const LoadingView(),
@@ -171,13 +170,7 @@ class _LiveTicketSalesControlsState
                 ? _recreate
                 : null,
           ),
-        if (widget.showOwner)
-          LiveAccountOwnerRow(
-            concertId: widget.concertId,
-            page: page,
-            busy: busy,
-            onManagementChanged: widget.onManagementChanged,
-          ),
+        if (widget.showOwner) LiveAccountOwnerRow(owner: page.accountOwner),
         if (widget.showCard &&
             page.canManage &&
             page.status == TicketSalesStatus.closed) ...[

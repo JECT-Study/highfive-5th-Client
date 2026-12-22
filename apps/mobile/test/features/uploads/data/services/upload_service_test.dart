@@ -55,6 +55,7 @@ void main() {
         'uploadUrl':
             'https://bucket.test/users/12/profile/a.jpg?X-Amz-Signature=s',
         'fileUrl': 'https://cdn.test/users/12/profile/a.jpg',
+        'fileKey': 'dev/users/profile/12/a.jpg',
         'expiresAt': '2026-11-27T19:05:00',
       },
     });
@@ -79,6 +80,7 @@ void main() {
       'fileSize': 1048576,
     });
     expect(response.fileUrl, 'https://cdn.test/users/12/profile/a.jpg');
+    expect(response.fileKey, 'dev/users/profile/12/a.jpg');
   });
 
   test('저장소 업로드: 받은 주소로 파일을 PUT하고 같은 Content-Type을 보낸다, 토큰은 없다', () async {

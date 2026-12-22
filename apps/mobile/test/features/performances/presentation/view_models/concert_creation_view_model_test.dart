@@ -14,6 +14,7 @@ import 'package:highfive/features/performances/presentation/view_models/concert_
 import 'package:highfive/features/uploads/data/repositories/upload_repository.dart';
 import 'package:highfive/features/uploads/models/upload_failure.dart';
 import 'package:highfive/features/uploads/models/upload_purpose.dart';
+import 'package:highfive/features/uploads/models/uploaded_file.dart';
 
 /// 서버 대신 응답 시점을 테스트가 정한다. [results]를 앞에서부터 하나씩 쓴다.
 class _FakeRepository extends ConcertCreationRepository {
@@ -76,6 +77,14 @@ class _Uploads implements UploadRepository {
     if (!started.isCompleted) started.complete();
     return respond();
   }
+
+  @override
+  Future<UploadedFile> upload({
+    required UploadPurpose purpose,
+    required String path,
+    required int sizeBytes,
+    required String contentType,
+  }) => throw UnimplementedError();
 }
 
 final _valid = ConcertDraft(

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/core/sdk/photo_pick_problem.dart';
+import 'package:highfive/core/sdk/photo_picker.dart';
 import 'package:highfive/features/feeds/data/repositories/feed_repository.dart';
 import 'package:highfive/features/feeds/models/feed_failure.dart';
 import 'package:highfive/features/feeds/models/feed_post.dart';
@@ -10,7 +12,10 @@ import 'package:highfive/features/feeds/presentation/providers/feed_providers.da
 import 'package:highfive/features/feeds/presentation/view_models/feed_list_view_model.dart';
 import 'package:highfive/features/feeds/presentation/view_models/feed_notice_list_view_model.dart';
 import 'package:highfive/features/feeds/presentation/view_models/feed_post_form_view_model.dart';
+import 'package:highfive/features/uploads/models/upload_failure.dart';
+import 'package:highfive/features/uploads/models/upload_purpose.dart';
 
+import '../../../../helpers/fake_feed_photos.dart';
 import '../../../../helpers/fake_feed_repository.dart';
 
 const _concertId = feedSampleConcertId;
@@ -19,9 +24,18 @@ const _myBands = [
   FeedBand(bandId: 9, name: '소음공장'),
 ];
 
-ProviderContainer _container(FakeFeedRepository repository) {
+ProviderContainer _container(
+  FakeFeedRepository repository, {
+  FakePhotoPicker? picker,
+  FakePhotoUploads? uploads,
+}) {
   final container = ProviderContainer(
-    overrides: [feedRepositoryProvider.overrideWithValue(repository)],
+    overrides: [
+      feedRepositoryProvider.overrideWithValue(repository),
+      if (picker != null) feedPhotoPickerProvider.overrideWithValue(picker),
+      if (uploads != null)
+        feedUploadRepositoryProvider.overrideWithValue(uploads),
+    ],
   );
   addTearDown(container.dispose);
   return container;
@@ -350,7 +364,9 @@ void main() {
       await _settle();
       final form = feedPostCreateProvider(_concertId);
       final formSubscription = container.listen(form, (_, _) {});
-      final viewModel = container.read(form.notifier)..setBody('3시');
+      final viewModel = container.read(form.notifier)
+        ..setTitle('리허설')
+        ..setBody('3시');
 
       final submit = viewModel.submit();
       formSubscription.close();
@@ -366,7 +382,7 @@ void main() {
   });
 
   group('글쓰기 폼', () {
-    test('본문이 없으면 보내지 않고 알린다 (제목은 선택)', () async {
+    test('제목이나 본문이 없으면 보내지 않고 빈 칸을 알린다', () async {
       final repository = FakeFeedRepository([]);
       final container = _container(repository);
       final provider = feedPostCreateProvider(_concertId);
@@ -376,7 +392,14 @@ void main() {
       await container.read(provider.notifier).submit();
 
       expect(repository.calls, isEmpty);
-      expect(container.read(provider).issues.keys, [FeedPostField.body]);
+      expect(container.read(provider).issues, {
+        FeedPostField.title: FeedPostIssue.missing,
+        FeedPostField.body: FeedPostIssue.missing,
+      });
+      container.read(provider.notifier).setBody('3시');
+      expect(container.read(provider).canSubmit, isFalse);
+      container.read(provider.notifier).setTitle('리허설');
+      expect(container.read(provider).canSubmit, isTrue);
     });
 
     test('우리 팀만을 고르면 내 밴드를 모두 고르고 저장한다', () async {
@@ -496,6 +519,219 @@ void main() {
         ['k2'],
       );
       expect(repository.lastDraft!.attachments, isEmpty);
+    });
+  });
+
+  group('글 사진', () {
+    late FakeFeedRepository repository;
+    late FakePhotoPicker picker;
+    late FakePhotoUploads uploads;
+    final create = feedPostCreateProvider(_concertId);
+
+    setUp(() {
+      repository = FakeFeedRepository([]);
+      picker = FakePhotoPicker();
+      uploads = FakePhotoUploads();
+    });
+
+    Future<PhotoPickProblem?> add(
+      FeedPostFormViewModel form,
+      PickedPhoto photo,
+    ) {
+      picker.next = (_) async => photo;
+      return form.addPhoto(PhotoSource.album);
+    }
+
+    (ProviderContainer, FeedPostFormViewModel) open() {
+      final container = _container(
+        repository,
+        picker: picker,
+        uploads: uploads,
+      );
+      container.listen(create, (_, _) {});
+      return (
+        container,
+        container.read(create.notifier)
+          ..setTitle('리허설')
+          ..setBody('3시'),
+      );
+    }
+
+    List<String> sentKeys() => [
+      for (final image in repository.lastDraft!.images) image.fileKey,
+    ];
+
+    test('수정할 때 남긴 사진 뒤에 새 사진을 올려 받은 키를 순서대로 보낸다', () async {
+      repository = FakeFeedRepository([
+        feedPostSample(
+          2,
+          images: const [
+            FeedImage(fileKey: 'k1', url: 'https://img/1'),
+            FeedImage(fileKey: 'k2', url: 'https://img/2'),
+          ],
+        ),
+      ]);
+      final container = _container(
+        repository,
+        picker: picker,
+        uploads: uploads,
+      );
+      const ids = (_concertId, 2);
+      await container.read(feedPostEditableProvider(ids).future);
+      final provider = feedPostEditProvider(ids);
+      container.listen(provider, (_, _) {});
+      final form = container.read(provider.notifier);
+      for (final name in ['a', 'b', 'c']) {
+        await add(form, pickedPhotoSample(name));
+      }
+      // 화면 순서는 k1, k2, a, b, c다. b와 k1을 뺀다.
+      form
+        ..removePhoto(3)
+        ..removePhoto(0);
+      expect(uploads.uploaded, isEmpty, reason: '올리기 전에는 업로드하지 않는다');
+
+      await form.submit();
+
+      expect(uploads.uploaded, [
+        (UploadPurpose.feedImage, '/qa/a.jpg', 2048, 'image/jpeg'),
+        (UploadPurpose.feedImage, '/qa/c.jpg', 2048, 'image/jpeg'),
+      ]);
+      expect(sentKeys(), [
+        'k2',
+        FakePhotoUploads.keyOf('/qa/a.jpg'),
+        FakePhotoUploads.keyOf('/qa/c.jpg'),
+      ]);
+      expect(container.read(provider).saved, isTrue);
+    });
+
+    test('중간에 업로드가 실패하면 글을 보내지 않고, 다시 누르면 남은 사진만 올린다', () async {
+      final (container, form) = open();
+      await add(form, pickedPhotoSample('a'));
+      await add(form, pickedPhotoSample('b'));
+      uploads.onUpload = (path) async {
+        if (path == '/qa/b.jpg') {
+          throw const UploadFailure(UploadFailureReason.network);
+        }
+      };
+
+      await form.submit();
+
+      expect(repository.calls, isEmpty);
+      var state = container.read(create);
+      expect(state.failure, FeedFailureReason.photoUploadFailed);
+      expect(state.photoCount, 2);
+      expect(state.draft.body, '3시');
+
+      form.dismissFailure();
+      state = container.read(create);
+      expect((state.failure, state.photoCount), (null, 2));
+      uploads
+        ..uploaded.clear()
+        ..onUpload = (_) async {};
+      await form.submit();
+
+      expect([for (final file in uploads.uploaded) file.$2], ['/qa/b.jpg']);
+      expect(sentKeys(), [
+        FakePhotoUploads.keyOf('/qa/a.jpg'),
+        FakePhotoUploads.keyOf('/qa/b.jpg'),
+      ]);
+    });
+
+    test('서버가 사진을 받지 않으면 다른 이유로 알리고 사진을 뺄 수 있다', () async {
+      final (container, form) = open();
+      await add(form, pickedPhotoSample('a'));
+      uploads.onUpload = (_) async =>
+          throw const UploadFailure(UploadFailureReason.rejected);
+
+      await form.submit();
+
+      expect(container.read(create).failure, FeedFailureReason.photoRejected);
+      form.removePhoto(0);
+      await form.submit();
+      expect(repository.calls, ['create']);
+      expect(sentKeys(), isEmpty);
+    });
+
+    test('글 저장만 실패하면 다시 눌러도 사진을 또 올리지 않는다', () async {
+      final (_, form) = open();
+      await add(form, pickedPhotoSample('a'));
+      repository.failure = const FeedFailure(FeedFailureReason.failed);
+      await form.submit();
+      repository.failure = null;
+      await form.submit();
+
+      expect(uploads.uploaded, hasLength(1));
+      expect(sentKeys(), [FakePhotoUploads.keyOf('/qa/a.jpg')]);
+    });
+
+    test('사진을 올리는 중에 화면을 닫으면 글을 보내지 않는다', () async {
+      final container = _container(
+        repository,
+        picker: picker,
+        uploads: uploads,
+      );
+      final subscription = container.listen(create, (_, _) {});
+      final form = container.read(create.notifier)
+        ..setTitle('리허설')
+        ..setBody('3시');
+      await add(form, pickedPhotoSample('a'));
+      final gate = Completer<void>();
+      uploads.onUpload = (_) => gate.future;
+
+      final submit = form.submit();
+      subscription.close();
+      await _settle();
+      expect(container.exists(create), isFalse);
+      gate.complete();
+      await submit;
+
+      expect(repository.calls, isEmpty);
+    });
+
+    test('붙일 수 없는 사진은 이유를 알리고 붙이지 않는다', () async {
+      final (container, form) = open();
+      expect(
+        await add(
+          form,
+          pickedPhotoSample('big', sizeBytes: FeedPostDraft.photoMaxBytes + 1),
+        ),
+        PhotoPickProblem.tooLarge,
+      );
+      expect(
+        await add(form, pickedPhotoSample('gif', contentType: null)),
+        PhotoPickProblem.unsupportedType,
+      );
+      for (final (source, problem) in [
+        (PhotoSource.album, PhotoPickProblem.albumDenied),
+        (PhotoSource.camera, PhotoPickProblem.cameraDenied),
+      ]) {
+        picker.next = (source) async => throw PhotoAccessDenied(source);
+        expect(await form.addPhoto(source), problem);
+      }
+      picker.next = (_) async => null;
+      expect(await form.addPhoto(PhotoSource.album), isNull);
+      expect(container.read(create).photoCount, 0);
+
+      expect(
+        await add(
+          form,
+          pickedPhotoSample('max', sizeBytes: FeedPostDraft.photoMaxBytes),
+        ),
+        isNull,
+      );
+      expect(container.read(create).photoCount, 1);
+    });
+
+    test('최대 장수를 채우면 더 고르지 않는다', () async {
+      final (container, form) = open();
+      for (var i = 0; i < FeedPostDraft.photoMaxCount; i++) {
+        await add(form, pickedPhotoSample('$i'));
+      }
+      expect(container.read(create).canAddPhoto, isFalse);
+      picker.sources.clear();
+      await add(form, pickedPhotoSample('over'));
+      expect(picker.sources, isEmpty);
+      expect(container.read(create).photoCount, FeedPostDraft.photoMaxCount);
     });
   });
 }

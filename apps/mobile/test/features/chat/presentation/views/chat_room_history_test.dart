@@ -11,6 +11,7 @@ import 'package:highfive/features/chat/models/chat_room_summary.dart';
 import 'package:highfive/features/chat/models/inquiry_decision.dart';
 import 'package:highfive/features/chat/presentation/providers/chat_providers.dart';
 import 'package:highfive/features/chat/presentation/views/chat_room_view.dart';
+import 'package:highfive/features/chat/presentation/widgets/chat_date_separator.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/message/message_bubble.dart';
@@ -29,13 +30,14 @@ ChatMessage _message(
   int id, {
   String teamId = '3',
   ChatMessageKind kind = ChatMessageKind.text,
+  DateTime? sentAt,
 }) => ChatMessage(
   id: '$id',
   authorId: teamId,
   authorName: '밴드$teamId 대표',
   teamId: teamId,
   text: '메시지 $id',
-  sentAt: DateTime(2026, 11, 29, 14),
+  sentAt: sentAt ?? DateTime(2026, 11, 29, 14),
   kind: kind,
 );
 
@@ -161,6 +163,35 @@ Future<void> _scrollToOldest(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('날짜가 바뀐 첫 메시지 위에만 그 날짜를 보인다', (tester) async {
+    final lateNight = DateTime(2026, 12, 31, 23, 59);
+    final nextYear = DateTime(2027, 1, 1, 0, 1);
+    await _pump(
+      tester,
+      _PagedRepository(
+        _room([
+          _message(1, sentAt: lateNight),
+          _message(2, sentAt: nextYear),
+          _message(3, sentAt: nextYear),
+        ]),
+      ),
+    );
+    final dates = find.byType(ChatDateSeparator);
+    double top(Finder finder) => tester.getTopLeft(finder).dy;
+    final first = find.ancestor(
+      of: find.text('2026년 12월 31일 목요일'),
+      matching: dates,
+    );
+    final second = find.ancestor(
+      of: find.text('2027년 1월 1일 금요일'),
+      matching: dates,
+    );
+    expect(dates, findsNWidgets(2));
+    expect(top(first), lessThan(top(find.text('메시지 1'))));
+    expect(top(second), greaterThan(top(find.text('메시지 1'))));
+    expect(top(second), lessThan(top(find.text('메시지 2'))));
+  });
+
   testWidgets('최신 위치에서는 더 부르지 않고, 맨 위까지 올리면 이전 메시지를 한 번만 불러온다', (tester) async {
     final repository = _PagedRepository(
       _room([for (var id = 31; id <= 60; id++) _message(id)], hasOlder: true),

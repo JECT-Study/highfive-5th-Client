@@ -35,8 +35,6 @@ const _guest = ConcertParticipant(
 Future<void> _pump(
   WidgetTester tester, {
   List<ConcertParticipant> teams = const [_host, _guest],
-  bool showPendingSlot = true,
-  VoidCallback? onAddTeam,
 }) async {
   tester.view
     ..devicePixelRatio = 1
@@ -46,13 +44,7 @@ Future<void> _pump(
     MaterialApp(
       theme: AppTheme.light,
       home: Scaffold(
-        body: SingleChildScrollView(
-          child: ConcertSetlistPreview(
-            teams: teams,
-            showPendingSlot: showPendingSlot,
-            onAddTeam: onAddTeam,
-          ),
-        ),
+        body: SingleChildScrollView(child: ConcertSetlistPreview(teams: teams)),
       ),
     ),
   );
@@ -77,85 +69,30 @@ Future<void> _loadPretendard() async {
 void main() {
   setUpAll(_loadPretendard);
 
-  testWidgets('시각이 없는 팀은 한 시점 아래 쌓고 시작 점에서 대기 줄의 끝 표시까지 한 선으로 잇는다', (
-    tester,
-  ) async {
-    await _pump(tester, onAddTeam: () {});
+  testWidgets('시각이 없는 팀은 한 시점 아래 쌓고 시간과 점은 첫 카드 옆에만 둔다', (tester) async {
+    await _pump(tester);
 
     final cards = _rects(tester, find.byType(ShowLineupItem));
-    final pending = tester.getRect(find.byType(ShowLineupPlaceholder));
-    final add = tester.getRect(find.byType(ShowLineupAddButton));
     expect(cards, hasLength(2));
-    // Figma 2220:137235 WrapList: 카드·안내·팀 추가는 x90, 폭 265.
-    for (final rect in [...cards, pending, add]) {
+    // Figma 2220:137235 WrapList: 카드는 x90, 폭 265.
+    for (final rect in cards) {
       expect(rect.left, 90);
       expect(rect.width, 265);
     }
     expect(cards[1].top - cards[0].bottom, AppSpacing.x3_5);
-    expect(pending.top - cards[1].bottom, AppSpacing.x2_5);
-    expect(add.top - pending.bottom, AppSpacing.x2);
 
     final start = tester.getRect(
       find.byKey(ConcertSetlistPreview.startMarkerKey),
     );
-    final end = tester.getRect(find.byKey(ConcertSetlistPreview.endMarkerKey));
     expect(start.size, const Size.square(8));
-    expect(end.size, const Size.square(8));
     expect(start.center, Offset(72, cards[0].top + 24.5));
-    expect(end.center, Offset(72, pending.center.dy));
-
-    // 두 카드가 한 시점을 함께 쓰므로 시간 표시는 첫 점 옆에 하나뿐이다.
-    final time = find.byKey(ConcertSetlistPreview.timeLabelKey);
-    expect(time, findsOneWidget);
-    expect(tester.getRect(time).left, 20);
-    expect(tester.getRect(time).center.dy, closeTo(start.center.dy, 0.01));
-
-    final segments = _rects(
-      tester,
-      find.byKey(ConcertSetlistPreview.axisLineKey),
-    )..sort((a, b) => a.top.compareTo(b.top));
-    expect(segments, isNotEmpty);
-    for (final segment in segments) {
-      expect(segment.width, 1);
-      expect(segment.center.dx, 72);
-    }
-    expect(segments.first.top, start.center.dy);
-    for (var i = 1; i < segments.length; i++) {
-      expect(segments[i].top, segments[i - 1].bottom);
-    }
-    expect(segments.last.bottom, end.center.dy);
-  });
-
-  testWidgets('빈 자리가 없으면 대기 줄·팀 추가·선 없이 시작 점만 남긴다', (tester) async {
-    await _pump(tester, showPendingSlot: false, onAddTeam: () {});
-
-    expect(find.byType(ShowLineupPlaceholder), findsNothing);
-    expect(find.byType(ShowLineupAddButton), findsNothing);
-    expect(find.byKey(ConcertSetlistPreview.axisLineKey), findsNothing);
-    expect(find.byKey(ConcertSetlistPreview.endMarkerKey), findsNothing);
-    expect(find.byKey(ConcertSetlistPreview.startMarkerKey), findsOneWidget);
-  });
-
-  testWidgets('채운 대기 줄 아래에는 팀 추가 경로가 있을 때만 버튼을 두고 누르면 그 경로를 부른다', (
-    tester,
-  ) async {
-    await _pump(tester);
-    expect(
-      tester
-          .widget<ShowLineupPlaceholder>(find.byType(ShowLineupPlaceholder))
-          .filled,
-      isTrue,
-    );
-    expect(find.byType(ShowLineupAddButton), findsNothing);
-
-    var added = 0;
-    await _pump(tester, onAddTeam: () => added++);
-    await tester.tap(find.byType(ShowLineupAddButton));
-    expect(added, 1);
+    final time = tester.getRect(find.byKey(ConcertSetlistPreview.timeLabelKey));
+    expect(time.left, 20);
+    expect(time.center.dy, closeTo(start.center.dy, 0.01));
   });
 
   testWidgets('카드에는 받은 장르·인원·곡 수만 싣고 모르는 인원은 만들지 않는다', (tester) async {
-    await _pump(tester, showPendingSlot: false);
+    await _pump(tester);
 
     final cards = tester
         .widgetList<ShowLineupItem>(find.byType(ShowLineupItem))
@@ -191,7 +128,7 @@ void main() {
   });
 
   testWidgets('주최 태그와 곡 태그는 카드 표면과 구분되는 시안 색을 쓴다', (tester) async {
-    await _pump(tester, showPendingSlot: false);
+    await _pump(tester);
     final colors = AppTheme.light.extension<AppColors>()!;
 
     // 이름 옆 역할 태그가 곡 태그보다 먼저 그려진다.
