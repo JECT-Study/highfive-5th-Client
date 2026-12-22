@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/core/sdk/photo_picker.dart';
 import 'package:highfive/features/feeds/models/feed_failure.dart';
 import 'package:highfive/features/feeds/models/feed_post_draft.dart';
 import 'package:highfive/features/feeds/presentation/providers/feed_providers.dart';
@@ -11,7 +12,9 @@ import 'package:highfive/features/performances/data/repositories/fake_concert_re
 import 'package:highfive/features/performances/models/concert_detail.dart';
 import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
+import 'package:highfive/shared/widgets/photo_source_sheet.dart';
 
+import '../../../../helpers/fake_feed_photos.dart';
 import '../../../../helpers/fake_feed_repository.dart';
 
 const _concertId = 12;
@@ -21,12 +24,17 @@ Future<List<String>> _pump(
   FakeFeedRepository repository, {
   bool isHostLeader = false,
   int? feedId,
+  FakePhotoPicker? picker,
+  FakePhotoUploads? uploads,
 }) async {
   final events = <String>[];
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         feedRepositoryProvider.overrideWithValue(repository),
+        if (picker != null) feedPhotoPickerProvider.overrideWithValue(picker),
+        if (uploads != null)
+          feedUploadRepositoryProvider.overrideWithValue(uploads),
         feedConcertRepositoryProvider.overrideWithValue(
           FakeConcertRepository(
             concerts: [
@@ -129,7 +137,7 @@ void main() {
     expect(tester.getSize(find.byKey(FeedPostForm.bodyKey)).height, 180);
   });
 
-  testWidgets('본문을 채워야 올리기가 켜지고, 올리면 닫힌다', (tester) async {
+  testWidgets('제목과 본문을 채워야 올리기가 켜지고, 올리면 닫힌다', (tester) async {
     final repository = FakeFeedRepository([]);
     final events = await _pump(tester, repository, isHostLeader: true);
 
@@ -206,12 +214,65 @@ void main() {
     expect(find.text('youtube.com/watch?v=rehearsal'), findsNothing);
   });
 
-  testWidgets('사진·파일 첨부는 준비 중이라고 알린다', (tester) async {
-    await _pump(tester, FakeFeedRepository([]));
+  testWidgets('앨범에서 고른 사진을 폼에 보이고 글과 함께 올린다', (tester) async {
+    final repository = FakeFeedRepository([]);
+    final picker = FakePhotoPicker()
+      ..next = (_) async => pickedPhotoSample('rehearsal');
+    final uploads = FakePhotoUploads();
+    final events = await _pump(
+      tester,
+      repository,
+      picker: picker,
+      uploads: uploads,
+    );
+    await tester.enterText(find.byKey(FeedPostForm.titleKey), '리허설 공지');
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(FeedPostForm.bodyKey),
+        matching: find.byType(TextField),
+      ),
+      '토요일 3시',
+    );
+    final photos = [
+      for (var i = 0; i < 2; i++) find.byKey(ValueKey('feedPostForm_photo_$i')),
+    ];
+    for (final photo in photos) {
+      await _tap(tester, find.byKey(FeedPostForm.addPhotoKey));
+      await _tap(tester, find.byKey(photoAlbumKey));
+      expect(photo, findsOneWidget);
+    }
+    expect(picker.sources, [PhotoSource.album, PhotoSource.album]);
+    await _tap(tester, find.bySemanticsLabel('사진 빼기').last);
+    expect(photos.last, findsNothing);
+
+    await _tap(tester, find.byKey(FeedPostWriteView.submitKey));
+
+    expect(uploads.uploaded, hasLength(1));
+    expect(
+      repository.lastDraft!.images.single.fileKey,
+      FakePhotoUploads.keyOf('/qa/rehearsal.jpg'),
+    );
+    expect(events, ['close']);
+  });
+
+  testWidgets('용량이 큰 사진은 붙이지 않고 다시 고르게 한다', (tester) async {
+    final picker = FakePhotoPicker()
+      ..next = (_) async =>
+          pickedPhotoSample('big', sizeBytes: FeedPostDraft.photoMaxBytes + 1);
+    await _pump(tester, FakeFeedRepository([]), picker: picker);
     await _tap(tester, find.byKey(FeedPostForm.addPhotoKey));
-    expect(find.text('사진 첨부는 준비 중이에요.'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
+    await _tap(tester, find.byKey(photoCameraKey));
+    expect(find.byKey(const ValueKey('feedPostForm_photo_0')), findsNothing);
+
+    picker.next = (_) async => pickedPhotoSample('small');
+    await _tap(tester, find.text('다시 고르기'));
+    await _tap(tester, find.byKey(photoAlbumKey));
+    expect(find.byKey(const ValueKey('feedPostForm_photo_0')), findsOneWidget);
+    expect(picker.sources, [PhotoSource.camera, PhotoSource.album]);
+  });
+
+  testWidgets('파일 첨부는 준비 중이라고 알린다', (tester) async {
+    await _pump(tester, FakeFeedRepository([]));
     await _tap(tester, find.byKey(FeedPostForm.addFileKey));
     expect(find.textContaining('파일 첨부는 준비 중이에요.'), findsOneWidget);
   });
@@ -259,7 +320,7 @@ void main() {
     expect(find.text('고칠 수 있는 글을 찾지 못했어요.'), findsOneWidget);
   });
 
-  testWidgets('제목 없이 본문만 써도 올린다', (tester) async {
+  testWidgets('제목 없이 본문만 쓰면 올리지 않는다', (tester) async {
     final repository = FakeFeedRepository([]);
     await _pump(tester, repository);
 
@@ -272,7 +333,6 @@ void main() {
     );
     await _tap(tester, find.byKey(FeedPostWriteView.submitKey));
 
-    expect(repository.calls, ['create']);
-    expect(repository.lastDraft!.title, isEmpty);
+    expect(repository.calls, isEmpty);
   });
 }

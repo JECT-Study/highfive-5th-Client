@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/sdk/photo_picker.dart';
 import 'package:highfive/features/uploads/data/repositories/upload_repository.dart';
 import 'package:highfive/features/uploads/models/upload_purpose.dart';
+import 'package:highfive/features/uploads/models/uploaded_file.dart';
 
 class TestPosterAlbum implements PhotoPicker {
   final selected = const PickedPhoto(
@@ -37,6 +38,14 @@ class TestPosterUploads implements UploadRepository {
     uploaded.add((purpose, path, sizeBytes, contentType));
     return fileUrl;
   }
+
+  @override
+  Future<UploadedFile> upload({
+    required UploadPurpose purpose,
+    required String path,
+    required int sizeBytes,
+    required String contentType,
+  }) => throw UnimplementedError();
 }
 
 // 기기 앨범과 원격 URL 대신 캐시에 넣은 한 프레임을 사용한다.

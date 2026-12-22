@@ -188,6 +188,10 @@ class _Form extends ConsumerWidget {
         editing ? '내가 쓴 글만 고칠 수 있어요.' : '이 공연에 참여한 팀만 글을 쓸 수 있어요.',
       FeedFailureReason.concertMissing => '공연을 찾을 수 없어요.',
       FeedFailureReason.postMissing => '이미 삭제된 글이에요.',
+      FeedFailureReason.photoUploadFailed =>
+        '사진을 올리지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.',
+      FeedFailureReason.photoRejected =>
+        '받을 수 없는 사진이 있어요. 새로 고른 사진을 빼고 다시 골라 주세요.',
       FeedFailureReason.commentMissing || FeedFailureReason.failed =>
         editing
             ? '잠시 후 다시 시도해 주세요.'

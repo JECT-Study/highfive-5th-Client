@@ -25,7 +25,7 @@ class FeedWriteRequestDto {
 
   /// [FeedPostDraft.validate]를 통과한 값에서만 만든다. 제목·본문·링크는 앞뒤 공백을 뺀다.
   ///
-  /// 수정은 전체 교체라 남길 사진·파일의 fileKey를 다시 보낸다. 새 사진·파일은 업로드 API가 없어 붙일 수 없다.
+  /// 수정은 전체 교체라 남길 사진·파일의 fileKey도 다시 보낸다.
   /// 전체 공개면 서버가 내 참여 밴드로 채우므로 [bandIds]를 보내지 않는다.
   factory FeedWriteRequestDto.fromDraft(FeedPostDraft draft) =>
       FeedWriteRequestDto(

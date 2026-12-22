@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/di/locator.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../../../core/sdk/link_opener.dart';
+import '../../../../core/sdk/photo_picker.dart';
 import '../../../performances/data/repositories/concert_participants_repository.dart';
 import '../../../performances/data/repositories/concert_repository.dart';
+import '../../../uploads/data/repositories/upload_repository.dart';
 import '../../data/repositories/feed_repository.dart';
 import '../../models/feed_post.dart';
 
@@ -31,6 +33,18 @@ final feedParticipantsRepositoryProvider =
 /// 글 상세의 링크·첨부 파일을 앱 밖에서 연다. 테스트는 바꿔 끼운다.
 final feedLinkOpenerProvider = Provider<LinkOpener>(
   (ref) => getIt<LinkOpener>(),
+  dependencies: const [],
+);
+
+/// 글쓰기의 앨범·카메라. 테스트는 바꿔 끼운다.
+final feedPhotoPickerProvider = Provider<PhotoPicker>(
+  (ref) => getIt<PhotoPicker>(),
+  dependencies: const [],
+);
+
+/// 글 사진 업로드 (`FEED_IMAGE`). 테스트는 바꿔 끼운다.
+final feedUploadRepositoryProvider = Provider<UploadRepository>(
+  (ref) => getIt<UploadRepository>(),
   dependencies: const [],
 );
 

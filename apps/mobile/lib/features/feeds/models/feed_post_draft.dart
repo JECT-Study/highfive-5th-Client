@@ -18,7 +18,7 @@ enum FeedPostField { bands, title, body, photos, files, links }
 
 /// 항목을 고쳐야 하는 이유. 안내 문구는 화면이 정한다.
 enum FeedPostIssue {
-  /// 비었다 (본문, 우리 팀만인데 고른 팀 없음). 제목은 없어도 된다.
+  /// 비었다 (제목, 본문, 우리 팀만인데 고른 팀 없음).
   missing,
 
   /// 글자 수나 개수가 서버 최대를 넘는다.
@@ -31,7 +31,8 @@ enum FeedPostIssue {
 /// 피드 글쓰기·수정 폼의 입력값. Swagger `FeedWriteRequest` 검증과 같은 규칙으로 [validate]한다.
 /// 최종 판단은 서버가 한다.
 ///
-/// 사진·파일 업로드 API가 아직 없어 새로 붙일 수 없다. 수정할 때 이미 있는 사진·파일만 남기거나 뺀다.
+/// 사진은 업로드가 끝난 것만 담는다. 새로 고른 사진은 폼 상태가 들고 있다가 보낼 때 올려서 붙인다.
+/// 파일은 아직 새로 붙일 수 없고, 수정할 때 이미 있는 파일만 남기거나 뺀다.
 class FeedPostDraft {
   const FeedPostDraft({
     this.isNotice = false,
@@ -47,6 +48,7 @@ class FeedPostDraft {
   static const titleMaxLength = 100;
   static const bodyMaxLength = 2000;
   static const photoMaxCount = 10;
+  static const photoMaxBytes = 10 * 1024 * 1024;
   static const linkMaxCount = 5;
 
   /// 공지로 올리기. 공연 대표자만 켤 수 있다 (화면이 스위치를 숨긴다).
@@ -91,8 +93,10 @@ class FeedPostDraft {
     if (visibility == FeedVisibility.team && bandIds.isEmpty) {
       issues[FeedPostField.bands] = FeedPostIssue.missing;
     }
-    // 제목은 없어도 된다 (Swagger `minLength: 0`).
-    if (title.trim().length > titleMaxLength) {
+    final titleText = title.trim();
+    if (titleText.isEmpty) {
+      issues[FeedPostField.title] = FeedPostIssue.missing;
+    } else if (titleText.length > titleMaxLength) {
       issues[FeedPostField.title] = FeedPostIssue.tooLong;
     }
     final bodyText = body.trim();

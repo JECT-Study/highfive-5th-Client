@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../../../core/sdk/photo_picker.dart';
-import '../../../auth/models/photo_pick_problem.dart';
+import '../../../../core/sdk/photo_pick_problem.dart';
 import '../../../uploads/models/upload_failure.dart';
 import '../../../uploads/models/upload_purpose.dart';
 import '../../models/band_draft.dart';

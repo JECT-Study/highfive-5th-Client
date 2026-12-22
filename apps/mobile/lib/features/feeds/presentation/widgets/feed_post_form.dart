@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,6 +17,7 @@ import '../../../../shared/widgets/app_text_area.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/photo_source_sheet.dart';
 import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/feed_post.dart';
 import '../../models/feed_post_draft.dart';
@@ -80,8 +83,15 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
     }
   }
 
-  /// 업로드 API에 피드 용도가 없어 안내만 한다 (docs/api/concert-feed.md).
-  void _addPhoto() => showAppToast(context, '사진 첨부는 준비 중이에요.');
+  Future<void> _addPhoto() => _once(_choosePhoto);
+
+  Future<void> _choosePhoto() async {
+    final source = await pickPhotoSource(context);
+    if (source == null || !mounted) return;
+    final problem = await ref.read(widget.provider.notifier).addPhoto(source);
+    if (problem == null || !mounted) return;
+    await showPhotoProblem(context, problem, retry: _choosePhoto);
+  }
 
   Future<void> _addLink() => _once(() async {
     final link = await showAppBottomSheet<String>(
@@ -93,7 +103,7 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
     ref.read(widget.provider.notifier).addLink(link);
   });
 
-  /// 파일 고르기 패키지와 업로드 API가 아직 없어 안내만 한다 (docs/api/concert-feed.md).
+  /// 파일 고르기 패키지가 아직 없어 안내만 한다 (docs/api/concert-feed.md).
   void _addFile() => showAppToast(context, '파일 첨부는 준비 중이에요. 지금은 링크로 공유해 주세요.');
 
   @override
@@ -171,7 +181,7 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
         AppTextField(
           key: FeedPostForm.titleKey,
           controller: _title,
-          hintText: '제목 (선택)',
+          hintText: '제목',
           enabled: enabled,
           invalid: state.issues.containsKey(FeedPostField.title),
           textInputAction: TextInputAction.next,
@@ -179,7 +189,9 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
         ),
         if (error(
               FeedPostField.title,
-              (_) => '제목은 ${FeedPostDraft.titleMaxLength}자까지 쓸 수 있어요.',
+              (issue) => issue == FeedPostIssue.tooLong
+                  ? '제목은 ${FeedPostDraft.titleMaxLength}자까지 쓸 수 있어요.'
+                  : '제목을 적어 주세요.',
             )
             case final message?) ...[
           const SizedBox(height: AppSpacing.x1_5),
@@ -215,11 +227,12 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
           hint: '최대 ${FeedPostDraft.photoMaxCount}장',
           children: [
             _Photos(
-              urls: [for (final image in draft.images) image.url],
-              onAdd:
-                  enabled && draft.images.length < FeedPostDraft.photoMaxCount
-                  ? _addPhoto
-                  : null,
+              photos: [
+                for (final image in draft.images) NetworkImage(image.url),
+                for (final photo in state.newPhotos)
+                  FileImage(File(photo.path)),
+              ],
+              onAdd: state.canAddPhoto ? _addPhoto : null,
               onRemove: enabled ? viewModel.removePhoto : null,
             ),
             ?error(FeedPostField.photos, (_) => '사진을 다시 골라 주세요.'),
@@ -335,12 +348,12 @@ class _NoticeSwitch extends StatelessWidget {
 /// 사진 추가 칸(점선, n/10)과 글에 붙은 사진. 첫 사진에 "대표" 표시, 오른쪽 위 ✕로 뺀다.
 class _Photos extends StatelessWidget {
   const _Photos({
-    required this.urls,
+    required this.photos,
     required this.onAdd,
     required this.onRemove,
   });
 
-  final List<String> urls;
+  final List<ImageProvider> photos;
   final VoidCallback? onAdd;
   final ValueChanged<int>? onRemove;
 
@@ -379,7 +392,7 @@ class _Photos extends StatelessWidget {
                           color: colors.labelNeutral,
                         ),
                         Text(
-                          '${urls.length}/${FeedPostDraft.photoMaxCount}',
+                          '${photos.length}/${FeedPostDraft.photoMaxCount}',
                           style: textStyles.tag2.copyWith(
                             color: colors.labelAlternative,
                           ),
@@ -391,7 +404,7 @@ class _Photos extends StatelessWidget {
               ),
             ),
           ),
-          for (final (index, url) in urls.indexed)
+          for (final (index, photo) in photos.indexed)
             Padding(
               key: ValueKey('feedPostForm_photo_$index'),
               padding: const EdgeInsets.only(
@@ -409,11 +422,7 @@ class _Photos extends StatelessWidget {
                       height: _size,
                       color: colors.fillStrong,
                       child: Image(
-                        image: thumbnailImage(
-                          context,
-                          NetworkImage(url),
-                          _size,
-                        ),
+                        image: thumbnailImage(context, photo, _size),
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => const SizedBox(),
                       ),

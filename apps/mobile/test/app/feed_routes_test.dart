@@ -82,6 +82,7 @@ Future<GoRouter> _pump(
 }
 
 Future<void> _fillBody(WidgetTester tester) async {
+  await tester.enterText(find.byKey(FeedPostForm.titleKey), '리허설');
   await tester.enterText(
     find.descendant(
       of: find.byKey(FeedPostForm.bodyKey),

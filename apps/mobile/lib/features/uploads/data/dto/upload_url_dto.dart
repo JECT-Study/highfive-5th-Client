@@ -29,6 +29,7 @@ class UploadUrlRequestDto {
     UploadPurpose.bandProfile => 'BAND_PROFILE',
     UploadPurpose.bandPhoto => 'BAND_PHOTO',
     UploadPurpose.concertPoster => 'CONCERT_POSTER',
+    UploadPurpose.feedImage => 'FEED_IMAGE',
   };
 }
 
@@ -38,6 +39,7 @@ class UploadUrlResponseDto {
   const UploadUrlResponseDto({
     required this.uploadUrl,
     required this.fileUrl,
+    required this.fileKey,
     required this.expiresAt,
   });
 
@@ -49,6 +51,9 @@ class UploadUrlResponseDto {
 
   /// 올린 뒤 프로필 저장 등에 보낼 주소.
   final String fileUrl;
+
+  /// 버킷 안 파일 경로. 피드 글에는 주소 대신 이 값을 보낸다.
+  final String fileKey;
 
   /// [uploadUrl] 만료 시각. 앱은 아직 쓰지 않는다 (실패하면 처음부터 다시 받는다).
   final String expiresAt;
