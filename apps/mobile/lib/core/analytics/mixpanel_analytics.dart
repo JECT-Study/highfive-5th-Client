@@ -16,9 +16,18 @@ typedef _CreateReplay = Future<MixpanelSessionReplay?> Function(
 /// 앱의 계정과 SDK의 저장된 신원이 일치할 때만 수집을 복원한다.
 /// 거부한 계정은 SDK로 식별하지 않는다. 마지막 거부의 주인은 보안 저장소에만 둔다.
 class MixpanelAnalytics implements Analytics {
-  MixpanelAnalytics(this._events, this._prefs, this._store, this._createReplay);
+  MixpanelAnalytics(
+    this._events,
+    this._prefs,
+    this._store,
+    this._createReplay, {
+    this._settleDelay = const Duration(milliseconds: 50),
+  });
 
   static const _answeredKey = 'analytics_consent_answered';
+
+  /// SDK 반영을 기다리는 횟수. 기본 간격으로 최대 2초다.
+  static const _settleAttempts = 40;
   static const _options = SessionReplayOptions(
     autoRecordSessionsPercent: 0,
     autoMaskedViews: {AutoMaskedView.text, AutoMaskedView.image},
@@ -48,6 +57,7 @@ class MixpanelAnalytics implements Analytics {
   final SharedPreferencesAsync _prefs;
   final SecureStore _store;
   final _CreateReplay _createReplay;
+  final Duration _settleDelay;
   final replay = ValueNotifier<MixpanelSessionReplay?>(null);
   Future<void> _queue = Future.value();
   String? _userId;
@@ -137,10 +147,20 @@ class MixpanelAnalytics implements Analytics {
         await _store.delete(SecureStore.analyticsDeclinedByKey);
         if (generation != _generation) return;
         _events.optInTracking();
-        await _events.identify(userId);
+        // 허용이 반영되기 전에 부른 identify는 SDK가 버린다.
+        var applied = await _settled(
+          generation,
+          () async => await _events.hasOptedOutTracking() == false,
+        );
+        if (applied) {
+          await _events.identify(userId);
+          applied = await _settled(
+            generation,
+            () async => await _events.getDistinctId() == userId,
+          );
+        }
         if (generation != _generation) return;
-        if (await _events.hasOptedOutTracking() != false ||
-            await _events.getDistinctId() != userId) {
+        if (!applied) {
           _stop();
           return;
         }
@@ -153,6 +173,16 @@ class MixpanelAnalytics implements Analytics {
       _enabled = true;
       await _startReplay(userId, generation);
     });
+  }
+
+  /// 허용·식별이 SDK에 반영됐는지. iOS SDK는 둘을 자체 대기열에서 처리하고 끝난 때를 알려 주지 않아
+  /// 바로 읽으면 이전 상태가 보인다. 그사이 답이 바뀌었거나 끝내 반영되지 않으면 false다.
+  Future<bool> _settled(int generation, Future<bool> Function() applied) async {
+    for (var i = 0; i < _settleAttempts && generation == _generation; i++) {
+      if (await applied()) return generation == _generation;
+      await Future<void>.delayed(_settleDelay);
+    }
+    return false;
   }
 
   @override
