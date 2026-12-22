@@ -24,12 +24,12 @@
 | 화면 | 동작 |
 | --- | --- |
 | 알림 화면 `/notifications` | 서버 목록을 20개씩 읽는다. 칩(전체·문의·공연 소식·티켓)은 서버 `category`로 앱에서 거른다 (서버에 분류 필터가 없다). 칩으로 거른 목록이 짧아도 끝이 보이면 다음 페이지를 읽는다. 제목·본문은 서버 `title`·`body` |
-| 알림 한 줄 누르기 | 읽음으로 바꾸고 `targetType`으로 연다: `BAND` → `/bands/:id`, `CHAT_ROOM` → `/chat/:id`, `CONCERT` → `/shows/:id`. `TICKET_APPLICATION`은 신청 ID로 여는 화면이 없어 읽음만 바꾼다. 대상이 없으면 읽음만 |
+| 알림 한 줄 누르기 | 읽음으로 바꾸고 `targetType`으로 연다: `BAND` → `/bands/:id`, `CHAT_ROOM` → `/chat/:id`, `CONCERT` → `/shows/:id`의 알림 종류에 맞는 탭, `TICKET_APPLICATION` → 그 신청이 있는 공연의 티켓 관리 탭. 대상이 없으면 읽음만. 종류별 이동은 [아래 표](#알림-종류별-이동) |
 | 홈 종 | 안 읽은 알림이 있으면 오른쪽 위에 점 (알림 목록의 안 읽음 점과 같은 지름 7·`accentStrong`). Figma 홈에 점이 없어 정한 모양이다 |
 | 설정 > 알림 | "푸시 알림 받기"는 서버에 따로 없다. OS 권한이 있고 4개 중 하나라도 켜져 있으면 켜진 것으로 보인다. 끄면 4개를 모두 끈다. 켜면 OS 권한을 묻고, 4개가 모두 꺼져 있었으면 모두 켠다 |
 | 알림 허용 팝업 | 로그인 성공 뒤 로그인 화면에 머문 채 한 번 묻는다. 물었는지는 기기에 남긴다. 허용이면 OS 권한 창, 나중에·거부면 OS 권한이 없어 푸시가 오지 않는다(알림 화면에는 쌓인다). 서버 설정은 바꾸지 않는다 |
 | 앱을 켜 둔 동안 푸시를 받으면 | 화면 위 배너에 `notification.title`과 `body`를 4초 동안 보인다(하나만 있으면 한 줄). 누르면 아래 '푸시를 누르면'과 같고 위로 밀면 닫힌다. 새 푸시가 오면 앞의 배너를 바꾼다. 보고 있는 채팅방의 새 메시지는 생략한다. 열린 알림 화면(고른 칩 유지)과 홈 종 점은 계속 갱신한다. 앱 안에서 알림을 만들지 않는다 |
-| 푸시를 누르면 | `data.notificationId`를 읽음으로 바꾸고(`PATCH .../read`, 실패해도 이동) `targetType`·`targetId`로 대상 화면을 연다. 대상 키가 없거나 열 화면이 없으면(`TICKET_APPLICATION`) 알림 화면. 로그인 전이면 로그인 뒤 연다 |
+| 푸시를 누르면 | `data.notificationId`를 읽음으로 바꾸고(`PATCH .../read`, 실패해도 이동) `targetType`·`targetId`로 대상 화면을 연다. 대상 키가 없으면 알림 화면. 로그인 전이면 로그인 뒤 연다 |
 | dev 예시 | `--flavor dev --dart-define=MOCK_NOTIFICATIONS=true`면 서버 대신 합성 알림 9개(메모리, 세션마다 새로)와 기기 저장 설정을 쓰고 토큰을 보내지 않는다 |
 
 ## 서버 응답과 앱 모델
@@ -42,9 +42,27 @@
 | `ROLE` | (전체만) | 사람 설정 |
 | 모르는 값 | (전체만) | 종 |
 
-- `type`(13종)은 화면이 쓰지 않는다. 제목은 서버 `title`이다.
+- `type`(13종)은 공연에서 열 탭을 고를 때만 쓴다. 제목은 서버 `title`이다.
 - 모르는 `targetType`이나 `targetId`가 없는 알림은 누르면 읽음만 바꾼다.
 - `createdAt`은 시간대 표기 없는 서울 시간이다. 앱은 `+09:00`으로 읽어 기기 시간대로 보인다 (`seoulDateTime`).
+
+## 알림 종류별 이동
+
+알림 목록, OS 푸시, 앱 사용 중 배너가 같은 규칙을 쓴다 (`NotificationTargetTypeDto.toModel` → `notificationTargetPath`). 서버 develop(8c8109e9)의 알림 생성 코드와 대조했다 (2026-12-22).
+
+| `type` | 서버 대상 | 여는 화면 |
+| --- | --- | --- |
+| `NOTICE_POSTED`, `COMMENT_POSTED` | `CONCERT` | 공연 → 피드 탭 |
+| `SCHEDULE_CREATED` | `CONCERT` | 공연 → 일정 탭 |
+| `ACCOUNT_OWNER_ASSIGNED`, `NOTIFY_APPLICANTS_REMINDER` | `CONCERT` | 공연 → 티켓 관리 탭 |
+| `CONCERT_INFO_UPDATED`, `CONCERT_INVITED`, 모르는 종류 | `CONCERT` | 공연 → 정보 탭 |
+| `REFUND_REQUESTED`, `TICKET_CANCELED` | `TICKET_APPLICATION` | `/tickets/bookings/:bookingId`에서 공연을 찾아 티켓 관리 탭 |
+| `LEADER_DELEGATED`, `CONCERT_TEAM_REMOVED` | `BAND` | 밴드 |
+| `INQUIRY_RECEIVED` | `CHAT_ROOM` | 채팅방 |
+| `CONCERT_DELETED` | 없음 | 이동하지 않는다 (공연이 이미 없다) |
+
+- 티켓 신청 알림은 신청 ID만 온다. 앱은 내 공연(진행 중 → 지난 공연)의 취소된 신청 명단에서 그 ID를 찾는다 (`app/ticket_booking_redirect.dart`). 티켓 페이지가 없거나 볼 수 없는 공연은 건너뛴다. 신청 페이지를 다시 만들어 이전 신청이 명단에 없거나 공연이 삭제됐으면 찾지 못했다고 안내한다.
+- 공지·댓글·일정은 서버가 글·일정 ID를 주지 않아 해당 탭까지만 연다.
 
 ## 푸시 `data` (BE 가이드 3-1)
 
@@ -85,7 +103,8 @@
 ## BE·기획에 물어볼 것
 
 - **방별 알림 끄기**: 2026-12-10 서버 저장으로 반영했다. 끈 방의 새 메시지 푸시가 실제로 오지 않는지 개발 서버 실계정으로 확인한다.
-- **티켓 신청(`TICKET_APPLICATION`) 대상**: 가이드는 해당 신청의 티켓 관리 화면을 열라고 하지만, 티켓 API는 모두 공연 ID가 필요하다(`/concerts/{concertId}/ticket-page/bookings/...`). 공연 ID(`concertId`)를 함께 주면 공연 > 티켓 탭으로 연다. 지금은 목록에서는 읽음만, 푸시는 알림 화면을 연다.
+- **티켓 신청(`TICKET_APPLICATION`) 대상**: 가이드는 해당 신청의 티켓 관리 화면을 열라고 하지만, 티켓 API는 모두 공연 ID가 필요하다(`/concerts/{concertId}/ticket-page/bookings/...`). 지금은 앱이 내 공연의 취소 명단을 차례로 조회해 찾는다. 알림에 공연 ID(`concertId`)를 함께 주면 이 조회를 없애고 바로 연다.
+- **글·일정 바로 열기**: 공지·댓글 알림에 피드 글 ID, 일정 알림에 일정 ID를 함께 주면 탭 대신 그 글과 일정을 바로 연다.
 - **실제 푸시 발송**: dev 서버의 Firebase 서비스 계정 키는 앱과 같은 프로젝트 `highfive-514104`여야 한다. 앱은 네이티브 설정 파일 없이 `env.dart`의 값으로 이 프로젝트에 붙는다.
 - 설정의 공지사항은 연결할 화면·API가 없어 "준비 중"이다.
 - 설정 화면 Figma 프레임 링크가 없어 `NotificationSettingRow`와 머리글(Caption) 조합으로 만들었다. 홈 종 점도 Figma에 없다.

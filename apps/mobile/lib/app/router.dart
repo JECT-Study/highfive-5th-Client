@@ -109,6 +109,7 @@ import 'main_shell.dart';
 import 'providers.dart';
 import 'recruit_inquiry_composition.dart';
 import 'routes.dart';
+import 'ticket_booking_redirect.dart';
 
 /// 로그인 전에만 머무는 화면. 로그인 상태면 홈으로 보낸다.
 const _signedOutRoutes = {AppRoutes.login, AppRoutes.signup};
@@ -323,9 +324,11 @@ GoRoute concertShowRoute({
       child: ConcertDetailView(
         concertId: concertId,
         nativeAppKey: nativeAppKey,
-        initialTab: state.extra == ConcertPageTab.tickets.name && !isMockConcert
-            ? ConcertPageTab.tickets
-            : ConcertPageTab.info,
+        initialTab: switch (ConcertPageTab.values
+            .asNameMap()[state.uri.queryParameters[AppRoutes.showTabQuery]]) {
+          ConcertPageTab.tickets when isMockConcert => ConcertPageTab.info,
+          final tab => tab ?? ConcertPageTab.info,
+        },
         chatAction:
             concertId != null &&
                 !usesChatFake &&
@@ -1484,11 +1487,20 @@ final routerProvider = Provider<GoRouter>(
           builder: (context, state) => NotificationListView(
             onBack: () =>
                 context.canPop() ? context.pop() : context.go(AppRoutes.home),
-            onOpenTarget: (target) {
-              if (notificationTargetPath(target) case final path?) {
-                context.push<void>(path);
-              }
-            },
+            onOpenTarget: (target) =>
+                context.push<void>(notificationTargetPath(target)),
+          ),
+        ),
+        GoRoute(
+          path: AppRoutes.ticketBooking,
+          builder: (context, state) => TicketBookingRedirect(
+            bookingId: _positiveIdFrom(state.pathParameters['bookingId']!),
+            onFound: (concertId) => context.pushReplacement(
+              AppRoutes.showOf('$concertId', tab: ConcertPageTab.tickets.name),
+            ),
+            onBack: () => context.canPop()
+                ? context.pop()
+                : context.go(AppRoutes.notifications),
           ),
         ),
         // 하단 탭. 탭마다 스택을 따로 유지한다. 순서 = MainShell의 탭 순서.
@@ -1555,9 +1567,9 @@ final routerProvider = Provider<GoRouter>(
                               .lastOrNull
                               ?.pageKey ==
                           state.pageKey;
-                      void open(String path, {String? extra}) {
+                      void open(String path) {
                         if (context.mounted && isActive()) {
-                          router.push<void>(path, extra: extra);
+                          router.push<void>(path);
                         }
                       }
 
@@ -1596,8 +1608,10 @@ final routerProvider = Provider<GoRouter>(
                           ),
                           onOpenDetail: (id) => open(AppRoutes.showOf('$id')),
                           onOpenTickets: (id) => open(
-                            AppRoutes.showOf('$id'),
-                            extra: ConcertPageTab.tickets.name,
+                            AppRoutes.showOf(
+                              '$id',
+                              tab: ConcertPageTab.tickets.name,
+                            ),
                           ),
                           onOpenEntry: (id) =>
                               open(AppRoutes.showEntryOf('$id')),
@@ -1927,13 +1941,25 @@ final routerProvider = Provider<GoRouter>(
   ],
 );
 
-/// 알림·푸시를 누르면 열 화면 (BE 알림 연동 가이드 3-3). 열 화면이 없으면 null.
-///
-/// `TICKET_APPLICATION`은 티켓 신청(booking) ID만 와서 열 수 없다. 티켓 화면은 공연 ID가 필요하다.
-String? notificationTargetPath(NotificationTarget target) =>
+/// 알림·푸시를 누르면 열 화면 (BE 알림 연동 가이드 3-3).
+String notificationTargetPath(NotificationTarget target) =>
     switch (target.type) {
       NotificationTargetType.band => AppRoutes.bandOf('${target.id}'),
       NotificationTargetType.chatRoom => AppRoutes.chatRoomOf('${target.id}'),
       NotificationTargetType.concert => AppRoutes.showOf('${target.id}'),
-      NotificationTargetType.ticketApplication => null,
+      NotificationTargetType.concertFeed => AppRoutes.showOf(
+        '${target.id}',
+        tab: ConcertPageTab.feed.name,
+      ),
+      NotificationTargetType.concertSchedule => AppRoutes.showOf(
+        '${target.id}',
+        tab: ConcertPageTab.schedule.name,
+      ),
+      NotificationTargetType.concertTickets => AppRoutes.showOf(
+        '${target.id}',
+        tab: ConcertPageTab.tickets.name,
+      ),
+      NotificationTargetType.ticketApplication => AppRoutes.ticketBookingOf(
+        '${target.id}',
+      ),
     };

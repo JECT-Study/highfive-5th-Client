@@ -27,6 +27,7 @@ NotificationDto _$NotificationDtoFromJson(Map<String, dynamic> json) =>
       title: json['title'] as String,
       isRead: json['isRead'] as bool,
       createdAt: seoulDateTime(json['createdAt'] as String),
+      type: json['type'] as String?,
       body: json['body'] as String?,
       targetType: $enumDecodeNullable(
         _$NotificationTargetTypeDtoEnumMap,

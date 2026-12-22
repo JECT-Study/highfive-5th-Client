@@ -25,7 +25,7 @@ import 'routes.dart';
 /// - 로그아웃·탈퇴하면 서버가 토큰을 지운다. 앱은 진행 중인 등록 결과를 버리고 기기 토큰도 버려,
 ///   늦게 끝난 등록이 있어도 이전 계정의 푸시가 이 기기로 오지 않게 한다.
 /// - 앱을 켜 둔 동안 현재 채팅방의 새 메시지를 제외한 푸시를 화면 위 배너로 보인다. 알림 목록과 안 읽은 수는 계속 갱신한다.
-/// - 푸시를 누르면 그 알림을 읽음으로 바꾸고 대상 화면(없으면 알림 화면)을 연다. 로그인 전에 눌렀으면 로그인이 끝난 뒤 연다.
+/// - 푸시를 누르면 그 알림을 읽음으로 바꾸고 대상 화면(대상이 없으면 알림 화면)을 연다. 로그인 전에 눌렀으면 로그인이 끝난 뒤 연다.
 ///   꺼진 앱을 푸시로 열었으면 홈 같은 첫 화면이 자리 잡은 뒤 그 위에 쌓아, 뒤로 가기가 앱을 닫지 않게 한다.
 class PushSessionBinding extends ConsumerStatefulWidget {
   const PushSessionBinding({super.key, required this.child});
@@ -277,7 +277,7 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding>
   }
 
   /// 푸시를 눌렀다 (BE 가이드 3-3). 그 알림을 읽음으로 바꾸고 대상 화면을 연다.
-  /// 대상이 없거나 열 화면이 없으면 알림 화면을 연다.
+  /// 대상이 없으면 알림 화면을 연다.
   /// 로그인 전이거나 첫 화면이 자리 잡기 전이면 기다렸다가 연다.
   void _open(PushMessage message) {
     if (!_signedIn || !_routerSettled) {

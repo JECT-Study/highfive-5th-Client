@@ -13,13 +13,18 @@ enum NotificationCategory {
   final String label;
 }
 
-/// 알림을 누르면 열 대상 종류 (서버 `targetType`).
+/// 알림을 누르면 열 대상 종류 (서버 `targetType`과 `type`).
 enum NotificationTargetType {
   band,
   chatRoom,
   concert,
 
-  /// 티켓 신청. 신청 ID로 여는 화면이 없어 읽음만 바꾼다.
+  /// 공연의 피드·일정·티켓 관리 탭. 서버 대상은 공연이고, 탭은 알림 종류로 정한다.
+  concertFeed,
+  concertSchedule,
+  concertTickets,
+
+  /// 티켓 신청. 신청 ID만 와서 어느 공연인지는 앱이 찾는다.
   ticketApplication,
 }
 

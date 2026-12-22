@@ -29,7 +29,7 @@ class NotificationListView extends ConsumerWidget {
 
   final VoidCallback onBack;
 
-  /// 알림 대상(밴드·채팅방·공연)을 연다. 열 화면이 없는 대상은 라우터가 무시한다.
+  /// 알림 대상(밴드·채팅방·공연의 탭·티켓 신청)을 연다.
   final ValueChanged<NotificationTarget>? onOpenTarget;
 
   static const markAllReadKey = ValueKey('notifications_markAllRead');
