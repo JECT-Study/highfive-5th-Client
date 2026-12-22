@@ -8,6 +8,7 @@ import 'package:highfive/app/app.dart';
 import 'package:highfive/app/chat_composition.dart';
 import 'package:highfive/app/env.dart';
 import 'package:highfive/app/providers.dart';
+import 'package:highfive/app/push_banner.dart';
 import 'package:highfive/app/router.dart';
 import 'package:highfive/app/routes.dart';
 import 'package:highfive/core/di/locator.dart';
@@ -35,7 +36,6 @@ import 'package:highfive/features/performances/data/repositories/fake_concert_ma
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
-import 'package:highfive/shared/widgets/app_notice.dart';
 import 'package:highfive/shared/widgets/message/message_bubble.dart';
 import 'package:highfive/shared/widgets/message/message_input_bar.dart';
 
@@ -508,7 +508,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(_path(container), AppRoutes.chatRoomOf('3'));
       expect(find.byType(MessageInputBar), findsOneWidget);
-      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(PushBanner), findsNothing);
       expect(notifications.markReadIds, isEmpty);
     });
 
@@ -553,7 +553,7 @@ void main() {
             push.foreground.add(_chatPush('3', title: '상대 밴드'));
           }
           await tester.pumpAndSettle();
-          expect(find.byType(SnackBar), findsNothing);
+          expect(find.byType(PushBanner), findsNothing);
           expect(api.requestsTo(get), hasLength(2));
           expect(find.byType(MessageBubble), findsOneWidget);
           expect(
@@ -600,37 +600,25 @@ void main() {
       for (final title in ['공연 제목', null]) {
         push.foreground.add(_chatPush('3', title: title));
         await tester.pumpAndSettle();
-        expect(find.byType(SnackBar), findsNothing);
+        expect(find.byType(PushBanner), findsNothing);
         expect(field.hitTestable(), findsOneWidget);
         expect(tester.widget<TextField>(field).controller!.text, draft);
       }
       expect(container.read(notificationRevisionProvider), revision + 2);
       push.foreground.add(_chatPush('30'));
       await tester.pumpAndSettle();
-      expect(find.byType(SnackBar), findsOneWidget);
-      final otherRoomNotice = find.descendant(
-        of: find.byType(SnackBar),
-        matching: find.byType(AppNotice),
+      final banner = find.byType(PushBanner);
+      expect(banner, findsOneWidget);
+      expect(
+        tester.getBottomLeft(banner).dy,
+        lessThan(tester.getTopLeft(field).dy),
       );
-      final guidance = find.descendant(
-        of: find.byKey(const ValueKey('concert_chat_controls')),
-        matching: find.byType(AppNotice),
-      );
-      double gap() =>
-          tester.getTopLeft(guidance).dy -
-          tester.getBottomLeft(otherRoomNotice).dy;
-      final openGap = gap();
-      expect(openGap, greaterThan(0));
-      tester.view.viewInsets = FakeViewPadding.zero;
-      tester.view.padding = const FakeViewPadding(bottom: 34);
-      await tester.pumpAndSettle();
-      expect(gap(), closeTo(openGap, 1));
       expect(tester.widget<TextField>(field).controller!.text, draft);
       expect(field.hitTestable(), findsOneWidget);
       expect(_path(container), AppRoutes.chatRoomOf('3'));
     });
 
-    testWidgets('좁은 화면에서 키보드가 올라와도 다른 방 알림은 고정 안내 위에 보인다', (tester) async {
+    testWidgets('좁은 화면에서 키보드가 올라와도 다른 방 알림은 입력창 위쪽에 보인다', (tester) async {
       tester.view.physicalSize = const Size(320, 568);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -652,20 +640,13 @@ void main() {
       final incoming = _chatPush('4', title: '봄맞이 정기 합동공연 리허설 문의');
       push.foreground.add(incoming);
       await tester.pumpAndSettle();
-      final alert = find.descendant(
-        of: find.byType(SnackBar),
-        matching: find.byType(AppNotice),
-      );
-      final guidance = find.descendant(
-        of: find.byKey(const ValueKey('concert_chat_controls')),
-        matching: find.byType(AppNotice),
-      );
-      expect(tester.getTopLeft(alert).dy, greaterThanOrEqualTo(0));
+      final banner = find.byType(PushBanner);
+      expect(tester.getTopLeft(banner).dy, greaterThanOrEqualTo(0));
       expect(
-        tester.getBottomLeft(alert).dy,
-        lessThan(tester.getTopLeft(guidance).dy),
+        tester.getBottomLeft(banner).dy,
+        lessThan(tester.getTopLeft(field).dy),
       );
-      expect(tester.widget<AppNotice>(alert).message, incoming.title);
+      expect(tester.widget<PushBanner>(banner).title, incoming.title);
       expect(field.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -685,10 +666,10 @@ void main() {
       expect(_path(container), AppRoutes.chatMembersOf('3'));
       push.foreground.add(_chatPush('3'));
       await tester.pumpAndSettle();
-      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(PushBanner), findsNothing);
       router.pop();
       await tester.pumpAndSettle();
-      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(PushBanner), findsNothing);
     });
 
     testWidgets('알림이 열리는 도중 또는 대기 중에 방에 들어가면 오래된 채팅 안내를 남기지 않는다', (
@@ -706,13 +687,13 @@ void main() {
       push.foreground.add(_chatPush('3'));
       unawaited(router.push<void>(AppRoutes.chatRoomOf('3')));
       await tester.pumpAndSettle();
-      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(PushBanner), findsNothing);
       expect(tester.takeException(), isNull);
       router.pop();
       await tester.pumpAndSettle();
       push.foreground.add(_chatPush('3'));
       await tester.pumpAndSettle();
-      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.byType(PushBanner), findsOneWidget);
     });
 
     testWidgets('다른 방의 새 안내를 이전 방에 들어갈 때 같이 닫지 않는다', (tester) async {
@@ -731,15 +712,8 @@ void main() {
         container.read(routerProvider).push<void>(AppRoutes.chatRoomOf('3')),
       );
       await tester.pumpAndSettle();
-      final toast = find.descendant(
-        of: find.byType(SnackBar),
-        matching: find.byType(AppNotice),
-      );
-      expect(tester.widget<AppNotice>(toast).message, other.title);
-      expect(
-        tester.getBottomLeft(toast).dy,
-        lessThan(tester.getTopLeft(find.byType(MessageInputBar)).dy),
-      );
+      final banner = find.byType(PushBanner);
+      expect(tester.widget<PushBanner>(banner).title, other.title);
       expect(find.byType(TextField).hitTestable(), findsOneWidget);
     });
 
@@ -752,14 +726,14 @@ void main() {
       );
       push.foreground.add(_chatPush('3'));
       await tester.pumpAndSettle();
-      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.byType(PushBanner), findsOneWidget);
       final router = container.read(routerProvider);
       unawaited(router.push<void>(AppRoutes.chatRoomOf('3')));
       await tester.pumpAndSettle();
-      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(PushBanner), findsNothing);
       push.foreground.add(serverPush(targetType: 'CHAT_ROOM', targetId: '3'));
       await tester.pumpAndSettle();
-      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.byType(PushBanner), findsOneWidget);
     });
 
     testWidgets('채팅 제목이 보일 때 로그아웃하면 이전 계정의 안내를 닫는다', (tester) async {
@@ -767,33 +741,64 @@ void main() {
       final container = await _open(tester, push: push);
       push.foreground.add(_chatPush('3'));
       await tester.pumpAndSettle();
-      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.byType(PushBanner), findsOneWidget);
       await container.read(sessionProvider.notifier).signOut();
       await tester.pumpAndSettle();
-      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(PushBanner), findsNothing);
     });
 
-    testWidgets('앱을 켜 둔 동안 받은 푸시는 제목을 토스트로 안내한다', (tester) async {
+    testWidgets('앱을 켜 둔 동안 받은 푸시는 화면 위에 제목과 내용을 보이고 잠시 뒤 사라진다', (tester) async {
       final push = _FakePushService();
-      await _open(
+      await _open(tester, push: push);
+
+      final message = _chatPush('3');
+      push.foreground.add(message);
+      await tester.pumpAndSettle();
+
+      final banner = find.byType(PushBanner);
+      for (final text in [message.title!, message.body!]) {
+        expect(
+          find.descendant(of: banner, matching: find.text(text)),
+          findsOneWidget,
+        );
+      }
+      expect(
+        tester.getBottomLeft(banner).dy,
+        lessThan(tester.view.physicalSize.height / 3),
+      );
+
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      expect(banner, findsNothing);
+    });
+
+    testWidgets('배너를 누르면 푸시를 누른 것처럼 그 방을 열고 배너를 닫는다', (tester) async {
+      final push = _FakePushService();
+      final container = await _open(
         tester,
         push: push,
-        notifications: FakeNotificationRepository(),
+        chat: _chat(ChatApiStub()),
       );
-
-      push.foreground.add(serverPush(targetType: 'CONCERT', targetId: '12'));
-      await tester.pump();
-
-      final toast = find.byType(SnackBar);
-      expect(toast, findsOneWidget);
-      expect(
-        find.descendant(of: toast, matching: find.text('겨울 합동공연 새 공지가 올라왔어요')),
-        findsOneWidget,
-      );
-      await tester.pumpAndSettle(const Duration(seconds: 5));
+      push.foreground.add(_chatPush('3'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(PushBanner));
+      await tester.pumpAndSettle();
+      expect(_path(container), AppRoutes.chatRoomOf('3'));
+      expect(find.byType(PushBanner), findsNothing);
     });
 
-    testWidgets('제목·본문이 없는 푸시는 토스트 없이 다시 읽기만 한다', (tester) async {
+    testWidgets('배너를 위로 밀면 이동하지 않고 닫는다', (tester) async {
+      final push = _FakePushService();
+      final container = await _open(tester, push: push);
+      push.foreground.add(_chatPush('3'));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(PushBanner), const Offset(0, -60));
+      await tester.pumpAndSettle();
+      expect(find.byType(PushBanner), findsNothing);
+      expect(_path(container), AppRoutes.home);
+    });
+
+    testWidgets('제목·본문이 없는 푸시는 배너 없이 다시 읽기만 한다', (tester) async {
       final push = _FakePushService();
       final container = await _open(
         tester,
@@ -804,7 +809,7 @@ void main() {
       push.foreground.add(const PushMessage());
       await tester.pump();
 
-      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(PushBanner), findsNothing);
       expect(container.read(notificationRevisionProvider), 1);
     });
 

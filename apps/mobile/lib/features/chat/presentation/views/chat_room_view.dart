@@ -12,7 +12,6 @@ import '../../../../shared/widgets/message/message_input_bar.dart';
 import '../../../../shared/widgets/message/post_link_bar.dart';
 import '../../../../shared/widgets/message/system_message.dart';
 import '../../../../shared/widgets/app_icon.dart';
-import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/loading_view.dart';
@@ -22,8 +21,10 @@ import '../view_models/chat_command_view_model.dart';
 import '../view_models/chat_leave_view_model.dart';
 import '../view_models/chat_moderation_view_model.dart';
 import '../view_models/chat_room_mute_view_model.dart';
+import '../widgets/chat_date_separator.dart';
 import '../widgets/chat_read_boundary.dart';
 import '../widgets/chat_leave_confirmation.dart';
+import '../widgets/chat_read_only_notice.dart';
 import '../widgets/chat_room_actions.dart';
 import '../widgets/chat_status.dart';
 
@@ -306,7 +307,8 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                           shrinkWrap: true,
                           padding: const EdgeInsets.all(AppSpacing.x5),
                           children: [
-                            for (final message in room.messages.reversed) ...[
+                            for (final (index, message)
+                                in room.messages.indexed.toList().reversed) ...[
                               if (widget.resultBuilder != null &&
                                   message.id == room.decisionAfterMessageId)
                                 if (message.kind == ChatMessageKind.rejection)
@@ -342,6 +344,12 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                                     child: _textMessage(room, message),
                                   ),
                                 ),
+                              // 뒤집힌 목록이라 메시지 다음 자리가 화면에서는 위다.
+                              if (ChatDateSeparator.startsDay(
+                                room.messages,
+                                index,
+                              ))
+                                ChatDateSeparator(sentAt: message.sentAt),
                             ],
                             // 더 오래된 메시지가 남아 있으면 여기는 대화의 시작이 아니다.
                             if (!room.hasOlder) ...[
@@ -387,10 +395,8 @@ class _ChatRoomViewState extends ConsumerState<ChatRoomView> {
                           disabledIndicator: const SizedBox.shrink(),
                         )
                       : !room.access.canSend
-                      ? const AppNotice(
+                      ? const ChatReadOnlyNotice(
                           key: ValueKey('inquiry_chat_read_only'),
-                          message: '대표자만 메시지를 보낼 수 있어요.',
-                          icon: AppIcon(AppIcons.lock),
                         )
                       : Semantics(
                           label: '메시지 입력',

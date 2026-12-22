@@ -263,15 +263,7 @@ void setupDi(AppEnv env, {bool pushReady = false}) {
     )
     ..registerLazySingleton(() => LiveTicketSalesService(getIt<Dio>()))
     ..registerFactory(
-      () => LiveTicketSalesRepository(
-        getIt<LiveTicketSalesService>(),
-        positionLabels: () async {
-          final options = await getIt<BandRepository>().fetchOptions();
-          return {
-            for (final option in options.positions) option.code: option.label,
-          };
-        },
-      ),
+      () => LiveTicketSalesRepository(getIt<LiveTicketSalesService>()),
     )
     ..registerLazySingleton(() => LiveEntryService(getIt<Dio>()))
     ..registerFactory(() => LiveEntryRepository(getIt<LiveEntryService>()))
