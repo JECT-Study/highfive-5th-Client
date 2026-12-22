@@ -53,6 +53,8 @@ abstract final class AppTheme {
     return ThemeData(
       colorScheme: scheme,
       scaffoldBackgroundColor: colors.backgroundNormal,
+      // 누를 때 물결을 퍼뜨리지 않는다. 눌린 영역이 살짝 어두워지는 표시는 남는다.
+      splashFactory: NoSplash.splashFactory,
       // AppNotice 기본 여백. 입력창이 고정된 화면은 아래 여백만 더한다.
       snackBarTheme: const SnackBarThemeData(
         insetPadding: EdgeInsets.fromLTRB(
