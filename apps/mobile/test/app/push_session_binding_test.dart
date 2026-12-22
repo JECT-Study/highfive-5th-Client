@@ -798,6 +798,28 @@ void main() {
       expect(_path(container), AppRoutes.home);
     });
 
+    testWidgets('배너를 밀어 닫는 중에 온 새 푸시는 이어지는 드래그로 닫히지 않는다', (tester) async {
+      final push = _FakePushService();
+      await _open(tester, push: push);
+      push.foreground.add(_chatPush('3'));
+      await tester.pumpAndSettle();
+      final banner = find.byType(PushBanner);
+      final drag = await tester.startGesture(tester.getCenter(banner));
+      await drag.moveBy(const Offset(0, -30));
+      await drag.moveBy(const Offset(0, -10));
+      await tester.pump();
+
+      const next = PushMessage(title: '다음 푸시', body: '새 내용', data: {});
+      push.foreground.add(next);
+      await tester.pump();
+      await tester.pump();
+      await drag.moveBy(const Offset(0, -10));
+      await drag.up();
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<PushBanner>(banner).title, next.title);
+    });
+
     testWidgets('제목·본문이 없는 푸시는 배너 없이 다시 읽기만 한다', (tester) async {
       final push = _FakePushService();
       final container = await _open(

@@ -250,9 +250,12 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding>
     }
   }
 
-  /// 사라지는 중인 이전 배너를 누른 것은 무시한다.
+  /// 사라지는 중인 이전 배너에서 온 조작인지. 그 조작이 새 배너를 닫거나 열지 않게 한다.
+  bool _isCurrentBanner(PushMessage message) =>
+      identical(_banner?.message, message);
+
   void _openBanner(PushMessage message) {
-    if (!identical(_banner?.message, message)) return;
+    if (!_isCurrentBanner(message)) return;
     _dismissBanner();
     _open(message);
   }
@@ -352,7 +355,11 @@ class _PushSessionBindingState extends ConsumerState<PushSessionBinding>
                           title: banner.title,
                           body: banner.body,
                           onTap: () => _openBanner(banner.message),
-                          onDismiss: _dismissBanner,
+                          onDismiss: () {
+                            if (_isCurrentBanner(banner.message)) {
+                              _dismissBanner();
+                            }
+                          },
                         ),
                 ),
               ),
