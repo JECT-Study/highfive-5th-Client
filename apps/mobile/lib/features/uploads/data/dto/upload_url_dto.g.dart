@@ -19,5 +19,6 @@ UploadUrlResponseDto _$UploadUrlResponseDtoFromJson(
 ) => UploadUrlResponseDto(
   uploadUrl: json['uploadUrl'] as String,
   fileUrl: json['fileUrl'] as String,
+  fileKey: json['fileKey'] as String,
   expiresAt: json['expiresAt'] as String,
 );

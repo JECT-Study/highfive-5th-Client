@@ -36,6 +36,7 @@ class _FakeUploadService extends UploadService {
     return const UploadUrlResponseDto(
       uploadUrl: 'https://bucket.test/a.jpg?sig',
       fileUrl: 'https://cdn.test/a.jpg',
+      fileKey: 'dev/users/profile/a.jpg',
       expiresAt: '2026-11-27T19:05:00',
     );
   }
@@ -75,6 +76,21 @@ void main() {
     expect(service.putUrl, 'https://bucket.test/a.jpg?sig');
     expect(service.putContentType, 'image/png');
     expect(fileUrl, 'https://cdn.test/a.jpg');
+  });
+
+  test('피드 사진은 주소와 함께 글에 보낼 키를 돌려준다', () async {
+    final service = _FakeUploadService();
+
+    final file = await UploadRepository(service).upload(
+      purpose: UploadPurpose.feedImage,
+      path: '/tmp/a.jpg',
+      sizeBytes: 2048,
+      contentType: 'image/jpeg',
+    );
+
+    expect(service.request?.purpose, 'FEED_IMAGE');
+    expect(file.fileKey, 'dev/users/profile/a.jpg');
+    expect(file.fileUrl, 'https://cdn.test/a.jpg');
   });
 
   test('밴드 대표 사진·밴드 사진·공연 포스터는 각자의 용도로 주소를 받는다', () {

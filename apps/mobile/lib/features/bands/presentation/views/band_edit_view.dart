@@ -25,7 +25,7 @@ import '../providers/band_providers.dart';
 import '../view_models/band_edit_view_model.dart';
 import '../widgets/band_edit_sections.dart';
 import '../widgets/band_option_section.dart';
-import '../widgets/band_photo_picker.dart';
+import '../../../../shared/widgets/photo_source_sheet.dart';
 import '../widgets/region_picker_sheet.dart';
 
 /// 밴드 프로필 수정 (기능명세서 50, Figma `밴드프로필-수정` 1372:21851). docs/api/band-profile.md
@@ -195,7 +195,7 @@ class _EditFormState extends ConsumerState<_EditForm> {
   /// 앨범·카메라를 묻고 고른 곳에서 사진을 가져온다.
   Future<void> _choose(Future<void> Function(PhotoSource source) pick) async {
     _lastPick = pick;
-    final source = await pickBandPhotoSource(context);
+    final source = await pickPhotoSource(context);
     if (source != null && mounted) await pick(source);
   }
 
@@ -204,7 +204,7 @@ class _EditFormState extends ConsumerState<_EditForm> {
     final viewModel = ref.read(_provider.notifier);
     ref.listen(_provider.select((state) => state.photoProblem), (_, problem) {
       if (problem == null) return;
-      showBandPhotoProblem(
+      showPhotoProblem(
         context,
         problem,
         retry: () => _choose(_lastPick ?? viewModel.addPhoto),

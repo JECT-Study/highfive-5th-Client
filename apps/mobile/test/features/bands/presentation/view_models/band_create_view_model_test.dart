@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/core/network/session_expiry.dart';
 import 'package:highfive/core/sdk/photo_picker.dart';
-import 'package:highfive/features/auth/models/photo_pick_problem.dart';
+import 'package:highfive/core/sdk/photo_pick_problem.dart';
 import 'package:highfive/features/bands/data/repositories/band_repository.dart';
 import 'package:highfive/features/bands/data/services/band_service.dart';
 import 'package:highfive/features/bands/models/band_draft.dart';

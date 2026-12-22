@@ -16,7 +16,7 @@ import '../../../../shared/widgets/app_list_row.dart';
 import '../../../../shared/widgets/app_progress_bar.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/thumbnail_image.dart';
-import '../../models/photo_pick_problem.dart';
+import '../../../../core/sdk/photo_pick_problem.dart';
 import '../../models/profile_failure.dart';
 import '../view_models/profile_view_model.dart';
 

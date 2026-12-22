@@ -9,7 +9,7 @@ import '../../../uploads/models/upload_failure.dart';
 import '../../../uploads/models/upload_purpose.dart';
 import '../../models/next_step.dart';
 import '../../models/nickname_check_result.dart';
-import '../../models/photo_pick_problem.dart';
+import '../../../../core/sdk/photo_pick_problem.dart';
 import '../../models/profile_draft.dart';
 import '../../models/profile_failure.dart';
 import '../../models/profile_rules.dart';

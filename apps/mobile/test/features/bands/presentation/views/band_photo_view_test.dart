@@ -15,7 +15,7 @@ import 'package:highfive/features/bands/models/created_band.dart';
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
 import 'package:highfive/features/bands/presentation/view_models/band_create_view_model.dart';
 import 'package:highfive/features/bands/presentation/views/band_photo_view.dart';
-import 'package:highfive/features/bands/presentation/widgets/band_photo_picker.dart';
+import 'package:highfive/shared/widgets/photo_source_sheet.dart';
 import 'package:highfive/features/uploads/data/repositories/upload_repository.dart';
 import 'package:highfive/features/uploads/data/services/upload_service.dart';
 import 'package:highfive/features/uploads/models/upload_purpose.dart';
@@ -142,7 +142,7 @@ void main() {
 
     await tester.tap(find.byKey(BandPhotoView.pickButtonKey));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(bandPhotoAlbumKey));
+    await tester.tap(find.byKey(photoAlbumKey));
     await tester.pumpAndSettle();
 
     expect(_submit(tester).label, '다음');
@@ -169,7 +169,7 @@ void main() {
 
     await tester.tap(find.byKey(BandPhotoView.pickButtonKey));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(bandPhotoAlbumKey));
+    await tester.tap(find.byKey(photoAlbumKey));
     await tester.pumpAndSettle();
 
     expect(find.text('사진을 올릴 수 없어요'), findsOneWidget);

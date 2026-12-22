@@ -11,4 +11,7 @@ enum UploadPurpose {
 
   /// 공연 포스터 (공연 생성·수정)
   concertPoster,
+
+  /// 피드 글의 사진
+  feedImage,
 }

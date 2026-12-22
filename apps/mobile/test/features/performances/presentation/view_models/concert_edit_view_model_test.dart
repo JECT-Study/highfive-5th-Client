@@ -18,6 +18,7 @@ import 'package:highfive/features/performances/presentation/view_models/concert_
 import 'package:highfive/features/uploads/data/repositories/upload_repository.dart';
 import 'package:highfive/features/uploads/models/upload_failure.dart';
 import 'package:highfive/features/uploads/models/upload_purpose.dart';
+import 'package:highfive/features/uploads/models/uploaded_file.dart';
 
 const _sample = FakeConcertRepository.sample;
 final _update = ConcertUpdate.fromDetail(_sample).copyWith(title: '새 제목');
@@ -47,6 +48,14 @@ class _Uploads implements UploadRepository {
     if (!started.isCompleted) started.complete();
     return respond(path);
   }
+
+  @override
+  Future<UploadedFile> upload({
+    required UploadPurpose purpose,
+    required String path,
+    required int sizeBytes,
+    required String contentType,
+  }) => throw UnimplementedError();
 }
 
 /// 서버의 공연 상세. 다른 멤버의 수정·조회 실패를 바꿔 끼운다.

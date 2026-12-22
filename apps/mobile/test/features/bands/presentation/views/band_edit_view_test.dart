@@ -17,7 +17,7 @@ import 'package:highfive/features/bands/presentation/providers/band_profile_prov
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
 import 'package:highfive/features/bands/presentation/views/band_edit_view.dart';
 import 'package:highfive/features/bands/presentation/widgets/band_edit_sections.dart';
-import 'package:highfive/features/bands/presentation/widgets/band_photo_picker.dart';
+import 'package:highfive/shared/widgets/photo_source_sheet.dart';
 import 'package:highfive/features/uploads/data/repositories/upload_repository.dart';
 import 'package:highfive/features/uploads/data/services/upload_service.dart';
 import 'package:highfive/features/uploads/models/upload_purpose.dart';
@@ -528,7 +528,7 @@ void main() {
 
     await tester.tap(find.byKey(BandPhotosEditor.addTileKey));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(bandPhotoAlbumKey));
+    await tester.tap(find.byKey(photoAlbumKey));
     await tester.pumpAndSettle();
 
     expect(find.text('1/10'), findsOneWidget);

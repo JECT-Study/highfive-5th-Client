@@ -9,14 +9,18 @@ void main() {
     expect(_valid.validate(), isEmpty);
   });
 
-  test('제목은 없어도 되고, 본문이 비면 알린다', () {
-    expect(const FeedPostDraft(body: '본문만').validate(), isEmpty);
+  test('제목이나 본문이 비면 알린다', () {
+    expect(const FeedPostDraft(body: '본문만').validate(), {
+      FeedPostField.title: FeedPostIssue.missing,
+    });
     expect(const FeedPostDraft().validate(), {
+      FeedPostField.title: FeedPostIssue.missing,
       FeedPostField.body: FeedPostIssue.missing,
     });
   });
 
-  test('공백만 있는 본문은 빈 값으로 본다', () {
+  test('공백만 있는 제목과 본문은 빈 값으로 본다', () {
+    expect(_valid.copyWith(title: '  ').validate().keys, [FeedPostField.title]);
     expect(_valid.copyWith(body: ' \n ').validate().keys, [FeedPostField.body]);
   });
 
