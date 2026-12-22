@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/features/performances/models/concert_venue.dart';
+import 'package:highfive/features/performances/presentation/widgets/concert_venue_map.dart';
 import 'package:highfive/features/ticketing/models/live_ticket_page.dart';
 import 'package:highfive/features/ticketing/models/ticket_preview_concert.dart';
 import 'package:highfive/features/ticketing/presentation/widgets/ticket_audience_preview.dart';
@@ -9,6 +12,9 @@ import 'package:highfive/features/ticketing/presentation/widgets/ticket_preview_
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/loading_view.dart';
+import 'package:kakao_map_sdk/kakao_map_sdk.dart';
+
+import '../../../../helpers/concert_map_channels.dart';
 
 const _band = TicketPreviewBand(
   name: '새벽 밴드',
@@ -72,6 +78,62 @@ void main() {
       expect(tester.getSize(map).width, tester.getSize(location).width);
     });
   }
+
+  testWidgets(
+    '지도 위에서 밀면 미리보기가 움직이고 iOS에서는 그동안 지도 렌더링을 쉰다',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final commands = <String>[];
+      final channel = ConcertMapChannels(
+        tester,
+        onPlayback: (_, method) async => commands.add(method),
+      );
+      await tester.pumpWidget(
+        _preview(
+          place: '작은 극장',
+          venueMap: ConcertVenueMap(
+            // SDK 초기화는 앱 키마다 공유되므로 플랫폼별로 나눈다.
+            nativeAppKey: 'ticket-preview-${defaultTargetPlatform.name}',
+            embedded: true,
+            venue: const ConcertVenue(
+              name: '작은 극장',
+              address: '서울',
+              latitude: 37.55,
+              longitude: 126.92,
+            ),
+          ),
+          loadBands: () async => [_band],
+        ),
+      );
+      await tester.pump();
+      // Android 지도는 화면에 보일 때 만들어진다.
+      final map = find.byType(KakaoMap);
+      await tester.ensureVisible(map);
+      await tester.pump();
+      await tester.pump();
+      channel.signalReady();
+      await tester.pumpAndSettle();
+      commands.clear();
+      final before = tester.getTopLeft(map).dy;
+
+      await tester.fling(map, const Offset(0, -120), 1250);
+      await tester.pumpAndSettle();
+
+      expect(tester.getTopLeft(map).dy, lessThan(before));
+      expect(
+        commands,
+        defaultTargetPlatform == TargetPlatform.iOS
+            ? ['pause', 'resume']
+            : isEmpty,
+      );
+      expect(channel.views, hasLength(1));
+      expect(channel.pins, 1);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    }),
+  );
 
   testWidgets('라인업 실패 후 연속 재시도해도 요청 한 건으로 복구한다', (tester) async {
     final requests = <Completer<List<TicketPreviewBand>>>[];

@@ -403,6 +403,8 @@ void main() {
     expect(tab.isHostLeader, isTrue);
     final venueMap = tab.venueMap! as ConcertVenueMap;
     expect(venueMap.venue?.coordinates, sample.coordinates);
+    // 미리보기도 긴 스크롤 안에 있어 정보 탭과 같은 방식으로 그린다.
+    expect(venueMap.embedded, isTrue);
     expect(tab.performDate, sample.performDate);
     expect(tab.startTime, sample.startTime);
     expect(tab.concert.posterImageUrl, sample.posterImageUrl);
