@@ -16,6 +16,7 @@ import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
+import '../../../../shared/widgets/photo_viewer.dart';
 import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/feed_comment.dart';
 import '../../models/feed_failure.dart';
@@ -389,16 +390,20 @@ class _PostSection extends StatelessWidget {
           post.body,
           style: textStyles.body1Medium.copyWith(color: colors.labelNormal),
         ),
-        for (final image in post.images)
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            child: Container(
-              height: _photoHeight,
-              color: colors.raisedSurface,
-              child: Image.network(
-                image.url,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox(),
+        for (final (index, image) in post.images.indexed)
+          ZoomablePhoto(
+            photos: [for (final image in post.images) NetworkImage(image.url)],
+            index: index,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              child: Container(
+                height: _photoHeight,
+                color: colors.raisedSurface,
+                child: Image.network(
+                  image.url,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const SizedBox(),
+                ),
               ),
             ),
           ),

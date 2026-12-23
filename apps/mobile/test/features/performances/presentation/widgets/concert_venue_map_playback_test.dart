@@ -113,6 +113,36 @@ void main() {
     expect(preview.channel.pins, 1);
   }, variant: ios);
 
+  testWidgets('작은 지도를 누르면 움직일 수 있는 큰 지도가 열리고, 닫으면 멈췄던 같은 지도를 재개한다', (
+    tester,
+  ) async {
+    final preview = _Preview(tester);
+    await preview.ready();
+    final small = preview.channel.views.single;
+    final map = tester.widget<KakaoMap>(find.byType(KakaoMap));
+
+    await tester.tap(find.byKey(ConcertVenueMap.expandKey));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(preview.channel.views, hasLength(2));
+    preview.channel.signalReady(id: preview.channel.views.last);
+    await tester.pumpAndSettle();
+    final full = find.byWidgetPredicate(
+      (widget) => widget is KakaoMap && widget.forceGesture,
+    );
+    expect(full, findsOneWidget);
+    expect(tester.getSize(full).width, 800);
+    expect(preview.channel.pins, 2);
+    expect(preview.calls, [(small, 'pause')]);
+    // 큰 지도에서는 다시 여는 영역이 지도 조작을 가리지 않는다.
+    expect(find.byKey(ConcertVenueMap.expandKey).hitTestable(), findsNothing);
+
+    await tester.tap(find.byKey(ConcertVenueMap.closeKey));
+    await tester.pumpAndSettle();
+    expect(tester.widget<KakaoMap>(find.byType(KakaoMap)), same(map));
+    expect(preview.calls, [(small, 'pause'), (small, 'resume')]);
+  }, variant: ios);
+
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
     testWidgets('${platform.name} 적용 대상 밖의 지도는 세로 스크롤로 엔진을 제어하지 않는다', (
       tester,
