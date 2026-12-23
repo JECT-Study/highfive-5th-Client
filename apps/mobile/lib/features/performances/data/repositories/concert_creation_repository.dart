@@ -78,6 +78,8 @@ class ConcertCreationRepository {
       genreCustomName: draft.genreCustomName,
       recruitTeamCount: draft.recruitTeamCount,
       performDate: _isoDate(draft.performDate!),
+      startTime: draft.startTime,
+      endTime: draft.endTime,
       place: draft.venue?.name.trim(),
       address: address == null || address.isEmpty ? null : address,
       region: draft.venue?.region,

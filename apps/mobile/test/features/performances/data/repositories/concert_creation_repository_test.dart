@@ -77,6 +77,8 @@ const _band = HostBand.authenticated(
 ConcertDraft _draft({
   Set<ConcertGenre> genres = const {ConcertGenre.indie, ConcertGenre.rock},
   String? genreCustomName,
+  String? startTime,
+  String? endTime,
   bool rentalFeeUndecided = true,
   ConcertVenue? venue,
   String rentalFee = '',
@@ -87,6 +89,9 @@ ConcertDraft _draft({
   venue: venue,
   recruitTeamCount: 2,
   performDate: DateTime(2026, 12, 5, 18),
+  timeUndecided: startTime == null,
+  startTimeText: startTime ?? '',
+  endTimeText: endTime ?? '',
   rentalFeeUndecided: rentalFeeUndecided,
   rentalFeeText: rentalFee,
 );
@@ -184,6 +189,16 @@ void main() {
       'performDate': '2026-12-05',
       'rentalFee': null,
     });
+  });
+
+  test('고른 시작·종료 시간을 서버 형식으로 함께 보낸다', () async {
+    final service = _FakeService();
+    await _remote(service)
+        .create(_band, _draft(startTime: '18:30', endTime: '21:00'));
+
+    final body = service.request!.toJson();
+    expect(body['startTime'], '18:30:00');
+    expect(body['endTime'], '21:00:00');
   });
 
   test('위치 확인에서 확정한 주소·지역과 위경도를 함께 보낸다', () async {

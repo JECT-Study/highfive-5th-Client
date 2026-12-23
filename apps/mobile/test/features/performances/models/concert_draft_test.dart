@@ -14,6 +14,9 @@ ConcertDraft _draft({
   DateTime? performDate,
   bool withoutDate = false,
   ConcertVenue? venue,
+  bool timeUndecided = true,
+  String startTime = '',
+  String endTime = '',
   bool rentalFeeUndecided = true,
   String rentalFee = '',
 }) => ConcertDraft(
@@ -23,6 +26,9 @@ ConcertDraft _draft({
   genreCustomName: genreCustomName,
   recruitTeamCount: recruitTeamCount,
   performDate: withoutDate ? null : performDate ?? DateTime(2026, 12, 20),
+  timeUndecided: timeUndecided,
+  startTimeText: startTime,
+  endTimeText: endTime,
   rentalFeeUndecided: rentalFeeUndecided,
   rentalFeeText: rentalFee,
 );
@@ -139,6 +145,31 @@ void main() {
     expect(draft.rentalFee, isNull);
   });
 
+  test('시간은 미정이거나 시작과 종료를 함께 골라야 한다', () {
+    for (final (start, end, error) in [
+      ('', '', ConcertDraftError.missing),
+      ('18:00', '', ConcertDraftError.timePair),
+      ('', '21:00', ConcertDraftError.timePair),
+    ]) {
+      expect(
+        _errors(_draft(timeUndecided: false, startTime: start, endTime: end)),
+        {ConcertDraftField.time: error},
+      );
+    }
+    final chosen = _draft(
+      timeUndecided: false,
+      startTime: '18:00',
+      endTime: '21:30',
+    );
+    expect(_errors(chosen), isEmpty);
+    expect((chosen.startTime, chosen.endTime), ('18:00:00', '21:30:00'));
+
+    // 골랐다가 미정으로 되돌리면 적어 둔 시간을 보내지 않는다.
+    final undecided = _draft(startTime: '18:00');
+    expect(_errors(undecided), isEmpty);
+    expect((undecided.startTime, undecided.endTime), (null, null));
+  });
+
   test('여러 항목이 틀리면 모두 한 번에 알려 준다', () {
     expect(
       _errors(
@@ -147,6 +178,7 @@ void main() {
           genres: const {},
           recruitTeamCount: 0,
           withoutDate: true,
+          timeUndecided: false,
           venue: const ConcertVenue(name: '', address: ''),
           rentalFeeUndecided: false,
         ),

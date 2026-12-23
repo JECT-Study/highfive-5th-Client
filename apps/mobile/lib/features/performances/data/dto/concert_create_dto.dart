@@ -14,6 +14,8 @@ class ConcertCreateRequestDto {
     required this.genreCustomName,
     required this.recruitTeamCount,
     required this.performDate,
+    this.startTime,
+    this.endTime,
     this.place,
     this.address,
     this.region,
@@ -38,6 +40,13 @@ class ConcertCreateRequestDto {
 
   /// `yyyy-MM-dd`.
   final String performDate;
+
+  /// `HH:mm:ss`. 미정이면 둘 다 생략한다.
+  @JsonKey(includeIfNull: false)
+  final String? startTime;
+
+  @JsonKey(includeIfNull: false)
+  final String? endTime;
 
   @JsonKey(includeIfNull: false)
   final String? place;
