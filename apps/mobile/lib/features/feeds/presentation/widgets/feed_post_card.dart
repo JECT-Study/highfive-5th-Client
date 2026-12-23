@@ -7,6 +7,7 @@ import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/utils/date_format.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
+import '../../../../shared/widgets/photo_viewer.dart';
 import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/feed_post.dart';
 import '../../models/feed_post_draft.dart';
@@ -172,16 +173,19 @@ class FeedPostCard extends StatelessWidget {
                       ],
                     ),
                     if (photo != null)
-                      ClipRRect(
-                        key: const ValueKey('feedPostCard_photo'),
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                        child: Container(
-                          height: _imageHeight,
-                          color: colors.fillStrong,
-                          child: Image.network(
-                            photo,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => const SizedBox(),
+                      ZoomablePhoto(
+                        photos: [NetworkImage(photo)],
+                        child: ClipRRect(
+                          key: const ValueKey('feedPostCard_photo'),
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                          child: Container(
+                            height: _imageHeight,
+                            color: colors.fillStrong,
+                            child: Image.network(
+                              photo,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => const SizedBox(),
+                            ),
                           ),
                         ),
                       ),

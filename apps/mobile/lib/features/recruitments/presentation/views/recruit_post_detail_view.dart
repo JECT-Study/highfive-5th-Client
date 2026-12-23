@@ -15,6 +15,7 @@ import '../../../../shared/widgets/app_tag.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
+import '../../../../shared/widgets/photo_viewer.dart';
 import '../../../../shared/widgets/show/recruit_post_manage_sheet.dart';
 import '../../../../shared/widgets/show/show_recruit_progress_card.dart';
 import '../../../../shared/widgets/show/show_team_avatar.dart';
@@ -265,13 +266,16 @@ class _Poster extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = this.url;
-    return Container(
-      height: _height,
-      decoration: BoxDecoration(
-        color: context.colors.fillStrong,
-        image: url == null
-            ? null
-            : DecorationImage(image: NetworkImage(url), fit: BoxFit.cover),
+    return ZoomablePhoto(
+      photos: [if (url != null) NetworkImage(url)],
+      child: Container(
+        height: _height,
+        decoration: BoxDecoration(
+          color: context.colors.fillStrong,
+          image: url == null
+              ? null
+              : DecorationImage(image: NetworkImage(url), fit: BoxFit.cover),
+        ),
       ),
     );
   }

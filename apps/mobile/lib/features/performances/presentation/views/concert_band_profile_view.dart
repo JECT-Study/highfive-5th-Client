@@ -11,6 +11,7 @@ import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
+import '../../../../shared/widgets/photo_viewer.dart';
 import '../../../../shared/widgets/show/show_meta_text.dart';
 import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/concert_genre_label.dart';
@@ -185,23 +186,26 @@ class _Profile extends StatelessWidget {
         Row(
           spacing: AppSpacing.x4,
           children: [
-            ClipOval(
-              child: SizedBox.square(
-                dimension: _avatarSize,
-                child: ColoredBox(
-                  color: colors.fillStrong,
-                  child: imageUrl == null
-                      ? null
-                      : Image(
-                          image: thumbnailImage(
-                            context,
-                            NetworkImage(imageUrl),
-                            _avatarSize,
+            ZoomablePhoto(
+              photos: [if (imageUrl != null) NetworkImage(imageUrl)],
+              child: ClipOval(
+                child: SizedBox.square(
+                  dimension: _avatarSize,
+                  child: ColoredBox(
+                    color: colors.fillStrong,
+                    child: imageUrl == null
+                        ? null
+                        : Image(
+                            image: thumbnailImage(
+                              context,
+                              NetworkImage(imageUrl),
+                              _avatarSize,
+                            ),
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) =>
+                                const SizedBox.expand(),
                           ),
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              const SizedBox.expand(),
-                        ),
+                  ),
                 ),
               ),
             ),
