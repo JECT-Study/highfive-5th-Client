@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
@@ -109,6 +110,7 @@ class _ScheduleDateSheetState extends State<ScheduleDateSheet> {
       String tooltip, {
       required int delta,
     }) => IconButton(
+      style: ButtonStyle(overlayColor: noPressOverlay),
       key: key,
       onPressed: delta < 0 && !_canGoBack ? null : () => _moveMonth(delta),
       disabledColor: colors.labelAssistive,

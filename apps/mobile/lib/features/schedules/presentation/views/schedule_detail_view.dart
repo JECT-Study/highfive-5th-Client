@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_dialog.dart';
@@ -283,16 +284,23 @@ class _ScheduleDetailViewState extends ConsumerState<ScheduleDetailView> {
                                       bottom: AppSpacing.x2,
                                       child: FilledButton(
                                         key: ScheduleDetailView.openMapKey,
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: colors.fillStrong,
-                                          foregroundColor: colors.labelNormal,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              AppRadius.full,
+                                        style:
+                                            FilledButton.styleFrom(
+                                              backgroundColor:
+                                                  colors.fillStrong,
+                                              foregroundColor:
+                                                  colors.labelNormal,
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(
+                                                      AppRadius.full,
+                                                    ),
+                                              ),
+                                              textStyle:
+                                                  textStyles.caption1Regular,
+                                            ).copyWith(
+                                              overlayColor: noPressOverlay,
                                             ),
-                                          ),
-                                          textStyle: textStyles.caption1Regular,
-                                        ),
                                         onPressed: () => _openMap(place),
                                         child: const Text('지도 앱에서 보기'),
                                       ),

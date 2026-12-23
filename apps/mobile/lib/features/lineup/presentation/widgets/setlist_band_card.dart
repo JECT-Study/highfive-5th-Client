@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../models/lineup.dart';
@@ -83,7 +84,7 @@ class SetlistBandCard extends StatelessWidget {
                 style: TextButton.styleFrom(
                   foregroundColor: colors.labelNeutral,
                   textStyle: textStyles.caption1Medium,
-                ),
+                ).copyWith(overlayColor: noPressOverlay),
               ),
           ],
         ),

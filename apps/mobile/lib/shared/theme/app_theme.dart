@@ -4,6 +4,13 @@ import 'app_colors.dart';
 import 'app_spacing.dart';
 import 'app_typography.dart';
 
+/// 누르고 있는 동안 버튼 바탕색을 바꾸지 않는다. 키보드 초점과 마우스 올림 표시는 기본값을 쓴다.
+/// `styleFrom`이나 `IconButton.color`로 글자색을 정한 버튼은 테마 대신 자기 눌림 색을 만들므로 직접 넘긴다.
+final noPressOverlay = WidgetStateProperty.resolveWith<Color?>(
+  (states) => states.contains(WidgetState.pressed) ? _transparent : null,
+);
+const _transparent = Color(0x00000000);
+
 /// 앱 색 토큰과 Material 기본 위젯이 같은 테마를 따르도록 묶는다.
 abstract final class AppTheme {
   static ThemeData get appDefault =>
@@ -50,11 +57,16 @@ abstract final class AppTheme {
     final iconTheme = scheme.brightness == Brightness.dark
         ? IconThemeData(color: colors.iconNormal)
         : null;
+    final pressStyle = ButtonStyle(overlayColor: noPressOverlay);
     return ThemeData(
       colorScheme: scheme,
       scaffoldBackgroundColor: colors.backgroundNormal,
-      // 누를 때 물결을 퍼뜨리지 않는다. 눌린 영역이 살짝 어두워지는 표시는 남는다.
+      // 누를 때 물결도, 바탕색이 어두워지는 표시도 보이지 않는다.
       splashFactory: NoSplash.splashFactory,
+      highlightColor: _transparent,
+      textButtonTheme: TextButtonThemeData(style: pressStyle),
+      filledButtonTheme: FilledButtonThemeData(style: pressStyle),
+      iconButtonTheme: IconButtonThemeData(style: pressStyle),
       // AppNotice 기본 여백. 입력창이 고정된 화면은 아래 여백만 더한다.
       snackBarTheme: const SnackBarThemeData(
         insetPadding: EdgeInsets.fromLTRB(
