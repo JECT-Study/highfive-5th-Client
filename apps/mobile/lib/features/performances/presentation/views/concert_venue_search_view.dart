@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_form_section.dart';
@@ -239,7 +240,7 @@ class _SearchFormState extends State<_SearchForm> {
                   style: TextButton.styleFrom(
                     foregroundColor: context.colors.labelNormal,
                     textStyle: context.textStyles.body1SemiBold,
-                  ),
+                  ).copyWith(overlayColor: noPressOverlay),
                   child: const Text('다른 이름으로 검색하기'),
                 ),
               ],

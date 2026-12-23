@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
@@ -94,6 +95,7 @@ class _PerformDateSheetState extends State<PerformDateSheet> {
       required int delta,
       required bool enabled,
     }) => IconButton(
+      style: ButtonStyle(overlayColor: noPressOverlay),
       key: key,
       onPressed: enabled ? () => _moveMonth(delta) : null,
       tooltip: tooltip,

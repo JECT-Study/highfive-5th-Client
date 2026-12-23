@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_icon.dart';
@@ -95,6 +96,7 @@ class ScheduleTab extends ConsumerWidget {
                   child: Row(
                     children: [
                       IconButton(
+                        style: ButtonStyle(overlayColor: noPressOverlay),
                         key: previousMonthKey,
                         onPressed: notifier.previousMonth,
                         tooltip: '이전 달',
@@ -111,6 +113,7 @@ class ScheduleTab extends ConsumerWidget {
                         ),
                       ),
                       IconButton(
+                        style: ButtonStyle(overlayColor: noPressOverlay),
                         key: nextMonthKey,
                         onPressed: notifier.nextMonth,
                         tooltip: '다음 달',

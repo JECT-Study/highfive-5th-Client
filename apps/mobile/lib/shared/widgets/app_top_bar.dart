@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_component_tokens.dart';
+import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 
 /// Figma `Top`(Default). 화면 상단 바: 왼쪽·오른쪽 [AppIconButton], 가운데 제목.
@@ -75,6 +76,7 @@ class AppIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IconButton(
+      style: ButtonStyle(overlayColor: noPressOverlay),
       onPressed: onPressed,
       tooltip: tooltip,
       icon: icon,

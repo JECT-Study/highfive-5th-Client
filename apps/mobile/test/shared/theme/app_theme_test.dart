@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/features/performances/presentation/widgets/concert_delete_button.dart';
 import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/theme/app_typography.dart';
+import 'package:highfive/shared/widgets/app_stepper.dart';
+import 'package:highfive/shared/widgets/app_tab_list.dart';
+import 'package:highfive/shared/widgets/app_top_bar.dart';
 
 void main() {
   test('라이트의 Material 강조색과 공용 버튼 및 홈 버튼의 색을 보존한다', () {
@@ -161,6 +165,51 @@ void main() {
             response.splashFactory ??
             Theme.of(tester.element(ink.first)).splashFactory;
         expect(factory, NoSplash.splashFactory, reason: '$control');
+      }
+    }
+  });
+
+  testWidgets('탭·아이콘·글자 버튼을 누르고 있어도 바탕색이 바뀌지 않는다', (tester) async {
+    for (final theme in [AppTheme.light, AppTheme.concertDark]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: Column(
+              children: [
+                AppTabList(
+                  labels: const ['공고', '밴드'],
+                  selectedIndex: 0,
+                  onSelected: (_) {},
+                ),
+                const AppIconButton(
+                  icon: SizedBox(),
+                  tooltip: '닫기',
+                  onPressed: _noop,
+                ),
+                const AppStepper(
+                  valueLabel: '1',
+                  onDecrement: _noop,
+                  onIncrement: _noop,
+                ),
+                const ConcertDeleteButton(onPressed: _noop),
+                const TextButton(onPressed: _noop, child: SizedBox()),
+                const FilledButton(onPressed: _noop, child: SizedBox()),
+                const ListTile(title: SizedBox(), onTap: _noop),
+              ],
+            ),
+          ),
+        ),
+      );
+      final inks = find.byWidgetPredicate((widget) => widget is InkResponse);
+      expect(inks, findsNWidgets(9));
+      for (final element in inks.evaluate()) {
+        final ink = element.widget as InkResponse;
+        final pressed =
+            ink.overlayColor?.resolve({WidgetState.pressed}) ??
+            ink.highlightColor ??
+            Theme.of(element).highlightColor;
+        expect(pressed.a, 0, reason: '$ink');
       }
     }
   });

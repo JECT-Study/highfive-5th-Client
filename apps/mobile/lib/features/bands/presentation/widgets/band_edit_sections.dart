@@ -6,6 +6,7 @@ import '../../../../core/sdk/photo_picker.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_text_field.dart';
@@ -245,7 +246,7 @@ class _BandUrlsSection extends StatelessWidget {
                 foregroundColor: colors.labelNormal,
                 disabledForegroundColor: colors.labelDisable,
                 textStyle: textStyles.body1Medium,
-              ),
+              ).copyWith(overlayColor: noPressOverlay),
             ),
           ],
         ),
