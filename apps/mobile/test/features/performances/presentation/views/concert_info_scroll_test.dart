@@ -148,10 +148,17 @@ void main() {
       expect(mapCalls.last, 'resume');
       position.jumpTo(visibleOffset);
       await tester.pump();
-      gestures.clear();
+      // 작은 지도를 누르면 큰 지도가 열리고, 닫으면 보던 자리로 돌아온다.
       await tester.tapAt(tester.getCenter(map));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final close = find.byKey(ConcertVenueMap.closeKey);
+      expect(close, findsOneWidget);
+      expect(creates, hasLength(2));
+      await tester.tap(close);
       await tester.pumpAndSettle();
-      expect(gestures, ['acceptGesture']);
+      expect(close, findsNothing);
+      expect(position.pixels, visibleOffset);
       await tester.dragFrom(
         Offset(30, tester.getCenter(map).dy),
         const Offset(0, -100),
@@ -233,7 +240,8 @@ void main() {
       expect(layers(), 1);
       expect(tester.element(view), same(original));
       expect(tester.widget<KakaoMap>(find.byType(KakaoMap)), same(originalMap));
-      expect(creates, hasLength(1));
+      // 작은 지도 하나와 잠깐 연 큰 지도 하나뿐이다.
+      expect(creates, hasLength(2));
       expect(observed.sdkCalls, ['initialize']);
       expect(observed.readyReplies, 1);
       expect(mapCalls.where((call) => call == 'addPoiStyle'), hasLength(1));

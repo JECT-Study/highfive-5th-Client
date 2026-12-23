@@ -10,13 +10,9 @@ import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_dialog.dart';
-import '../../../../shared/widgets/app_dropdown.dart';
-import '../../../../shared/widgets/app_time_sheet.dart';
 import '../../../../shared/widgets/app_form_section.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_notice.dart';
-import '../../../../shared/widgets/app_selection_controls.dart';
-import '../../../../shared/widgets/app_stepper.dart';
 import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/loading_view.dart';
@@ -41,6 +37,7 @@ import '../view_models/concert_edit_view_model.dart';
 import '../view_models/concert_management_view_model.dart';
 import '../../../../shared/widgets/show/concert_date_sheet.dart';
 import '../widgets/concert_delete_button.dart';
+import '../widgets/concert_form_fields.dart';
 import '../widgets/concert_management_feedback.dart';
 import '../widgets/concert_management_popup.dart';
 import '../widgets/concert_poster_input.dart';
@@ -545,8 +542,6 @@ class _EditFormState extends ConsumerState<_EditForm> {
   late final _date = TextEditingController(text: _dateText);
   late final _place = TextEditingController(text: _form.place);
   late final _address = TextEditingController(text: _form.address);
-  late final _rentalFee = TextEditingController(text: _commas(_form.rentalFee));
-  final _rentalFeeFocus = FocusNode();
 
   /// 고를 수 있는 장르. 목록에 없는 기존 장르도 지우지 않도록 뒤에 붙인다.
   late final _genreOptions = [
@@ -574,22 +569,13 @@ class _EditFormState extends ConsumerState<_EditForm> {
   };
 
   @override
-  void initState() {
-    super.initState();
-    _rentalFeeFocus.addListener(_formatRentalFee);
-  }
-
-  @override
   void dispose() {
-    _rentalFeeFocus.removeListener(_formatRentalFee);
-    _rentalFeeFocus.dispose();
     for (final controller in [
       _title,
       _genreCustomName,
       _date,
       _place,
       _address,
-      _rentalFee,
     ]) {
       controller.dispose();
     }
@@ -615,25 +601,20 @@ class _EditFormState extends ConsumerState<_EditForm> {
 
   Future<void> _pickTime({required bool start}) async {
     if (_busy || _form.timeUndecided) return;
-    final value = start ? _form.startTime : _form.endTime;
-    final base = !start && value.isEmpty ? _form.startTime : value;
-    final parsed = DateTime.tryParse('2000-01-01T$base');
-    final initial = parsed == null
-        ? const TimeOfDay(hour: 18, minute: 0)
-        : TimeOfDay.fromDateTime(parsed);
     _busy = true;
     try {
-      final picked = await showAppTimeSheet(
+      final picked = await pickConcertTime(
         context,
-        title: start ? '공연 시작 시간' : '공연 종료 시간',
-        initialTime: initial,
+        start: start,
+        startTime: _form.startTime,
+        endTime: _form.endTime,
       );
       if (picked == null || !mounted || _form.timeUndecided) return;
       _edit(ConcertEditField.time, () {
         if (start) {
-          _form.startTime = appTimeLabel(picked);
+          _form.startTime = picked;
         } else {
-          _form.endTime = appTimeLabel(picked);
+          _form.endTime = picked;
         }
       });
     } finally {
@@ -656,45 +637,6 @@ class _EditFormState extends ConsumerState<_EditForm> {
       _form.performDate = picked;
       _date.text = _dateText;
     });
-  }
-
-  /// 입력 중에는 숫자 원문, 포커스를 잃으면 천 단위 쉼표를 보인다.
-  void _formatRentalFee() {
-    final text = _rentalFee.text;
-    if (!RegExp(r'^(\d*|\d{1,3}(,\d{3})+)$').hasMatch(text)) return;
-    final digits = text.replaceAll(',', '');
-    final formatted = _rentalFeeFocus.hasFocus ? digits : _commas(digits);
-    if (formatted == text) return;
-    final cursor = _rentalFeeFocus.hasFocus
-        ? text
-              .substring(
-                0,
-                _rentalFee.selection.extentOffset.clamp(0, text.length),
-              )
-              .replaceAll(',', '')
-              .length
-        : formatted.length;
-    _rentalFee.value = TextEditingValue(
-      text: formatted,
-      selection: TextSelection.collapsed(offset: cursor),
-    );
-  }
-
-  /// 소수점·부호는 지우지 않는다. 정상 천 단위 쉼표만 숫자 원문으로 해석한다.
-  void _changeRentalFee(String text) {
-    if (!RegExp(r'^(\d*|\d{1,3}(,\d{3})+)$').hasMatch(text)) {
-      _edit(ConcertEditField.rentalFee, () => _form.rentalFee = text);
-      return;
-    }
-    final digits = text.replaceAll(',', '');
-    final formatted = _rentalFeeFocus.hasFocus ? digits : _commas(digits);
-    if (formatted != text) {
-      _rentalFee.value = TextEditingValue(
-        text: formatted,
-        selection: TextSelection.collapsed(offset: formatted.length),
-      );
-    }
-    _edit(ConcertEditField.rentalFee, () => _form.rentalFee = digits);
   }
 
   /// 시간과 대관비는 미정으로 바꿔도 적어 둔 값을 남겨, 해제하면 그대로 돌아온다.
@@ -901,7 +843,6 @@ class _EditFormState extends ConsumerState<_EditForm> {
     final locked =
         status != ConcertEditStatus.editing || managing || _busy || refreshing;
     final colors = context.colors;
-    final textStyles = context.textStyles;
     final detail = widget.detail;
     final canChangeTeams = !locked && detail.myPermissions.isHostLeader;
     final canPickVenue = !locked && widget.onSearchVenue != null;
@@ -985,57 +926,28 @@ class _EditFormState extends ConsumerState<_EditForm> {
           ?_error(ConcertEditField.performDate),
         ],
       ),
-      _UndecidedSection(
+      ConcertUndecidedSection(
         title: '공연 시간',
+        checkboxKey: const ValueKey('concertEdit_undecided_공연 시간'),
         undecided: _form.timeUndecided,
         onUndecided: locked
             ? null
             : (value) => _undecided(ConcertEditField.time, value),
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: AppDropdown(
-                  key: const ValueKey('concertEdit_startTime'),
-                  filled: true,
-                  invalid: _issues.containsKey(ConcertEditField.time),
-                  value: _form.startTime.isEmpty ? null : _form.startTime,
-                  hintText: '시작',
-                  onTap: locked || _form.timeUndecided
-                      ? null
-                      : () => _pickTime(start: true),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.x1_5,
-                ),
-                child: Text(
-                  '~',
-                  style: textStyles.body1Regular.copyWith(
-                    color: colors.labelNormal,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: AppDropdown(
-                  key: const ValueKey('concertEdit_endTime'),
-                  filled: true,
-                  invalid: _issues.containsKey(ConcertEditField.time),
-                  value: _form.endTime.isEmpty ? null : _form.endTime,
-                  hintText: '종료',
-                  onTap: locked || _form.timeUndecided
-                      ? null
-                      : () => _pickTime(start: false),
-                ),
-              ),
-            ],
+          ConcertTimeFields(
+            startKey: const ValueKey('concertEdit_startTime'),
+            endKey: const ValueKey('concertEdit_endTime'),
+            startTime: _form.startTime,
+            endTime: _form.endTime,
+            invalid: _issues.containsKey(ConcertEditField.time),
+            onPick: locked || _form.timeUndecided ? null : _pickTime,
           ),
           ?_error(ConcertEditField.time),
         ],
       ),
-      _UndecidedSection(
+      ConcertUndecidedSection(
         title: '공연 장소',
+        checkboxKey: const ValueKey('concertEdit_undecided_공연 장소'),
         undecided: _form.placeUndecided,
         onUndecided: canPickVenue
             ? (undecided) async {
@@ -1048,113 +960,63 @@ class _EditFormState extends ConsumerState<_EditForm> {
               }
             : null,
         children: [
-          if (widget.onSearchVenue != null)
-            AppButton(
-              key: const ValueKey('concertEdit_venueSearch'),
-              label: '지도에서 공연장 찾기',
-              size: AppButtonSize.medium,
-              variant: AppButtonVariant.weak,
-              onPressed: canPickVenue ? _pickVenue : null,
-            ),
-          AppTextField(
-            key: const ValueKey('concertEdit_place'),
-            controller: _place,
-            enabled: canPickVenue,
-            readOnly: true,
-            onTap: canPickVenue ? _pickVenue : null,
-            invalid: _issues.containsKey(ConcertEditField.place),
-            hintText: '공연 장소를 검색해 주세요',
+          ConcertVenueFields(
+            searchKey: const ValueKey('concertEdit_venueSearch'),
+            placeKey: const ValueKey('concertEdit_place'),
+            addressKey: const ValueKey('concertEdit_address'),
+            place: _place,
+            address: _address,
+            onSearch: canPickVenue ? _pickVenue : null,
+            showSearchButton: widget.onSearchVenue != null,
+            placeInvalid: _issues.containsKey(ConcertEditField.place),
+            addressInvalid: _issues.containsKey(ConcertEditField.address),
+            placeError: _error(ConcertEditField.place),
+            addressError: _error(ConcertEditField.address),
           ),
-          ?_error(ConcertEditField.place),
-          AppTextField(
-            key: const ValueKey('concertEdit_address'),
-            controller: _address,
-            enabled: canPickVenue,
-            readOnly: true,
-            onTap: canPickVenue ? _pickVenue : null,
-            invalid: _issues.containsKey(ConcertEditField.address),
-            hintText: '장소를 선택하면 주소가 표시돼요',
-          ),
-          ?_error(ConcertEditField.address),
         ],
       ),
-      _UndecidedSection(
+      ConcertUndecidedSection(
         title: '전체 대관비',
+        checkboxKey: const ValueKey('concertEdit_undecided_전체 대관비'),
         undecided: _form.rentalFeeUndecided,
         onUndecided: locked
             ? null
             : (value) => _undecided(ConcertEditField.rentalFee, value),
         children: [
-          AppTextField(
-            key: const ValueKey('concertEdit_rentalFee'),
-            controller: _rentalFee,
-            focusNode: _rentalFeeFocus,
+          ConcertRentalFeeField(
+            fieldKey: const ValueKey('concertEdit_rentalFee'),
+            initialValue: _form.rentalFee,
             enabled: !locked && !_form.rentalFeeUndecided,
             invalid: _issues.containsKey(ConcertEditField.rentalFee),
-            hintText: '0',
-            keyboardType: TextInputType.number,
-            suffix: Text(
-              '원',
-              style: textStyles.body1Regular.copyWith(
-                color: colors.labelNormal,
-              ),
+            onChanged: (value) => _edit(
+              ConcertEditField.rentalFee,
+              () => _form.rentalFee = value,
             ),
-            onChanged: _changeRentalFee,
           ),
           ?_error(ConcertEditField.rentalFee),
         ],
       ),
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.x2,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: AppSpacing.x1,
-                  children: [
-                    Text(
-                      '모집 팀 수',
-                      style: textStyles.title2SemiBold.copyWith(
-                        color: colors.labelNormal,
-                      ),
-                    ),
-                    Text(
-                      '우리 팀 제외 / 대표자만 바꿀 수 있어요',
-                      style: textStyles.caption1Regular.copyWith(
-                        color: colors.labelAlternative,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              AppStepper(
-                key: const ValueKey('concertEdit_recruitTeamCount'),
-                valueLabel: '${_form.recruitTeamCount}팀',
-                // 화면 노출 기준은 주최 대표자 여부. 최종 판단은 서버가 한다.
-                onDecrement:
-                    canChangeTeams &&
-                        _form.recruitTeamCount > _form.minRecruitTeamCount
-                    ? () => _edit(
-                        ConcertEditField.recruitTeamCount,
-                        () => _form.recruitTeamCount--,
-                      )
-                    : null,
-                onIncrement:
-                    canChangeTeams &&
-                        _form.recruitTeamCount < ConcertEditForm.maxInteger
-                    ? () => _edit(
-                        ConcertEditField.recruitTeamCount,
-                        () => _form.recruitTeamCount++,
-                      )
-                    : null,
-              ),
-            ],
-          ),
-          ?_error(ConcertEditField.recruitTeamCount),
-        ],
+      ConcertTeamCountField(
+        stepperKey: const ValueKey('concertEdit_recruitTeamCount'),
+        count: _form.recruitTeamCount,
+        description: '우리 팀 제외 / 대표자만 바꿀 수 있어요',
+        // 화면 노출 기준은 주최 대표자 여부. 최종 판단은 서버가 한다.
+        onDecrement:
+            canChangeTeams && _form.recruitTeamCount > _form.minRecruitTeamCount
+            ? () => _edit(
+                ConcertEditField.recruitTeamCount,
+                () => _form.recruitTeamCount--,
+              )
+            : null,
+        onIncrement:
+            canChangeTeams &&
+                _form.recruitTeamCount < ConcertEditForm.maxInteger
+            ? () => _edit(
+                ConcertEditField.recruitTeamCount,
+                () => _form.recruitTeamCount++,
+              )
+            : null,
+        error: _error(ConcertEditField.recruitTeamCount),
       ),
     ];
 
@@ -1230,72 +1092,6 @@ class _EditFormState extends ConsumerState<_EditForm> {
   }
 }
 
-/// Figma `공연정보수정`의 시간·장소·대관비 칸: 제목 오른쪽에 "아직 미정이에요" 체크가 있는 FormSection.
-/// 공통 [AppFormSection]에는 제목 옆 자리가 없어, 같은 글자 스타일·간격으로 머리줄만 따로 만든다.
-class _UndecidedSection extends StatelessWidget {
-  const _UndecidedSection({
-    required this.title,
-    required this.undecided,
-    required this.onUndecided,
-    required this.children,
-  });
-
-  final String title;
-  final bool undecided;
-  final ValueChanged<bool>? onUndecided;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final textStyles = context.textStyles;
-    final onUndecided = this.onUndecided;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppSpacing.x2,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                title,
-                style: textStyles.title2SemiBold.copyWith(
-                  color: colors.labelNormal,
-                ),
-              ),
-            ),
-            // 글자를 눌러도 체크가 바뀌게 한다. 읽는 이름은 체크박스에 둔다.
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onUndecided == null ? null : () => onUndecided(!undecided),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppCheckbox(
-                    key: ValueKey('concertEdit_undecided_$title'),
-                    checked: undecided,
-                    onChanged: onUndecided,
-                    semanticLabel: '$title 아직 미정이에요',
-                  ),
-                  ExcludeSemantics(
-                    child: Text(
-                      '아직 미정이에요',
-                      style: textStyles.body1Regular.copyWith(
-                        color: colors.labelAlternative,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        ...children,
-      ],
-    );
-  }
-}
-
 /// 확인 팝업의 한 줄: `이름 · 전 → 후`. 비어 있는 값은 미정으로 보인다.
 QrListCardRow _changeRow(
   ConcertEditField field,
@@ -1358,7 +1154,7 @@ QrListCardRow _changeRow(
       label: '전체 대관비',
       value: change(
         (update) => switch (update.rentalFee) {
-          final fee? => '${_commas('$fee')}원',
+          final fee? => '${formatConcertAmount('$fee')}원',
           null => null,
         },
       ),
@@ -1368,16 +1164,6 @@ QrListCardRow _changeRow(
       value: change((update) => '${update.recruitTeamCount}팀'),
     ),
   };
-}
-
-/// 숫자 글자를 세 자리마다 쉼표로 나눈다.
-String _commas(String digits) {
-  final buffer = StringBuffer();
-  for (var index = 0; index < digits.length; index++) {
-    if (index > 0 && (digits.length - index) % 3 == 0) buffer.write(',');
-    buffer.write(digits[index]);
-  }
-  return buffer.toString();
 }
 
 /// 입력칸 아래 오류 문구 (명세 1.3 "에러"의 앱 처리).

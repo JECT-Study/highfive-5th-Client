@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
@@ -460,7 +461,7 @@ class _LineupTimeline extends StatelessWidget {
                         padding: EdgeInsets.zero,
                         foregroundColor: context.colors.labelNeutral,
                         textStyle: context.textStyles.caption1Medium,
-                      ),
+                      ).copyWith(overlayColor: noPressOverlay),
                       child: Text('${index + 1}번째'),
                     ),
                   ),

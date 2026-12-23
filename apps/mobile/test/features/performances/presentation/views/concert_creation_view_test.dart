@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoPicker;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +21,7 @@ import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_chip.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
+import 'package:highfive/shared/widgets/app_dropdown.dart';
 import 'package:highfive/shared/widgets/app_selection_controls.dart';
 import 'package:highfive/shared/widgets/app_stepper.dart';
 import 'package:highfive/shared/widgets/app_text_field.dart';
@@ -193,8 +195,8 @@ void main() {
     final checkboxes = tester
         .widgetList<AppCheckbox>(find.byType(AppCheckbox))
         .toList();
-    // 장소 → 대관비 순서.
-    expect(checkboxes.map((checkbox) => checkbox.checked), [true, true]);
+    // 시간 → 장소 → 대관비 순서.
+    expect(checkboxes.map((checkbox) => checkbox.checked), [true, true, true]);
     expect(checkboxes.first.onChanged, isNotNull);
     expect(checkboxes.last.onChanged, isNotNull);
     expect(
@@ -224,7 +226,11 @@ void main() {
     await tester.tap(checkbox);
     await tester.pumpAndSettle();
     expect(tester.widget<AppTextField>(field).controller!.text, venue.name);
-    expect(tester.widget<AppTextField>(field).subtext, venue.address);
+    final address = find.byKey(ConcertCreationView.addressKey);
+    expect(
+      tester.widget<AppTextField>(address).controller!.text,
+      venue.address,
+    );
     expect(tester.widget<AppTextField>(field).readOnly, isTrue);
     expect(tester.widget<AppCheckbox>(checkbox).checked, isFalse);
 
@@ -247,7 +253,13 @@ void main() {
     await tester.tap(find.byKey(ConcertCreationView.venueUndecidedKey));
     await tester.pumpAndSettle();
     expect(tester.widget<AppTextField>(field).controller!.text, isEmpty);
-    expect(tester.widget<AppTextField>(field).subtext, isNull);
+    expect(
+      tester
+          .widget<AppTextField>(find.byKey(ConcertCreationView.addressKey))
+          .controller!
+          .text,
+      isEmpty,
+    );
 
     await _submit(tester);
     expect(repository.drafts.single.venue, isNull);
@@ -393,6 +405,47 @@ void main() {
     final draft = repository.drafts.single;
     expect(draft.genres, {ConcertGenre.rock});
     expect(draft.genreCustomName, isNull);
+  });
+
+  testWidgets('시작·종료 시간을 함께 골라야 만들고 고른 시간을 보낸다', (tester) async {
+    final repository = _FakeRepository();
+    await _open(tester, repository);
+    await _fillRequired(tester);
+    final start = find.byKey(ConcertCreationView.startTimeKey);
+    final end = find.byKey(ConcertCreationView.endTimeKey);
+    final undecided = find.byKey(ConcertCreationView.timeUndecidedKey);
+    AppDropdown field(Finder finder) => tester.widget<AppDropdown>(finder);
+
+    Future<void> pick(Finder finder, int hour, int minute) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+      for (final (name, value) in [('hour', hour), ('minute', minute)]) {
+        tester
+            .widget<CupertinoPicker>(find.byKey(ValueKey('appTime_$name')))
+            .scrollController!
+            .jumpToItem(value);
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('appTime_confirm')));
+      await tester.pumpAndSettle();
+    }
+
+    await _reveal(tester, end);
+    expect(field(start).onTap, isNull);
+    await tester.tap(undecided);
+    await tester.pumpAndSettle();
+    await pick(start, 18, 30);
+    await _submit(tester);
+    expect(repository.drafts, isEmpty);
+    expect(field(end).invalid, isTrue);
+
+    await _reveal(tester, end, delta: -200);
+    await pick(end, 21, 0);
+    expect(field(end).invalid, isFalse);
+    expect((field(start).value, field(end).value), ('18:30', '21:00'));
+    await _submit(tester);
+    final draft = repository.drafts.single;
+    expect((draft.startTime, draft.endTime), ('18:30:00', '21:00:00'));
   });
 
   testWidgets('권한이 없다는 응답이면 안내한 뒤 화면을 닫는다', (tester) async {

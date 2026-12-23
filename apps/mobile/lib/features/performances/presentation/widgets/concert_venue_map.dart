@@ -9,6 +9,8 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
+import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/app_top_bar.dart';
 import '../../models/concert_venue.dart';
 import 'venue_map_playback.dart';
 
@@ -26,11 +28,14 @@ class ConcertVenueMap extends StatelessWidget {
     : venue = null,
       embedded = false;
 
+  static const expandKey = ValueKey('concertVenueMap_expand');
+  static const closeKey = ValueKey('concertVenueMap_close');
+
   final String nativeAppKey;
   final ConcertVenue? venue;
 
   /// 스크롤 화면 안의 지도(정보 탭, 티켓 미리보기). 세로 입력을 부모에 넘기고
-  /// iOS에서는 스크롤 중이거나 가려진 동안 렌더링을 쉰다.
+  /// iOS에서는 스크롤 중이거나 가려진 동안 렌더링을 쉰다. 누르면 움직일 수 있는 큰 지도를 띄운다.
   final bool embedded;
 
   @override
@@ -65,8 +70,59 @@ class ConcertVenueMap extends StatelessWidget {
       position: position,
       showPin: true,
       embedded: embedded,
+      onTap: embedded
+          ? () => showDialog<void>(
+              context: context,
+              useSafeArea: false,
+              builder: (_) =>
+                  _FullVenueMap(nativeAppKey: nativeAppKey, venue: venue),
+            )
+          : null,
     );
   }
+}
+
+/// 화면 가득 띄운 지도. 밀어서 옮기고 두 손가락으로 확대한다.
+class _FullVenueMap extends StatelessWidget {
+  const _FullVenueMap({required this.nativeAppKey, required this.venue});
+
+  final String nativeAppKey;
+  final ConcertVenue venue;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: context.colors.backgroundNormal,
+    appBar: AppTopBar(
+      title: venue.name.trim().isEmpty ? '공연 장소' : venue.name,
+      leading: AppIconButton(
+        key: ConcertVenueMap.closeKey,
+        icon: const AppIcon(AppIcons.close),
+        tooltip: '닫기',
+        onPressed: () => Navigator.of(context).pop(),
+      ),
+    ),
+    body: SafeArea(
+      top: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: ConcertVenueMap(nativeAppKey: nativeAppKey, venue: venue),
+          ),
+          if (venue.address.trim().isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.x5),
+              child: Text(
+                venue.address,
+                style: context.textStyles.body1Regular.copyWith(
+                  color: context.colors.labelNeutral,
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _NativeMap extends StatefulWidget {
@@ -76,12 +132,14 @@ class _NativeMap extends StatefulWidget {
     required this.position,
     required this.showPin,
     this.embedded = false,
+    this.onTap,
   });
 
   final String nativeAppKey;
   final LatLng position;
   final bool showPin;
   final bool embedded;
+  final VoidCallback? onTap;
 
   @override
   State<_NativeMap> createState() => _NativeMapState();
@@ -226,7 +284,22 @@ class _NativeMapState extends State<_NativeMap> {
     _playback?.bind(context);
     return Stack(
       fit: StackFit.expand,
-      children: [map, if (!_ready) const LoadingView()],
+      children: [
+        map,
+        if (!_ready)
+          const LoadingView()
+        else if (widget.onTap case final onTap?)
+          // 네이티브 지도가 탭을 가져가지 않게 위에서 받는다. 세로 드래그는 부모가 스크롤한다.
+          Semantics(
+            button: true,
+            label: '지도 크게 보기',
+            child: GestureDetector(
+              key: ConcertVenueMap.expandKey,
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+            ),
+          ),
+      ],
     );
   }
 }

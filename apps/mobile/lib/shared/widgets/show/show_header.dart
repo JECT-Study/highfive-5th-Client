@@ -6,6 +6,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../app_button.dart';
 import '../app_tag.dart';
+import '../photo_viewer.dart';
 
 /// Figma `Header` (show). 공연 화면 위쪽 머리: 포스터, 상태·D-day 태그, 제목, 장르.
 ///
@@ -22,6 +23,7 @@ class ShowHeader extends StatelessWidget {
     this.genres = const [],
     this.poster,
   }) : _compact = false,
+       fullPoster = null,
        highlightStatus = false,
        editLabel = null,
        onEdit = null;
@@ -36,6 +38,7 @@ class ShowHeader extends StatelessWidget {
     this.dDayLabel,
     this.genres = const [],
     this.poster,
+    this.fullPoster,
   }) : _compact = true,
        infoTitle = null,
        infoRows = const [];
@@ -56,6 +59,9 @@ class ShowHeader extends StatelessWidget {
   /// 제목 아래 회색 줄. 점으로 잇는다 (예: 록, 인디).
   final List<String> genres;
   final ImageProvider? poster;
+
+  /// 작은 포스터를 누르면 크게 띄울 원본. [ShowHeader.compact]에만 있다.
+  final ImageProvider? fullPoster;
 
   /// 공연 정보 제목 (예: 공연 정보). 기본 생성자에만 있다.
   final String? infoTitle;
@@ -125,10 +131,13 @@ class ShowHeader extends StatelessWidget {
         children: [
           SizedBox(
             width: _thumbnailWidth,
-            child: _Poster(
-              image: poster,
-              radius: AppRadius.md,
-              showPlaceholder: highlightStatus,
+            child: ZoomablePhoto(
+              photos: [?fullPoster],
+              child: _Poster(
+                image: poster,
+                radius: AppRadius.md,
+                showPlaceholder: highlightStatus,
+              ),
             ),
           ),
           Expanded(

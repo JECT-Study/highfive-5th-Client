@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip.dart';
@@ -72,7 +73,7 @@ class NotificationListView extends ConsumerWidget {
                   disabledForegroundColor: colors.labelAssistive,
                   textStyle: context.textStyles.body1Regular,
                   padding: EdgeInsets.zero,
-                ),
+                ).copyWith(overlayColor: noPressOverlay),
                 child: const Text('모두 읽음'),
               ),
       ),

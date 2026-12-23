@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_component_tokens.dart';
+import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import 'app_icon.dart';
 
@@ -27,6 +28,7 @@ class AppStepper extends StatelessWidget {
     final colors = context.colors;
     Widget button(AppIcons icon, String tooltip, VoidCallback? onPressed) =>
         IconButton(
+          style: ButtonStyle(overlayColor: noPressOverlay),
           onPressed: onPressed,
           tooltip: tooltip,
           icon: AppIcon(icon, size: _iconSize),

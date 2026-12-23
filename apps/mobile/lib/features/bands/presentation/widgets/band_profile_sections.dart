@@ -6,6 +6,7 @@ import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/photo_viewer.dart';
 import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/band_profile.dart';
 import '../providers/band_profile_providers.dart';
@@ -125,7 +126,7 @@ class BandSnsSection extends ConsumerWidget {
 }
 
 /// Figma `사진, 영상 N`(2217:124077). 100 × 100 칸을 가로로 넘겨 본다.
-/// 영상은 가운데 재생 표시가 있고 누르면 링크를 앱 밖에서 연다. 사진 크게 보기는 아직 없다.
+/// 사진은 누르면 크게 띄우고, 가운데 재생 표시가 있는 영상은 링크를 앱 밖에서 연다.
 class BandMediaSection extends ConsumerWidget {
   const BandMediaSection({super.key, required this.media});
 
@@ -136,6 +137,7 @@ class BandMediaSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final photos = media.whereType<BandPhoto>().toList();
     return BandProfileSection(
       title: '사진, 영상 ${media.length}',
       child: SizedBox(
@@ -155,9 +157,20 @@ class BandMediaSection extends ConsumerWidget {
               borderRadius: BorderRadius.circular(AppRadius.md),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: videoUrl == null
-                    ? null
-                    : () => openBandLink(context, ref, videoUrl),
+                onTap: switch (media[index]) {
+                  final BandPhoto photo => () => showPhotoViewer(
+                    context,
+                    photos: [
+                      for (final photo in photos) NetworkImage(photo.imageUrl),
+                    ],
+                    index: photos.indexOf(photo),
+                  ),
+                  BandVideo(:final url) => () => openBandLink(
+                    context,
+                    ref,
+                    url,
+                  ),
+                },
                 child: SizedBox.square(
                   dimension: _tileSize,
                   child: Stack(

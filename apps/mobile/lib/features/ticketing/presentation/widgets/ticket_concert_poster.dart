@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/thumbnail_image.dart';
+import '../../../../shared/widgets/photo_viewer.dart';
 
 class TicketConcertPoster extends StatelessWidget {
   const TicketConcertPoster({
@@ -39,7 +40,7 @@ class TicketConcertPoster extends StatelessWidget {
       bool loaded,
     ) => loaded || frame != null ? child : fallback;
     Widget errorBuilder(BuildContext _, Object _, StackTrace? _) => fallback;
-    return AspectRatio(
+    final poster = AspectRatio(
       // 관객 티켓 미리보기의 전폭 포스터(375 × 210).
       aspectRatio: compact ? 62 / 86 : 375 / 210,
       child: ColoredBox(
@@ -66,6 +67,10 @@ class TicketConcertPoster extends StatelessWidget {
                     )
             : fallback,
       ),
+    );
+    return ZoomablePhoto(
+      photos: [if (hasImage) NetworkImage(uri.toString())],
+      child: poster,
     );
   }
 }

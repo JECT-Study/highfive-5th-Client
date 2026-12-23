@@ -2028,14 +2028,18 @@ void main() {
     expect(find.byType(ConcertCreationView), findsOneWidget);
     final chosen = tester.widget<AppTextField>(venueField);
     expect(chosen.controller!.text, query);
-    expect(chosen.subtext, '$selectedAddress 지하 1층');
+    final chosenAddress = tester
+        .widget<AppTextField>(find.byKey(ConcertCreationView.addressKey))
+        .controller!
+        .text;
+    expect(chosenAddress, '$selectedAddress 지하 1층');
     final formScroll = Scrollable.of(tester.element(venueField));
     formScroll.position.jumpTo(formScroll.position.minScrollExtent);
     await tester.pumpAndSettle();
     await _submitConcert(tester, '지역 코드 확인');
     final saved = local.concerts.values.single.draft.venue!;
     expect(saved.region, 'SEOUL');
-    expect(saved.address, chosen.subtext);
+    expect(saved.address, chosenAddress);
     expect(saved.coordinates, (latitude: 37.5484, longitude: 126.9201));
   });
 
