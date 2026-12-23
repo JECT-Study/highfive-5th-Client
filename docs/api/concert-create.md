@@ -24,7 +24,7 @@
 | genreCustomName | String | `ETC` 선택 시 | 한글·영문·숫자, 최대 10자. `ETC` 미선택 시 null | 앞뒤 공백을 뺀 뒤 1~10자인지 확인해 보낸다 |
 | recruitTeamCount | Integer | O | 1 이상 | 주최 팀 제외, 1부터 |
 | performDate | LocalDate | - | 오늘보다 이전이면 거절, null = 미정 | 생성 시안에서 필수 정보라 꼭 고르게 한다 |
-| startTime · endTime | LocalTime | - | 함께 보내거나 함께 null | 생성 시안에 없어 보내지 않는다 |
+| startTime · endTime | LocalTime | - | 함께 보내거나 함께 null | 공연 정보 수정과 같은 입력칸에서 고른다. 처음에는 "아직 미정이에요"이고, 체크를 풀면 시작과 종료를 모두 골라야 한다. `HH:mm:ss`로 보내고 미정이면 두 필드를 생략한다 |
 | place · address | String | - | 100자 · 200자 | 위치 확인에서 확정한 장소명과 주소. 상세 주소가 있으면 기본 주소 뒤에 공백 한 칸을 두고 붙인다. 미정이면 두 필드를 생략한다 |
 | region | String | - | 시·도 코드 (예: `SEOUL`) | 카카오 주소의 시·도를 서버 지역 목록과 대조해 찾은 코드만 보낸다 |
 | latitude · longitude | Number | - | 위도 −90~90, 경도 −180~180 | 장소를 확정하고 두 좌표가 유효할 때만 함께 보낸다 |
@@ -39,6 +39,8 @@
   "genreCustomName": "슈게이즈",
   "recruitTeamCount": 3,
   "performDate": "2026-12-20",
+  "startTime": "18:00:00",
+  "endTime": "21:00:00",
   "place": "예시 공연장",
   "address": "서울 마포구 예시로 10",
   "region": "SEOUL",
@@ -47,6 +49,10 @@
   "rentalFee": null
 }
 ```
+
+## 입력 순서
+
+공연 정보 수정과 같다: 포스터 → 제목 → 장르 → 날짜 → 시간 → 장소 → 대관비 → 모집 팀 수. 시간·장소·대관비·팀 수 입력칸은 두 화면이 `presentation/widgets/concert_form_fields.dart`를 함께 쓴다. 한쪽만 고치지 않는다.
 
 ## 포스터 업로드
 
