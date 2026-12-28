@@ -985,7 +985,8 @@ void main() {
     }, bands: bands);
     expect(find.byType(BandStartView), findsOneWidget);
 
-    // 새 밴드 만들기가 처음부터 골라져 있어 다음으로 간다.
+    await tester.tap(find.byKey(BandStartView.createCardKey));
+    await tester.pump();
     await tester.tap(find.byKey(BandStartView.nextButtonKey));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(BandBasicsView.nameFieldKey), '새벽 세시');

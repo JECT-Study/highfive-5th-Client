@@ -137,11 +137,9 @@ void main() {
     );
   });
 
-  testWidgets('새 밴드 만들기를 고르고 다음을 눌러야 알린다 (처음에는 새 밴드 만들기가 골라져 있다)', (
-    tester,
-  ) async {
+  testWidgets('고르기 전에는 다음이 꺼져 있고, 밴드 만들기를 고르고 다음을 눌러야 알린다', (tester) async {
     final calls = await _pump(tester);
-    expect(_next(tester).onPressed, isNotNull);
+    expect(_next(tester).onPressed, isNull);
 
     await tester.tap(find.byKey(BandStartView.codeCardKey));
     await tester.pump();
@@ -159,6 +157,11 @@ void main() {
     await _pump(tester);
     OnboardingOptionCard card(Key key) =>
         tester.widget<OnboardingOptionCard>(find.byKey(key));
+    expect(card(BandStartView.createCardKey).selected, isFalse);
+    expect(card(BandStartView.codeCardKey).selected, isFalse);
+
+    await tester.tap(find.byKey(BandStartView.createCardKey));
+    await tester.pump();
     expect(card(BandStartView.createCardKey).selected, isTrue);
     expect(card(BandStartView.codeCardKey).selected, isFalse);
 

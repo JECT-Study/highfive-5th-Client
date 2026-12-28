@@ -17,8 +17,8 @@ import '../widgets/band_joined_dialog.dart';
 /// 온보딩 밴드 시작: 새 밴드 만들기 또는 코드로 합류하기
 /// (Figma `온보딩-계정생성-새밴드만들기`, node `2216:140356`; 잘못된 코드 `2216:140335`).
 ///
-/// 카드를 눌러 고른 뒤 "다음"으로 진행한다 (Figma 3216:62244, QA). 처음에는 "새 밴드 만들기"가 골라져 있다.
-/// "새 밴드 만들기"를 고르고 "다음"을 누르면 밴드 정보 1로 간다.
+/// 카드를 눌러 고른 뒤 "다음"으로 진행한다 (Figma 3216:62244, QA). 고르기 전에는 "다음"이 꺼져 있다 (PM).
+/// "밴드 만들기"를 고르고 "다음"을 누르면 밴드 정보 1로 간다.
 /// "코드로 합류하기"를 고르고 4자리를 넣은 뒤 "다음"을 누르면 코드의 밴드를 찾아 "이 밴드가 맞나요?" 시트를 연다
 /// (기능명세서 5, docs/api/band-join.md).
 class BandStartView extends ConsumerStatefulWidget {
@@ -75,10 +75,8 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
     text: ref.read(bandJoinViewModelProvider).code,
   );
 
-  /// 이미 입력한 코드가 있으면(돌아온 경우) 코드로 합류하기를 골라 둔다.
-  late _StartChoice _choice = _code.text.isEmpty
-      ? _StartChoice.create
-      : _StartChoice.code;
+  /// 처음에는 아무것도 고르지 않는다. 이미 입력한 코드가 있으면(돌아온 경우) 코드로 합류하기를 골라 둔다.
+  late _StartChoice? _choice = _code.text.isEmpty ? null : _StartChoice.code;
 
   void _choose(_StartChoice choice) {
     if (_choice == choice) return;
@@ -177,8 +175,8 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
                       const SizedBox(height: AppSpacing.x8 + AppSpacing.x6),
                       OnboardingOptionCard(
                         key: BandStartView.createCardKey,
-                        title: '새 밴드 만들기',
-                        description: '우리 밴드 프로필을 처음부터 만들어요.',
+                        title: '밴드 만들기',
+                        description: '우리 팀 대표자라면 여기서 시작하세요.',
                         selected: _choice == _StartChoice.create,
                         onTap: state.locked
                             ? null
@@ -248,14 +246,15 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
                         onPressed: state.locked ? null : widget.onBack,
                       ),
                     ),
-                    // 새 밴드 만들기면 바로 켜진다. 코드로 합류하기면 4자리가 다 차야 켜지고,
-                    // 밴드를 찾는 동안 로딩으로 보인다.
+                    // 고르기 전에는 꺼져 있다. 밴드 만들기면 바로 켜진다. 코드로 합류하기면 4자리가 다 차야
+                    // 켜지고, 밴드를 찾는 동안 로딩으로 보인다.
                     Expanded(
                       child: AppButton(
                         key: BandStartView.nextButtonKey,
                         label: '다음',
                         loading: state.previewing,
                         onPressed: switch (_choice) {
+                          null => null,
                           _StartChoice.create =>
                             state.locked ? null : widget.onCreate,
                           _StartChoice.code =>
