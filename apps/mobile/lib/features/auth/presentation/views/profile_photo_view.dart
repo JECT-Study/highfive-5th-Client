@@ -23,7 +23,7 @@ import '../view_models/profile_view_model.dart';
 /// Figma 사진 원 지름·카메라 버튼 지름 (`2216:139847`·`2216:139848`).
 const _avatarSize = 136.0;
 const _cameraButtonSize = 44.0;
-const _cameraIconSize = 20.0;
+const _cameraIconSize = 16.0;
 
 /// 카메라 버튼이 원 아래로 나온 만큼 (Figma 버튼 y 97 + 44 − 원 136).
 const _cameraButtonOverhang = 5.0;
@@ -159,7 +159,10 @@ class ProfilePhotoView extends ConsumerWidget {
                           key: pickButtonKey,
                           onTap: state.saving ? null : choosePhoto,
                           child: Text(
-                            '사진 고르기',
+                            // Figma 3216:61753: 사진이 있으면 다시 고른다.
+                            photo != null || state.savedImageUrl != null
+                                ? '다시 고르기'
+                                : '사진 고르기',
                             style: textStyles.body1Medium.copyWith(
                               color: colors.labelNormal,
                               decoration: TextDecoration.underline,
@@ -338,12 +341,12 @@ class _Avatar extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: colors.lineStrong,
+                  color: colors.labelSupporting,
                 ),
                 child: AppIcon(
                   AppIcons.camera,
                   size: _cameraIconSize,
-                  color: colors.labelNormal,
+                  color: colors.onEmphasis,
                 ),
               ),
             ),

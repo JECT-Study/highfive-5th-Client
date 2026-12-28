@@ -153,9 +153,21 @@ void main() {
       ),
     );
 
+    String pickLabel() => tester
+        .widget<Text>(
+          find.descendant(
+            of: find.byKey(ProfilePhotoView.pickButtonKey),
+            matching: find.byType(Text),
+          ),
+        )
+        .data!;
+    final before = pickLabel();
+
     await _pickFromAlbum(tester);
 
     expect(_submit(tester).label, '다음');
+    // 사진을 고른 뒤에는 고르기 링크가 다시 고르기로 바뀐다 (Figma 3216:61753).
+    expect(pickLabel(), isNot(before));
   });
 
   testWidgets('10MB를 넘는 사진이면 안내하고 다시 고르게 한다', (tester) async {
