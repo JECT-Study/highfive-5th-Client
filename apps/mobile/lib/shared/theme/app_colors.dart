@@ -56,6 +56,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.controlBorder,
     required this.weakActionBorder,
     required this.weakActionForeground,
+    required this.insetActionFill,
     required this.disabledActionFill,
     required this.disabledActionForeground,
     required this.brandLink,
@@ -139,6 +140,7 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color controlBorder;
   final Color weakActionBorder;
   final Color weakActionForeground;
+  final Color insetActionFill;
   final Color disabledActionFill;
   final Color disabledActionForeground;
   final Color brandLink;
@@ -219,6 +221,7 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? controlBorder,
     Color? weakActionBorder,
     Color? weakActionForeground,
+    Color? insetActionFill,
     Color? disabledActionFill,
     Color? disabledActionForeground,
     Color? brandLink,
@@ -300,6 +303,7 @@ class AppColors extends ThemeExtension<AppColors> {
       controlBorder: controlBorder ?? this.controlBorder,
       weakActionBorder: weakActionBorder ?? this.weakActionBorder,
       weakActionForeground: weakActionForeground ?? this.weakActionForeground,
+      insetActionFill: insetActionFill ?? this.insetActionFill,
       disabledActionFill: disabledActionFill ?? this.disabledActionFill,
       disabledActionForeground:
           disabledActionForeground ?? this.disabledActionForeground,
@@ -450,6 +454,7 @@ class AppColors extends ThemeExtension<AppColors> {
         other.weakActionForeground,
         t,
       )!,
+      insetActionFill: Color.lerp(insetActionFill, other.insetActionFill, t)!,
       disabledActionFill: Color.lerp(
         disabledActionFill,
         other.disabledActionFill,

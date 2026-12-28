@@ -85,6 +85,7 @@
   --color-control-border: #d9d9d9;
   --color-weak-action-border: #e8e8ea;
   --color-weak-action-foreground: var(--ink-neutral);
+  --color-inset-action-fill: var(--white);
   --color-disabled-action-fill: var(--inactive-gray);
   --color-disabled-action-foreground: var(--white);
   --color-brand-link: var(--pink-500);
@@ -149,6 +150,7 @@
   --color-control-border: var(--concert-neutral-700);
   --color-weak-action-border: var(--concert-neutral-700);
   --color-weak-action-foreground: var(--concert-neutral-100);
+  --color-inset-action-fill: var(--concert-neutral-800);
   --color-disabled-action-fill: var(--concert-disabled-action);
   --color-disabled-action-foreground: var(--concert-neutral-200);
   --color-brand-link: var(--concert-primary);

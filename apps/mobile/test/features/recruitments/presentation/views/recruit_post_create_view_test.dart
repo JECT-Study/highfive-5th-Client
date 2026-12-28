@@ -377,6 +377,21 @@ void main() {
     expect(submit.bottom, 678 - padding.bottom - AppSpacing.x5);
   });
 
+  testWidgets('공고 소개 칸은 글이 길어지면 아래로 늘어난다', (tester) async {
+    await _pump(tester);
+    final field = find.byKey(RecruitPostForm.descriptionKey);
+    await tester.ensureVisible(field);
+    final empty = tester.getSize(field).height;
+
+    await tester.enterText(
+      find.descendant(of: field, matching: find.byType(EditableText)),
+      List.filled(10, '합동공연 소개').join('\n'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.getSize(field).height, greaterThan(empty));
+  });
+
   testWidgets('서버의 팀 유형 6개를 모두 칩으로 보인다', (tester) async {
     await _pump(tester);
 
