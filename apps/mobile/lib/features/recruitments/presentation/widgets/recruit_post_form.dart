@@ -216,7 +216,7 @@ class _RecruitPostFormState extends ConsumerState<RecruitPostForm> {
                 ),
                 field([
                   _ChipGroup(
-                    title: '원하는 팀의 연주 기간',
+                    title: '연주 경력은 어느 정도면 좋을까요?',
                     options: RecruitCareerLevel.values,
                     label: (level) => level.label,
                     chipKey: RecruitPostForm.careerKey,
@@ -227,7 +227,7 @@ class _RecruitPostFormState extends ConsumerState<RecruitPostForm> {
                 ]),
                 field([
                   _ChipGroup(
-                    title: '이런 팀이면 좋아요',
+                    title: '어떤 팀이면 좋을까요?',
                     options: RecruitTeamType.values,
                     label: (type) => type.label,
                     chipKey: RecruitPostForm.teamTypeKey,
