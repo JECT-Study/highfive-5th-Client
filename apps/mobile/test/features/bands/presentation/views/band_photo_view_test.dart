@@ -140,12 +140,24 @@ void main() {
       ),
     );
 
+    String pickLabel() => tester
+        .widget<Text>(
+          find.descendant(
+            of: find.byKey(BandPhotoView.pickButtonKey),
+            matching: find.byType(Text),
+          ),
+        )
+        .data!;
+    final before = pickLabel();
+
     await tester.tap(find.byKey(BandPhotoView.pickButtonKey));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(photoAlbumKey));
     await tester.pumpAndSettle();
 
     expect(_submit(tester).label, '다음');
+    // 사진을 고른 뒤에는 고르기 링크가 다시 고르기로 바뀐다.
+    expect(pickLabel(), isNot(before));
 
     await tester.tap(find.byKey(BandPhotoView.submitButtonKey));
     await tester.pumpAndSettle();

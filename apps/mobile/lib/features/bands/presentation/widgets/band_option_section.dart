@@ -75,6 +75,12 @@ class BandOptionSection extends StatelessWidget {
             key: customFieldKey,
             controller: customController,
             hintText: customHint,
+            suffix: Text(
+              '${customValue.trim().length}/$customNameMaxLength',
+              style: context.textStyles.caption1Regular.copyWith(
+                color: context.colors.labelAlternative,
+              ),
+            ),
             invalid: customMessage != null,
             textInputAction: TextInputAction.done,
             onChanged: onCustomChanged,

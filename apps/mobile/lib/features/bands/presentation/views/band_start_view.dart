@@ -17,8 +17,9 @@ import '../widgets/band_joined_dialog.dart';
 /// 온보딩 밴드 시작: 새 밴드 만들기 또는 코드로 합류하기
 /// (Figma `온보딩-계정생성-새밴드만들기`, node `2216:140356`; 잘못된 코드 `2216:140335`).
 ///
-/// "새 밴드 만들기"를 누르면 밴드 정보 1로 간다.
-/// 코드 4자리를 넣고 "다음"을 누르면 코드의 밴드를 찾아 "이 밴드가 맞나요?" 시트를 연다
+/// 카드를 눌러 고른 뒤 "다음"으로 진행한다 (Figma 3216:62244, QA). 고르기 전에는 "다음"이 꺼져 있다 (PM).
+/// "밴드 만들기"를 고르고 "다음"을 누르면 밴드 정보 1로 간다.
+/// "코드로 합류하기"를 고르고 4자리를 넣은 뒤 "다음"을 누르면 코드의 밴드를 찾아 "이 밴드가 맞나요?" 시트를 연다
 /// (기능명세서 5, docs/api/band-join.md).
 class BandStartView extends ConsumerStatefulWidget {
   const BandStartView({
@@ -42,6 +43,7 @@ class BandStartView extends ConsumerStatefulWidget {
   final VoidCallback onBack;
 
   static const createCardKey = ValueKey('band_start_create');
+  static const codeCardKey = ValueKey('band_start_code_card');
   static const codeFieldKey = ValueKey('band_start_code');
   static const codeMessageKey = ValueKey('band_start_code_message');
   static const nextButtonKey = ValueKey('band_start_next');
@@ -65,10 +67,21 @@ class BandStartView extends ConsumerStatefulWidget {
   ConsumerState<BandStartView> createState() => _BandStartViewState();
 }
 
+/// 고른 시작 방법. 화면 안에서만 쓰는 선택이라 View가 갖는다.
+enum _StartChoice { create, code }
+
 class _BandStartViewState extends ConsumerState<BandStartView> {
   late final _code = TextEditingController(
     text: ref.read(bandJoinViewModelProvider).code,
   );
+
+  /// 처음에는 아무것도 고르지 않는다. 이미 입력한 코드가 있으면(돌아온 경우) 코드로 합류하기를 골라 둔다.
+  late _StartChoice? _choice = _code.text.isEmpty ? null : _StartChoice.code;
+
+  void _choose(_StartChoice choice) {
+    if (_choice == choice) return;
+    setState(() => _choice = choice);
+  }
 
   @override
   void dispose() {
@@ -78,6 +91,7 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
 
   /// ViewModel이 대문자·4자리로 맞춘 값을 입력칸에 다시 보인다 (소문자·특수문자는 바로 바뀐다).
   void _changeCode(String value) {
+    _choose(_StartChoice.code);
     ref.read(bandJoinViewModelProvider.notifier).changeCode(value);
     final code = ref.read(bandJoinViewModelProvider).code;
     if (_code.text == code) return;
@@ -161,14 +175,25 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
                       const SizedBox(height: AppSpacing.x8 + AppSpacing.x6),
                       OnboardingOptionCard(
                         key: BandStartView.createCardKey,
-                        title: '새 밴드 만들기',
-                        description: '우리 밴드 프로필을 처음부터 만들어요.',
-                        onTap: widget.onCreate,
+                        title: '밴드 만들기',
+                        description: '우리 팀 대표자라면 여기서 시작하세요.',
+                        selected: _choice == _StartChoice.create,
+                        onTap: state.locked
+                            ? null
+                            : () {
+                                FocusScope.of(context).unfocus();
+                                _choose(_StartChoice.create);
+                              },
                       ),
                       OnboardingOptionCard(
+                        key: BandStartView.codeCardKey,
                         title: '코드로 합류하기',
                         description: '대표자에게 받은 4자리 코드를 입력해요.',
                         type: OnboardingOptionType.code,
+                        selected: _choice == _StartChoice.code,
+                        onTap: state.locked
+                            ? null
+                            : () => _choose(_StartChoice.code),
                         // Figma: 입력칸과 안내 사이 4.
                         codeField: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -187,6 +212,7 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
                                   state.codeFailure ==
                                       BandFailureReason.alreadyMember,
                               keyboardType: TextInputType.visiblePassword,
+                              onTap: () => _choose(_StartChoice.code),
                               textInputAction: TextInputAction.done,
                               onChanged: _changeCode,
                               onSubmitted: (_) => viewModel.confirmCode(),
@@ -220,15 +246,20 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
                         onPressed: state.locked ? null : widget.onBack,
                       ),
                     ),
-                    // 코드로 합류하기용. 4자리가 다 차야 켜지고, 밴드를 찾는 동안 로딩으로 보인다.
+                    // 고르기 전에는 꺼져 있다. 밴드 만들기면 바로 켜진다. 코드로 합류하기면 4자리가 다 차야
+                    // 켜지고, 밴드를 찾는 동안 로딩으로 보인다.
                     Expanded(
                       child: AppButton(
                         key: BandStartView.nextButtonKey,
                         label: '다음',
                         loading: state.previewing,
-                        onPressed: state.canConfirm
-                            ? viewModel.confirmCode
-                            : null,
+                        onPressed: switch (_choice) {
+                          null => null,
+                          _StartChoice.create =>
+                            state.locked ? null : widget.onCreate,
+                          _StartChoice.code =>
+                            state.canConfirm ? viewModel.confirmCode : null,
+                        },
                       ),
                     ),
                   ],

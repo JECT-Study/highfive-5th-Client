@@ -110,7 +110,7 @@ class _BandDetailsViewState extends ConsumerState<BandDetailsView> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        '프로필을 완성해 주세요',
+                        '밴드 프로필을 완성해 주세요',
                         style: textStyles.head.copyWith(
                           color: colors.labelNormal,
                         ),
@@ -128,6 +128,8 @@ class _BandDetailsViewState extends ConsumerState<BandDetailsView> {
                           BandOptionSection(
                             title: '연주 포지션',
                             hint: '우리 팀 포지션을 모두 선택해 주세요.',
+                            // Figma 3216:61542: 밴드 정보는 1단계처럼 * 없이 보인다.
+                            showRequired: false,
                             options: options.positions,
                             selectedCodes: state.positionCodes,
                             onToggle: state.locked
@@ -144,7 +146,6 @@ class _BandDetailsViewState extends ConsumerState<BandDetailsView> {
                           const SizedBox(height: AppSpacing.x8),
                           AppFormSection(
                             title: '활동 지역',
-                            required: true,
                             children: [
                               AppDropdown(
                                 key: BandDetailsView.regionDropdownKey,
@@ -178,7 +179,6 @@ class _BandDetailsViewState extends ConsumerState<BandDetailsView> {
                       const SizedBox(height: AppSpacing.x8),
                       AppFormSection(
                         title: '밴드 소개',
-                        required: true,
                         children: [
                           AppTextArea(
                             key: BandDetailsView.introductionFieldKey,
@@ -231,7 +231,6 @@ class _BandDetailsViewState extends ConsumerState<BandDetailsView> {
   ) {
     return AppFormSection(
       title: '시·군·구',
-      required: true,
       hint: '활동할 곳을 모두 골라 주세요.',
       children: [
         switch (state.districtOptions) {

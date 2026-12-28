@@ -72,4 +72,37 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('selected일 때만 테두리를 그린다', (tester) async {
+    BorderSide side() =>
+        ((tester
+                    .widget<Material>(
+                      find
+                          .descendant(
+                            of: find.byType(OnboardingOptionCard),
+                            matching: find.byType(Material),
+                          )
+                          .first,
+                    )
+                    .shape)
+                as RoundedRectangleBorder)
+            .side;
+
+    await _pump(
+      tester,
+      const OnboardingOptionCard(title: '밴드 만들기', description: '설명'),
+    );
+    expect(side(), BorderSide.none);
+
+    await _pump(
+      tester,
+      const OnboardingOptionCard(
+        title: '밴드 만들기',
+        description: '설명',
+        selected: true,
+      ),
+    );
+    expect(side().style, BorderStyle.solid);
+    expect(side().width, greaterThan(1));
+  });
 }

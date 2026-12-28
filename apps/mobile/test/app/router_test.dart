@@ -986,6 +986,8 @@ void main() {
     expect(find.byType(BandStartView), findsOneWidget);
 
     await tester.tap(find.byKey(BandStartView.createCardKey));
+    await tester.pump();
+    await tester.tap(find.byKey(BandStartView.nextButtonKey));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(BandBasicsView.nameFieldKey), '새벽 세시');
     await tester.pump();

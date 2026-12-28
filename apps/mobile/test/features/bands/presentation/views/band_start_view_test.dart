@@ -10,6 +10,7 @@ import 'package:highfive/features/bands/models/band_rules.dart';
 import 'package:highfive/features/bands/models/joined_band.dart';
 import 'package:highfive/features/bands/presentation/providers/band_providers.dart';
 import 'package:highfive/features/bands/presentation/views/band_start_view.dart';
+import 'package:highfive/shared/widgets/onboarding/onboarding_option_card.dart';
 import 'package:highfive/features/bands/presentation/widgets/band_invite_sheet.dart';
 import 'package:highfive/features/bands/presentation/widgets/band_joined_dialog.dart';
 import 'package:highfive/features/bands/presentation/widgets/band_preview_summary.dart';
@@ -136,12 +137,38 @@ void main() {
     );
   });
 
-  testWidgets('새 밴드 만들기를 누르면 알린다', (tester) async {
+  testWidgets('고르기 전에는 다음이 꺼져 있고, 밴드 만들기를 고르고 다음을 눌러야 알린다', (tester) async {
     final calls = await _pump(tester);
+    expect(_next(tester).onPressed, isNull);
+
+    await tester.tap(find.byKey(BandStartView.codeCardKey));
+    await tester.pump();
+    expect(_next(tester).onPressed, isNull);
 
     await tester.tap(find.byKey(BandStartView.createCardKey));
+    await tester.pump();
+    expect(calls, isEmpty);
 
+    await tester.tap(find.byKey(BandStartView.nextButtonKey));
     expect(calls, ['create']);
+  });
+
+  testWidgets('고른 카드만 골라진 상태(테두리)로 보인다', (tester) async {
+    await _pump(tester);
+    OnboardingOptionCard card(Key key) =>
+        tester.widget<OnboardingOptionCard>(find.byKey(key));
+    expect(card(BandStartView.createCardKey).selected, isFalse);
+    expect(card(BandStartView.codeCardKey).selected, isFalse);
+
+    await tester.tap(find.byKey(BandStartView.createCardKey));
+    await tester.pump();
+    expect(card(BandStartView.createCardKey).selected, isTrue);
+    expect(card(BandStartView.codeCardKey).selected, isFalse);
+
+    await tester.tap(find.byKey(BandStartView.codeFieldKey));
+    await tester.pump();
+    expect(card(BandStartView.createCardKey).selected, isFalse);
+    expect(card(BandStartView.codeCardKey).selected, isTrue);
   });
 
   testWidgets('이전을 누르면 프로필을 고치러 간다고 알린다', (tester) async {
@@ -154,7 +181,6 @@ void main() {
 
   testWidgets('입력은 대문자 4자리로 맞추고, 4자리가 되어야 다음이 켜진다', (tester) async {
     await _pump(tester);
-    expect(_next(tester).onPressed, isNull);
 
     await tester.enterText(find.byKey(BandStartView.codeFieldKey), 'k7q');
     await tester.pump();
