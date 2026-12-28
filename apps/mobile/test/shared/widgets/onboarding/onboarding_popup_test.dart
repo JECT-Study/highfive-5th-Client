@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_tag.dart';
 import 'package:highfive/shared/widgets/onboarding/onboarding_popup.dart';
 
-Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
-  MaterialApp(
-    theme: AppTheme.light,
-    home: Scaffold(body: SingleChildScrollView(child: child)),
-  ),
-);
+Future<void> _pump(WidgetTester tester, Widget child, {ThemeData? theme}) =>
+    tester.pumpWidget(
+      MaterialApp(
+        theme: theme ?? AppTheme.light,
+        home: Scaffold(body: SingleChildScrollView(child: child)),
+      ),
+    );
 
 OnboardingPopup _popup({
   String? memberLabel,
@@ -56,5 +58,30 @@ void main() {
 
     await _pump(tester, _popup(memberLabel: '팀원 2명'));
     expect(find.byType(AppRoundTag), findsOneWidget);
+  });
+
+  testWidgets('다크 테마에서 복사·공유 버튼은 초대 상자보다 어두운 inset 바탕이다', (tester) async {
+    await _pump(
+      tester,
+      _popup(onCopy: () {}, onShare: () {}),
+      theme: AppTheme.concertDark,
+    );
+
+    Color fillOf(String label) => tester
+        .widget<Material>(
+          find
+              .descendant(
+                of: find.widgetWithText(AppButton, label),
+                matching: find.byType(Material),
+              )
+              .first,
+        )
+        .color!;
+
+    const colors = AppColors.concertDark;
+    for (final label in ['복사', '공유']) {
+      expect(fillOf(label), colors.insetActionFill, reason: label);
+      expect(fillOf(label), isNot(colors.backgroundAlternative), reason: label);
+    }
   });
 }

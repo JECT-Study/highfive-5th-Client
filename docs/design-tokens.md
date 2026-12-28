@@ -130,6 +130,7 @@ Pink·Blue는 Figma 라이트 팔레트의 브랜드 색이고 Gray-800은 기�
 | 채팅 입력창 바탕 / 테두리 / 안내 글자 | `inputSurface` / `inputBorder` / `inputPlaceholder` | 흰색 / `#D9D9D9` / `#6E6E73` | `#1A1A1D` / `#1A1A1D` / `#6E6E73` |
 | 입력·칩 테두리 | `controlBorder` | `#D9D9D9` | `#222125` |
 | 보조 버튼 테두리 / 글자 | `weakActionBorder` / `weakActionForeground` | `#E8E8EA` / `#47484C` | `#222125` / `#BFBFC0` |
+| 한 단 높은 상자 안의 보조 버튼 바탕 ([밴드 생성 팝업](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2216-140044)의 코드복사·공유하기, 앱 `AppButton(inset: true)`) | `insetActionFill` | 흰색 | `#1A1A1D` |
 | 비활성 버튼 바탕 / 글자 | `disabledActionFill` / `disabledActionForeground` | `#989BA2` / 흰색 | `#302F34` / `#A09FA2` |
 | [브랜드 스플래시](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=2751-53260) 배경 / 앱 이름 | `brandCanvas` / `brandOnCanvas` | `#0B0712` / `#F5F4FA` | `#0B0712` / `#F5F4FA` |
 | 브랜드 링크 | `brandLink` | `#FF2F8C` | `#C4FD5E` |
@@ -333,7 +334,7 @@ Figma 아이콘이 없어 Material 아이콘으로 대신한 곳: `ShowActionRow
 | 중요도 | 바탕 | 글자 | 테두리 | 비활성 |
 | --- | --- | --- | --- | --- |
 | fill | actionFill | actionForeground | 없음 | 바탕 interaction.inactive, 글자 static.white |
-| weak | raisedSurface | label.neutral (floating은 label.normal) | line.neutral | 바탕 interaction.disable, 글자 label.alternative |
+| weak | raisedSurface (상자 안 `inset`은 insetActionFill) | label.neutral (floating은 label.normal) | line.neutral | 바탕 interaction.disable, 글자 label.alternative |
 | danger (large·floating) | status.destructive | static.white | 없음 | fill과 같음 |
 | danger (medium·small) | background.normal | status.destructive | status.destructive | weak와 같음 |
 
