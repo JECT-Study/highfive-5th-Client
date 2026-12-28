@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_radius.dart';
@@ -10,14 +9,13 @@ import '../../../../shared/widgets/app_tag.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/band_profile.dart';
-import 'band_profile_header.dart';
 import 'band_profile_sections.dart';
 
 /// Figma `팀원`(내 밴드 2216:137765, 팀원 없음 2216:137844, 다른 팀 2217:124090).
 ///
 /// 제목은 Figma대로 내 밴드는 `팀원`, 다른 팀은 `팀원 N`이다.
-/// 내 밴드에 나 말고 팀원이 없으면 초대 안내 상자와 `코드 공유하기` 링크를 보인다.
-class BandMembersSection extends ConsumerWidget {
+/// 내 밴드에 나 말고 팀원이 없으면 초대 안내 상자를 보인다.
+class BandMembersSection extends StatelessWidget {
   const BandMembersSection({
     super.key,
     required this.profile,
@@ -33,7 +31,7 @@ class BandMembersSection extends ConsumerWidget {
   final ValueChanged<BandMember>? onMemberMenu;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final members = profile.members;
     final onMenu = profile.isMyBand ? onMemberMenu : null;
     return BandProfileSection(
@@ -59,25 +57,9 @@ class BandMembersSection extends ConsumerWidget {
               ],
             ),
           ),
-          if (showInvite && profile.isMyBand && members.length <= 1) ...[
+          // 코드 공유는 위 밴드 정보의 `코드 공유하기` 버튼 하나로 한다.
+          if (showInvite && profile.isMyBand && members.length <= 1)
             const _NoMembersMessage(),
-            Center(
-              child: Builder(
-                builder: (linkContext) => TextButton(
-                  onPressed: profile.inviteCode == null
-                      ? null
-                      : () => shareBandInviteCode(linkContext, ref, profile),
-                  child: Text(
-                    '코드 공유하기',
-                    style: context.textStyles.body1Medium.copyWith(
-                      color: context.colors.labelNormal,
-                      decoration: TextDecoration.underline,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );
