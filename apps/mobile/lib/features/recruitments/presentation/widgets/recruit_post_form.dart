@@ -66,6 +66,8 @@ class _RecruitPostFormState extends ConsumerState<RecruitPostForm> {
   );
   late final _description = TextEditingController(text: _initial.description);
 
+  static const _descriptionMinHeight = 100.0; // Figma: 공고 소개 칸
+
   /// 달력 시트를 여는 중. 연타로 시트가 두 개 뜨지 않게 한다.
   bool _picking = false;
 
@@ -291,6 +293,8 @@ class _RecruitPostFormState extends ConsumerState<RecruitPostForm> {
                         enabled: !locked,
                         maxLength: RecruitPostDraft.descriptionMaxLength,
                         hintText: '어떤 공연을 만들고 싶은지, 함께할 팀에게 하고 싶은 말을 적어주세요.',
+                        // 이 높이에서 시작해 글이 길어지면 아래로 늘어난다. 화면은 바깥에서 스크롤한다.
+                        minHeight: _descriptionMinHeight,
                         onChanged: viewModel.setDescription,
                       ),
                       ?error(RecruitPostField.description),
