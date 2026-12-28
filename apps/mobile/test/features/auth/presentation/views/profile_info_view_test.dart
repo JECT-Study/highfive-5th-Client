@@ -158,6 +158,13 @@ void main() {
 
     expect(repository.checked, ['두현']);
     expect(find.byKey(ProfileInfoView.nicknameMessageKey), findsOneWidget);
+    // 결과는 입력칸 아래 줄이 아니라 제목 옆 힌트 자리(입력칸 위)에 보인다.
+    expect(
+      tester.getBottomLeft(find.byKey(ProfileInfoView.nicknameMessageKey)).dy,
+      lessThanOrEqualTo(
+        tester.getTopLeft(find.byKey(ProfileInfoView.nicknameFieldKey)).dy,
+      ),
+    );
   });
 
   testWidgets('허용하지 않는 문자는 입력이 멈추면 안내하고 중복 확인을 막는다', (tester) async {

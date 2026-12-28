@@ -22,7 +22,7 @@ import '../../models/profile_rules.dart';
 import '../providers/profile_providers.dart';
 import '../view_models/profile_view_model.dart';
 
-/// 온보딩 개인 프로필 1단계: 닉네임·선호 장르·연주 포지션
+/// 온보딩 개인 프로필 1단계: 닉네임·선호 장르·내 포지션
 /// (Figma `온보딩-프로필정보 입력1`, node `2216:139626`). docs/api/profile.md
 ///
 /// 닉네임 형식(글자·길이)은 입력이 멈추면 검사기가 보고, 중복 여부는 "중복 확인" 버튼으로 서버에 묻는다.
@@ -69,10 +69,10 @@ class ProfileInfoView extends ConsumerStatefulWidget {
   /// 서버 결과·입력 규칙별 안내 (docs/api/profile.md "화면 문구").
   static String _nicknameMessage(NicknameCheckResult result) =>
       switch (result) {
-        NicknameCheckResult.available => '사용 가능한 닉네임입니다',
+        NicknameCheckResult.available => '사용 가능한 닉네임 입니다.',
         NicknameCheckResult.invalidLength => '닉네임은 2~10자로 입력해 주세요',
         NicknameCheckResult.invalidCharacter => _forbiddenCharacterMessage,
-        NicknameCheckResult.duplicated => '이미 사용 중인 닉네임이에요',
+        NicknameCheckResult.duplicated => '이미 사용 중인 이름이에요. 다른 이름을 입력해 주세요.',
         NicknameCheckResult.unavailable => '사용할 수 없는 닉네임이에요',
       };
 
@@ -126,6 +126,7 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(profileViewModelProvider);
+    final nicknameStatus = _nicknameStatus(state);
     final options = ref.watch(profileOptionsProvider);
     final viewModel = ref.read(profileViewModelProvider.notifier);
     final colors = context.colors;
@@ -211,10 +212,15 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
                           ),
                           const SizedBox(height: AppSpacing.x8 + AppSpacing.x6),
                         ],
+                        // Figma 3216:61622·61663: 확인 결과는 제목 옆 힌트 자리에 바꿔 보인다.
                         AppFormSection(
                           title: '닉네임',
                           required: true,
-                          hint: '2~10자로 설정해주세요.',
+                          hint: nicknameStatus?.message ?? '2~10자로 설정해주세요.',
+                          hintColor: nicknameStatus?.color,
+                          hintKey: nicknameStatus == null
+                              ? null
+                              : ProfileInfoView.nicknameMessageKey,
                           children: [
                             AppTextField(
                               key: ProfileInfoView.nicknameFieldKey,
@@ -227,7 +233,6 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
                               textInputAction: TextInputAction.done,
                               onChanged: viewModel.changeNickname,
                             ),
-                            ?_nicknameStatus(state),
                             Align(
                               alignment: Alignment.centerLeft,
                               child: AppButton(
@@ -248,7 +253,7 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
                           AsyncData(value: final options) => [
                             _OptionSection(
                               title: '선호 장르',
-                              hint: '여러개 선택할 수 있어요.',
+                              hint: '여러 개 선택할 수 있어요.',
                               options: options.genres,
                               selectedCodes: state.genreCodes,
                               onToggle: state.saving
@@ -264,8 +269,8 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
                             ),
                             const SizedBox(height: AppSpacing.x8),
                             _OptionSection(
-                              title: '연주 포지션',
-                              hint: '우리 팀 포지션을 모두 선택해 주세요.',
+                              title: '내 포지션',
+                              hint: '내 포지션을 모두 선택해 주세요.',
                               options: options.positions,
                               selectedCodes: state.positionCodes,
                               onToggle: state.saving
@@ -334,29 +339,20 @@ class _ProfileInfoViewState extends ConsumerState<ProfileInfoView> {
     );
   }
 
-  /// 닉네임 아래 한 줄: 중복 확인 실패 → 형식 검사·중복 확인 결과.
-  /// 아무것도 없으면 null (줄을 비운다).
-  Widget? _nicknameStatus(ProfileState state) {
+  /// 닉네임 힌트 자리에 보일 확인 결과: 중복 확인 실패 → 형식 검사·중복 확인 결과.
+  /// 결과가 없으면 null (기본 힌트를 보인다). 사용 가능은 기본 힌트 색, 그 밖은 오류 색이다.
+  ({String message, Color? color})? _nicknameStatus(ProfileState state) {
     final colors = context.colors;
-    final style = context.textStyles.caption1Regular;
-    Text line(String message, Color color) => Text(
-      message,
-      key: ProfileInfoView.nicknameMessageKey,
-      style: style.copyWith(color: color),
-    );
-
     if (state.nicknameCheckFailure case final failure?) {
-      return line(
-        '닉네임을 확인하지 못했어요. ${ProfileInfoView._failureMessage(failure)}',
-        colors.statusDestructive,
+      return (
+        message: '닉네임을 확인하지 못했어요. ${ProfileInfoView._failureMessage(failure)}',
+        color: colors.statusDestructive,
       );
     }
     if (state.nicknameCheck case final result?) {
-      return line(
-        ProfileInfoView._nicknameMessage(result),
-        state.nicknameAvailable
-            ? colors.statusPositive
-            : colors.statusDestructive,
+      return (
+        message: ProfileInfoView._nicknameMessage(result),
+        color: state.nicknameAvailable ? null : colors.statusDestructive,
       );
     }
     return null;
@@ -451,6 +447,12 @@ class _OptionSection extends StatelessWidget {
             key: customFieldKey,
             controller: customController,
             hintText: customHint,
+            suffix: Text(
+              '${customValue.trim().length}/$customNameMaxLength',
+              style: context.textStyles.caption1Regular.copyWith(
+                color: context.colors.labelAlternative,
+              ),
+            ),
             invalid: customMessage != null,
             textInputAction: TextInputAction.done,
             onChanged: onCustomChanged,

@@ -13,11 +13,17 @@ class AppFormSection extends StatelessWidget {
     required this.children,
     this.required = false,
     this.hint,
+    this.hintColor,
+    this.hintKey,
   });
 
   final String title;
   final bool required;
   final String? hint;
+
+  /// 힌트 자리에 확인 결과를 보일 때의 글자색 (예: 오류는 statusDestructive). 없으면 보조 글자색.
+  final Color? hintColor;
+  final Key? hintKey;
   final List<Widget> children;
 
   @override
@@ -39,8 +45,9 @@ class AppFormSection extends StatelessWidget {
               Flexible(
                 child: Text(
                   hint!,
+                  key: hintKey,
                   style: textStyles.caption1Regular.copyWith(
-                    color: colors.labelAlternative,
+                    color: hintColor ?? colors.labelAlternative,
                   ),
                 ),
               ),
