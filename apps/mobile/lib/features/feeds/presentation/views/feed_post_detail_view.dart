@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -53,6 +55,7 @@ class FeedPostDetailView extends ConsumerStatefulWidget {
   static const commentInputKey = ValueKey('feedPostDetail_commentInput');
   static const commentSubmitKey = ValueKey('feedPostDetail_commentSubmit');
   static const countsKey = ValueKey('feedPostDetail_counts');
+  static const backToFeedKey = ValueKey('feedPostDetail_backToFeed');
   static ValueKey<String> commentKey(int commentId) =>
       ValueKey('feedPostDetail_comment_$commentId');
   static ValueKey<String> commentMoreKey(int commentId) =>
@@ -116,9 +119,15 @@ class _FeedPostDetailViewState extends ConsumerState<FeedPostDetailView> {
 
     switch (state.loadFailure) {
       case FeedFailureReason.postMissing:
-        return const EmptyView(message: '삭제된 글이에요.');
+        return _UnavailablePost(
+          message: '삭제되었거나 운영 정책에 따라 숨겨진 게시물이에요.',
+          onBack: widget.onBack,
+        );
       case FeedFailureReason.forbidden:
-        return const EmptyView(message: '이 글을 볼 수 있는 팀이 아니에요.');
+        return _UnavailablePost(
+          message: '이 글을 볼 수 있는 팀이 아니에요.',
+          onBack: widget.onBack,
+        );
       case FeedFailureReason.concertMissing:
         return const EmptyView(message: '공연을 찾을 수 없어요.');
       case final _? when post == null:
@@ -304,6 +313,72 @@ class _FeedPostDetailViewState extends ConsumerState<FeedPostDetailView> {
 }
 
 /// 글 부분: 글쓴이 줄, 공지 태그·제목, 본문, 사진, 링크·파일, 공감·댓글 수. 줄 사이 14 (Figma).
+/// 지워졌거나 볼 수 없는 글 (Figma 3104:59171). 가운데 금지 아이콘, 제목·이유, 피드로 돌아가기.
+class _UnavailablePost extends StatelessWidget {
+  const _UnavailablePost({required this.message, required this.onBack});
+
+  final String message;
+  final VoidCallback onBack;
+
+  static const _circleSize = 64.0; // Figma: Icon 원
+  static const _iconSize = 32.0; // Figma: ban 31.92
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final textStyles = context.textStyles;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.x5),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: AppSpacing.x2,
+          children: [
+            Container(
+              width: _circleSize,
+              height: _circleSize,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: colors.fillEmphasis,
+                shape: BoxShape.circle,
+              ),
+              // Figma는 금지 아이콘을 -45도 돌려 가로 막대로 보인다.
+              child: Transform.rotate(
+                angle: -math.pi / 4,
+                child: AppIcon(
+                  AppIcons.ban,
+                  size: _iconSize,
+                  color: colors.labelSupporting,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.x2),
+            Text(
+              '볼 수 없는 게시물이에요',
+              textAlign: TextAlign.center,
+              style: textStyles.title1Bold.copyWith(color: colors.labelNormal),
+            ),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: textStyles.caption1Regular.copyWith(
+                color: colors.labelSupporting,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.x3),
+            AppButton(
+              key: FeedPostDetailView.backToFeedKey,
+              label: '피드로 돌아가기',
+              size: AppButtonSize.floating,
+              onPressed: onBack,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _PostSection extends StatelessWidget {
   const _PostSection({
     required this.post,
