@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/entry/models/live_entry.dart';
 import 'package:highfive/features/entry/presentation/widgets/live_entry_scanner.dart';
+import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -99,6 +100,15 @@ void main() {
 
   testWidgets('QR 원문 토큰만 입장으로 전달하고 연속 감지는 한 번만 처리한다', (tester) async {
     await open(tester);
+    final reminder = find.byKey(const ValueKey('live_entry_scan_payment'));
+    expect(
+      tester.getRect(reminder).bottom,
+      lessThan(tester.getRect(find.byType(MobileScanner)).top),
+    );
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+      AppColors.concertDark.backgroundNormal,
+    );
     camera.emit('https://example.invalid/$_valid');
     camera.emit(' $_valid');
     camera.emit('$_valid\n');

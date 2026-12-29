@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
+import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_notice.dart';
@@ -242,7 +243,7 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
         selected != null ||
         state.admission.hasError ||
         state.admission.asData?.value != null;
-    return PopScope<Object?>(
+    final workspace = PopScope<Object?>(
       canPop: !busy && !_searching,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
@@ -285,12 +286,15 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
               selected: selected,
               searching: _searching,
               onDismiss: _dismissSheet,
-              onConfirm: () {
+              onConfirm: (paymentCheckedFor) {
                 if (selected == null || _selectedId != selected.bookingId) {
                   return;
                 }
                 setState(() => _selectedId = null);
-                widget.vm.enterBooking(selected.bookingId);
+                widget.vm.enterBooking(
+                  selected.bookingId,
+                  paymentCheckedFor: paymentCheckedFor,
+                );
               },
               onReconcile: widget.vm.reconcile,
               onClose: widget.close,
@@ -299,5 +303,9 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
         ],
       ),
     );
+    // 스캔 중과 결과 확인 중에 같은 어두운 바탕을 유지한다.
+    return _searching
+        ? workspace
+        : Theme(data: AppTheme.concertDark, child: workspace);
   }
 }

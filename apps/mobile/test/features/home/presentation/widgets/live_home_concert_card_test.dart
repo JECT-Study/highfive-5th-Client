@@ -5,11 +5,13 @@ import 'package:highfive/app/live_home_carousel.dart';
 import 'package:highfive/features/performances/models/concert_status.dart';
 import 'package:highfive/features/performances/models/my_concert.dart';
 import 'package:highfive/features/home/presentation/widgets/live_home_concert_card.dart';
+import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_icon.dart';
 import 'package:highfive/shared/widgets/app_notice.dart';
+import 'package:highfive/shared/widgets/app_tag.dart';
 import 'package:highfive/shared/widgets/home/home_show_card.dart';
 
 Future<void> _show(WidgetTester tester, Widget card) => tester.pumpWidget(
@@ -32,6 +34,7 @@ void main() {
           child: LiveHomeConcertCard(
             title: '가을 공연',
             statusLabel: '티켓 판매 중',
+            selling: true,
             type: HomeShowCardType.summary,
             isHost: true,
             stats: stats,
@@ -49,9 +52,33 @@ void main() {
     expect(counts.map((rect) => rect.top).toSet(), hasLength(1));
     expect(counts[2].left, greaterThan(counts[1].right));
     expect(find.byTooltip(schedule.value), findsOneWidget);
+    final tags = tester.widgetList<AppTag>(find.byType(AppTag));
+    expect(
+      tags.first.backgroundColor,
+      AppColors.concertDark.primaryTintSurface,
+    );
+    expect(tags.first.foregroundColor, AppColors.concertDark.accentText);
+    expect(tags.last.backgroundColor, isNull);
     expect(find.byType(AppButton), findsNothing);
     await tester.tap(find.text(schedule.value));
     expect(opened, 1);
+  });
+
+  testWidgets('판매가 닫힌 요약 카드는 판매 중 강조색과 당일 QR을 쓰지 않는다', (tester) async {
+    await _show(
+      tester,
+      LiveHomeConcertCard(
+        title: '공연',
+        statusLabel: '판매 마감',
+        type: HomeShowCardType.summary,
+        isHost: true,
+        onOpenDetail: () {},
+        onOpenApplicationQr: () => fail('당일 외에 QR이 열렸어요.'),
+      ),
+    );
+    final status = tester.widget<AppTag>(find.byType(AppTag).first);
+    expect(status.backgroundColor, AppColors.light.entryAvailableSurface);
+    expect(find.byType(AppButton), findsNothing);
   });
 
   testWidgets('운영 조회에 실패해도 공연 상세와 재시도는 독립적으로 열린다', (tester) async {

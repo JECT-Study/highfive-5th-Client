@@ -80,6 +80,7 @@ class LiveEntryRepository {
       if (RegExp(r'^\d{4}$').hasMatch(last4) &&
           row['invitedBandName'] is String? &&
           row['depositorName'] is String? &&
+          row['cancelState'] is String? &&
           (amount == null || (amount is int && amount >= 0)) &&
           (remaining == null ||
               (remaining is int && remaining >= 0 && remaining <= quantity))) {
@@ -91,6 +92,7 @@ class LiveEntryRepository {
           quantity: quantity,
           remainingCount: remaining as int?,
           status: status,
+          cancelState: row['cancelState'] as String?,
           amount: amount as int?,
           invitedBandName: row['invitedBandName'] as String?,
         );

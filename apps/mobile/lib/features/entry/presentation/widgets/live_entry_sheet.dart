@@ -14,6 +14,7 @@ import '../../../../shared/widgets/qr/qr_list_card.dart';
 import '../../../../shared/widgets/replay_mask.dart';
 import '../../models/live_entry.dart';
 import '../view_models/live_entry_view_model.dart';
+import 'live_entry_admission_actions.dart';
 import 'live_entry_guest_details.dart';
 
 /// Figma 2217:123739, 124734, 123759. 권한이 회수되면 화면과 함께 사라져야
@@ -33,7 +34,7 @@ class LiveEntrySheet extends StatelessWidget {
   final LiveEntryState state;
   final LiveEntryGuest? selected;
   final bool searching;
-  final VoidCallback onConfirm;
+  final ValueChanged<LiveEntryGuest?> onConfirm;
   final VoidCallback onDismiss;
   final VoidCallback onReconcile;
   final VoidCallback onClose;
@@ -110,33 +111,13 @@ class LiveEntrySheet extends StatelessWidget {
                         label: backLabel,
                         onPressed: onDismiss,
                       )
-                    else ...[
-                      if (guest.status == 'ONSITE')
-                        const AppNotice(
-                          key: ValueKey('live_entry_onsite_payment'),
-                          message: '첫 입장을 처리하면 신청 전체가 입금 확인돼요. 전체 금액이 입금됐는지 확인해 주세요.',
-                        ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: AppSpacing.x2,
-                        children: [
-                          if (guest.canEnter)
-                            AppButton(
-                              key: const ValueKey('live_entry_confirm'),
-                              label: guest.status == 'ONSITE'
-                                  ? '입금 확인 후 1명 입장'
-                                  : '1명 입장 처리',
-                              onPressed: onConfirm,
-                            ),
-                          AppButton(
-                            key: const ValueKey('live_entry_cancel'),
-                            label: '닫기',
-                            variant: AppButtonVariant.weak,
-                            onPressed: onDismiss,
-                          ),
-                        ],
+                    else
+                      LiveEntryAdmissionActions(
+                        key: ObjectKey(guest),
+                        guest: guest,
+                        onConfirm: onConfirm,
+                        onDismiss: onDismiss,
                       ),
-                    ],
                   ],
                 ],
               ),
@@ -193,7 +174,7 @@ class _GuestInfo extends StatelessWidget {
             ],
             ...liveEntryGuestRows(guest),
             if (receipt == null &&
-                guest.status == 'ONSITE' &&
+                guest.requiresPaymentCheck &&
                 guest.amount != null)
               (label: '신청 전체 입금액', value: '${guest.amount}원'),
             if (receipt case final result?)
@@ -288,13 +269,19 @@ class LiveEntrySuccessNotice extends StatelessWidget {
           child: Align(
             alignment: searching ? Alignment.bottomCenter : Alignment.topCenter,
             child: Container(
-              margin: const EdgeInsets.all(AppSpacing.x5),
+              // 스캔 완료 알림이 상단의 공연명과 시작 시각을 가리지 않는다.
+              margin: EdgeInsets.fromLTRB(
+                AppSpacing.x5,
+                searching ? AppSpacing.x5 : kToolbarHeight,
+                AppSpacing.x5,
+                AppSpacing.x5,
+              ),
               padding: const EdgeInsets.all(AppSpacing.x3_5),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(AppRadius.md),
                 color: searching
                     ? colors.primaryTintSurface
-                    : colors.backgroundNormal,
+                    : colors.fillEmphasis,
               ),
               child: Row(
                 spacing: AppSpacing.x2,

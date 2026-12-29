@@ -11,6 +11,7 @@ import 'package:highfive/features/ticketing/models/ticket_sales_status.dart';
 import 'package:highfive/features/ticketing/presentation/providers/live_ticket_page_providers.dart';
 import 'package:highfive/features/ticketing/presentation/widgets/ticket_application_link.dart';
 import 'package:highfive/features/ticketing/presentation/widgets/ticket_price_format.dart';
+import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_bottom_sheet.dart';
 
@@ -121,6 +122,7 @@ void main() {
     WidgetTester tester,
     LiveTicketPage page, {
     required DateTime now,
+    bool created = false,
   }) async {
     usePhoneSize(tester, width: 375, height: 812);
     await tester.pumpWidget(
@@ -134,6 +136,8 @@ void main() {
                 page: page,
                 concertTitle: page.concertTitle,
                 clock: () => now,
+                created: created,
+                onClose: created ? () {} : null,
               ),
             ),
           ),
@@ -235,6 +239,24 @@ void main() {
       expect(address.overflow, TextOverflow.ellipsis);
     });
   }
+
+  testWidgets('현장 QR의 복사만 강조하고 개설 직후에는 보조 버튼을 유지한다', (tester) async {
+    final copy = find.byKey(const ValueKey('ticketLink_copy'));
+    Color? background() => tester
+        .widget<Material>(
+          find.descendant(of: copy, matching: find.byType(Material)),
+        )
+        .color;
+    await showPanel(tester, _page(), now: _closes);
+    expect(background(), AppColors.concertDark.accentStrong);
+    final label = find.descendant(of: copy, matching: find.byType(Text));
+    expect(
+      tester.widget<Text>(label).style?.color,
+      AppColors.concertDark.primaryTintSurface,
+    );
+    await showPanel(tester, _page(), now: _closes, created: true);
+    expect(background(), AppColors.concertDark.raisedSurface);
+  });
 
   testWidgets('유료 상세는 서버 계좌의 은행·번호와 예금주를 보이고 입금 확인 담당자는 보이지 않는다', (
     tester,

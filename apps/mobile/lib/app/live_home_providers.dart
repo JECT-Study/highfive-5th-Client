@@ -38,6 +38,7 @@ class LiveHomeOperations {
     this.canOpenTickets = false,
     this.canOpenEntry = false,
     this.needsDayEntry = false,
+    this.highlightSales = false,
     this.salesStatus,
     this.accessLost = false,
     this.exceededSalesLimit,
@@ -54,6 +55,8 @@ class LiveHomeOperations {
   final bool canOpenTickets;
   final bool canOpenEntry;
   final bool needsDayEntry;
+  // 요약 카드의 판매 강조와 공연 당일의 QR 사용 조건은 다르다.
+  final bool highlightSales;
   final TicketSalesStatus? salesStatus;
   final bool accessLost;
   final int? exceededSalesLimit;
@@ -276,6 +279,8 @@ Future<LiveHomeOperations> _load(Ref ref, LiveHomeQuery query) async {
   return LiveHomeOperations(
     type: HomeShowCardType.summary,
     statusLabel: _ticketMissing(counts.error) ? '티켓 미개설' : status,
+    highlightSales:
+        !_ticketMissing(counts.error) && page.status == TicketSalesStatus.open,
     canOpenTickets: true,
     teamCount: lineup.value?.teams.length,
     stats: counts.value ?? const [],

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/home/home_show_card.dart';
@@ -13,6 +14,7 @@ class LiveHomeConcertCard extends StatelessWidget {
     required this.type,
     required this.isHost,
     required this.onOpenDetail,
+    this.selling = false,
     this.details = const [],
     this.poster,
     this.bands = const [],
@@ -33,6 +35,7 @@ class LiveHomeConcertCard extends StatelessWidget {
   final String statusLabel;
   final HomeShowCardType type;
   final bool isHost;
+  final bool selling;
   final VoidCallback onOpenDetail;
   final List<String> details;
   final ImageProvider? poster;
@@ -60,7 +63,7 @@ class LiveHomeConcertCard extends StatelessWidget {
     final entry = day ? onOpenEntry : null;
     final qr = day && applicationNotice == null ? onOpenApplicationQr : null;
     // 홈 가로 목록에서는 카드가 같은 높이를 쓰고, 알림은 그 아래에 따로 붙는다.
-    return Column(
+    final content = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.x2,
@@ -109,6 +112,22 @@ class LiveHomeConcertCard extends StatelessWidget {
             ),
           ),
       ],
+    );
+    if (!selling || type != HomeShowCardType.summary) return content;
+
+    // 판매 중인 요약 카드의 상태 태그에만 적용한다. 주최·참여 태그는 기본색을 쓴다.
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        extensions: [
+          ...theme.extensions.values,
+          context.colors.copyWith(
+            entryAvailableSurface: AppColors.concertDark.primaryTintSurface,
+            entryAvailableLabel: AppColors.concertDark.accentText,
+          ),
+        ],
+      ),
+      child: content,
     );
   }
 }
