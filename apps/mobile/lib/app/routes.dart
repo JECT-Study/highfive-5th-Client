@@ -97,6 +97,12 @@ abstract final class AppRoutes {
   static const myProfileEdit = '/my/profile/edit';
   static const myProfileEditPhoto = '/my/profile/edit/photo';
   static const myProfileEditPhotoSegment = 'photo';
+  // 마이페이지 내 밴드 "+": 온보딩 밴드 시작(만들기·코드로 합류하기) 화면들을 온보딩 밖에서 연다.
+  // 끝나면 마이페이지로 돌아온다. 밴드 정보 1 → 2 → 사진을 차례로 쌓는다 (push).
+  static const myBandStart = '/my/bands/start';
+  static const myBandNew = '/my/bands/start/new';
+  static const myBandNewDetails = '/my/bands/start/new/details';
+  static const myBandNewPhoto = '/my/bands/start/new/details/photo';
   static const settings = '/settings';
   // 설정 > 이용약관·개인정보 처리방침. :code는 약관 종류 (SERVICE·PRIVACY).
   static const settingsTerm = '/settings/terms/:code';

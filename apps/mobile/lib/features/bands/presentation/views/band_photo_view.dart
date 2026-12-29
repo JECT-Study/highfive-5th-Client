@@ -33,7 +33,11 @@ class BandPhotoView extends ConsumerWidget {
     super.key,
     required this.onBack,
     required this.onCreated,
+    this.showSteps = true,
   });
+
+  /// 온보딩 단계 표시(N / 3 단계). 마이페이지 내 밴드 "+"로 열면 끈다.
+  final bool showSteps;
 
   /// 밴드 정보 2로 돌아간다.
   final VoidCallback onBack;
@@ -86,13 +90,15 @@ class BandPhotoView extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: AppSpacing.x5),
-                const AppStepProgress(current: 3, total: 3),
-                Text(
-                  '3 / 3 단계',
-                  style: textStyles.caption1Regular.copyWith(
-                    color: colors.labelAlternative,
+                if (showSteps) ...[
+                  const AppStepProgress(current: 3, total: 3),
+                  Text(
+                    '3 / 3 단계',
+                    style: textStyles.caption1Regular.copyWith(
+                      color: colors.labelAlternative,
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: AppSpacing.x8 + AppSpacing.x4),
                 Text(
                   '밴드 사진을 선택해주세요!',

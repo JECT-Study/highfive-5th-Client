@@ -28,7 +28,11 @@ class BandStartView extends ConsumerStatefulWidget {
     required this.onJoined,
     required this.onOpenBand,
     required this.onBack,
+    this.showSteps = true,
   });
+
+  /// 온보딩 단계 표시(N / 3 단계). 마이페이지 내 밴드 "+"로 열면 끈다.
+  final bool showSteps;
 
   /// 새 밴드 만들기. 라우터가 밴드 정보 1을 위에 쌓는다.
   final VoidCallback onCreate;
@@ -147,7 +151,7 @@ class _BandStartViewState extends ConsumerState<BandStartView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!hasCompactKeyboardLayout(context)) ...[
+              if (widget.showSteps && !hasCompactKeyboardLayout(context)) ...[
                 const SizedBox(height: AppSpacing.x5),
                 const AppStepProgress(current: 2, total: 3),
                 Text(
