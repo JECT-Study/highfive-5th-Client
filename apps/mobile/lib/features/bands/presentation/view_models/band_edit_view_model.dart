@@ -393,6 +393,17 @@ class BandEditViewModel extends Notifier<BandEditState> {
     ),
   );
 
+  /// "링크를 삭제했어요." 안내의 되돌리기: 지운 SNS 링크를 같은 자리에 다시 넣는다.
+  /// 그 사이 최대 개수를 채웠으면 넣지 않는다.
+  void restoreSnsUrl(int index, String url) => _update(
+    (form) => form.snsUrls.length >= BandProfileForm.snsUrlMax
+        ? form
+        : form.copyWith(
+            snsUrls: [...form.snsUrls]
+              ..insert(index.clamp(0, form.snsUrls.length), url),
+          ),
+  );
+
   void addVideoUrl() {
     if (!state.canAddVideoUrl) return;
     _update(
@@ -420,6 +431,16 @@ class BandEditViewModel extends Notifier<BandEditState> {
           if (i != index) url,
       ],
     ),
+  );
+
+  /// 지운 영상 링크를 같은 자리에 다시 넣는다 ([restoreSnsUrl]과 같다).
+  void restoreVideoUrl(int index, String url) => _update(
+    (form) => form.videoUrls.length >= BandProfileForm.videoUrlMax
+        ? form
+        : form.copyWith(
+            videoUrls: [...form.videoUrls]
+              ..insert(index.clamp(0, form.videoUrls.length), url),
+          ),
   );
 
   /// "사진 변경하기". 저장할 때 `BAND_PROFILE`로 올린다.

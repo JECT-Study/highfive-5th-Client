@@ -407,6 +407,63 @@ void main() {
     );
   });
 
+  testWidgets('적어 둔 링크를 지우면 안내가 뜨고 되돌리기로 같은 자리에 돌아온다', (tester) async {
+    final profiles = FakeBandProfileRepository(
+      profiles: const {3: BandProfile(bandId: 3, name: '새벽세시', isMyBand: true)},
+      forms: {
+        3: _form.copyWith(
+          snsUrls: ['https://example.com/first', 'https://example.com/middle'],
+        ),
+      },
+    );
+    await _pump(tester, profiles: profiles);
+    String fieldText(int i) => tester
+        .widget<TextField>(
+          find.descendant(
+            of: find.byKey(BandSnsUrlsSection.fieldKey(i)),
+            matching: find.byType(TextField),
+          ),
+        )
+        .controller!
+        .text;
+
+    final remove = find.byKey(BandSnsUrlsSection.removeKey(0));
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(fieldText(0), 'https://example.com/middle');
+
+    await tester.tap(find.byKey(BandEditView.undoLinkKey));
+    await tester.pumpAndSettle();
+    expect(fieldText(0), 'https://example.com/first');
+    expect(fieldText(1), 'https://example.com/middle');
+    expect(find.byKey(BandEditView.undoLinkKey), findsNothing);
+  });
+
+  testWidgets('SNS 링크를 최대 개수까지 채우면 연두 한도 안내를 보인다', (tester) async {
+    final profiles = FakeBandProfileRepository(
+      profiles: const {3: BandProfile(bandId: 3, name: '새벽세시', isMyBand: true)},
+      forms: {
+        3: _form.copyWith(
+          snsUrls: [
+            for (var i = 0; i < BandProfileForm.snsUrlMax; i++)
+              'https://example.com/$i',
+          ],
+        ),
+      },
+    );
+    await _pump(tester, profiles: profiles);
+
+    expect(
+      find.byKey(const ValueKey('band_edit_sns_limit_notice')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('band_edit_video_limit_notice')),
+      findsNothing,
+    );
+  });
+
   testWidgets('SNS 가운데 행을 지운 뒤 남은 입력과 영상이 저장된다', (tester) async {
     final profiles = FakeBandProfileRepository(
       profiles: const {3: BandProfile(bandId: 3, name: '새벽세시', isMyBand: true)},
@@ -503,7 +560,12 @@ void main() {
     expect(find.text('새벽세시'), findsOneWidget);
     expect(find.text('홍대 밴드'), findsOneWidget);
     expect(find.text('마포구'), findsOneWidget);
-    expect(find.text('링크는 최대 3개까지 추가할 수 있어요.'), findsOneWidget);
+    // 최대 개수 전에는 연두 한도 안내가 없다.
+    expect(
+      find.byKey(const ValueKey('band_edit_sns_limit_notice')),
+      findsNothing,
+    );
+    expect(find.byKey(BandPhotosEditor.limitNoticeKey), findsNothing);
     expect(find.text('0/10'), findsOneWidget);
     expect(_save(tester).onPressed, isNull);
   });
