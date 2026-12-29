@@ -85,11 +85,13 @@ import 'package:highfive/features/my_page/presentation/views/my_page_view.dart';
 import 'package:highfive/features/bands/presentation/widgets/my_bands_section.dart';
 import 'package:highfive/features/my_page/presentation/views/settings_view.dart';
 import 'package:highfive/features/performances/data/repositories/concert_repository.dart';
+import 'package:highfive/features/performances/data/repositories/fake_concert_edit_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_my_concerts_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_management_repository.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_detail_providers.dart';
+import 'package:highfive/features/performances/presentation/providers/concert_edit_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_participants_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/my_concerts_providers.dart';
 import 'package:highfive/features/performances/presentation/views/concert_detail_view.dart';
@@ -103,8 +105,11 @@ import 'package:highfive/features/ticketing/data/repositories/live_ticket_page_r
 import 'package:highfive/features/ticketing/models/live_ticket_page.dart';
 import 'package:highfive/features/ticketing/presentation/providers/live_ticket_page_providers.dart';
 import 'package:highfive/shared/widgets/show/show_confirm_popup.dart';
+import 'package:highfive/shared/widgets/show/show_progress_card.dart';
 import 'package:highfive/shared/widgets/show/show_team_avatar.dart';
 import 'package:highfive/features/performances/presentation/widgets/concert_page_header.dart';
+import 'package:highfive/features/performances/presentation/widgets/concert_info_tab.dart';
+import 'package:highfive/features/performances/presentation/widgets/recruit_post_load_sheet.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/widgets/app_text_field.dart';
 import 'package:highfive/shared/widgets/error_view.dart';
@@ -141,6 +146,7 @@ import '../helpers/concert_delete_repository.dart';
 import '../helpers/recruit_post_detail_sample.dart';
 
 import 'package:highfive/features/recruitments/presentation/providers/recruit_post_providers.dart';
+import 'package:highfive/features/recruitments/presentation/views/recruit_post_create_view.dart';
 import 'package:highfive/features/recruitments/presentation/views/recruit_post_detail_view.dart';
 import 'package:highfive/features/recruitments/presentation/views/recruit_search_view.dart';
 
@@ -268,6 +274,19 @@ final _sampleIds = FakeMyConcertsRepository.samples
 class _UnpublishedTickets extends Fake implements LiveTicketPageRepository {
   @override
   Future<LiveTicketPage?> fetch(int concertId) async => null;
+}
+
+class _CreatedConcertDetails extends FakeConcertEditRepository {
+  _CreatedConcertDetails(ConcertDetail concert) : super(concerts: [concert]);
+
+  bool accessLost = false;
+
+  @override
+  Future<ConcertDetail> fetchDetail(int concertId) async {
+    final detail = await super.fetchDetail(concertId);
+    // 실제 GET처럼 내용이 같아도 매번 새 객체를 돌려준다.
+    return accessLost ? detail.copyWith(myBandIds: []) : detail.copyWith();
+  }
 }
 
 /// 완료 순서만 제어하고 실제 삭제·권한·세션 처리는 세션 저장소에 맡긴다.
@@ -401,6 +420,7 @@ class _FakeBandRepository extends BandRepository {
 /// 공고 상세만 돌려주는 저장소. 홈 카드 → 상세 이동을 확인한다.
 class _RecruitPostDetails implements RecruitPostRepository {
   final fetched = <int>[];
+  final submissions = <int>[];
 
   @override
   Future<RecruitPostDetail> fetchDetail(int recruitPostId) async {
@@ -413,8 +433,10 @@ class _RecruitPostDetails implements RecruitPostRepository {
       throw UnimplementedError();
 
   @override
-  Future<int> create(int concertId, RecruitPostDraft draft) =>
-      throw UnimplementedError();
+  Future<int> create(int concertId, RecruitPostDraft draft) {
+    submissions.add(concertId);
+    throw UnimplementedError();
+  }
 
   @override
   Future<RecruitPostEditable> fetchEditable(int recruitPostId) =>
@@ -511,6 +533,10 @@ Future<void> _start(
           ),
         ),
         concertRepositoryProvider.overrideWithValue(concerts ?? _concerts),
+        if (concerts is FakeConcertEditRepository) ...[
+          concertEditRepositoryProvider.overrideWithValue(concerts),
+          recruitPostConcertRepositoryProvider.overrideWithValue(concerts),
+        ],
         concertParticipantsRepositoryProvider.overrideWithValue(
           FakeConcertParticipantsRepository(
             participants: FakeMyConcertsRepository.participantSamples,
@@ -572,7 +598,7 @@ Future<void> _start(
   await tester.pumpAndSettle();
 }
 
-Future<void> _submitConcert(WidgetTester tester, String title) async {
+Future<void> _fillConcert(WidgetTester tester, String title) async {
   await tester.enterText(find.byKey(ConcertCreationView.titleKey), title);
   await tester.tap(find.byType(AppChip).first);
   await tester.tap(find.byKey(ConcertCreationView.performDateKey));
@@ -581,7 +607,10 @@ Future<void> _submitConcert(WidgetTester tester, String title) async {
   await tester.pump();
   await tester.tap(find.byKey(PerformDateSheet.confirmKey));
   await tester.pumpAndSettle();
+}
 
+Future<void> _submitConcert(WidgetTester tester, String title) async {
+  await _fillConcert(tester, title);
   await tester.tap(find.byKey(ConcertCreationView.submitKey));
   await tester.pumpAndSettle();
 }
@@ -2332,6 +2361,266 @@ void main() {
     expect(api.requestsTo(path), hasLength(2));
   });
 
+  group('공연 생성 직후', () {
+    const recruit = ValueKey('concertCreated_recruit');
+    const later = ValueKey('concertCreated_later');
+    final created = FakeConcertRepository.sample.copyWith(
+      status: ConcertStatus.preparing,
+      recruitment: null,
+      myPermissions: const ConcertPermissions(
+        isHostLeader: true,
+        isTeamLeader: true,
+      ),
+    );
+    final show = AppRoutes.showOf('${created.concertId}');
+    late _RecruitPostDetails posts;
+    late _CreatedConcertDetails details;
+
+    Future<ProviderContainer> create(
+      WidgetTester tester, {
+      bool direct = false,
+    }) async {
+      const path = 'GET /api/v1/users/me/bands';
+      final bands = {
+        'bands': [
+          {'bandId': created.hostBandId, 'name': '주최 팀', 'role': 'LEADER'},
+        ],
+      };
+      final api = ChatApiStub()
+        ..reply(path, bands)
+        ..reply('POST /api/v1/concerts', {
+          'concertId': created.concertId,
+        }, status: 201);
+      final recheck = api.hold(path);
+      final dio = chatTestDio(api);
+      final leaders = RemoteHostBandRepository(HostBandService(dio));
+      posts = _RecruitPostDetails();
+      details = _CreatedConcertDetails(created);
+      await _start(
+        tester,
+        {SecureStore.accessTokenKey: 'a'},
+        hostBands: leaders,
+        creation: ConcertCreationRepository.remote(
+          ConcertCreationService(dio),
+          leaders,
+        ),
+        concerts: details,
+        recruitPosts: posts,
+      );
+      final root = ProviderScope.containerOf(
+        tester.element(find.byType(HighfiveApp)),
+      );
+      final router = root.read(routerProvider);
+      if (direct) {
+        router.go(AppRoutes.showNew);
+      } else {
+        await tester.tap(find.byKey(HomeView.createConcertKey));
+      }
+      await tester.pumpAndSettle();
+      await _fillConcert(tester, created.title);
+      final submit = find.byKey(ConcertCreationView.submitKey);
+      await tester.tap(submit);
+      await tester.pump();
+      await tester.tap(submit);
+      expect(api.requestsTo('POST /api/v1/concerts'), isEmpty);
+      expect(find.byKey(recruit), findsNothing);
+      recheck.complete(bands);
+      await tester.pumpAndSettle();
+      expect(
+        api.requestsTo('POST /api/v1/concerts').single.data['bandId'],
+        created.hostBandId,
+      );
+      expect(router.state.matchedLocation, show);
+      expect(
+        tester
+            .widget<ConcertInfoTab>(find.byType(ConcertInfoTab))
+            .detail
+            .concertId,
+        created.concertId,
+      );
+      expect(find.byKey(recruit).hitTestable(), findsOneWidget);
+      expect(find.byKey(later).hitTestable(), findsOneWidget);
+      expect(posts.submissions, isEmpty);
+      return root;
+    }
+
+    testWidgets('나중에 하기는 정보 탭을 유지하고 새로고침과 재진입에도 반복하지 않는다', (tester) async {
+      final root = await create(tester);
+      final router = root.read(routerProvider);
+      await capture(tester, 'concert-created');
+      tester.view.physicalSize = const Size(320, 568);
+      await tester.pumpAndSettle();
+      expect(find.byKey(recruit).hitTestable(), findsOneWidget);
+      await capture(tester, 'concert-created-320');
+      await tester.tap(find.byKey(later));
+      await tester.pumpAndSettle();
+      expect(router.state.matchedLocation, show);
+      expect(find.byType(ConcertInfoTab), findsOneWidget);
+      expect(find.byType(RecruitPostLoadSheet), findsNothing);
+      final scope = ProviderScope.containerOf(
+        tester.element(find.byType(ConcertDetailView)),
+      );
+      scope.invalidate(concertDetailProvider(created.concertId));
+      await tester.pumpAndSettle();
+      expect(find.byKey(recruit), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(router.state.matchedLocation, AppRoutes.home);
+      router.go(show);
+      await tester.pumpAndSettle();
+      expect(find.byType(ConcertInfoTab), findsOneWidget);
+      expect(find.byKey(recruit), findsNothing);
+      expect(posts.submissions, isEmpty);
+    });
+
+    testWidgets('같은 내용으로 다시 읽어도 정보 탭의 모집 버튼에서 공고 작성을 연다', (tester) async {
+      final root = await create(tester);
+      await tester.tap(find.byKey(later));
+      await tester.pumpAndSettle();
+      final button = find.descendant(
+        of: find.byType(ShowProgressCard),
+        matching: find.byType(AppButton),
+      );
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      final scope = ProviderScope.containerOf(
+        tester.element(find.byType(ConcertDetailView)),
+      );
+      final before = tester
+          .widget<ConcertInfoTab>(find.byType(ConcertInfoTab))
+          .detail;
+      final fresh = await scope.refresh(
+        concertDetailProvider(created.concertId).future,
+      );
+      expect(fresh, before);
+      expect(fresh, isNot(same(before)));
+
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.byType(RecruitPostLoadSheet), findsOneWidget);
+      await tester.tap(find.byKey(RecruitPostLoadSheet.loadKey));
+      await tester.pumpAndSettle();
+      expect(
+        root.read(routerProvider).state.matchedLocation,
+        AppRoutes.showRecruitNewOf('${created.concertId}'),
+      );
+      expect(find.byKey(RecruitPostCreateView.formKey), findsOneWidget);
+      expect(posts.submissions, isEmpty);
+    });
+
+    testWidgets('계정 전환 뒤에는 이전 생성 안내나 공고 작성 화면을 열지 않는다', (tester) async {
+      final root = await create(tester);
+      final oldAction = tester
+          .widget<AppButton>(find.byKey(recruit))
+          .onPressed!;
+      await root
+          .read(sessionProvider.notifier)
+          .signIn(const Session(accessToken: 'b'));
+      await tester.pumpAndSettle();
+      oldAction();
+      await tester.pumpAndSettle();
+      expect(find.byKey(recruit), findsNothing);
+      expect(find.byType(RecruitPostLoadSheet), findsNothing);
+      expect(find.byType(RecruitPostCreateView), findsNothing);
+      expect(posts.submissions, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final inSheet in [false, true]) {
+      testWidgets('${inSheet ? '불러오기' : '생성 안내'} 중 참여 권한을 잃으면 이전 선택은 무효다', (
+        tester,
+      ) async {
+        final root = await create(tester);
+        final scope = ProviderScope.containerOf(
+          tester.element(find.byType(ConcertDetailView)),
+        );
+        if (inSheet) {
+          await tester.tap(find.byKey(recruit));
+          await tester.pumpAndSettle();
+        }
+        final action = tester
+            .widget<AppButton>(
+              find.byKey(inSheet ? RecruitPostLoadSheet.loadKey : recruit),
+            )
+            .onPressed!;
+        details.accessLost = true;
+        await scope.refresh(concertDetailProvider(created.concertId).future);
+        // 다음 프레임 전에도 이미 확인된 권한 변경을 무시하면 안 된다.
+        action();
+        await tester.pumpAndSettle();
+        expect(root.read(routerProvider).state.matchedLocation, show);
+        expect(find.byKey(ConcertDetailView.forbiddenKey), findsOneWidget);
+        expect(find.byKey(recruit), findsNothing);
+        expect(find.byType(RecruitPostLoadSheet), findsNothing);
+        expect(posts.submissions, isEmpty);
+        details.accessLost = false;
+        scope.invalidate(concertDetailProvider(created.concertId));
+        await tester.pumpAndSettle();
+        expect(find.byType(ConcertInfoTab), findsOneWidget);
+        expect(find.byKey(recruit), findsNothing);
+      });
+    }
+
+    testWidgets('직접 연 생성 화면에서도 불러오기를 고르면 새 공연의 공고 작성 폼만 연다', (tester) async {
+      final root = await create(tester, direct: true);
+      final router = root.read(routerProvider);
+      await tester.tap(find.byKey(recruit));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<RecruitPostLoadSheet>(find.byType(RecruitPostLoadSheet))
+            .concert,
+        created,
+      );
+      await capture(tester, 'concert-created-load');
+      await tester.tap(find.byKey(RecruitPostLoadSheet.loadKey));
+      await tester.pumpAndSettle();
+      expect(
+        router.state.matchedLocation,
+        AppRoutes.showRecruitNewOf('${created.concertId}'),
+      );
+      expect(find.byKey(RecruitPostCreateView.formKey), findsOneWidget);
+      expect(posts.submissions, isEmpty);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(router.state.matchedLocation, show);
+      expect(find.byKey(recruit), findsNothing);
+    });
+
+    testWidgets('먼저 수정하고 저장하면 다시 묻거나 공고를 작성하지 않고 상세로 돌아온다', (tester) async {
+      final root = await create(tester);
+      await tester.tap(find.byKey(recruit));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(RecruitPostLoadSheet.editKey));
+      await tester.pumpAndSettle();
+      const title = '공연명 변경';
+      await tester.enterText(
+        find.byKey(const ValueKey('concertEdit_title')),
+        title,
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('concertEdit_save')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(ShowConfirmPopup),
+              matching: find.byType(AppButton),
+            )
+            .last,
+      );
+      await tester.pumpAndSettle();
+      expect(root.read(routerProvider).state.matchedLocation, show);
+      expect(
+        tester.widget<ConcertInfoTab>(find.byType(ConcertInfoTab)).detail.title,
+        title,
+      );
+      expect(find.byKey(recruit), findsNothing);
+      expect(find.byType(RecruitPostLoadSheet), findsNothing);
+      expect(posts.submissions, isEmpty);
+    });
+  });
+
   for (final origin in [AppRoutes.home, AppRoutes.my]) {
     testWidgets('$origin 공연 생성 후 서버가 반환한 상세로 가고 뒤로 가면 출발 탭이다', (tester) async {
       const leaderId = 42;
@@ -2400,6 +2689,11 @@ void main() {
         concert.concertId,
       );
       expect(find.byType(ConcertCreationView), findsNothing);
+      // 이 응답은 이미 공고가 있고 주최 권한이 없는 공연이다.
+      expect(
+        find.byKey(const ValueKey('concertCreated_recruit')),
+        findsNothing,
+      );
       await tester.tap(find.byTooltip('뒤로'));
       await tester.pumpAndSettle();
       expect(router.state.matchedLocation, origin);

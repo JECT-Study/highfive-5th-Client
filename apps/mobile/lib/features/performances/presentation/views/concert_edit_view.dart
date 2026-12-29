@@ -526,6 +526,9 @@ class _EditForm extends ConsumerStatefulWidget {
 }
 
 class _EditFormState extends ConsumerState<_EditForm> {
+  static const _postNotice = '모집 공고에는 연결된 공연 정보만 반영돼요.';
+  static const _ticketNotice = '티켓 신청 페이지에는 반영되지 않아요.';
+
   ConcertEditForm get _form => widget.draft.form;
   PickedPhoto? get _poster => widget.draft.poster;
   set _poster(PickedPhoto? value) => widget.draft.poster = value;
@@ -701,18 +704,25 @@ class _EditFormState extends ConsumerState<_EditForm> {
     if (changes.isEmpty && !_posterChanged) return _leave();
     final before = ConcertUpdate.fromDetail(widget.detail);
     final update = _form.toUpdate();
+    final notify =
+        !ref
+            .read(concertManagementRepositoryProvider)
+            .usesLocalManagement(_concertId) &&
+        update.changesNotifiedFieldsFrom(before);
     setState(() => _busy = true);
     final confirmed = await showConcertManagementPopup(
       context,
       ref,
       ShowConfirmPopup(
         title: '공연 정보를 수정할까요?',
-        message: '공연 정보와 모집 공고에 반영돼요.',
+        message: notify
+            ? '나를 제외한 모든 참여 팀원에게 변경 알림이 가요.\n$_postNotice'
+            : _postNotice,
         details: [
           if (_posterChanged) (label: '공연 포스터', value: '선택한 사진으로 변경'),
           for (final field in changes) _changeRow(field, before, update),
         ],
-        warning: '티켓 신청 페이지에는 반영되지 않아요.',
+        warning: _ticketNotice,
         cancelLabel: '취소',
         confirmLabel: '수정하기',
       ),
@@ -775,8 +785,11 @@ class _EditFormState extends ConsumerState<_EditForm> {
       ref,
       const ShowConfirmPopup(
         title: '공연을 삭제할까요?',
-        message: '삭제하면 모든 참여 팀의 공연 목록에서 사라져요.',
-        notice: '다른 참여 멤버에게 공연 삭제 알림을 보내요.',
+        message: '삭제하면 되돌릴 수 없어요.',
+        notice:
+            '모든 참여 팀의 공연 목록에서 사라져요.\n'
+            '모집 공고·피드·일정·라인업도 더는 볼 수 없어요.\n'
+            '다른 참여 팀원에게 삭제 알림이 가요.',
         cancelLabel: '취소',
         confirmLabel: '삭제하기',
         destructive: true,
@@ -846,10 +859,16 @@ class _EditFormState extends ConsumerState<_EditForm> {
     final detail = widget.detail;
     final canChangeTeams = !locked && detail.myPermissions.isHostLeader;
     final canPickVenue = !locked && widget.onSearchVenue != null;
+    final local = ref
+        .watch(concertManagementRepositoryProvider)
+        .usesLocalManagement(_concertId);
 
     final sections = <Widget>[
-      const AppNotice(
-        message: '수정한 공연 정보는 모집 공고에도 반영돼요. 티켓 신청 페이지에는 반영되지 않아요.',
+      AppNotice(
+        message: local
+            ? '$_postNotice $_ticketNotice'
+            : '공연 날짜·시간·장소·대관비를 바꾸면 나를 제외한 모든 참여 팀원에게 알림이 가요.\n'
+                  '$_postNotice $_ticketNotice',
       ),
       ConcertPosterInput(
         existingUrl: detail.posterImageUrl,
@@ -1068,10 +1087,7 @@ class _EditFormState extends ConsumerState<_EditForm> {
                   ? _submit
                   : null,
             ),
-            if (ConcertAccess(detail).canManage &&
-                !ref
-                    .watch(concertManagementRepositoryProvider)
-                    .usesLocalManagement(_concertId))
+            if (ConcertAccess(detail).canManage && !local)
               ConcertDeleteButton(onPressed: locked ? null : _delete),
           ],
         ),

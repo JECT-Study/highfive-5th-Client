@@ -54,6 +54,16 @@ abstract class ConcertUpdate with _$ConcertUpdate {
   String? get selectedGenreCustomName =>
       genres.contains(ConcertGenre.etc.code) ? genreCustomName?.trim() : null;
 
+  /// 서버의 참여 팀 변경 알림 기준. 지도 좌표만 바뀌면 장소 변경 알림은 없다.
+  bool changesNotifiedFieldsFrom(ConcertUpdate before) =>
+      performDate != before.performDate ||
+      !sameConcertTime(startTime, before.startTime) ||
+      !sameConcertTime(endTime, before.endTime) ||
+      region != before.region ||
+      place != before.place ||
+      address != before.address ||
+      rentalFee != before.rentalFee;
+
   /// [version]을 빼고 같은 내용인지. 서버는 장르 중복을 하나로 합치고 시간을 `19:00`처럼
   /// 초 없이 돌려줄 수 있어, 장르는 집합으로·시간은 초까지 채워 비교한다.
   bool sameContentAs(ConcertUpdate other) =>

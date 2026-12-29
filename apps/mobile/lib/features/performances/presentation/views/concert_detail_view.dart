@@ -13,15 +13,20 @@ import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../../../shared/widgets/show/recruit_post_manage_sheet.dart';
 import '../../../recruitments/models/recruit_post_failure.dart';
+import '../../models/concert_access.dart';
 import '../../models/concert_detail.dart';
 import '../../models/concert_status.dart';
 import '../../models/recruitment_status.dart';
+import '../providers/concert_creation_providers.dart';
 import '../providers/concert_detail_providers.dart';
+import '../providers/concert_management_providers.dart';
 import '../providers/concert_participants_providers.dart';
 import '../view_models/concert_recruit_post_view_model.dart';
+import '../widgets/concert_created_dialog.dart';
 import '../widgets/concert_info_tab.dart';
 import '../widgets/concert_page_header.dart';
 import '../widgets/concert_management_feedback.dart';
+import '../widgets/concert_management_popup.dart';
 import '../widgets/recruit_post_load_sheet.dart';
 
 /// 합동공연 페이지 안의 탭. 경로를 나누지 않고 화면 상태로 둔다 (docs/mobile-architecture.md 11절).
@@ -45,6 +50,7 @@ class ConcertDetailView extends ConsumerStatefulWidget {
   const ConcertDetailView({
     super.key,
     required this.concertId,
+    this.takeCreation,
     this.nativeAppKey,
     required this.onBack,
     required this.onEdit,
@@ -68,6 +74,10 @@ class ConcertDetailView extends ConsumerStatefulWidget {
 
   /// 주소의 공연 ID. null이면 주소가 잘못된 것으로 보고 요청 없이 없는 공연 안내를 보인다.
   final int? concertId;
+
+  /// 생성으로 열린 상세에서만 최초 진입 시 한 번 소비한다.
+  final bool Function()? takeCreation;
+
   final String? nativeAppKey;
   final VoidCallback onBack;
   final VoidCallback? onDeleted;
@@ -131,6 +141,22 @@ class ConcertDetailView extends ConsumerStatefulWidget {
 
 class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
   late var _tab = widget.initialTab;
+  late bool _awaitingCreation;
+
+  @override
+  void initState() {
+    super.initState();
+    _awaitingCreation = widget.takeCreation?.call() ?? false;
+  }
+
+  @override
+  void didUpdateWidget(ConcertDetailView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.concertId != widget.concertId ||
+        widget.takeCreation == null) {
+      _awaitingCreation = false;
+    }
+  }
 
   /// 다시 시도로 보낸 요청의 결과를 기다리는 중. 자동 재시도 대기와 상태 값이 같아 화면이 따로 기억한다.
   var _retrying = false;
@@ -239,6 +265,7 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
 
   Widget _body(int concertId) {
     final detailProvider = concertDetailProvider(concertId);
+    if (_awaitingCreation) _checkCreation(concertId);
     ref.listen(detailProvider, (_, next) {
       if (_retrying && (!next.isLoading || next.retrying)) {
         setState(() => _retrying = false);
@@ -294,19 +321,93 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
     return _scaffold(_page(concert), chatAction: widget.chatAction);
   }
 
+  /// 첫 상세와 참여 밴드 조회가 모두 끝난 정보 탭에서만 제안한다.
+  /// 오류나 이탈 뒤의 재시도·복귀는 새로운 생성이 아니다.
+  void _checkCreation(int id) {
+    final detail = ref.watch(concertDetailProvider(id));
+    if (_tab != ConcertPageTab.info ||
+        ModalRoute.isCurrentOf(context) != true ||
+        widget.onCreateRecruitPost == null ||
+        ref.watch(concertCreationSessionProvider) == null ||
+        detail.hasError) {
+      _awaitingCreation = false;
+      return;
+    }
+    if (detail.isLoading && !detail.hasValue) return;
+    final concert = detail.asData?.value;
+    if (!detail.isLoading &&
+        concert != null &&
+        concert.concertId == id &&
+        concert.status == ConcertStatus.preparing &&
+        ConcertAccess(concert).canManage &&
+        concert.recruitment == null) {
+      final roster = ref.watch(concertParticipantsProvider(id));
+      if (roster.isLoading && !roster.hasValue && !roster.hasError) return;
+      if (!roster.isLoading && !roster.hasError) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _startRecruitPost(concert, fromCreation: true);
+        });
+      }
+    }
+    _awaitingCreation = false;
+  }
+
   /// 공연 정보 불러오기 시트를 거쳐 공고 작성 또는 공연 정보 수정으로 간다 (Figma 1372:4560).
   /// 수정을 고르면 수정 후 공연 페이지로 돌아오고, 다시 "모집 공고 올리기"를 눌러야 작성한다.
-  Future<void> _startRecruitPost(ConcertDetail concert) async {
+  Future<void> _startRecruitPost(
+    ConcertDetail concert, {
+    bool fromCreation = false,
+  }) async {
     if (_openingRecruitPost) return;
+    final id = concert.concertId;
+    final session = ref.read(concertCreationSessionProvider);
+    final owner = ref.read(concertManagementRepositoryProvider);
+    bool current() {
+      if (!mounted ||
+          widget.concertId != id ||
+          _tab != ConcertPageTab.info ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          !owner.active ||
+          !identical(owner, ref.read(concertManagementRepositoryProvider)) ||
+          !identical(session, ref.read(concertCreationSessionProvider))) {
+        return false;
+      }
+      final detail = ref.read(concertDetailProvider(id));
+      final roster = ref.read(concertParticipantsProvider(id));
+      // select는 같은 값의 재조회에서 기존 카드와 콜백을 유지한다.
+      return !detail.isLoading &&
+          !detail.hasError &&
+          detail.asData?.value == concert &&
+          !_isForbidden(roster.error) &&
+          !_isNotFound(roster.error) &&
+          (!fromCreation ||
+              (session != null && !roster.isLoading && !roster.hasError));
+    }
+
+    if (!current()) return;
     _openingRecruitPost = true;
     try {
-      final choice = await showRecruitPostLoadSheet(context, concert: concert);
+      if (fromCreation) {
+        final recruit = await showConcertManagementPopup(
+          context,
+          ref,
+          ConcertCreatedDialog(concert: concert),
+        );
+        if (!recruit || !current()) return;
+      }
       if (!mounted) return;
+      final choice = await showRecruitPostLoadSheet(context, concert: concert);
+      if (!current()) return;
       switch (choice) {
         case RecruitPostLoadChoice.load:
           await widget.onCreateRecruitPost?.call();
           // 작성 화면에서 공고를 올렸거나 이미 있던 공고를 만났을 수 있다. 모집 현황을 다시 읽는다.
-          if (mounted) ref.invalidate(concertDetailProvider(concert.concertId));
+          if (mounted &&
+              widget.concertId == id &&
+              owner.active &&
+              identical(owner, ref.read(concertManagementRepositoryProvider))) {
+            ref.invalidate(concertDetailProvider(id));
+          }
         case RecruitPostLoadChoice.edit:
           widget.onEdit?.call();
         case null:

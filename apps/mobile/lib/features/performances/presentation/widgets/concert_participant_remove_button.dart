@@ -68,7 +68,7 @@ class ConcertParticipantRemoveButton extends ConsumerWidget {
           ),
         ),
       ),
-      tooltip: '$teamName 빼기',
+      tooltip: local ? '$teamName 숨기기' : '$teamName 빼기',
       onPressed: command.submitting || command.deleted
           ? null
           : () async {
@@ -78,9 +78,10 @@ class ConcertParticipantRemoveButton extends ConsumerWidget {
                 ref,
                 local
                     ? ShowConfirmPopup(
-                        title:
-                            '이 세션에서 $teamName${_objectParticle(teamName)} 숨길까요?',
-                        message: '현재 로그인한 앱의 목록에서만 숨겨요.',
+                        title: '$teamName${_objectParticle(teamName)} 숨길까요?',
+                        message:
+                            '로그아웃할 때까지 이 기기에서만 숨겨요.\n'
+                            '공연 참여는 유지되고 알림은 가지 않아요.',
                         cancelLabel: '취소',
                         confirmLabel: '숨기기',
                         destructive: true,
@@ -196,8 +197,8 @@ class ConcertParticipantRemovePopup extends StatelessWidget {
                               children: [
                                 for (final detail in [
                                   '라인업과 셋리스트에서 빠져요',
-                                  '대표자 채팅방에서 나가요',
-                                  '$teamName 멤버에게 알림을 보내요',
+                                  '공연 대표자 채팅방에서 나가요',
+                                  '나를 제외한 $teamName 멤버 모두에게 알림이 가요',
                                 ])
                                   Text(
                                     detail,
