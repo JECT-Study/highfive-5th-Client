@@ -99,6 +99,8 @@ Future<int> _create(FakeScheduleRepository repository) => repository.create(
     title: '합동 리허설',
     type: ScheduleType.rehearsal,
     date: DateTime(2026, 10, 28),
+    startTime: const ScheduleTime(14, 0),
+    endTime: const ScheduleTime(17, 0),
     visibility: ScheduleVisibility.all,
   ),
   myBands: _bands,
@@ -152,6 +154,8 @@ void main() {
         model.setTitle('보존할 일정');
         model.selectType(ScheduleType.practice);
         model.setDate(DateTime(2030, 12, 20));
+        model.setStartTime(const ScheduleTime(19, 0));
+        model.setEndTime(const ScheduleTime(21, 0));
         model.selectVisibility(ScheduleVisibility.all);
         model.setMemo('보존할 메모');
         await tester.pumpAndSettle();

@@ -82,6 +82,29 @@ Future<void> _fillRequired(WidgetTester tester) async {
   await tester.pump();
   await tester.tap(find.byKey(ScheduleDateSheet.confirmKey));
   await tester.pumpAndSettle();
+  await _pickTime(tester, ScheduleForm.startTimeKey, const ScheduleTime(19, 0));
+  await _pickTime(tester, ScheduleForm.endTimeKey, const ScheduleTime(21, 0));
+}
+
+/// 시간 칸을 열어 [time]이 보일 때까지 목록을 내리거나 올려 고른다.
+Future<void> _pickTime(
+  WidgetTester tester,
+  Key field,
+  ScheduleTime time,
+) async {
+  await _tap(tester, find.byKey(field));
+  final row = find.byKey(ScheduleTimeSheet.timeKey(time));
+  final list = find.descendant(
+    of: find.byType(ScheduleTimeSheet),
+    matching: find.byType(Scrollable),
+  );
+  final topTime = const ScheduleTime(18, 0);
+  await tester.scrollUntilVisible(
+    row,
+    time.isAfter(topTime) ? 100 : -100,
+    scrollable: list,
+  );
+  await _tap(tester, row);
 }
 
 CalendarDayCell _day(WidgetTester tester, DateTime date) =>
@@ -435,7 +458,8 @@ void main() {
     expect(saved.type, ScheduleType.rehearsal);
     expect(saved.date, DateTime(2026, 10, 28));
     expect(saved.visibility, ScheduleVisibility.all);
-    expect(saved.startTime, isNull);
+    expect(saved.startTime, const ScheduleTime(19, 0));
+    expect(saved.endTime, const ScheduleTime(21, 0));
   });
 
   testWidgets('두 팀에 속하면 우리 팀 공개에서 팀을 골라야 등록할 수 있다', (tester) async {
@@ -500,38 +524,13 @@ void main() {
       find.byKey(ScheduleForm.visibilityKey(ScheduleVisibility.all)),
     );
 
-    await _tap(tester, find.byKey(ScheduleForm.startTimeKey));
-    await _tap(
-      tester,
-      find.byKey(ScheduleTimeSheet.timeKey(const ScheduleTime(19, 0))),
-    );
-    await _tap(tester, find.byKey(ScheduleForm.endTimeKey));
-    await tester.scrollUntilVisible(
-      find.byKey(ScheduleTimeSheet.timeKey(const ScheduleTime(17, 0))),
-      -100,
-      scrollable: find.descendant(
-        of: find.byType(ScheduleTimeSheet),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    await _tap(
-      tester,
-      find.byKey(ScheduleTimeSheet.timeKey(const ScheduleTime(17, 0))),
-    );
+    // _fillRequired는 19:00 ~ 21:00. 끝을 시작보다 앞으로 옮긴다.
+    await _pickTime(tester, ScheduleForm.endTimeKey, const ScheduleTime(17, 0));
     expect(find.byKey(ScheduleForm.timeErrorKey), findsOneWidget);
     expect(_submit(tester).onPressed, isNull);
 
-    // 시작을 지우면 끝도 지워져 다시 저장할 수 있다.
-    await _tap(tester, find.byKey(ScheduleForm.startTimeKey));
-    await tester.scrollUntilVisible(
-      find.byKey(ScheduleTimeSheet.clearKey),
-      -500,
-      scrollable: find.descendant(
-        of: find.byType(ScheduleTimeSheet),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    await _tap(tester, find.byKey(ScheduleTimeSheet.clearKey));
+    // 끝을 다시 시작보다 뒤로 고르면 저장할 수 있다.
+    await _pickTime(tester, ScheduleForm.endTimeKey, const ScheduleTime(21, 0));
     expect(find.byKey(ScheduleForm.timeErrorKey), findsNothing);
     expect(_submit(tester).onPressed, isNotNull);
   });
@@ -546,6 +545,8 @@ void main() {
         title: '합동 리허설',
         type: ScheduleType.rehearsal,
         date: DateTime(2026, 10, 28),
+        startTime: const ScheduleTime(14, 0),
+        endTime: const ScheduleTime(17, 0),
         visibility: ScheduleVisibility.all,
       ),
       myBands: _bands,

@@ -75,6 +75,8 @@ void _fill(ScheduleFormViewModel viewModel) => viewModel
   ..setTitle('합동 리허설')
   ..selectType(ScheduleType.rehearsal)
   ..setDate(DateTime(2026, 10, 28, 15, 30))
+  ..setStartTime(const ScheduleTime(14, 0))
+  ..setEndTime(const ScheduleTime(17, 0))
   ..selectVisibility(ScheduleVisibility.all);
 
 void main() {
@@ -192,6 +194,8 @@ void main() {
       title: '합동 리허설',
       type: ScheduleType.rehearsal,
       date: DateTime(2026, 10, 28),
+      startTime: const ScheduleTime(14, 0),
+      endTime: const ScheduleTime(17, 0),
       visibility: ScheduleVisibility.all,
       authorName: '조하은',
       isMine: true,

@@ -6,11 +6,13 @@ final _complete = ScheduleDraft(
   title: '합동 리허설',
   type: ScheduleType.rehearsal,
   date: DateTime(2026, 10, 28),
+  startTime: const ScheduleTime(14, 0),
+  endTime: const ScheduleTime(17, 0),
   visibility: ScheduleVisibility.all,
 );
 
 void main() {
-  test('필수 항목(이름·유형·날짜·공개 범위)이 다 있으면 저장할 수 있다', () {
+  test('필수 항목(이름·유형·날짜·시간·공개 범위)이 다 있으면 저장할 수 있다', () {
     expect(_complete.canSubmit, isTrue);
   });
 
@@ -49,11 +51,9 @@ void main() {
     expect(team.copyWith(bandIds: {7}).canSubmit, isTrue);
   });
 
-  test('시간은 선택이지만 끝은 시작보다 늦어야 하고 끝만 있을 수 없다', () {
-    expect(
-      _complete.copyWith(startTime: () => const ScheduleTime(14, 0)).canSubmit,
-      isTrue,
-    );
+  test('시작·끝 시간은 필수이고 끝은 시작보다 늦어야 한다', () {
+    expect(_complete.copyWith(startTime: () => null).canSubmit, isFalse);
+    expect(_complete.copyWith(endTime: () => null).canSubmit, isFalse);
     final reversed = _complete.copyWith(
       startTime: () => const ScheduleTime(17, 0),
       endTime: () => const ScheduleTime(14, 0),
@@ -65,9 +65,7 @@ void main() {
       endTime: () => const ScheduleTime(14, 0),
     );
     expect(same.canSubmit, isFalse);
-    final endOnly = _complete.copyWith(
-      endTime: () => const ScheduleTime(14, 0),
-    );
+    final endOnly = _complete.copyWith(startTime: () => null);
     expect(endOnly.hasEndWithoutStart, isTrue);
     expect(endOnly.canSubmit, isFalse);
   });

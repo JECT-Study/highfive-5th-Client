@@ -3,7 +3,7 @@ import 'schedule_place.dart';
 
 /// 일정 등록·수정 폼의 입력값 (Figma `일정등록` 1372:5913).
 ///
-/// 필수: 이름·유형·날짜·공개 범위, 우리 팀 공개면 팀 하나 이상. 선택: 시간·장소·메모.
+/// 필수: 이름·유형·날짜·시작과 끝 시간(QA `날짜 / 시간*`)·공개 범위, 우리 팀 공개면 팀 하나 이상. 선택: 장소·메모.
 /// 필수 항목이 비면 [canSubmit]이 false라 저장 버튼이 눌리지 않는다 (명세: 필수 누락 시 저장 불가).
 /// 길이 제한: 이름은 Figma·공연 정보 입력과 같은 50(서버 100), 장소·메모는 서버와 같은 200 (docs/api/concert-schedule.md).
 class ScheduleDraft {
@@ -69,6 +69,8 @@ class ScheduleDraft {
       title.trim().length <= titleMaxLength &&
       type != null &&
       date != null &&
+      startTime != null &&
+      endTime != null &&
       switch (visibility) {
         null => false,
         ScheduleVisibility.all => true,
