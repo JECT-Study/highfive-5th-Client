@@ -35,6 +35,7 @@ WithdrawalBlockerDto _$WithdrawalBlockerDtoFromJson(
   ),
   bandId: (json['bandId'] as num).toInt(),
   bandName: json['bandName'] as String,
+  memberCount: (json['memberCount'] as num?)?.toInt(),
   concertTitle: json['concertTitle'] as String?,
 );
 

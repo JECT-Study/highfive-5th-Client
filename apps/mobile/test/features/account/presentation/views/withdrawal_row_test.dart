@@ -41,10 +41,12 @@ WithdrawalBlocker _blocker(
   int bandId,
   String bandName, [
   String? concertTitle,
+  int? memberCount,
 ]) => (
   type: type,
   bandId: bandId,
   bandName: bandName,
+  memberCount: memberCount,
   concertTitle: concertTitle,
 );
 
@@ -128,6 +130,24 @@ void main() {
 
     expect(opened, [1]);
     expect(repository.withdrawCalls, 0);
+  });
+
+  testWidgets('서버가 팀원 수를 주면 위임 제한 팝업의 밴드 줄에 함께 보인다', (tester) async {
+    final counted = _blocker(
+      WithdrawalBlockerType.leaderHasMembers,
+      1,
+      '소음공장',
+      null,
+      3,
+    );
+    await _pump(
+      tester,
+      _FakeAccountRepository(WithdrawalCheck(blockers: [counted])),
+    );
+
+    await _tapRow(tester);
+
+    expect(_popup(tester).notice, contains('소음공장 (팀원 3명)'));
   });
 
   testWidgets('위임할 밴드 없이 공연·환불이 남았으면 이유를 보이고 닫기만 있다', (tester) async {

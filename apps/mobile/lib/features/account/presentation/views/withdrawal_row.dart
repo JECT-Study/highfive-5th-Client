@@ -30,11 +30,18 @@ class WithdrawalRow extends ConsumerWidget {
 
   static const _iconSlot = 60.0; // Figma: Dialog 아이콘 Slot
 
-  // 명세 문구. Figma(2183:18200)보다 길다 (docs/api/account-withdraw.md).
+  // Figma 3216:55405 문구 (QA).
   static const _notice =
-      '회원정보와 소속 밴드, 찜, 채팅 권한이 모두 삭제되며 복구할 수 없어요.\n'
-      '작성한 글, 댓글, 메시지는 삭제되지 않고 "탈퇴한 사용자"로 남아요.\n'
-      '같은 계정으로 바로 다시 가입할 수 있지만 새 계정으로 시작해요.';
+      '회원정보와 소속 밴드, 찜, 채팅 권한이 모두 삭제돼요.\n'
+      '작성한 글, 댓글, 메시지는 "탈퇴한 사용자"로 남아요.\n'
+      '같은 계정으로 바로 다시 가입할 수 있어요.';
+
+  /// 위임 제한 팝업의 밴드 줄. 예: "소음공장 (팀원 3명)" (Figma 3216:55437). 팀원 수를 모르면 이름만.
+  static String _leaderBandLine(WithdrawalBlocker blocker) =>
+      switch (blocker.memberCount) {
+        final count? => '${blocker.bandName} (팀원 $count명)',
+        null => blocker.bandName,
+      };
 
   /// 제한 팝업 안내 띠의 한 줄. 예: "겨울 합동공연 (롹롹): 공연이 끝나지 않았어요".
   static String _blockerLine(WithdrawalBlocker blocker) {
@@ -83,7 +90,7 @@ class WithdrawalRow extends ConsumerWidget {
         title: '대표자를 먼저 위임해 주세요',
         message: '대표자는 위임하기 전에 탈퇴할 수 없어요.',
         notice: [
-          for (final blocker in blockers) blocker.bandName,
+          for (final blocker in blockers) _leaderBandLine(blocker),
           '내 밴드에서 팀원에게 대표자를 위임한 뒤\n다시 시도해 주세요.',
         ].join('\n'),
         cancelLabel: '닫기',

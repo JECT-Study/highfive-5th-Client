@@ -32,7 +32,8 @@
     "concert-neutral-900": "#141416",
     "concert-primary": "#C4FD5E",
     "concert-disabled-action": "#302F34",
-    "concert-secondary": "#A045E0"
+    "concert-secondary": "#A045E0",
+    "concert-violet": "#C174FE"
   },
   "light": {
     "label-supporting": "#6E6E73",
@@ -95,6 +96,7 @@
     "accent-subtle": "$pink-50",
     "accent-strong": "$pink-600",
     "accent-text": "$pink-700",
+    "unread-indicator": "$pink-600",
     "action-secondary": "$blue-500",
     "selection-background": "$ink",
     "selection-foreground": "$white",
@@ -157,6 +159,7 @@
     "accent-subtle": "$concert-neutral-700",
     "accent-strong": "$concert-primary",
     "accent-text": "$concert-primary",
+    "unread-indicator": "$concert-violet",
     "action-secondary": "$concert-secondary",
     "selection-background": "$concert-primary",
     "selection-foreground": "$concert-neutral-900",
@@ -165,8 +168,8 @@
     "icon-normal": "$concert-neutral-50",
     "on-emphasis": "$concert-neutral-900",
     "raised-surface": "$concert-neutral-700",
-    "nav-selected-icon": "$concert-neutral-100",
-    "nav-inactive": "$concert-neutral-100",
+    "nav-selected-icon": "$concert-neutral-50",
+    "nav-inactive": "$concert-neutral-300",
     "shortcut-fill": "$concert-primary",
     "shortcut-foreground": "$concert-neutral-900",
     "shortcut-outline": "$concert-neutral-400",

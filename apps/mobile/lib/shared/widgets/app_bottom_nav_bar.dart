@@ -25,10 +25,8 @@ class AppBottomNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: context.colors.raisedSurface,
-        border: Border(top: BorderSide(color: context.colors.lineNeutral)),
-      ),
+      // Figma 3343:37002: 화면 바탕과 같은 색, 위 선 없음.
+      decoration: BoxDecoration(color: context.colors.backgroundNormal),
       child: SafeArea(
         top: false,
         child: Row(

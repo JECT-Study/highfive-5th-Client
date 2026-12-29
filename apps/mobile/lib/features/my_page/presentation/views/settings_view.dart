@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
-import '../../../../core/sdk/mail_composer.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
@@ -25,12 +23,12 @@ class SettingsView extends StatelessWidget {
     required this.onSignOut,
     required this.onOpenTerms,
     required this.onOpenPrivacy,
+    required this.onOpenContact,
     required this.notifications,
     required this.withdrawal,
     this.analyticsConsent,
     this.loginProvider,
     this.appVersion,
-    this.openMail = openMailTo,
   });
 
   final VoidCallback onBack;
@@ -39,6 +37,9 @@ class SettingsView extends StatelessWidget {
   /// 이용약관 · 개인정보 처리방침.
   final VoidCallback onOpenTerms;
   final VoidCallback onOpenPrivacy;
+
+  /// 문의하기 화면 (운영자 전화·오픈채팅, Figma 3216:55469).
+  final VoidCallback onOpenContact;
 
   /// "알림" 묶음 줄들 (푸시 알림 받기 + 종류별 토글).
   final Widget notifications;
@@ -54,12 +55,6 @@ class SettingsView extends StatelessWidget {
 
   /// 예: `0.1.0`. 읽는 중이면 null이라 줄을 비워 둔다.
   final String? appVersion;
-
-  /// 문의하기로 메일 앱을 연다. 열지 못하면 false. 테스트는 바꿔 끼운다.
-  final Future<bool> Function(String address) openMail;
-
-  /// 문의하기 받는 곳 (명세).
-  static const supportEmail = supportEmailAddress;
 
   static const signOutKey = ValueKey('settings_signOut');
   static const versionKey = ValueKey('settings_version');
@@ -84,15 +79,6 @@ class SettingsView extends StatelessWidget {
         confirmLabel: '로그아웃',
       )) {
         onSignOut();
-      }
-    }
-
-    // 메일 앱이 없으면(시뮬레이터 등) 주소를 복사해 둔다.
-    Future<void> contact() async {
-      if (await openMail(supportEmail)) return;
-      await Clipboard.setData(const ClipboardData(text: supportEmail));
-      if (context.mounted) {
-        showAppToast(context, '메일 주소를 복사했어요. $supportEmail');
       }
     }
 
@@ -139,7 +125,7 @@ class SettingsView extends StatelessWidget {
             NotificationSettingRow.next(
               key: contactKey,
               title: '문의하기',
-              onTap: contact,
+              onTap: onOpenContact,
             ),
             NotificationSettingRow.next(
               key: signOutKey,

@@ -30,6 +30,7 @@ class WithdrawalCheckDto {
           type: WithdrawalBlockerType.unknown,
           bandId: 0,
           bandName: '',
+          memberCount: null,
           concertTitle: null,
         ),
     ],
@@ -45,6 +46,7 @@ class WithdrawalBlockerDto {
     required this.type,
     required this.bandId,
     required this.bandName,
+    this.memberCount,
     this.concertTitle,
   });
 
@@ -56,6 +58,9 @@ class WithdrawalBlockerDto {
   final int bandId;
   final String bandName;
 
+  /// 이 밴드의 현재 팀원 수 (대표자 포함).
+  final int? memberCount;
+
   /// `LEADER_HAS_MEMBERS`면 null.
   final String? concertTitle;
 
@@ -63,6 +68,7 @@ class WithdrawalBlockerDto {
     type: type,
     bandId: bandId,
     bandName: bandName,
+    memberCount: memberCount,
     concertTitle: concertTitle,
   );
 }

@@ -1335,7 +1335,7 @@ void main() {
   ) async {
     await _start(tester, {SecureStore.accessTokenKey: 'a'});
 
-    await tester.tap(find.text('마이페이지').last);
+    await tester.tap(find.text('마이 페이지').last);
     await tester.pumpAndSettle();
     expect(find.byType(MyPageView), findsOneWidget);
     expect(find.text('로그아웃'), findsNothing);
@@ -1369,7 +1369,7 @@ void main() {
     (tester) async {
       final profile = _FakeProfileRepository(nextStep: NextStep.home);
       await _start(tester, {SecureStore.accessTokenKey: 'a'}, profile: profile);
-      await tester.tap(find.text('마이페이지').last);
+      await tester.tap(find.text('마이 페이지').last);
       await tester.pumpAndSettle();
       expect(find.text('두현'), findsOneWidget);
 
@@ -1418,7 +1418,7 @@ void main() {
   Future<_FakeProfileRepository> openProfileEdit(WidgetTester tester) async {
     final profile = _FakeProfileRepository(nextStep: NextStep.home);
     await _start(tester, {SecureStore.accessTokenKey: 'a'}, profile: profile);
-    await tester.tap(find.text('마이페이지').last);
+    await tester.tap(find.text('마이 페이지').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(MyProfileSection.editButtonKey));
     await tester.pumpAndSettle();
@@ -1535,6 +1535,7 @@ void main() {
             type: WithdrawalBlockerType.leaderHasMembers,
             bandId: 3,
             bandName: '새벽세시',
+            memberCount: 2,
             concertTitle: null,
           ),
         ],

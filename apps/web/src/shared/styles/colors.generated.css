@@ -33,6 +33,7 @@
   --concert-primary: #c4fd5e;
   --concert-disabled-action: #302f34;
   --concert-secondary: #a045e0;
+  --concert-violet: #c174fe;
 
   --color-label-supporting: #6e6e73;
   --color-fill-emphasis: #e8e8ea;
@@ -94,6 +95,7 @@
   --color-accent-subtle: var(--pink-50);
   --color-accent-strong: var(--pink-600);
   --color-accent-text: var(--pink-700);
+  --color-unread-indicator: var(--pink-600);
   --color-action-secondary: var(--blue-500);
   --color-selection-background: var(--ink);
   --color-selection-foreground: var(--white);
@@ -159,6 +161,7 @@
   --color-accent-subtle: var(--concert-neutral-700);
   --color-accent-strong: var(--concert-primary);
   --color-accent-text: var(--concert-primary);
+  --color-unread-indicator: var(--concert-violet);
   --color-action-secondary: var(--concert-secondary);
   --color-selection-background: var(--concert-primary);
   --color-selection-foreground: var(--concert-neutral-900);
@@ -167,8 +170,8 @@
   --color-icon-normal: var(--concert-neutral-50);
   --color-on-emphasis: var(--concert-neutral-900);
   --color-raised-surface: var(--concert-neutral-700);
-  --color-nav-selected-icon: var(--concert-neutral-100);
-  --color-nav-inactive: var(--concert-neutral-100);
+  --color-nav-selected-icon: var(--concert-neutral-50);
+  --color-nav-inactive: var(--concert-neutral-300);
   --color-shortcut-fill: var(--concert-primary);
   --color-shortcut-foreground: var(--concert-neutral-900);
   --color-shortcut-outline: var(--concert-neutral-400);

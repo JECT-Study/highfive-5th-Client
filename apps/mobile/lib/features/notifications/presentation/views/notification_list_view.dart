@@ -317,7 +317,7 @@ class _EmptyNotifications extends StatelessWidget {
               '문의, 공연, 소식, 티켓 소식이 생기면\n여기에서 알려드려요.',
               textAlign: TextAlign.center,
               style: textStyles.body1Regular.copyWith(
-                color: colors.labelAlternative,
+                color: colors.labelAssistive,
               ),
             ),
           ],

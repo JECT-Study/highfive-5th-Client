@@ -108,6 +108,9 @@ abstract final class AppRoutes {
   static const settingsTerm = '/settings/terms/:code';
   static const settingsTermSegment = 'terms/:code';
   static String settingsTermOf(String code) => '/settings/terms/$code';
+  // 설정 > 문의하기: 운영자 전화·오픈채팅.
+  static const settingsContact = '/settings/contact';
+  static const settingsContactSegment = 'contact';
   static const notifications = '/notifications';
   // 티켓 취소·환불 알림. 신청 ID로 공연을 찾아 그 공연의 티켓 관리 탭으로 바꾼다.
   static const ticketBooking = '/tickets/bookings/:bookingId';

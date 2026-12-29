@@ -41,6 +41,7 @@ import '../features/lineup/presentation/providers/lineup_providers.dart';
 import '../features/lineup/presentation/views/lineup_view.dart';
 import '../features/lineup/presentation/views/setlist_view.dart';
 import '../features/my_page/presentation/views/my_page_view.dart';
+import '../features/my_page/presentation/views/contact_view.dart';
 import '../features/my_page/presentation/views/settings_view.dart';
 import '../features/notifications/models/app_notification.dart';
 import '../features/notifications/presentation/providers/notification_providers.dart';
@@ -1530,6 +1531,7 @@ final routerProvider = Provider<GoRouter>(
                 onOpenPrivacy: () => context.push(
                   AppRoutes.settingsTermOf(TermDocumentView.privacyCode),
                 ),
+                onOpenContact: () => context.push(AppRoutes.settingsContact),
                 notifications: const NotificationSettingsSection(),
                 analyticsConsent: const AnalyticsConsentRow(),
                 withdrawal: WithdrawalRow(
@@ -1554,6 +1556,11 @@ final routerProvider = Provider<GoRouter>(
             },
           ),
           routes: [
+            GoRoute(
+              path: AppRoutes.settingsContactSegment,
+              builder: (context, state) =>
+                  ContactView(onBack: () => _leave(context)),
+            ),
             GoRoute(
               path: AppRoutes.settingsTermSegment,
               builder: (context, state) {
