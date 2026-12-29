@@ -14,7 +14,6 @@ import '../../../../helpers/fake_feed_repository.dart';
 Future<List<Object>> _pump(
   WidgetTester tester,
   FakeFeedRepository repository, {
-  bool isHostLeader = false,
   List<FeedBand> myBands = const [FeedBand(bandId: 1, name: '소음공장')],
 }) async {
   final events = <Object>[];
@@ -23,9 +22,8 @@ Future<List<Object>> _pump(
       overrides: [
         feedRepositoryProvider.overrideWithValue(repository),
         feedClockProvider.overrideWithValue(() => DateTime(2026, 12, 3, 0, 10)),
-        feedWriterProvider(feedSampleConcertId).overrideWith(
-          (ref) async => FeedWriter(isHostLeader: isHostLeader, bands: myBands),
-        ),
+        feedWriterProvider(feedSampleConcertId)
+            .overrideWith((ref) async => FeedWriter(bands: myBands)),
       ],
       child: MaterialApp(
         theme: AppTheme.light,
@@ -34,7 +32,6 @@ Future<List<Object>> _pump(
             slivers: [
               FeedTab(
                 concertId: feedSampleConcertId,
-                isHostLeader: isHostLeader,
                 onEditPost: (feedId) async => events.add('edit $feedId'),
                 onOpenNotices: () => events.add('notices'),
                 onOpenPost: (feedId) => events.add('open $feedId'),
@@ -140,14 +137,10 @@ void main() {
     expect(repository.calls, isEmpty);
   });
 
-  testWidgets('대표자가 아니면 공지 줄이 없고, 수정을 고르면 수정 화면을 연다', (tester) async {
+  testWidgets('내 글 더보기에서 수정을 고르면 수정 화면을 연다', (tester) async {
     final events = await _pump(tester, FakeFeedRepository([feedPostSample(2)]));
 
     await _tap(tester, find.byTooltip('더보기'));
-    expect(
-      find.byKey(FeedPostManageSheet.choiceKey(FeedPostManageChoice.notice)),
-      findsNothing,
-    );
     await _tap(
       tester,
       find.byKey(FeedPostManageSheet.choiceKey(FeedPostManageChoice.edit)),
@@ -155,9 +148,9 @@ void main() {
     expect(events, ['edit 2']);
   });
 
-  testWidgets('대표자는 내 글을 공지로 올린다', (tester) async {
+  testWidgets('대표자가 아니어도 내 글을 공지로 올린다 (QA: 누구나 공지)', (tester) async {
     final repository = FakeFeedRepository([feedPostSample(2)]);
-    await _pump(tester, repository, isHostLeader: true);
+    await _pump(tester, repository);
 
     await _tap(tester, find.byTooltip('더보기'));
     await _tap(

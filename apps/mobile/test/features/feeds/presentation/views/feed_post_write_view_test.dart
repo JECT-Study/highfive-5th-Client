@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/features/feeds/models/feed_post.dart';
+import 'package:highfive/shared/widgets/app_chip.dart';
 import 'package:highfive/core/sdk/photo_picker.dart';
 import 'package:highfive/features/feeds/models/feed_failure.dart';
 import 'package:highfive/features/feeds/models/feed_post_draft.dart';
@@ -26,6 +28,7 @@ Future<List<String>> _pump(
   int? feedId,
   FakePhotoPicker? picker,
   FakePhotoUploads? uploads,
+  List<FeedBand>? myBands,
 }) async {
   final events = <String>[];
   await tester.pumpWidget(
@@ -50,6 +53,9 @@ Future<List<String>> _pump(
         feedParticipantsRepositoryProvider.overrideWithValue(
           FakeConcertParticipantsRepository(),
         ),
+        if (myBands != null)
+          feedWriterProvider(_concertId)
+              .overrideWith((ref) async => FeedWriter(bands: myBands)),
       ],
       child: MaterialApp(
         theme: AppTheme.light,
@@ -105,7 +111,10 @@ void main() {
     final button = find.byKey(FeedPostWriteView.submitKey);
     expect(button.hitTestable(), findsOneWidget);
     expect(tester.getRect(button).bottom, lessThanOrEqualTo(568 - 320));
-    final viewport = tester.getRect(find.byType(ListView).first);
+    // 폼의 세로 스크롤 영역 (본문 칸을 감싼 가장 가까운 스크롤).
+    final viewport = tester.getRect(
+      find.ancestor(of: area, matching: find.byType(Scrollable)).first,
+    );
     expect(caret.top, greaterThanOrEqualTo(viewport.top));
     expect(caret.bottom, lessThanOrEqualTo(viewport.bottom));
     expect(caret.right, lessThanOrEqualTo(404 - 84));
@@ -129,9 +138,9 @@ void main() {
     expect(tester.getRect(title).right, 466 - AppSpacing.x5);
   });
 
-  testWidgets('팀원은 공지 스위치가 없다', (tester) async {
+  testWidgets('대표자가 아닌 팀원도 공지 스위치가 있다 (QA: 누구나 공지)', (tester) async {
     await _pump(tester, FakeFeedRepository([]));
-    expect(find.byKey(FeedPostForm.noticeKey), findsNothing);
+    expect(find.byKey(FeedPostForm.noticeKey), findsOneWidget);
     expect(find.text('글쓰기'), findsOneWidget);
     // Figma 높이(180)에서 시작한다. 안내·글이 더 길면 늘어난다 (app_text_area_test).
     expect(tester.getSize(find.byKey(FeedPostForm.bodyKey)).height, 180);
@@ -334,5 +343,67 @@ void main() {
     await _tap(tester, find.byKey(FeedPostWriteView.submitKey));
 
     expect(repository.calls, isEmpty);
+  });
+
+  testWidgets('폼은 제목 → 사진 → 공개 대상 → 공지 → 내용 → 첨부 순서다 (Figma 3479:114965)', (
+    tester,
+  ) async {
+    await _pump(tester, FakeFeedRepository([]), isHostLeader: true);
+    double top(Key key) => tester.getTopLeft(find.byKey(key)).dy;
+
+    final order = [
+      FeedPostForm.titleKey,
+      FeedPostForm.addPhotoKey,
+      FeedPostForm.visibilityKey(FeedVisibility.all),
+      FeedPostForm.noticeKey,
+      FeedPostForm.bodyKey,
+      FeedPostForm.addLinkKey,
+    ];
+    for (var i = 1; i < order.length; i++) {
+      expect(top(order[i]), greaterThan(top(order[i - 1])), reason: '$i');
+    }
+  });
+
+  testWidgets('두 팀에 속하면 우리 팀만에서 보일 팀을 고를 수 있다 (Figma 3479:114845)', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      FakeFeedRepository([]),
+      myBands: const [
+        FeedBand(bandId: 1, name: '소음공장'),
+        FeedBand(bandId: 2, name: '오프비트'),
+      ],
+    );
+    expect(find.byKey(FeedPostForm.bandKey(1)), findsNothing);
+
+    await _tap(
+      tester,
+      find.byKey(FeedPostForm.visibilityKey(FeedVisibility.team)),
+    );
+    AppChip chip(int bandId) =>
+        tester.widget<AppChip>(find.byKey(FeedPostForm.bandKey(bandId)));
+    expect(chip(1).selected, isTrue);
+    expect(chip(2).selected, isTrue);
+
+    await _tap(tester, find.byKey(FeedPostForm.bandKey(2)));
+
+    expect(chip(1).selected, isTrue);
+    expect(chip(2).selected, isFalse);
+  });
+
+  testWidgets('한 팀만 속하면 우리 팀만에서도 팀 고르기가 없다', (tester) async {
+    await _pump(
+      tester,
+      FakeFeedRepository([]),
+      myBands: const [FeedBand(bandId: 1, name: '소음공장')],
+    );
+
+    await _tap(
+      tester,
+      find.byKey(FeedPostForm.visibilityKey(FeedVisibility.team)),
+    );
+
+    expect(find.byKey(FeedPostForm.bandKey(1)), findsNothing);
   });
 }

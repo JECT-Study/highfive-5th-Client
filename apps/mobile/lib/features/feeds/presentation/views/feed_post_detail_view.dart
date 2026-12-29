@@ -244,13 +244,9 @@ class _FeedPostDetailViewState extends ConsumerState<FeedPostDetailView> {
   Future<void> _onPostMore((int, int) ids, FeedPost post) async {
     if (!post.isMine) return reportFeedContent(context);
     final viewModel = ref.read(feedPostDetailProvider(ids).notifier);
-    // 대표자만 공지를 올리고 내린다. 권한을 아직 못 읽었으면 공지 줄을 숨긴다.
-    final isHostLeader =
-        ref.read(feedWriterProvider(ids.$1)).value?.isHostLeader ?? false;
     await manageFeedPost(
       context,
       post: post,
-      isHostLeader: isHostLeader,
       onEditPost: widget.onEditPost,
       onSetNotice: (notice) => viewModel.setNotice(notice: notice),
       onDelete: viewModel.delete,

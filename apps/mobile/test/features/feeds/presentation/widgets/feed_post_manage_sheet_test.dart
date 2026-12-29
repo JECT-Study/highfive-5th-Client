@@ -39,8 +39,7 @@ void main() {
   testWidgets('글 더보기 시트의 삭제는 흰 글자다 (Figma 3104:58686)', (tester) async {
     await _pump(
       tester,
-      (context) =>
-          showFeedPostManageSheet(context, canNotice: true, isNotice: false),
+      (context) => showFeedPostManageSheet(context, isNotice: false),
     );
 
     final delete = FeedPostManageSheet.choiceKey(FeedPostManageChoice.delete);

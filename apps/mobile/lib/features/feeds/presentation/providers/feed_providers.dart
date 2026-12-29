@@ -54,12 +54,9 @@ final feedClockProvider = Provider<DateTime Function()>(
   dependencies: const [],
 );
 
-/// 이 공연에서 글을 쓰는 나. 공지 스위치는 [isHostLeader]만 보고, 우리 팀 공개는 [bands]에서 고른다.
+/// 이 공연에서 글을 쓰는 나. 우리 팀 공개는 [bands]에서 고른다.
 class FeedWriter {
-  const FeedWriter({required this.isHostLeader, required this.bands});
-
-  /// 공연 대표자. 서버 응답 권한만 본다.
-  final bool isHostLeader;
+  const FeedWriter({required this.bands});
 
   /// 이 공연에 참여한 내 밴드. 두 팀에 속하면 둘이다.
   final List<FeedBand> bands;
@@ -85,7 +82,6 @@ final feedWriterProvider = FutureProvider.autoDispose.family<FeedWriter, int>(
     final detail = await concerts.fetchDetail(concertId);
     final names = await namesRequest;
     return FeedWriter(
-      isHostLeader: detail.myPermissions.isHostLeader,
       bands: [
         for (final bandId in detail.myBandIds)
           FeedBand(bandId: bandId, name: names[bandId] ?? '내 밴드'),

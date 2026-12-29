@@ -14,15 +14,14 @@ import '../../models/feed_post.dart';
 enum FeedPostManageChoice { notice, edit, delete }
 
 /// 내 글의 더보기 시트 (Figma 3104:58686): 공지로 올리기·수정·삭제·취소. 그냥 닫으면 null.
-/// 공지 줄은 공연 대표자([canNotice])에게만 보이고, 이미 공지인 글([isNotice])은 "공지 내리기"다.
+/// 공지는 참여 팀 누구나 올린다 (QA). 이미 공지인 글([isNotice])은 "공지 내리기"다.
 Future<FeedPostManageChoice?> showFeedPostManageSheet(
   BuildContext context, {
-  required bool canNotice,
   required bool isNotice,
 }) => showAppBottomSheet<FeedPostManageChoice>(
   context,
   scrollable: true,
-  builder: (_) => FeedPostManageSheet(canNotice: canNotice, isNotice: isNotice),
+  builder: (_) => FeedPostManageSheet(isNotice: isNotice),
 );
 
 /// 내 글 관리: 시트 (Figma 1372:5666) → 공지 전환, 수정 화면, 삭제 확인.
@@ -30,14 +29,12 @@ Future<FeedPostManageChoice?> showFeedPostManageSheet(
 Future<void> manageFeedPost(
   BuildContext context, {
   required FeedPost post,
-  required bool isHostLeader,
   required Future<void> Function(int feedId)? onEditPost,
   required Future<void> Function(bool notice) onSetNotice,
   required Future<void> Function() onDelete,
 }) async {
   final choice = await showFeedPostManageSheet(
     context,
-    canNotice: isHostLeader,
     isNotice: post.isNotice,
   );
   if (!context.mounted || choice == null) return;
@@ -112,13 +109,8 @@ Future<void> reportFeedContent(BuildContext context) async {
 }
 
 class FeedPostManageSheet extends StatelessWidget {
-  const FeedPostManageSheet({
-    super.key,
-    required this.canNotice,
-    required this.isNotice,
-  });
+  const FeedPostManageSheet({super.key, required this.isNotice});
 
-  final bool canNotice;
   final bool isNotice;
 
   static ValueKey<String> choiceKey(FeedPostManageChoice choice) =>
@@ -143,12 +135,11 @@ class FeedPostManageSheet extends StatelessWidget {
 
     return _ChoiceSheet(
       rows: [
-        if (canNotice)
-          row(
-            FeedPostManageChoice.notice,
-            AppIcons.megaphone,
-            isNotice ? '공지 내리기' : '공지로 올리기',
-          ),
+        row(
+          FeedPostManageChoice.notice,
+          AppIcons.megaphone,
+          isNotice ? '공지 내리기' : '공지로 올리기',
+        ),
         row(FeedPostManageChoice.edit, AppIcons.write, '수정'),
         // Figma 3104:58686: 글 시트의 삭제는 흰 글자다 (뒤에 확인 팝업이 있다). 댓글 시트는 빨간 글자.
         row(FeedPostManageChoice.delete, AppIcons.trash, '삭제'),

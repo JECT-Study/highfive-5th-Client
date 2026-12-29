@@ -26,22 +26,18 @@ import 'feed_post_manage_sheet.dart';
 /// 글은 늘 최신순이다 (QA: 정렬 고르기 없음). 우리 팀에서는 공지 머리줄을 빼고,
 /// 두 팀 이상에 속하면 "○○, ○○ 두 팀의 글을 함께 보여줘요." 안내를 공지 아래에 둔다.
 /// 글쓰기 버튼은 공연 페이지가 띄운다. 카드·공지를 누르면 글 상세가 열린다.
-/// 카드 더보기는 내 글이면 공지(대표자만)·수정·삭제, 남의 글이면 신고다.
+/// 카드 더보기는 내 글이면 공지·수정·삭제, 남의 글이면 신고다. 공지는 참여 팀 누구나 올린다 (QA).
 /// 공지는 위 공지사항에만 보이고 아래 카드에는 없다 (서버 글 목록이 공지를 뺀다). 카드는 끝에 닿으면 다음 페이지를 읽는다.
 class FeedTab extends ConsumerWidget {
   const FeedTab({
     super.key,
     required this.concertId,
-    required this.isHostLeader,
     this.onEditPost,
     this.onOpenNotices,
     this.onOpenPost,
   });
 
   final int concertId;
-
-  /// 공연 대표자. 내 글을 공지로 올리거나 내릴 수 있다.
-  final bool isHostLeader;
 
   /// 내 글 수정 화면을 열고, 닫힐 때 끝나는 Future를 돌려준다. null이면 수정을 고를 수 없다.
   final Future<void> Function(int feedId)? onEditPost;
@@ -193,7 +189,6 @@ class FeedTab extends ConsumerWidget {
     return manageFeedPost(
       context,
       post: post,
-      isHostLeader: isHostLeader,
       onEditPost: onEditPost,
       onSetNotice: (notice) => notifier.setNotice(post, notice: notice),
       onDelete: () => notifier.delete(post),
