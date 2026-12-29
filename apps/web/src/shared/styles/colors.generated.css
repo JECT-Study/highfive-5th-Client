@@ -170,8 +170,8 @@
   --color-icon-normal: var(--concert-neutral-50);
   --color-on-emphasis: var(--concert-neutral-900);
   --color-raised-surface: var(--concert-neutral-700);
-  --color-nav-selected-icon: var(--concert-neutral-100);
-  --color-nav-inactive: var(--concert-neutral-100);
+  --color-nav-selected-icon: var(--concert-neutral-50);
+  --color-nav-inactive: var(--concert-neutral-300);
   --color-shortcut-fill: var(--concert-primary);
   --color-shortcut-foreground: var(--concert-neutral-900);
   --color-shortcut-outline: var(--concert-neutral-400);

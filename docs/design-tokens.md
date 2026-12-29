@@ -136,7 +136,7 @@ Pink·Blue는 Figma 라이트 팔레트의 브랜드 색이고 Gray-800은 기�
 | 브랜드 링크 | `brandLink` | `#FF2F8C` | `#C4FD5E` |
 | 일정·알림 강조 바탕 / 강한 강조 / 글자 | `accentSubtle` / `accentStrong` / `accentText` | `pink.50` / `pink.600` / `pink.700` | `#222125` / `#C4FD5E` / `#C4FD5E` |
 | 읽지 않은 [알림](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=3216-54063) 점 | `unreadIndicator` | `pink.600` | `#C174FE` (`concert-violet`) |
-| 하단 탭의 선택 아이콘 / 미선택 아이콘·라벨 | `navSelectedIcon` / `navInactive` | `#0B0B0C` / `#989BA2` | `#BFBFC0` / `#BFBFC0` |
+| [하단 탭](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=3343-37002)의 선택 아이콘 / 미선택 아이콘·라벨 (바탕은 `backgroundNormal`, 위 선 없음) | `navSelectedIcon` / `navInactive` | `#0B0B0C` / `#989BA2` | `#EAEAEB` / `#747477` |
 | 홈 공연 열기 바탕 / 글자·아이콘 | `shortcutFill` / `shortcutForeground` | `#171719` / 흰색 | `#C4FD5E` / `#141416` |
 | 홈 공연 찾기 테두리 | `shortcutOutline` | `#171719` | `#59595D` |
 | 소셜 채움 버튼의 바탕 / 글자 | `brandedActionFill` / `brandedActionForeground` | `#1A1A1A` / 흰색 | `#C4FD5E` / `#141416` |

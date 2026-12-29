@@ -9,6 +9,14 @@ enum AppIcons {
   search('assets/icons/search.svg'), // search
   message('assets/icons/message.svg'), // message
   my('assets/icons/my.svg'), // Icon:my
+  navHome(
+    'assets/icons/nav_home.svg',
+  ), // 하단 탭 홈 (Figma icon_house_line 3283:97879)
+  navSearch(
+    'assets/icons/nav_search.svg',
+  ), // 하단 탭 팀 모집 (icon_magnifyingglass_line)
+  navChat('assets/icons/nav_chat.svg'), // 하단 탭 채팅 (icon_chat_line)
+  navMy('assets/icons/nav_my.svg'), // 하단 탭 마이 페이지 (icon_person_line)
   chevronDown('assets/icons/chevron_down.svg'), // Dropdown (18)
   check('assets/icons/check.svg'), // Checkbox 안의 체크 (14)
   location('assets/icons/location.svg'), // 위치 핀 (LocationList)

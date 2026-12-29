@@ -135,10 +135,12 @@ void main() {
       final navSurface = tester.widget<DecoratedBox>(
         find.descendant(of: nav, matching: find.byType(DecoratedBox)).first,
       );
+      // Figma 3343:37002: 하단 탭은 화면 바탕과 같은 색이고 위 선이 없다.
       expect(
         (navSurface.decoration as BoxDecoration).color,
-        colors.raisedSurface,
+        colors.backgroundNormal,
       );
+      expect((navSurface.decoration as BoxDecoration).border, isNull);
       final navIcons = tester.widgetList<AppIcon>(
         find.descendant(of: nav, matching: find.byType(AppIcon)),
       );

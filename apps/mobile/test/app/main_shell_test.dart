@@ -85,7 +85,7 @@ void main() {
     await _open(tester, AppRoutes.home);
 
     expect(find.byType(HomeView), findsOneWidget);
-    for (final label in ['홈', '팀 모집', '메시지', '마이페이지']) {
+    for (final label in ['홈', '팀 모집', '채팅', '마이 페이지']) {
       expect(_tab(label), findsOneWidget);
     }
   });
@@ -95,8 +95,8 @@ void main() {
 
     final cases = {
       '팀 모집': RecruitmentListView,
-      '메시지': ChatListView,
-      '마이페이지': MyPageView,
+      '채팅': ChatListView,
+      '마이 페이지': MyPageView,
       '홈': HomeView,
     };
     for (final MapEntry(key: label, value: view) in cases.entries) {
@@ -111,12 +111,12 @@ void main() {
     Color? colorOf(String label) =>
         tester.widget<Text>(_tab(label)).style?.color;
 
-    final colors = tester.element(_tab('메시지')).colors;
+    final colors = tester.element(_tab('채팅')).colors;
     expect(colors.labelStrong, isNot(colors.navInactive));
-    expect(colorOf('메시지'), colors.labelStrong);
+    expect(colorOf('채팅'), colors.labelStrong);
     expect(colorOf('홈'), colors.navInactive);
     expect(colorOf('팀 모집'), colors.navInactive);
-    expect(colorOf('마이페이지'), colors.navInactive);
+    expect(colorOf('마이 페이지'), colors.navInactive);
   });
 
   testWidgets('다른 탭으로 가도 이전 탭 화면은 버리지 않는다', (tester) async {

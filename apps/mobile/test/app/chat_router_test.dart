@@ -562,7 +562,7 @@ void main() {
         await tester.tap(
           find.descendant(
             of: find.byType(AppBottomNavBar),
-            matching: find.text('메시지'),
+            matching: find.text('채팅'),
           ),
         );
       } else {

@@ -20,10 +20,11 @@ class MainShell extends StatelessWidget {
 
   /// 순서 = router.dart의 branches 순서.
   static const tabs = <AppBottomNavItem>[
-    (icon: AppIcons.home, label: '홈'),
-    (icon: AppIcons.search, label: '팀 모집'),
-    (icon: AppIcons.message, label: '메시지'),
-    (icon: AppIcons.my, label: '마이페이지'),
+    // Figma 3343:37002 (QA "하단 GNB 이걸로 통일").
+    (icon: AppIcons.navHome, label: '홈'),
+    (icon: AppIcons.navSearch, label: '팀 모집'),
+    (icon: AppIcons.navChat, label: '채팅'),
+    (icon: AppIcons.navMy, label: '마이 페이지'),
   ];
 
   void _onTap(int index) {
