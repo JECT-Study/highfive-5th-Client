@@ -21,6 +21,9 @@ enum AppIcons {
   personOut('assets/icons/person_out.svg'), // Icon:personOut
   personSetting('assets/icons/person_setting.svg'), // Icon:person
   more('assets/icons/more.svg'), // more
+  moreHorizontal(
+    'assets/icons/more_horizontal.svg',
+  ), // 가로 더보기 (팀원 메뉴, Figma 3104:50867)
   concertMore('assets/icons/concert_more.svg'), // 공연방 상단의 세로 더보기
   close('assets/icons/close.svg'), // Cancle
   send('assets/icons/send.svg'), // Icon:send

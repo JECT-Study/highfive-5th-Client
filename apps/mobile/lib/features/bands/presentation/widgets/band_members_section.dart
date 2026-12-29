@@ -132,7 +132,7 @@ class _MemberRow extends StatelessWidget {
         ),
         if (menu != null)
           AppIconButton(
-            icon: const AppIcon(AppIcons.more),
+            icon: const AppIcon(AppIcons.moreHorizontal),
             tooltip: '${member.nickname} 관리',
             onPressed: menu,
           ),
