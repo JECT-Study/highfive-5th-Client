@@ -89,6 +89,7 @@ class ConcertSchedule {
     required this.visibility,
     required this.authorName,
     required this.isMine,
+    this.authorImageUrl,
     this.startTime,
     this.endTime,
     this.bands = const [],
@@ -117,6 +118,9 @@ class ConcertSchedule {
   /// 등록한 사람의 닉네임과 이 공연에서의 팀.
   final String authorName;
   final List<ScheduleBand> authorBands;
+
+  /// 등록한 사람의 프로필 사진. 없으면 상세는 회색 원을 보인다.
+  final String? authorImageUrl;
 
   /// 내가 등록한 일정. 수정·삭제는 등록한 본인만 한다.
   final bool isMine;
@@ -149,6 +153,7 @@ class ConcertSchedule {
     bands: bands ?? this.bands,
     authorName: authorName,
     authorBands: authorBands,
+    authorImageUrl: authorImageUrl,
     isMine: isMine,
     place: place == null ? this.place : place(),
     selectedPlace: selectedPlace == null

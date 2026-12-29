@@ -15,6 +15,7 @@ import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
 import '../../../../shared/widgets/show/show_date_card.dart';
 import '../../../../shared/widgets/show/show_header.dart';
+import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/concert_schedule.dart';
 import '../../models/schedule_failure.dart';
 import '../../models/schedule_place.dart';
@@ -209,7 +210,8 @@ class _ScheduleDetailViewState extends ConsumerState<ScheduleDetailView> {
                     AppSpacing.x5,
                     AppSpacing.x2_5,
                     AppSpacing.x5,
-                    AppSpacing.x6,
+                    // QA: 메모와 등록 사이는 선 없이 띄우기만 한다 (53).
+                    AppSpacing.x8,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -339,10 +341,6 @@ class _ScheduleDetailViewState extends ConsumerState<ScheduleDetailView> {
                     ],
                   ),
                 ),
-                ColoredBox(
-                  color: colors.lineAlternative,
-                  child: const SizedBox(height: AppSpacing.x2),
-                ),
                 Padding(
                   padding: const EdgeInsets.all(AppSpacing.x5),
                   child: _Author(schedule: schedule),
@@ -401,8 +399,8 @@ class _ScheduleDetailViewState extends ConsumerState<ScheduleDetailView> {
   static const _placeLabelWidth = 40.0; // 기존 날짜·시간 정보행과 같은 Figma 라벨 폭.
 }
 
-/// Figma 상세 아래 "등록": 프로필 자리, 닉네임과 팀 태그, 등록 날짜.
-/// 프로필 사진(`author.profileImageUrl`)은 아직 그리지 않고 회색 원만 둔다.
+/// QA 상세 아래 "등록": 프로필 사진, 닉네임과 팀 태그. 사진이 없으면 회색 원.
+/// 등록 날짜는 서버 응답에 없어 보이지 않는다.
 class _Author extends StatelessWidget {
   const _Author({required this.schedule});
 
@@ -432,6 +430,17 @@ class _Author extends StatelessWidget {
               decoration: BoxDecoration(
                 color: colors.fillStrong,
                 shape: BoxShape.circle,
+                image: switch (schedule.authorImageUrl) {
+                  final url? => DecorationImage(
+                    image: thumbnailImage(
+                      context,
+                      NetworkImage(url),
+                      _avatarSize,
+                    ),
+                    fit: BoxFit.cover,
+                  ),
+                  null => null,
+                },
               ),
               child: const SizedBox.square(dimension: _avatarSize),
             ),
@@ -458,7 +467,6 @@ class _Author extends StatelessWidget {
                 ],
               ),
             ),
-            // Figma 오른쪽 등록 날짜는 서버 응답에 없어 보이지 않는다.
           ],
         ),
       ],
