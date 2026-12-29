@@ -22,10 +22,12 @@ enum WithdrawalBlockerType {
 }
 
 /// 탈퇴를 막는 항목 하나. 공연 이유가 아니면 [concertTitle]은 null.
+/// [memberCount]는 그 밴드의 현재 팀원 수(대표자 포함). 서버가 주지 않으면 null.
 typedef WithdrawalBlocker = ({
   WithdrawalBlockerType type,
   int bandId,
   String bandName,
+  int? memberCount,
   String? concertTitle,
 });
 

@@ -38,18 +38,21 @@ class DevMockAccountRepository implements AccountRepository {
     type: WithdrawalBlockerType.leaderHasMembers,
     bandId: 990201,
     bandName: '소음공장',
+    memberCount: 3,
     concertTitle: null,
   );
   static const _concertBlocker = (
     type: WithdrawalBlockerType.concertNotEnded,
     bandId: 990202,
     bandName: '롹롹',
+    memberCount: 1,
     concertTitle: '겨울 합동공연',
   );
   static const _refundBlocker = (
     type: WithdrawalBlockerType.refundPending,
     bandId: 990202,
     bandName: '롹롹',
+    memberCount: 1,
     concertTitle: '가을 합동공연',
   );
 

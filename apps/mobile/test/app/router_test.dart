@@ -1506,6 +1506,7 @@ void main() {
             type: WithdrawalBlockerType.leaderHasMembers,
             bandId: 3,
             bandName: '새벽세시',
+            memberCount: 2,
             concertTitle: null,
           ),
         ],
