@@ -937,7 +937,7 @@ void main() {
     expect(
       tester
           .widget<AppChip>(
-            find.byKey(const ValueKey('live_booking_filter_paymentPending')),
+            find.byKey(const ValueKey('live_booking_filter_online')),
           )
           .selected,
       isTrue,
@@ -967,12 +967,27 @@ void main() {
         reason: path,
       );
     }
-    expect(find.byKey(const ValueKey('live_booking_revert_11')), findsNothing);
-    await tap('live_booking_filter_paid');
+    // 입금 확인 전후 모두 같은 방식에 남고, 재확인 대신 확인 취소만 가능하다.
+    expect(
+      tester
+          .widget<AppChip>(
+            find.byKey(const ValueKey('live_booking_filter_online')),
+          )
+          .selected,
+      isTrue,
+    );
+    expect(
+      find.byKey(const ValueKey('live_booking_confirmOne_11')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('live_booking_confirm')), findsNothing);
     expect(
       find.byKey(const ValueKey('live_booking_revert_11')),
       findsOneWidget,
     );
+    await tap('live_booking_filter_onsite');
+    expect(find.byKey(const ValueKey('live_booking_revert_11')), findsNothing);
+    expect(h.adapter.requests.where((r) => r.method == 'POST'), hasLength(1));
     expect(h.adapter.requests.where((r) => r.path.endsWith('/phone')), isEmpty);
   });
 
@@ -985,8 +1000,20 @@ void main() {
           'bookings' => concertResponse({
             'canManagePayment': true,
             'canViewPhone': false,
-            'bookings': [],
-            'counts': {},
+            'bookings': [
+              {
+                'bookingId': 12,
+                'name': '무료 관객',
+                'phoneLast4': '0000',
+                'depositorName': '',
+                'quantity': 2,
+                'status': 'PAID',
+                'payType': 'ONLINE',
+                'amount': 0,
+                'appliedAt': '2030-02-12T16:00:00',
+              },
+            ],
+            'counts': {'PAID': 1},
           }),
           'summary' => concertResponse({
             'total': zero,
@@ -1004,10 +1031,17 @@ void main() {
     expect(
       tester
           .widget<AppChip>(
-            find.byKey(const ValueKey('live_booking_filter_paid')),
+            find.byKey(const ValueKey('live_booking_filter_free')),
           )
           .selected,
       isTrue,
+    );
+    expect(find.byKey(const ValueKey('live_booking_row_12')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live_booking_select_all')), findsNothing);
+    expect(find.byKey(const ValueKey('live_booking_revert_12')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('live_booking_confirmOne_12')),
+      findsNothing,
     );
     expect(search, findsOneWidget);
     await h.render(tester, overview: true);

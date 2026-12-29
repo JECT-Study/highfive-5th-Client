@@ -13,6 +13,9 @@ enum LiveBookingPayType { online, onsite }
 
 enum LiveBookingCancelState { refundNeeded, paymentCheckNeeded, cancelDone }
 
+/// 명단 분류는 서버 상태별 집계와 별개다. 입금 전후에도 신청 방식은 바뀌지 않는다.
+enum LiveBookingFilter { online, onsite, canceled, entered, all, free }
+
 class LiveBooking {
   const LiveBooking({
     required this.bookingId,
@@ -50,14 +53,29 @@ class LiveBooking {
       name.toLowerCase().contains(normalizedKeyword) ||
       depositorName.toLowerCase().contains(normalizedKeyword);
 
+  LiveBookingFilter group({required bool free}) => switch (status) {
+    LiveBookingStatus.canceled => LiveBookingFilter.canceled,
+    LiveBookingStatus.entered => LiveBookingFilter.entered,
+    _ when free => LiveBookingFilter.free,
+    _ => switch (payType) {
+      LiveBookingPayType.online => LiveBookingFilter.online,
+      LiveBookingPayType.onsite => LiveBookingFilter.onsite,
+    },
+  };
+
+  // ONSITE 상태는 첫 입장으로만 입금 처리된다. 현장 방식의 PAYMENT_PENDING과 다르다.
+  bool get needsPaymentCheck =>
+      amount > 0 &&
+      (status == LiveBookingStatus.paymentPending ||
+          status == LiveBookingStatus.onsite);
+
+  bool get _activePayment =>
+      amount > 0 && cancelState == null && canceledAt == null;
   bool get canConfirm =>
-      status == LiveBookingStatus.paymentPending &&
-      payType == LiveBookingPayType.online;
-  bool get canRevert =>
-      status == LiveBookingStatus.paid &&
-      payType == LiveBookingPayType.online &&
-      amount > 0;
+      _activePayment && status == LiveBookingStatus.paymentPending;
+  bool get canRevert => _activePayment && status == LiveBookingStatus.paid;
   bool get canCompleteCancellation =>
+      amount > 0 &&
       status == LiveBookingStatus.canceled &&
       (cancelState == LiveBookingCancelState.refundNeeded ||
           cancelState == LiveBookingCancelState.paymentCheckNeeded);

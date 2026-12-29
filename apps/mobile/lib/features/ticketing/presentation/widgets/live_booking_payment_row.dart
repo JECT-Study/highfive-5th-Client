@@ -24,6 +24,7 @@ class LiveBookingPaymentRow extends StatelessWidget {
     required this.expanded,
     required this.onToggleDetails,
     required this.showSelectionColumn,
+    this.paymentNote,
     this.selection,
     this.action,
     this.phoneAction,
@@ -38,6 +39,7 @@ class LiveBookingPaymentRow extends StatelessWidget {
   /// 전체 번호를 볼 수 없는 계정에는 상세를 여는 더보기 버튼을 두지 않는다.
   final VoidCallback? onToggleDetails;
   final bool showSelectionColumn;
+  final String? paymentNote;
   final Widget? selection;
   final Widget? action;
   final Widget? phoneAction;
@@ -78,6 +80,11 @@ class LiveBookingPaymentRow extends StatelessWidget {
           ),
         const SizedBox(height: AppSpacing.x2),
         ShowMetaText([band, date.substring(5), channel]),
+        if (paymentNote case final note?)
+          Text(
+            note,
+            style: text.caption1Regular.copyWith(color: colors.labelSupporting),
+          ),
       ],
     );
 
@@ -224,7 +231,6 @@ class _MemberBookingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = context.textStyles;
-    final canceled = booking.status == LiveBookingStatus.canceled;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.x2_5),
       child: Column(
@@ -239,9 +245,7 @@ class _MemberBookingRow extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(booking.name, style: text.title2SemiBold),
-                  if (canceled && booking.amount > 0)
-                    AppTag(label: booking.paidAt == null ? '미입금' : '입금 확인'),
-                  AppTag(label: canceled ? '티켓 취소' : statusLabel),
+                  AppTag(label: statusLabel),
                 ],
               );
               final amount = Text(

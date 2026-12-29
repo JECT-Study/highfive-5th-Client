@@ -29,10 +29,25 @@ final liveBookingProvider = NotifierProvider.autoDispose
 /// null 필터는 전체 팀, id가 null인 선택지는 초대 팀을 고르지 않은 신청이다.
 typedef LiveBookingBand = ({int? id, String label});
 
+enum LiveBookingRevertReason { entered, rejected, unknown, filterChanged }
+
+class LiveBookingRevertFailure implements Exception {
+  const LiveBookingRevertFailure(this.reason, this.completed, this.unattempted);
+
+  final LiveBookingRevertReason reason;
+  final int completed;
+  final int unattempted;
+}
+
+/// PAID로 남은 행에만 표시한다. 서버가 준 신청 상태 자체를 바꾸지 않는다.
+enum LiveBookingRevertBlock { entered, awaitingRefresh }
+
 class LiveBookingRoster {
   LiveBookingRoster({
     required this.list,
-    required this.status,
+    required this.filter,
+    required this.free,
+    required this.revertBlocks,
     required this.keyword,
     this.band,
     this.refreshing = false,
@@ -42,7 +57,9 @@ class LiveBookingRoster {
   }) : resultKey = resultKey ?? Object();
 
   final LiveBookingList list;
-  final LiveBookingStatus? status;
+  final LiveBookingFilter filter;
+  final bool free;
+  final Map<int, LiveBookingRevertBlock> revertBlocks;
   final String keyword;
   final LiveBookingBand? band;
 
@@ -57,16 +74,58 @@ class LiveBookingRoster {
   // 일반 팀원용 명단에는 숨긴 입금자명으로 검색 결과를 유추할 수 없게 한다.
   bool get showPaymentDetails => list.canManagePayment || list.canViewPhone;
 
-  Iterable<LiveBooking> get visibleBookings {
+  bool get searchByDepositor => !free && showPaymentDetails;
+
+  bool get canManagePayment => !free && list.canManagePayment;
+
+  bool canRevert(LiveBooking booking) =>
+      booking.canRevert && !revertBlocks.containsKey(booking.bookingId);
+
+  // counts는 공연 전체의 상태별 건수다. 칩과 명단은 같은 검색·팀 조건에서 계산한다.
+  late final _groups = _groupBookings();
+
+  Map<LiveBookingFilter, List<LiveBooking>> _groupBookings() {
+    final groups = <LiveBookingFilter, List<LiveBooking>>{
+      if (free)
+        LiveBookingFilter.free: []
+      else ...{
+        LiveBookingFilter.online: [],
+        LiveBookingFilter.onsite: [],
+      },
+      LiveBookingFilter.canceled: [],
+      LiveBookingFilter.entered: [],
+      LiveBookingFilter.all: [],
+    };
     final search = keyword.toLowerCase();
-    return list.bookings.where(
-      (booking) =>
-          (status == null || booking.status == status) &&
-          (band == null || booking.invitedBandId == band!.id) &&
-          (showPaymentDetails
-              ? booking.matchesName(search)
-              : booking.name.toLowerCase().contains(search)),
-    );
+    for (final booking in list.bookings) {
+      if (band != null && booking.invitedBandId != band!.id) continue;
+      final matches = searchByDepositor
+          ? booking.matchesName(search)
+          : booking.name.toLowerCase().contains(search);
+      if (!matches) continue;
+      groups[booking.group(free: free)]!.add(booking);
+      groups[LiveBookingFilter.all]!.add(booking);
+    }
+    return groups;
+  }
+
+  Map<LiveBookingFilter, int> get counts =>
+      _groups.map((key, rows) => MapEntry(key, rows.length));
+
+  late final List<LiveBooking> visibleBookings = List.unmodifiable(
+    _visibleBookings(),
+  );
+
+  Iterable<LiveBooking> _visibleBookings() {
+    final rows = _groups[filter]!;
+    if (filter != LiveBookingFilter.online &&
+        filter != LiveBookingFilter.onsite) {
+      return rows;
+    }
+    // 같은 우선순위 안에서는 서버 순서를 유지한다.
+    return rows
+        .where((b) => b.needsPaymentCheck)
+        .followedBy(rows.where((b) => !b.needsPaymentCheck));
   }
 
   Iterable<LiveBookingBand> bandOptions(List<LiveBandAmount> amounts) sync* {
@@ -97,7 +156,9 @@ class LiveBookingRoster {
 
   LiveBookingRoster withPhone(int? id, String? number) => LiveBookingRoster(
     list: list,
-    status: status,
+    filter: filter,
+    free: free,
+    revertBlocks: revertBlocks,
     keyword: keyword,
     band: band,
     refreshing: refreshing,
@@ -111,12 +172,14 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
   LiveBookingViewModel(this.concertId);
   final int concertId;
 
-  LiveBookingStatus? _status;
+  late LiveBookingFilter _filter;
+  late bool _free;
   String _keyword = '';
   LiveBookingBand? _band;
   int _listGeneration = 0;
   int _phoneGeneration = 0;
   bool _writing = false;
+  final _revertBlocks = <int, LiveBookingRevertBlock>{};
 
   @override
   AsyncValue<LiveBookingRoster> build() {
@@ -126,14 +189,16 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
     final page = ref.exists(pageProvider)
         ? ref.read(pageProvider).asData?.value
         : null;
-    _status = page == null
-        ? null
-        : page.price == null
-        ? LiveBookingStatus.paid
-        : LiveBookingStatus.paymentPending;
+    _free = page != null && page.price == null;
+    _filter = page == null
+        ? LiveBookingFilter.all
+        : _free
+        ? LiveBookingFilter.free
+        : LiveBookingFilter.online;
     _keyword = '';
     _band = null;
     _writing = false;
+    _revertBlocks.clear();
     unawaited(_read(repository));
     return const AsyncLoading();
   }
@@ -145,6 +210,13 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
     try {
       final list = await repository.list(concertId);
       if (owner.mounted && generation == _listGeneration) {
+        if (_revertBlocks.isNotEmpty) {
+          final paid = {
+            for (final booking in list.bookings)
+              if (booking.canRevert) booking.bookingId,
+          };
+          _revertBlocks.removeWhere((id, _) => !paid.contains(id));
+        }
         _showList(list);
       }
     } catch (error, stack) {
@@ -159,7 +231,9 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
     state = AsyncData(
       LiveBookingRoster(
         list: list,
-        status: _status,
+        filter: _filter,
+        free: _free,
+        revertBlocks: Map.unmodifiable(_revertBlocks),
         keyword: _keyword,
         band: _band,
         refreshing: refreshing,
@@ -172,8 +246,9 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
     _refilter();
   }
 
-  void filter(LiveBookingStatus? status) {
-    _status = status;
+  void filter(LiveBookingFilter filter) {
+    if (state.asData?.value.counts.containsKey(filter) != true) return;
+    _filter = filter;
     _refilter();
   }
 
@@ -230,13 +305,55 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
     return _mutate((repository) => repository.confirm(concertId, ids.toList()));
   }
 
-  Future<bool> revert(int bookingId) {
-    if (!_allows(bookingId, (booking) => booking.canRevert)) {
-      return Future.value(false);
-    }
-    return _mutate(
-      (repository) => repository.revertPayment(concertId, bookingId),
-    );
+  Future<bool> revert(int bookingId) => revertSelected({bookingId});
+
+  Future<bool> revertSelected(Set<int> ids) {
+    final current = _ready;
+    if (current == null || ids.isEmpty) return Future.value(false);
+    final eligible = {
+      for (final booking in current.visibleBookings)
+        if (current.canRevert(booking)) booking.bookingId,
+    };
+    if (!eligible.containsAll(ids)) return Future.value(false);
+    final targets = ids.toList(growable: false);
+    final owner = ref;
+    return _mutate((repository) async {
+      final scope = state.requireValue.resultKey;
+      for (final (index, id) in targets.indexed) {
+        if (!owner.mounted) return;
+        if (state.asData?.value.resultKey != scope) {
+          throw LiveBookingRevertFailure(
+            LiveBookingRevertReason.filterChanged,
+            index,
+            targets.length - index,
+          );
+        }
+        try {
+          await repository.revertPayment(concertId, id);
+          if (!owner.mounted) return;
+          _revertBlocks[id] = LiveBookingRevertBlock.awaitingRefresh;
+        } catch (error) {
+          if (!owner.mounted) return;
+          _discardIfDenied(error);
+          // 일부 입장은 명단에 PAID로 남아서 서버의 거절만으로 구분할 수 있다.
+          final reason = switch (error) {
+            ApiException(statusCode: 409, code: 'BOOKING_012') =>
+              LiveBookingRevertReason.entered,
+            ApiException(statusCode: 400 || 401 || 403 || 404 || 409) =>
+              LiveBookingRevertReason.rejected,
+            _ => LiveBookingRevertReason.unknown,
+          };
+          if (reason == LiveBookingRevertReason.entered) {
+            _revertBlocks[id] = LiveBookingRevertBlock.entered;
+          }
+          throw LiveBookingRevertFailure(
+            reason,
+            index,
+            targets.length - index - 1,
+          );
+        }
+      }
+    });
   }
 
   Future<bool> completeCancellation(int bookingId) {
@@ -257,7 +374,7 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
   Future<bool> _mutate(
     Future<void> Function(BookingManagementRepository) command,
   ) async {
-    if (_writing || _ready?.list.canManagePayment != true) {
+    if (_writing || _ready?.canManagePayment != true) {
       return false;
     }
     final owner = ref;
@@ -272,22 +389,19 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
       if (!owner.mounted) return false;
       // 응답이 유실돼도 쓰기를 반복하지 않고 서버의 명단과 집계를 다시 확인한다.
       _discardIfDenied(result.error);
-      await _reloadAfterWrite(owner);
+      owner.invalidate(liveBookingSummaryProvider(concertId));
+      owner.invalidate(liveTicketPageProvider(concertId));
+      // 재조회 중 외부 새로고침이 처리 결과를 앞지르지 않게 잠금을 유지한다.
+      await _read(repository);
       if (!owner.mounted) return false;
       if (result case AsyncError(:final error, :final stackTrace)) {
         Error.throwWithStackTrace(error, stackTrace);
       }
       return true;
     } finally {
+      if (owner.mounted) _writing = false;
       hold.close();
     }
-  }
-
-  Future<void> _reloadAfterWrite(Ref owner) {
-    _writing = false;
-    owner.invalidate(liveBookingSummaryProvider(concertId));
-    owner.invalidate(liveTicketPageProvider(concertId));
-    return reload();
   }
 
   Future<bool> revealPhone(int bookingId) async {

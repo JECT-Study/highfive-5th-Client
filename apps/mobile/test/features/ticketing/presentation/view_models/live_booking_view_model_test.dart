@@ -12,6 +12,8 @@ LiveBooking _booking(
   int id, {
   LiveBookingStatus status = LiveBookingStatus.paymentPending,
   LiveBookingPayType payType = LiveBookingPayType.online,
+  int amount = 1000,
+  int? bandId,
 }) => LiveBooking(
   bookingId: id,
   name: '관객$id',
@@ -19,19 +21,24 @@ LiveBooking _booking(
   status: status,
   quantity: 1,
   depositorName: '예시$id',
-  invitedBandId: id == 1 ? 11 : null,
+  invitedBandId: bandId ?? (id == 1 ? 11 : null),
   invitedBandName: id == 1 ? '밴드' : null,
-  amount: 1000,
+  amount: amount,
   payType: payType,
   appliedAt: DateTime.utc(2026, 12, 7),
 );
 
-LiveBookingList _list({bool manage = true, bool viewPhone = false}) =>
-    LiveBookingList(
-      counts: {},
-      canManagePayment: manage,
-      canViewPhone: viewPhone,
-      bookings: [
+LiveBookingList _list({
+  bool manage = true,
+  bool viewPhone = false,
+  List<LiveBooking>? bookings,
+}) => LiveBookingList(
+  counts: {},
+  canManagePayment: manage,
+  canViewPhone: viewPhone,
+  bookings:
+      bookings ??
+      [
         _booking(1),
         _booking(2),
         _booking(
@@ -40,13 +47,15 @@ LiveBookingList _list({bool manage = true, bool viewPhone = false}) =>
           payType: LiveBookingPayType.onsite,
         ),
       ],
-    );
+);
 
 class _Repository extends Fake implements BookingManagementRepository {
   LiveBookingList current = _list();
   Completer<LiveBookingList>? delayedList;
   final phoneCalled = <int>[];
   final confirmations = <List<int>>[];
+  final reversals = <int>[];
+  final reversalReplies = <int, Completer<void>>{};
   final phoneReply = Completer<String>();
   final writeReply = Completer<void>();
   final readStarted = Completer<void>();
@@ -86,6 +95,12 @@ class _Repository extends Fake implements BookingManagementRepository {
     confirmations.add(bookingIds);
     return writeReply.future;
   }
+
+  @override
+  Future<void> revertPayment(int concertId, int bookingId) {
+    reversals.add(bookingId);
+    return reversalReplies[bookingId]?.future ?? Future.value();
+  }
 }
 
 void main() {
@@ -94,9 +109,13 @@ void main() {
   late ProviderContainer container;
   late LiveBookingViewModel model;
 
-  Future<void> start({bool manage = true, bool phone = false}) async {
+  Future<void> start({
+    bool manage = true,
+    bool phone = false,
+    List<LiveBooking>? bookings,
+  }) async {
     repository = _Repository()
-      ..current = _list(manage: manage, viewPhone: phone);
+      ..current = _list(manage: manage, viewPhone: phone, bookings: bookings);
     container = ProviderContainer(
       overrides: [
         bookingManagementRepositoryProvider.overrideWithValue(repository),
@@ -110,6 +129,54 @@ void main() {
     model = container.read(roster.notifier);
     await ready.future;
   }
+
+  test('방식별로 확인할 신청을 먼저 보이고 팀과 검색에 맞는 건수만 센다', () async {
+    const onsite = LiveBookingPayType.onsite;
+    await start(
+      bookings: [
+        _booking(11, status: LiveBookingStatus.paid, bandId: 11),
+        _booking(
+          12,
+          status: LiveBookingStatus.paid,
+          payType: onsite,
+          bandId: 11,
+        ),
+        _booking(
+          13,
+          status: LiveBookingStatus.onsite,
+          payType: onsite,
+          bandId: 11,
+        ),
+        _booking(14, bandId: 11),
+        _booking(15, status: LiveBookingStatus.canceled, bandId: 11),
+        _booking(
+          16,
+          status: LiveBookingStatus.entered,
+          payType: onsite,
+          bandId: 11,
+        ),
+        _booking(17, bandId: 11),
+        _booking(18, bandId: 12),
+        _booking(20, bandId: 11),
+      ],
+    );
+    model.filterBand((id: 11, label: '밴드'));
+    model.search(' 예시1 ');
+    final expected = {
+      LiveBookingFilter.online: [14, 17, 11],
+      LiveBookingFilter.onsite: [13, 12],
+      LiveBookingFilter.canceled: [15],
+      LiveBookingFilter.entered: [16],
+      LiveBookingFilter.all: [11, 12, 13, 14, 15, 16, 17],
+    };
+    for (final entry in expected.entries) {
+      model.filter(entry.key);
+      final filtered = container.read(roster).requireValue;
+      expect(filtered.visibleBookings.map((b) => b.bookingId), entry.value);
+      expect(filtered.counts[entry.key], entry.value.length);
+    }
+    expect(repository.reads, 1);
+  });
 
   test('입금과 전화번호 권한을 독립적으로 검사하고 화면에 없는 관객의 번호를 요청하지 않는다', () async {
     await start(manage: false, phone: true);
@@ -214,6 +281,149 @@ void main() {
       [1, 2],
     ]);
     expect(repository.reads, 2);
+  });
+
+  LiveBooking paid(int id) => _booking(id, status: LiveBookingStatus.paid);
+
+  test('권한이 없거나 한 건이라도 숨김·무료·취소·입장이면 확인 취소를 시작하지 않는다', () async {
+    final rows = [
+      paid(1),
+      paid(2),
+      _booking(3, status: LiveBookingStatus.paid, amount: 0),
+      _booking(4, status: LiveBookingStatus.entered),
+      _booking(5, status: LiveBookingStatus.canceled),
+      _booking(6),
+    ];
+    await start(manage: false, phone: true, bookings: rows);
+    expect(await model.revertSelected({1, 2}), isFalse);
+    repository.current = _list(bookings: rows);
+    await model.reload();
+    for (final other in [3, 4, 5, 6, 99]) {
+      expect(await model.revertSelected({1, other}), isFalse);
+    }
+    model.filterBand((id: 11, label: '밴드'));
+    expect(await model.revertSelected({1, 2}), isFalse);
+    expect(repository.reversals, isEmpty);
+  });
+
+  test('확인 취소는 선택한 순서로 한 건씩 보내고 재조회가 끝날 때까지 잠근다', () async {
+    await start(bookings: [paid(1), paid(2), paid(3)]);
+    final first = repository.reversalReplies[2] = Completer();
+    final read = repository.delayedList = Completer();
+    final selection = {2, 1};
+    final command = model.revertSelected(selection);
+    selection.add(3);
+    await model.reload();
+    expect(repository.reads, 1);
+    expect(repository.reversals, [2]);
+    expect(await model.revert(1), isFalse);
+    first.complete();
+    await repository.readStarted.future;
+    expect(repository.reversals, [2, 1]);
+    final concurrent = model.reload();
+    expect(repository.reads, 2);
+    expect(await model.revert(3), isFalse);
+    read.complete(_list(bookings: [_booking(1), _booking(2), paid(3)]));
+    await concurrent;
+    expect(await command, isTrue);
+    expect(await model.revert(2), isFalse);
+    expect(repository.reversals, [2, 1]);
+  });
+
+  test('일부 입장 거절에서 멈추고 성공·거절 건을 빼고 미시도 건만 다시 처리한다', () async {
+    await start(bookings: [paid(1), paid(2), paid(3)]);
+    final second = repository.reversalReplies[2] = Completer();
+    final command = model.revertSelected({1, 2, 3});
+    final failure = expectLater(
+      command,
+      throwsA(
+        isA<LiveBookingRevertFailure>()
+            .having((e) => e.completed, '성공', 1)
+            .having((e) => e.reason, '거절', LiveBookingRevertReason.entered)
+            .having((e) => e.unattempted, '미시도', 1),
+      ),
+    );
+    // 일부 입장과 반영이 늦은 첫 성공 모두 조회 시 PAID일 수 있다.
+    await container.pump();
+    second.completeError(
+      const ApiException(statusCode: 409, code: 'BOOKING_012'),
+    );
+    await failure;
+    expect(repository.reads, 2);
+    expect(repository.reversals, [1, 2]);
+    expect(await model.revert(1), isFalse);
+    expect(await model.revert(2), isFalse);
+    repository.current = _list(bookings: [_booking(1), paid(2), _booking(3)]);
+    expect(await model.revert(3), isTrue);
+    expect(repository.reversals, [1, 2, 3]);
+    expect(repository.phoneCalled, isEmpty);
+  });
+
+  test('응답 유실은 거절로 단정하지 않고 재조회 실패 시 쓰기를 닫는다', () async {
+    await start(bookings: [paid(1), paid(2)]);
+    final first = repository.reversalReplies[1] = Completer();
+    final read = repository.delayedList = Completer();
+    final failure = expectLater(
+      model.revertSelected({1, 2}),
+      throwsA(
+        isA<LiveBookingRevertFailure>()
+            .having((e) => e.reason, '응답 유실', LiveBookingRevertReason.unknown)
+            .having((e) => e.unattempted, '미시도', 1),
+      ),
+    );
+    first.completeError(TimeoutException('응답 유실'));
+    await repository.readStarted.future;
+    read.completeError(StateError('조회 실패'));
+    await failure;
+    expect(container.read(roster).hasError, isTrue);
+    expect(await model.revert(1), isFalse);
+    expect(repository.reversals, [1]);
+  });
+
+  test('첫 확인 취소 응답 전에 팀을 바꾸면 다음 건은 보내지 않고 새 팀을 유지한다', () async {
+    await start(bookings: [paid(1), paid(2)]);
+    final first = repository.reversalReplies[1] = Completer();
+    final failure = expectLater(
+      model.revertSelected({1, 2}),
+      throwsA(
+        isA<LiveBookingRevertFailure>()
+            .having(
+              (e) => e.reason,
+              '조건 변경',
+              LiveBookingRevertReason.filterChanged,
+            )
+            .having((e) => e.completed, '성공', 1)
+            .having((e) => e.unattempted, '미시도', 1),
+      ),
+    );
+    model.filterBand((id: 11, label: '밴드'));
+    repository.current = _list(bookings: [_booking(1), paid(2)]);
+    first.complete();
+    await failure;
+    expect(repository.reversals, [1]);
+    expect(repository.reads, 2);
+    final visible = container.read(roster).requireValue.visibleBookings.single;
+    expect(visible.bookingId, 1);
+    expect(visible.status, LiveBookingStatus.paymentPending);
+  });
+
+  test('확인 취소 중 계정이 바뀌면 다음 건을 어느 계정으로도 보내지 않는다', () async {
+    await start(bookings: [paid(1), paid(2)]);
+    final first = repository.reversalReplies[1] = Completer();
+    final command = model.revertSelected({1, 2});
+    final next = _Repository()..current = _list(bookings: [paid(2)]);
+    container.updateOverrides([
+      bookingManagementRepositoryProvider.overrideWithValue(next),
+    ]);
+    await container.pump();
+    first.complete();
+    expect(await command, isFalse);
+    expect(repository.reversals, [1]);
+    expect(next.reversals, isEmpty);
+    expect(
+      container.read(roster).requireValue.visibleBookings.single.bookingId,
+      2,
+    );
   });
 
   test('쓰기 응답을 받지 못해도 재전송하지 않고 권한과 집계를 다시 조회한다', () async {
