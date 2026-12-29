@@ -266,6 +266,8 @@ void main() {
     expect(selling.statusLabel, contains('판매 중'));
     expect(before.type, HomeShowCardType.ticket);
     expect(before.salesStatus, isNull);
+    expect(before.highlightSales, isFalse);
+    expect(selling.highlightSales, isTrue);
     expect(selling.type, HomeShowCardType.summary);
     expect(selling.stats, isNotEmpty);
   });
@@ -276,6 +278,7 @@ void main() {
     expect(result.type, HomeShowCardType.ticket);
     expect(result.salesStatus, isNull);
     expect(result.statusLabel, contains('판매 전'));
+    expect(result.highlightSales, isFalse);
     expect(result.statusLabel, isNot(contains('판매 중')));
   });
   test('목록이 준비 중이어도 실제 티켓 페이지가 열려 있으면 판매 중으로 표시한다', () async {
@@ -286,6 +289,7 @@ void main() {
     expect(result.type, HomeShowCardType.summary);
     expect(result.salesStatus, isNull);
     expect(result.statusLabel, contains('판매 중'));
+    expect(result.highlightSales, isTrue);
     expect(result.statusLabel, isNot(contains('판매 전')));
   });
 
@@ -375,6 +379,7 @@ void main() {
     ]);
     expect(result.type, HomeShowCardType.summary);
     expect(result.statusLabel, contains('일시중지'));
+    expect(result.highlightSales, isFalse);
     expect(result.teamCount, 1);
     expect(result.stats.map((value) => value.value), ['7', '2']);
     expect(result.nextSchedule?.value, contains('남은 일정'));
@@ -420,6 +425,7 @@ void main() {
     expect(result.canOpenTickets, isTrue);
     expect(result.stats, isEmpty);
     expect(result.statusLabel, contains('미개설'));
+    expect(result.highlightSales, isFalse);
     expect(result.nextSchedule, isNotNull);
   });
 

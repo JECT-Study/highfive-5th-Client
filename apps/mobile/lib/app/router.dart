@@ -262,6 +262,7 @@ GoRoute concertShowRoute({
     );
     final isMockConcert =
         usesConcertMock && concertId == DevMockConcertRepository.mockConcertId;
+    final creation = state.extra;
     Widget ticketSection(ConcertDetail concert, {required bool overview}) =>
         Consumer(
           builder: (context, ref, _) => ConcertTicketTab(
@@ -323,6 +324,12 @@ GoRoute concertShowRoute({
       onBackButtonPressed: back,
       child: ConcertDetailView(
         concertId: concertId,
+        takeCreation:
+            creation is _CreatedConcert &&
+                creation.id == concertId &&
+                !isMockConcert
+            ? () => creation.take(context)
+            : null,
         nativeAppKey: nativeAppKey,
         initialTab: switch (ConcertPageTab.values
             .asNameMap()[state.uri.queryParameters[AppRoutes.showTabQuery]]) {
@@ -939,19 +946,40 @@ void _finishMyBandStart(
   context.go(location);
 }
 
+/// URL이나 복원 상태가 아닌, 생성 직후 같은 로그인 범위의 상세만 한 번 받는 신호.
+class _CreatedConcert {
+  _CreatedConcert(this.id, this._owner);
+
+  final int id;
+  ProviderContainer? _owner;
+
+  bool take(BuildContext context) {
+    final owner = _owner;
+    _owner = null;
+    return identical(owner, ProviderScope.containerOf(context, listen: false));
+  }
+}
+
 void _finishConcertCreation(BuildContext context, int id) {
+  if (!context.mounted) return;
   final router = GoRouter.of(context);
+  final scope = ProviderScope.containerOf(context, listen: false);
+  if (router.state.matchedLocation != AppRoutes.showNew ||
+      scope.read(concertCreationSessionProvider) == null) {
+    return;
+  }
   if (id <= 0) {
     _leave(context, id);
     return;
   }
   _track(context, 'concert_created', {'concert_id': id});
   final detail = AppRoutes.showOf('$id');
+  final creation = _CreatedConcert(id, scope);
   if (router.canPop()) {
     router.pop(id);
-    router.push<void>(detail);
+    router.push<void>(detail, extra: creation);
   } else {
-    router.go(detail);
+    router.go(detail, extra: creation);
   }
 }
 

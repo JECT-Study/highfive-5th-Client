@@ -508,7 +508,7 @@ class _TicketApplicationLinkPanelState
     );
   }
 
-  /// Figma의 보라색 Btn Mini. 공용 버튼은 그대로 두고 채움 바탕·글자 역할만 보라 토큰으로 바꾼다.
+  /// Figma 3302:104087. 개설 완료 화면과 구분해 현장 신청 링크의 복사 버튼만 강조한다.
   Widget _copyButton() {
     final theme = Theme.of(context);
     final colors = context.colors;
@@ -517,8 +517,8 @@ class _TicketApplicationLinkPanelState
         extensions: [
           ...theme.extensions.values,
           colors.copyWith(
-            actionFill: colors.entryAvailableSurface,
-            actionForeground: colors.entryAvailableLabel,
+            actionFill: AppColors.concertDark.accentStrong,
+            actionForeground: AppColors.concertDark.primaryTintSurface,
           ),
         ],
       ),
@@ -526,8 +526,7 @@ class _TicketApplicationLinkPanelState
         key: const ValueKey('ticketLink_copy'),
         label: _copied ? '복사 완료' : '복사',
         size: AppButtonSize.small,
-        // 보라 바탕은 테마와 상관없이 같아 시안의 검은 아이콘도 고정 색으로 둔다.
-        icon: AppIcon(AppIcons.copy16, color: colors.staticBlack),
+        icon: const AppIcon(AppIcons.copy16),
         iconGap: AppSpacing.x1,
         onPressed: _copy,
       ),

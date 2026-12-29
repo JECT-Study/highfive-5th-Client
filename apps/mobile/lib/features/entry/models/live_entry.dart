@@ -22,6 +22,7 @@ class LiveEntryGuest {
     required this.quantity,
     required this.remainingCount,
     required this.status,
+    this.cancelState,
     this.invitedBandName,
     this.amount,
   });
@@ -34,9 +35,13 @@ class LiveEntryGuest {
   // 관객 명단은 잔여 인원을 생략한다. 입장 영수증에는 실제 값이 온다.
   final int? remainingCount;
   final String status;
+  final String? cancelState;
   final String? invitedBandName;
   // 명단의 신청 전체 금액. 입장 영수증은 이 값을 제공하지 않는다.
   final int? amount;
+
+  // 현장 신청은 첫 입장 시 전체 입금이 기록된다. 다음 사람은 PAID로 조회된다.
+  bool get requiresPaymentCheck => status == 'ONSITE';
 
   // 여러 장을 신청하면 첫 입장 뒤에도 남은 인원이 있을 수 있다.
   bool get canEnter =>
@@ -51,6 +56,7 @@ class LiveEntryGuest {
     quantity: quantity,
     remainingCount: 0,
     status: status,
+    cancelState: cancelState,
     invitedBandName: invitedBandName,
     amount: amount,
   );

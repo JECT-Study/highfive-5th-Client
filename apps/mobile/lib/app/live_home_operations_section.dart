@@ -509,6 +509,7 @@ class _SelectedConcert extends ConsumerWidget {
           info?.type ??
           (loadingCard ? concert.cardType(today) : HomeShowCardType.summary),
       isHost: concert.isHost,
+      selling: info?.highlightSales ?? false,
       poster: concert.cardPoster,
       startTime: start,
       recruiting: info?.recruiting == true,
@@ -533,7 +534,8 @@ class _SelectedConcert extends ConsumerWidget {
         _ => null,
       },
       onOpenApplicationQr:
-          info?.salesStatus == TicketSalesStatus.open &&
+          day &&
+              info?.salesStatus == TicketSalesStatus.open &&
               onOpenApplicationQr != null
           ? () {
               if (active() &&

@@ -10,7 +10,10 @@ import 'package:highfive/features/ticketing/presentation/views/live_booking_mana
 import 'package:highfive/features/ticketing/presentation/view_models/live_booking_view_model.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_chip.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
+import 'package:highfive/shared/widgets/app_selection_controls.dart';
+import 'package:highfive/shared/widgets/app_tag.dart';
 import 'package:mixpanel_flutter_session_replay/mixpanel_flutter_session_replay.dart';
 
 class _Repository implements BookingManagementRepository {
@@ -18,6 +21,7 @@ class _Repository implements BookingManagementRepository {
   final confirmed = <List<int>>[];
   final reverted = <int>[];
   final canceled = <int>[];
+  final extra = <LiveBooking>[];
   bool canManage = true;
   bool canView = true;
   bool fail = false;
@@ -61,6 +65,7 @@ class _Repository implements BookingManagementRepository {
           cancelState: id == 4 ? LiveBookingCancelState.refundNeeded : null,
           appliedAt: DateTime.utc(2026, 12, 1),
         ),
+      ...extra,
     ];
     return LiveBookingList(
       canManagePayment: canManage,
@@ -117,6 +122,25 @@ class _Repository implements BookingManagementRepository {
   Future<void> completeCancellation(int concertId, int bookingId) async =>
       canceled.add(bookingId);
 }
+
+LiveBooking _extra(
+  int id,
+  LiveBookingStatus status, {
+  LiveBookingPayType payType = LiveBookingPayType.online,
+  LiveBookingCancelState? cancellation,
+  int amount = 30000,
+}) => LiveBooking(
+  bookingId: id,
+  name: '관객$id',
+  phoneLast4: '0000',
+  status: status,
+  quantity: 2,
+  depositorName: '입금자$id',
+  amount: amount,
+  payType: payType,
+  cancelState: cancellation,
+  appliedAt: DateTime.utc(2026, 12, 1),
+);
 
 Finder _control(String id) => find.byKey(ValueKey('live_booking_$id'));
 
@@ -192,7 +216,7 @@ Future<_Repository> _mount(
 void main() {
   testWidgets('새로고침 중 명단과 검색 커서·필터 위치를 유지하고 권한을 다시 적용한다', (tester) async {
     final repository = await _mount(tester);
-    await _tap(tester, 'filter_paymentPending');
+    await _tap(tester, 'filter_online');
     final input = find.byType(EditableText);
     await tester.enterText(input, ' 관객 ');
     await tester.pumpAndSettle();
@@ -229,7 +253,10 @@ void main() {
     expect(focus.hasFocus, isTrue);
     expect(query.text, ' 관객 ');
     expect(query.selection.baseOffset, 2);
-    expect(_control('row_3'), findsNothing);
+    expect(_control('row_3'), findsOneWidget);
+    expect(_control('revert_3'), findsNothing);
+    expect(_control('select_3'), findsNothing);
+    expect(_control('row_4'), findsNothing);
     expect(_control('more_1'), findsNothing);
     expect(_control('confirmOne_1'), findsNothing);
     expect(find.textContaining(repository.firstDepositor), findsNothing);
@@ -434,9 +461,13 @@ void main() {
     expect(_control('row_2'), findsOneWidget);
     _expectNoAction(tester, 'confirm');
     await _tap(tester, 'select_2');
-    await _tap(tester, 'filter_paid');
+    await _tap(tester, 'filter_onsite');
     expect(repository.reads, [(status: null, keyword: '')]);
     expect(_control('row_2'), findsNothing);
+    expect(_control('confirm'), findsNothing);
+    await _tap(tester, 'filter_online');
+    expect(_control('row_2'), findsOneWidget);
+    expect(_control('confirm'), findsNothing);
     expect(repository.confirmed, isEmpty);
   });
 
@@ -473,13 +504,19 @@ void main() {
     await tester.ensureVisible(search);
     await tester.enterText(search, '');
     await tester.pumpAndSettle();
-    await _tap(tester, 'filter_paymentPending');
+    await _tap(tester, 'filter_online');
     await _tap(tester, 'band_picker');
     await _tap(tester, 'band_11');
     expect(_control('row_1'), findsOneWidget);
     expect(_control('row_2'), findsNothing);
-    expect(_control('row_3'), findsNothing);
+    expect(_control('row_3'), findsOneWidget);
+    expect(_control('revert_3'), findsOneWidget);
+    expect(
+      tester.widget<AppChip>(_control('filter_online')).label,
+      endsWith(' 2'),
+    );
     await _tap(tester, 'select_all');
+    expect(tester.widget<AppCheckbox>(_control('select_3')).checked, isFalse);
     await _tap(tester, 'confirm');
     await _confirmDialog(tester);
     expect(repository.confirmed, [
@@ -495,6 +532,128 @@ void main() {
     expect(_control('row_1'), findsOneWidget);
     expect(_control('row_2'), findsOneWidget);
     expect(repository.reads.length, 2);
+  });
+
+  testWidgets('입금 완료를 고르면 확인 대기를 섞지 않고 선택한 건만 확인 취소한다', (tester) async {
+    final source = _Repository()..extra.add(_extra(5, LiveBookingStatus.paid));
+    final repository = await _mount(tester, source: source);
+    await _tap(tester, 'filter_online');
+    await _tap(tester, 'select_3');
+    expect(tester.widget<AppCheckbox>(_control('select_1')).onChanged, isNull);
+    await _tap(tester, 'select_all');
+    expect(_control('confirm'), findsNothing);
+    await _tap(tester, 'revert_selected');
+    expect(_inDialog('45,000원 (3매)'), findsOneWidget);
+    expect(repository.reverted, isEmpty);
+    await _closeDialog(tester);
+    expect(repository.reverted, isEmpty);
+    await _tap(tester, 'revert_selected');
+    await _confirmDialog(tester);
+    expect(repository.reverted, [3, 5]);
+    expect(repository.confirmed, isEmpty);
+    expect(repository.canceled, isEmpty);
+    expect(_control('revert_selected'), findsNothing);
+    expect(_control('select_3'), findsNothing);
+    expect(_control('revert_5'), findsNothing);
+  });
+
+  testWidgets('확인 창을 연 뒤 선택이나 팀이 바뀌면 같은 신청이 남아도 보내지 않는다', (tester) async {
+    final repository = await _mount(tester);
+    final vm = ProviderScope.containerOf(tester.element(_control('row_3')))
+        .read(liveBookingProvider(8).notifier);
+    await _tap(tester, 'select_3');
+    final deselect = tester
+        .widget<AppCheckbox>(_control('select_3'))
+        .onChanged!;
+    await _tap(tester, 'revert_selected');
+    deselect(false);
+    await _confirmDialog(tester);
+    expect(repository.reverted, isEmpty);
+    await _tap(tester, 'select_3');
+    await _tap(tester, 'revert_selected');
+    vm.filterBand((id: 11, label: '동명 밴드 (#11)'));
+    await tester.pumpAndSettle();
+    await _confirmDialog(tester);
+    expect(_control('row_3'), findsOneWidget);
+    expect(_control('revert_selected'), findsNothing);
+    expect(repository.reverted, isEmpty);
+  });
+
+  testWidgets('현장 방식도 상태별로 구분하고 첫 입장 대기·무료·입장에는 결제 동작을 두지 않는다', (tester) async {
+    const onsite = LiveBookingPayType.onsite;
+    final source = _Repository()
+      ..extra.addAll([
+        _extra(5, LiveBookingStatus.paid, payType: onsite),
+        _extra(6, LiveBookingStatus.onsite, payType: onsite),
+        _extra(7, LiveBookingStatus.paymentPending, payType: onsite),
+        _extra(8, LiveBookingStatus.paid, payType: onsite, amount: 0),
+        _extra(9, LiveBookingStatus.entered, payType: onsite),
+      ]);
+    await _mount(tester, source: source);
+    await _tap(tester, 'filter_onsite');
+    expect(
+      tester.widget<AppChip>(_control('filter_onsite')).label,
+      endsWith(' 4'),
+    );
+    expect(_control('row_9'), findsNothing);
+    for (final id in [6, 8]) {
+      expect(_control('row_$id'), findsOneWidget);
+      expect(_control('select_$id'), findsNothing);
+      expect(_control('confirmOne_$id'), findsNothing);
+      expect(_control('revert_$id'), findsNothing);
+    }
+    await _tap(tester, 'confirmOne_7');
+    await _confirmDialog(tester);
+    expect(source.confirmed.single, [7]);
+    await _tap(tester, 'revert_5');
+    await _confirmDialog(tester);
+    expect(source.reverted, [5]);
+    await _tap(tester, 'filter_entered');
+    expect(_control('row_9'), findsOneWidget);
+    expect(_control('select_all'), findsNothing);
+    expect(_control('revert_9'), findsNothing);
+    expect(_control('confirmOne_9'), findsNothing);
+    expect(_control('cancel_9'), findsNothing);
+  });
+
+  testWidgets('입금 확인 여부에 따라 환불 안내를 나누고 취소 완료는 상태만 남긴다', (tester) async {
+    final source = _Repository()
+      ..extra.addAll([
+        _extra(
+          5,
+          LiveBookingStatus.canceled,
+          cancellation: LiveBookingCancelState.paymentCheckNeeded,
+        ),
+        _extra(
+          6,
+          LiveBookingStatus.canceled,
+          cancellation: LiveBookingCancelState.cancelDone,
+        ),
+      ]);
+    await _mount(tester, source: source);
+    await _tap(tester, 'filter_canceled');
+    expect(_control('select_all'), findsNothing);
+    expect(
+      find.descendant(of: _control('row_6'), matching: find.byType(AppTag)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: _control('row_6'), matching: find.byType(AppButton)),
+      findsNothing,
+    );
+    await _tap(tester, 'cancel_4');
+    final refund = tester.widget<AppDialog>(find.byType(AppDialog));
+    await _closeDialog(tester);
+    await _tap(tester, 'cancel_5');
+    final check = tester.widget<AppDialog>(find.byType(AppDialog));
+    expect(check.title, isNot(refund.title));
+    expect(check.message, isNot(refund.message));
+    expect(check.confirmLabel, refund.confirmLabel);
+    expect(source.canceled, isEmpty);
+    await _confirmDialog(tester);
+    expect(source.canceled, [5]);
+    expect(source.reverted, isEmpty);
+    expect(source.confirmed, isEmpty);
   });
 
   testWidgets('선택된 입금과 상태 변경은 각각 최종 확인 후 실행된다', (tester) async {

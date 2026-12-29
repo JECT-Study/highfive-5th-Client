@@ -125,7 +125,7 @@ void main() {
     expect(result.bookings, isEmpty);
   });
 
-  test('현장 신청 및 이미 입장한 신청은 온라인 입금 확인 대상에서 빠진다', () async {
+  test('입금 명령은 결제 방식이 아니라 유료 신청의 현재 상태로 제한한다', () async {
     respond = (_) => concertResponse(
       _list([
         _booking(),
@@ -134,20 +134,35 @@ void main() {
         _booking(id: 29, status: 'CANCELED', cancelState: 'REFUND_NEEDED'),
         _booking(id: 30, status: 'CANCELED', cancelState: 'CANCEL_DONE'),
         _booking(id: 31, status: 'PAID'),
+        _booking(id: 32, status: 'PAID', payType: 'ONSITE'),
+        _booking(id: 33, payType: 'ONSITE'),
+        {..._booking(id: 34, status: 'PAID'), 'amount': 0},
+        {..._booking(id: 35), 'amount': 0},
+        _booking(
+          id: 36,
+          status: 'CANCELED',
+          cancelState: 'PAYMENT_CHECK_NEEDED',
+        ),
+        {
+          ..._booking(id: 37, status: 'CANCELED', cancelState: 'REFUND_NEEDED'),
+          'amount': 0,
+        },
       ]),
     );
     final rows = (await repository.list(84)).bookings;
     expect(rows.where((row) => row.canConfirm).map((row) => row.bookingId), [
       26,
+      33,
     ]);
     expect(rows.where((row) => row.canRevert).map((row) => row.bookingId), [
       31,
+      32,
     ]);
     expect(
       rows
           .where((row) => row.canCompleteCancellation)
           .map((row) => row.bookingId),
-      [29],
+      [29, 36],
     );
   });
 

@@ -13,16 +13,6 @@ import '../view_models/live_booking_view_model.dart';
 import 'live_booking_payment_row.dart';
 import 'ticket_price_format.dart';
 
-extension LiveBookingStatusLabel on LiveBookingStatus {
-  String get label => switch (this) {
-    LiveBookingStatus.paymentPending => '입금 대기',
-    LiveBookingStatus.paid => '입금 완료',
-    LiveBookingStatus.onsite => '현장',
-    LiveBookingStatus.entered => '입장',
-    LiveBookingStatus.canceled => '취소',
-  };
-}
-
 enum _Operation { confirm, revert, completeCancellation }
 
 /// 행은 신청 ID로 유지하고 선택과 연락처는 현재 조회 결과에만 연결한다.
@@ -47,11 +37,11 @@ class LiveBookingRows extends StatefulWidget {
 }
 
 class _LiveBookingRowsState extends State<LiveBookingRows> {
-  final _selected = <int>{};
+  Set<LiveBooking> _selected = {};
   final _bulk = OverlayPortalController();
 
-  void _select(VoidCallback change) {
-    setState(change);
+  void _select(Set<LiveBooking> next) {
+    setState(() => _selected = next);
     if (_selected.isEmpty) {
       _bulk.hide();
     } else if (!_bulk.isShowing) {
@@ -68,7 +58,7 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
     if (oldWidget.roster.resultKey == widget.roster.resultKey) return;
     _expandedId = null;
     _requestingPhone = null;
-    _selected.clear();
+    _selected = {};
     if (_bulk.isShowing) {
       // 상위 오버레이는 빌드가 끝난 뒤 닫는다. 이전 선택은 즉시 숨긴다.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -86,14 +76,21 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
   Future<void> _review(_Operation operation, List<LiveBooking> bookings) async {
     widget.vm.hidePhone();
     final resultKey = widget.roster.resultKey;
+    final selection = _selected;
     final confirmed = await widget.confirm(_dialog(operation, bookings));
-    if (!confirmed || !mounted || widget.roster.resultKey != resultKey) return;
+    if (!confirmed ||
+        !mounted ||
+        widget.roster.resultKey != resultKey ||
+        !identical(selection, _selected)) {
+      return;
+    }
     final vm = widget.vm;
     final ids = {for (final booking in bookings) booking.bookingId};
     await widget.run(
       () => switch (operation) {
         _Operation.confirm => vm.confirm(ids),
-        _Operation.revert => vm.revert(ids.single),
+        _Operation.revert when ids.length == 1 => vm.revert(ids.single),
+        _Operation.revert => vm.revertSelected(ids),
         _Operation.completeCancellation => vm.completeCancellation(ids.single),
       },
       '처리 상태를 다시 확인해 주세요.',
@@ -119,7 +116,7 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
       ),
       (_Operation.revert, _) => (
         '입금 확인을 취소할까요?',
-        '입금 대기로 돌아가고 발급된 입장 QR이 꺼져요.',
+        '신청은 유지되고 입금 대기로 돌아가요.\n다시 확인할 때까지 입장 QR을 쓸 수 없어요.',
         '확인 취소',
       ),
       (
@@ -127,14 +124,14 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
         LiveBookingCancelState.paymentCheckNeeded,
       ) =>
         (
-          '입금 내역을 확인했나요?',
-          '입금이 없거나 환불을 마쳤다면 바꿔주세요.\n취소 완료로 바꾸면 되돌릴 수 없어요.',
-          '취소 완료',
+          '입금 여부를 확인했나요?',
+          '입금 내역이 있다면 직접 환불한 뒤 눌러 주세요. 입금이 없으면 환불하지 않아도 돼요.\n취소 완료로 바꾸면 되돌릴 수 없어요.',
+          '환불 완료',
         ),
       (_Operation.completeCancellation, _) => (
         '환불을 마쳤나요?',
-        '환불을 마쳤다면 바꿔주세요.\n취소 완료로 바꾸면 되돌릴 수 없어요.',
-        '취소 완료',
+        '직접 환불을 마친 뒤 눌러 주세요.\n취소 완료로 바꾸면 되돌릴 수 없어요.',
+        '환불 완료',
       ),
     };
     final dialog = AppDialog(
@@ -183,50 +180,84 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
   Widget build(BuildContext context) {
     final roster = widget.roster;
     final list = roster.list;
-    final rows = roster.visibleBookings.toList();
-    final eligible = {
-      for (final row in rows)
-        if (row.canConfirm) row.bookingId,
-    };
+    final rows = roster.visibleBookings;
+    final selected = _selected;
+    // 첫 체크가 명령을 정한다. 선택 전 전체선택은 처리할 대기가 있으면 확인을 우선한다.
+    final reverting = selected.isEmpty
+        ? !rows.any((row) => row.canConfirm)
+        : selected.first.canRevert;
+    final eligible = rows
+        .where((row) => reverting ? roster.canRevert(row) : row.canConfirm)
+        .toSet();
+    final selectable = roster.canManagePayment && eligible.isNotEmpty;
+    final operation = reverting ? '확인 취소' : '입금 확인';
+    bool current() =>
+        mounted &&
+        widget.roster.resultKey == roster.resultKey &&
+        identical(selected, _selected) &&
+        !roster.refreshing;
+
+    Widget? checkbox(LiveBooking row) {
+      if (!selectable || (!row.canConfirm && !roster.canRevert(row))) {
+        return null;
+      }
+      final action = row.canConfirm ? '입금 확인' : '확인 취소';
+      return AppCheckbox(
+        key: ValueKey('live_booking_select_${row.bookingId}'),
+        checked: selected.contains(row),
+        semanticLabel: '${row.name} $action 선택',
+        onChanged: selected.isNotEmpty && !eligible.contains(row)
+            ? null
+            : (checked) {
+                if (!current()) return;
+                _select(
+                  checked ? {...selected, row} : ({...selected}..remove(row)),
+                );
+              },
+      );
+    }
+
     // 명단은 공연 상세 스크롤의 일부다. 선택이 바뀌어도 관객 행의 위치를 유지한다.
     return OverlayPortal(
       controller: _bulk,
-      overlayChildBuilder: (context) => _selected.isEmpty
+      overlayChildBuilder: (context) => selected.isEmpty
           ? const SizedBox.shrink()
           : MediaQuery.fromView(
               view: View.of(context),
               child: _BulkConfirmationBar(
-                count: _selected.length,
-                onPressed: () => _review(_Operation.confirm, [
-                  for (final row in rows)
-                    if (row.canConfirm && _selected.contains(row.bookingId))
-                      row,
-                ]),
+                count: selected.length,
+                reverting: reverting,
+                onPressed: () {
+                  if (!current() || !eligible.containsAll(selected)) return;
+                  _review(
+                    reverting ? _Operation.revert : _Operation.confirm,
+                    selected.toList(),
+                  );
+                },
               ),
             ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (eligible.isNotEmpty && list.canManagePayment)
+          if (selectable)
             Row(
               children: [
                 AppCheckbox(
                   key: const ValueKey('live_booking_select_all'),
-                  semanticLabel: '입금 대기 신청 전체 선택',
-                  checked: _selected.length == eligible.length,
-                  onChanged: (checked) => _select(() {
-                    _selected.clear();
-                    if (checked) _selected.addAll(eligible);
-                  }),
+                  semanticLabel: '$operation 전체 선택',
+                  checked: selected.length == eligible.length,
+                  onChanged: (checked) {
+                    if (current()) _select(checked ? eligible : {});
+                  },
                 ),
                 Expanded(
                   child: Text.rich(
                     TextSpan(
                       style: context.textStyles.caption1Regular,
                       children: [
-                        const TextSpan(text: '전체선택  '),
+                        TextSpan(text: '$operation 전체선택  '),
                         TextSpan(
-                          text: '(${_selected.length}/${eligible.length})',
+                          text: '(${selected.length}/${eligible.length})',
                           style: TextStyle(color: context.colors.labelNeutral),
                         ),
                       ],
@@ -240,31 +271,14 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
               key: ValueKey('live_booking_row_${row.bookingId}'),
               booking: row,
               showPaymentDetails: roster.showPaymentDetails,
-              statusLabel: switch (row.status) {
-                LiveBookingStatus.paymentPending => '미입금',
-                LiveBookingStatus.paid when row.amount > 0 => '입금 확인',
-                LiveBookingStatus.paid => '무료',
-                _ => row.status.label,
-              },
+              statusLabel: _statusLabel(row),
+              paymentNote: _paymentNote(row),
               expanded: list.canViewPhone && _expandedId == row.bookingId,
               onToggleDetails: list.canViewPhone
                   ? () => _toggleDetails(row.bookingId)
                   : null,
-              showSelectionColumn: eligible.isNotEmpty && list.canManagePayment,
-              selection: !row.canConfirm || !list.canManagePayment
-                  ? null
-                  : AppCheckbox(
-                      key: ValueKey('live_booking_select_${row.bookingId}'),
-                      checked: _selected.contains(row.bookingId),
-                      semanticLabel: '${row.name} 입금 확인 선택',
-                      onChanged: (checked) => _select(() {
-                        if (checked) {
-                          _selected.add(row.bookingId);
-                        } else {
-                          _selected.remove(row.bookingId);
-                        }
-                      }),
-                    ),
+              showSelectionColumn: selectable,
+              selection: checkbox(row),
               action: _rowAction(row),
               phoneNumber: roster.phoneBookingId == row.bookingId
                   ? roster.phoneNumber
@@ -295,8 +309,36 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
     );
   }
 
+  String _statusLabel(LiveBooking row) {
+    if (row.status == LiveBookingStatus.canceled) {
+      final all = widget.roster.filter == LiveBookingFilter.all;
+      return switch (row.cancelState) {
+        LiveBookingCancelState.cancelDone => '취소 완료',
+        LiveBookingCancelState.refundNeeded => all ? '환불 필요' : '입금 완료',
+        LiveBookingCancelState.paymentCheckNeeded => all ? '입금 확인 필요' : '확인 필요',
+        null => '취소',
+      };
+    }
+    if (row.status == LiveBookingStatus.entered) return '입장';
+    if (widget.roster.free || row.amount == 0) return '무료';
+    return row.status == LiveBookingStatus.paid ? '입금 완료' : '확인 필요';
+  }
+
+  String? _paymentNote(LiveBooking row) {
+    final roster = widget.roster;
+    if (!roster.canManagePayment || row.amount <= 0) return null;
+    if (row.status == LiveBookingStatus.onsite) {
+      return '첫 입장 처리 시 신청 전체가 입금 완료로 바뀌어요.';
+    }
+    return switch (roster.revertBlocks[row.bookingId]) {
+      LiveBookingRevertBlock.entered => '입장한 티켓이 있어 확인을 취소할 수 없어요.',
+      LiveBookingRevertBlock.awaitingRefresh => '입금 확인을 취소했어요. 명단을 새로고침해 주세요.',
+      null => null,
+    };
+  }
+
   Widget? _rowAction(LiveBooking row) {
-    if (!widget.roster.list.canManagePayment) return null;
+    if (!widget.roster.canManagePayment) return null;
     VoidCallback review(_Operation operation) =>
         () => _review(operation, [row]);
     if (row.canConfirm) {
@@ -307,7 +349,7 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
         onPressed: review(_Operation.confirm),
       );
     }
-    if (row.canRevert) {
+    if (widget.roster.canRevert(row)) {
       return AppButton(
         key: ValueKey('live_booking_revert_${row.bookingId}'),
         label: '확인 취소하기',
@@ -316,25 +358,13 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
         onPressed: review(_Operation.revert),
       );
     }
-    // Figma 취소 목록은 처리할 상태를 버튼 이름으로 보이고, 누르면 처리 완료를 확인한다.
     if (row.canCompleteCancellation) {
       return AppButton(
         key: ValueKey('live_booking_cancel_${row.bookingId}'),
-        label: row.cancelState == LiveBookingCancelState.paymentCheckNeeded
-            ? '입금 확인 필요'
-            : '환불 필요',
+        label: '환불하기',
         size: AppButtonSize.small,
         variant: AppButtonVariant.danger,
         onPressed: review(_Operation.completeCancellation),
-      );
-    }
-    if (row.cancelState == LiveBookingCancelState.cancelDone) {
-      return AppButton(
-        key: ValueKey('live_booking_cancelDone_${row.bookingId}'),
-        label: '취소 완료',
-        size: AppButtonSize.small,
-        variant: AppButtonVariant.weak,
-        onPressed: null,
       );
     }
     return null;
@@ -343,11 +373,16 @@ class _LiveBookingRowsState extends State<LiveBookingRows> {
 
 /// 명단 바깥의 Overlay에서 슬리버가 차감하기 전의 키보드·시스템 여백을 적용한다.
 class _BulkConfirmationBar extends StatelessWidget {
-  const _BulkConfirmationBar({required this.count, required this.onPressed});
+  const _BulkConfirmationBar({
+    required this.count,
+    required this.reverting,
+    required this.onPressed,
+  });
   static const height =
       AppSpacing.x2_5 + AppButtonTokens.largeHeight + AppSpacing.x3_5;
 
   final int count;
+  final bool reverting;
   final VoidCallback onPressed;
 
   @override
@@ -372,8 +407,12 @@ class _BulkConfirmationBar extends StatelessWidget {
               AppSpacing.x3_5,
             ),
             child: AppButton(
-              key: const ValueKey('live_booking_confirm'),
-              label: '$count건 입금 확인',
+              key: ValueKey(
+                reverting
+                    ? 'live_booking_revert_selected'
+                    : 'live_booking_confirm',
+              ),
+              label: reverting ? '$count건 입금 취소' : '$count건 입금 확인',
               onPressed: onPressed,
             ),
           ),

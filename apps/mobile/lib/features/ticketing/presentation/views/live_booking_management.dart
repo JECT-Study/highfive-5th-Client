@@ -71,6 +71,7 @@ class _LiveBookingManagementState extends ConsumerState<LiveBookingManagement>
   }
 
   Future<bool> _confirm(Widget dialog) async {
+    if (_confirming) return false;
     _confirming = true;
     try {
       final confirmed = await showDialog<bool>(
@@ -147,9 +148,12 @@ class _Management extends ConsumerWidget {
       }
       try {
         await command();
-      } catch (_) {
+      } catch (error) {
         if (context.mounted && currentVisit()) {
-          showAppToast(context, failure);
+          showAppToast(
+            context,
+            error is LiveBookingRevertFailure ? _revertMessage(error) : failure,
+          );
         }
       }
     }
@@ -204,6 +208,27 @@ class _Management extends ConsumerWidget {
   }
 }
 
+String _revertMessage(LiveBookingRevertFailure failure) {
+  final reason = switch (failure.reason) {
+    LiveBookingRevertReason.entered => '입장한 티켓이 있어 1건은 취소할 수 없어요.',
+    LiveBookingRevertReason.rejected => '1건은 처리가 거절됐어요.',
+    LiveBookingRevertReason.unknown => '1건은 결과를 알 수 없어요. 명단을 확인해 주세요.',
+    LiveBookingRevertReason.filterChanged => '조회 조건이 바뀌어 멈췄어요.',
+  };
+  return '입금 확인 취소 ${failure.completed}건 완료 · ${failure.unattempted}건 미시도\n$reason';
+}
+
+extension on LiveBookingFilter {
+  String get label => switch (this) {
+    LiveBookingFilter.online => '온라인 입금',
+    LiveBookingFilter.onsite => '현장 입금',
+    LiveBookingFilter.canceled => '취소',
+    LiveBookingFilter.entered => '입장',
+    LiveBookingFilter.all => '전체',
+    LiveBookingFilter.free => '무료 신청',
+  };
+}
+
 class _Filters extends StatelessWidget {
   const _Filters({
     required this.roster,
@@ -218,7 +243,6 @@ class _Filters extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final counts = roster.list.counts;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x5),
@@ -230,13 +254,12 @@ class _Filters extends StatelessWidget {
             amounts: amounts,
             onChanged: vm.filterBand,
           ),
-          for (final status in [...LiveBookingStatus.values, null])
+          for (final entry in roster.counts.entries)
             AppChip(
-              key: ValueKey('live_booking_filter_${status?.name ?? 'all'}'),
-              label:
-                  '${status?.label ?? '전체'} ${status == null ? counts.values.fold(0, (a, b) => a + b) : counts[status] ?? 0}',
-              selected: status == roster.status,
-              onTap: () => vm.filter(status),
+              key: ValueKey('live_booking_filter_${entry.key.name}'),
+              label: '${entry.key.label} ${entry.value}',
+              selected: entry.key == roster.filter,
+              onTap: () => vm.filter(entry.key),
             ),
           // 로딩 점이 글자보다 짧아도 가로 스크롤의 끝 위치가 달라지지 않는다.
           TextFieldTapRegion(
@@ -302,7 +325,7 @@ class _RosterState extends State<_Roster> {
         AppTextField(
           key: const ValueKey('live_booking_search'),
           controller: _query,
-          hintText: roster.showPaymentDetails ? '입금자명·신청자명' : '신청자명',
+          hintText: roster.searchByDepositor ? '입금자명·신청자명' : '신청자명',
           textInputAction: TextInputAction.search,
           variant: AppTextFieldVariant.search,
           onSubmitted: _search,
@@ -351,13 +374,12 @@ class _EmptyRoster extends StatelessWidget {
     final filtered = roster.keyword.isNotEmpty || roster.band != null;
     final message = filtered
         ? '조건에 맞는 신청이 없어요'
-        : switch (roster.status) {
-            LiveBookingStatus.paymentPending => '입금 대기 중인 신청이 없어요',
-            LiveBookingStatus.paid => '입금이 완료된 신청이 없어요',
-            LiveBookingStatus.onsite => '현장 신청이 없어요',
-            LiveBookingStatus.entered => '입장한 관객이 없어요',
-            LiveBookingStatus.canceled => '취소된 신청이 없어요',
-            null => '아직 신청한 관객이 없어요',
+        : switch (roster.filter) {
+            LiveBookingFilter.online => '온라인 신청이 없어요',
+            LiveBookingFilter.onsite => '현장 신청이 없어요',
+            LiveBookingFilter.entered => '입장한 관객이 없어요',
+            LiveBookingFilter.canceled => '취소된 신청이 없어요',
+            LiveBookingFilter.free || LiveBookingFilter.all => '아직 신청한 관객이 없어요',
           };
     return Padding(
       key: const ValueKey('live_booking_empty'),

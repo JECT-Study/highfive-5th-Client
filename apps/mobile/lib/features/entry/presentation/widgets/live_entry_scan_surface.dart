@@ -12,7 +12,7 @@ import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/show/show_top_bar.dart';
 import '../../models/live_entry.dart';
 
-/// 밝은 바탕 위에서 카메라, 입장 현황과 명단 검색을 함께 제공한다.
+/// Figma 3302:104336, 104445. 스캔과 완료 화면은 같은 다크 테마를 쓴다.
 class LiveEntryScanSurface extends StatelessWidget {
   const LiveEntryScanSurface({
     super.key,
@@ -33,16 +33,15 @@ class LiveEntryScanSurface extends StatelessWidget {
   final VoidCallback? onSearch;
   final bool paused;
 
-  // Figma 2217:124685는 다크 테마에서도 카메라 주변만 밝은 반전 화면이다.
-  static const _dark = AppColors.concertDark;
-  static final _colors = AppColors.light.copyWith(
-    fillEmphasis: _dark.labelNormal,
-    labelAlternative: _dark.brandCanvas,
-    actionFill: _dark.backgroundAlternative,
-    actionForeground: _dark.labelNormal,
-  );
-  static final _theme = AppTheme.light.copyWith(
-    extensions: [_colors, AppTextStyles.standard],
+  static const _colors = AppColors.concertDark;
+  static final _theme = AppTheme.concertDark.copyWith(
+    extensions: [
+      _colors.copyWith(
+        inverseBackground: _colors.backgroundNormal,
+        weakActionForeground: _colors.labelNormal,
+      ),
+      AppTextStyles.standard,
+    ],
   );
 
   @override
@@ -52,14 +51,13 @@ class LiveEntryScanSurface extends StatelessWidget {
     return Theme(
       data: _theme,
       child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.dark,
+        value: SystemUiOverlayStyle.light,
         child: Scaffold(
-          backgroundColor: colors.fillEmphasis,
+          backgroundColor: colors.backgroundNormal,
           appBar: EntryTopBar(
             title: '현장 입장',
             closeTooltip: '닫기',
             onClose: onClose,
-            lightSurface: true,
             subtitle: concertInfo,
           ),
           body: SafeArea(
@@ -84,9 +82,16 @@ class LiveEntryScanSurface extends StatelessWidget {
                               type: AppNoticeType.warning,
                             ),
                           ],
-                          const SizedBox(
-                            height: AppSpacing.x8 + AppSpacing.x4_5,
+                          const SizedBox(height: AppSpacing.x4),
+                          Text(
+                            '현장 결제는 스캔 전에 전액 입금을 확인해 주세요.',
+                            key: const ValueKey('live_entry_scan_payment'),
+                            textAlign: TextAlign.center,
+                            style: text.body1SemiBold.copyWith(
+                              color: colors.labelNormal,
+                            ),
                           ),
+                          const SizedBox(height: AppSpacing.x4),
                           // Figma 스캔 프레임 SVG 고유 크기. 좁은 화면에서는 비율을 유지한다.
                           ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 253),
@@ -104,7 +109,7 @@ class LiveEntryScanSurface extends StatelessWidget {
                                         AppRadius.xl,
                                       ),
                                       child: ColoredBox(
-                                        color: _dark.labelDisable,
+                                        color: colors.fillStrong,
                                         child: camera,
                                       ),
                                     ),
@@ -114,7 +119,7 @@ class LiveEntryScanSurface extends StatelessWidget {
                                       'assets/icons/entry_scan_frame.svg',
                                       excludeFromSemantics: true,
                                       colorFilter: ColorFilter.mode(
-                                        colors.brandCanvas,
+                                        colors.accentStrong,
                                         BlendMode.srcIn,
                                       ),
                                     ),
@@ -132,16 +137,16 @@ class LiveEntryScanSurface extends StatelessWidget {
                                   : '관객의 티켓 QR을 네모 안에 맞춰주세요',
                               textAlign: TextAlign.center,
                               style: text.body1SemiBold.copyWith(
-                                color: colors.brandCanvas,
+                                color: colors.labelNormal,
                               ),
                             ),
                           ),
                           const SizedBox(height: AppSpacing.x2_5),
                           Text(
-                            '인식되면 1명이 입장하고 관객 정보가 떠요.\n현장 결제는 스캔 전에 전체 입금액을 확인해 주세요.',
+                            'QR을 인식하면 바로 1명이 입장해요.\n현장 결제는 첫 입장 때 신청 전체의 입금이 기록돼요.',
                             textAlign: TextAlign.center,
                             style: text.caption1Regular.copyWith(
-                              color: colors.brandCanvas,
+                              color: colors.labelNeutral,
                             ),
                           ),
                         ],
@@ -162,6 +167,7 @@ class LiveEntryScanSurface extends StatelessWidget {
                         : AppButton(
                             key: const ValueKey('live_entry_scanner_search'),
                             label: '이름, 전화번호로 찾기',
+                            variant: AppButtonVariant.weak,
                             onPressed: onSearch,
                           ),
                   ),
@@ -183,15 +189,15 @@ class _EntryCount extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final text = context.textStyles;
-    final label = text.caption1Medium.copyWith(color: colors.staticWhite);
-    final count = text.title1Bold.copyWith(color: colors.staticWhite);
+    final label = text.caption1Medium.copyWith(color: colors.labelNormal);
+    final count = text.title1Bold.copyWith(color: colors.labelNormal);
     return Semantics(
       label: '입금 확인 ${status.confirmedCount}명 중 ${status.enteredCount}명 입장',
       liveRegion: true,
       excludeSemantics: true,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: AppColors.concertDark.labelDisable,
+          color: colors.fillStrong,
           borderRadius: BorderRadius.circular(AppRadius.full),
         ),
         child: Padding(
@@ -207,21 +213,15 @@ class _EntryCount extends StatelessWidget {
                 TextSpan(text: '${status.enteredCount}', style: count),
                 TextSpan(
                   text: '  /  ',
-                  style: label.copyWith(
-                    color: AppColors.concertDark.labelNeutral,
-                  ),
+                  style: label.copyWith(color: colors.labelNeutral),
                 ),
                 TextSpan(
                   text: '입금 확인 ',
-                  style: label.copyWith(
-                    color: AppColors.concertDark.labelSupporting,
-                  ),
+                  style: label.copyWith(color: colors.labelNeutral),
                 ),
                 TextSpan(
                   text: '${status.confirmedCount}',
-                  style: count.copyWith(
-                    color: AppColors.concertDark.labelSupporting,
-                  ),
+                  style: count.copyWith(color: colors.labelNeutral),
                 ),
               ],
             ),

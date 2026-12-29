@@ -15,12 +15,17 @@ import 'package:highfive/features/entry/presentation/widgets/live_entry_scanner.
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/features/performances/presentation/providers/concert_detail_providers.dart';
 import 'package:highfive/features/performances/presentation/providers/my_concerts_providers.dart';
+import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_bottom_sheet.dart';
+import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_icon.dart';
 import 'package:highfive/shared/widgets/app_notice.dart';
+import 'package:highfive/shared/widgets/app_selection_controls.dart';
 import 'package:highfive/shared/widgets/app_tag.dart';
 import 'package:highfive/shared/widgets/qr/qr_detail_row.dart';
 import 'package:highfive/shared/widgets/qr/qr_list_card.dart';
+import 'package:highfive/shared/widgets/show/show_meta_text.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../../support/capture.dart';
@@ -34,6 +39,8 @@ class _Repository implements LiveEntryRepository {
   String bookingStatus = 'PAID';
   bool overLimit = false;
   String? scanFailure;
+  String? bookingFailure;
+  final remainingByBooking = <int, int>{};
   final statusReads = <int>[];
   final searches = <String>[];
   final admissions = <(int, int)>[];
@@ -70,15 +77,23 @@ class _Repository implements LiveEntryRepository {
   Future<List<LiveEntryGuest>> search(int concertId, String name) async {
     searches.add(name);
     if (denySearch) throw const ApiException(statusCode: 403);
-    return name == '0000' ? [] : [guest(31), guest(42)];
+    if (name == '0000') return [];
+    return [
+      for (final id in [31, 42]) guest(id, remaining: remainingByBooking[id]),
+    ];
   }
 
   @override
   Future<LiveEntryReceipt> enterBooking(int concertId, int bookingId) async {
     admissions.add((concertId, bookingId));
     if (loseReceipt) throw const NetworkException();
+    if (bookingFailure case final code?) {
+      throw ApiException(statusCode: 409, code: code);
+    }
+    final remaining = onsite ? 1 : 0;
+    remainingByBooking[bookingId] = remaining;
     return LiveEntryReceipt(
-      guest: guest(bookingId, remaining: 0),
+      guest: guest(bookingId, remaining: remaining),
       enteredAt: '2026-12-07T16:30:00',
     );
   }
@@ -137,6 +152,7 @@ Future<void> _open(
   WidgetTester tester,
   _Repository repository, {
   VoidCallback? onClose,
+  Widget? concertInfo,
 }) async {
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   usePhoneSize(tester);
@@ -147,7 +163,11 @@ Future<void> _open(
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: AppTheme.appDefault,
-          home: LiveConcertEntryView(concertId: 17, onClose: onClose),
+          home: LiveConcertEntryView(
+            concertId: 17,
+            onClose: onClose,
+            concertInfo: concertInfo,
+          ),
         ),
       ),
     ),
@@ -213,6 +233,12 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(input.hitTestable(), findsOneWidget);
+    final prefix = find.descendant(of: input, matching: find.byType(AppIcon));
+    expect(tester.widget<AppIcon>(prefix).icon, AppIcons.search);
+    expect(
+      tester.getRect(prefix).right,
+      lessThan(tester.getRect(find.byType(EditableText)).left),
+    );
     expect(
       tester.getRect(input).bottom,
       lessThanOrEqualTo(screen.height - keyboard),
@@ -382,7 +408,10 @@ void main() {
     tester,
   ) async {
     final repository = _Repository();
-    await _open(tester, repository);
+    const info = ShowMetaText(['테스트 공연', '오늘 19:30']);
+    await _open(tester, repository, concertInfo: info);
+    expect(find.byWidget(info), findsOneWidget);
+    await capture(tester, 'live-entry-scan');
     const token = '0123456789abcdef0123456789abcdef';
     final scanner = tester.widget<LiveEntryScanner>(
       find.byType(LiveEntryScanner),
@@ -416,6 +445,14 @@ void main() {
       ]),
     );
     expect(find.textContaining(token), findsNothing);
+    expect(find.byWidget(info), findsOneWidget);
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+      AppColors.concertDark.backgroundNormal,
+    );
+    final badge = tester.widget<AppTag>(find.byType(AppTag));
+    expect(badge.backgroundColor, AppColors.concertDark.primaryTintSurface);
+    expect(badge.foregroundColor, AppColors.concertDark.accentText);
     await capture(tester, 'live-entry-receipt');
 
     repository.denyStatus = true;
@@ -426,11 +463,13 @@ void main() {
     expect(find.textContaining('0123'), findsNothing);
   });
 
-  testWidgets('현장 신청의 전체 입금액을 확인한 뒤 한 번만 입장 처리한다', (tester) async {
+  testWidgets('현장 2매는 신청별로 전액을 확인해야 하고 연타해도 1명만 입장한다', (tester) async {
     final repository = _Repository()..onsite = true;
     await _open(tester, repository);
     await _search(tester);
     await _select(tester, 31);
+    final check = find.byType(AppCheckbox);
+    final confirm = _key('confirm');
     expect(
       tester
           .widget<QrListCard>(find.byType(QrListCard))
@@ -439,12 +478,53 @@ void main() {
       contains('24000원'),
     );
     expect(_key('onsite_payment'), findsOneWidget);
+    expect(tester.widget<AppButton>(confirm).onPressed, isNull);
+    await _tap(tester, confirm);
+    expect(repository.admissions, isEmpty);
+    await _tap(tester, check);
+    expect(tester.widget<AppButton>(confirm).onPressed, isNotNull);
     await _tap(tester, _key('cancel'));
     expect(repository.admissions, isEmpty);
+    await _select(tester, 42);
+    expect(tester.widget<AppCheckbox>(check).checked, isFalse);
+    expect(tester.widget<AppButton>(confirm).onPressed, isNull);
+    await _tap(tester, _key('cancel'));
     await _select(tester, 31);
-    await _tap(tester, _key('confirm'));
+    expect(tester.widget<AppCheckbox>(check).checked, isFalse);
+    await _tap(tester, check);
+    expect(repository.admissions, isEmpty);
+    await capture(tester, 'live-entry-onsite-checked');
+    await tester.ensureVisible(confirm);
+    await tester.pumpAndSettle();
+    await tester.tap(confirm);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
     expect(repository.admissions, [(17, 31)]);
     expect(_key('receipt'), findsOneWidget);
+    expect(_receiptRows(tester).map((row) => row.value), contains('1명'));
+    await _tap(tester, _key('done'));
+    await _select(tester, 31);
+    expect(check, findsNothing);
+    expect(tester.widget<AppButton>(confirm).onPressed, isNotNull);
+  });
+
+  testWidgets('현장 입장 거절은 닫을 때까지 유지하고 다시 선택하면 전액 확인을 초기화한다', (tester) async {
+    final repository = _Repository()
+      ..onsite = true
+      ..bookingFailure = 'ENTRY_003';
+    await _open(tester, repository);
+    await _search(tester);
+    await _select(tester, 31);
+    await _tap(tester, find.byType(AppCheckbox));
+    await _tap(tester, _key('confirm'));
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(_key('receipt'), findsNothing);
+    expect(_key('retry'), findsOneWidget);
+    await _tap(tester, _key('retry'));
+    await _select(tester, 31);
+    expect(tester.widget<AppButton>(_key('confirm')).onPressed, isNull);
+    expect(repository.admissions, [(17, 31)]);
   });
 
   testWidgets('응답을 놓치면 입장을 막고 쓰기 재시도 없이 최신 현황과 같은 명단을 재조회한다', (tester) async {
@@ -624,6 +704,22 @@ void main() {
     expect(find.byType(LiveEntryScanner), findsOneWidget);
     scanner.onScan('123456789abcdef0123456789abcdef0');
     expect(repository.scans, hasLength(1));
+  });
+
+  testWidgets('사용한 QR을 거절하면 입장 영수증과 잔여 배지를 표시하지 않는다', (tester) async {
+    final repository = _Repository()..scanFailure = 'ENTRY_004';
+    await _open(tester, repository);
+    final scanner = tester.widget<LiveEntryScanner>(
+      find.byType(LiveEntryScanner),
+    );
+    scanner.onScan('0123456789abcdef0123456789abcdef');
+    await tester.pumpAndSettle();
+    expect(_key('retry'), findsOneWidget);
+    expect(_key('receipt'), findsNothing);
+    expect(find.byType(AppTag), findsNothing);
+    expect(find.byType(LiveEntryScanner), findsNothing);
+    expect(repository.scans, hasLength(1));
+    await capture(tester, 'live-entry-reused');
   });
 
   testWidgets('다음 스캔 전까지 카메라가 열리지 않고 뒤늦은 이전 감지를 버린다', (tester) async {

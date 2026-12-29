@@ -142,7 +142,7 @@ class _LiveEntryScannerState extends State<LiveEntryScanner>
   }
 
   Widget _error(bool denied) => ColoredBox(
-    color: AppColors.light.backgroundAlternative,
+    color: AppColors.concertDark.fillStrong,
     child: ErrorView(
       message: denied
           ? '기기 설정에서 카메라 접근을 허용한 뒤 다시 시도해 주세요.'

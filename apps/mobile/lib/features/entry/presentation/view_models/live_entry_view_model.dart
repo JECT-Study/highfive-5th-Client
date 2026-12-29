@@ -196,11 +196,19 @@ class LiveEntryViewModel extends Notifier<LiveEntryState> {
     await _admit((repo) => repo.scan(concertId, token));
   }
 
-  Future<void> enterBooking(int bookingId) async {
-    final shown = state.results.asData?.value;
+  Future<void> enterBooking(
+    int bookingId, {
+    LiveEntryGuest? paymentCheckedFor,
+  }) async {
+    final guest = state.results.asData?.value
+        .where((row) => row.bookingId == bookingId)
+        .firstOrNull;
+    // 확인한 명단 항목이 교체됐다면 같은 신청 번호라도 다시 확인한다.
     if (!_canWrite ||
-        shown == null ||
-        !shown.any((row) => row.bookingId == bookingId && row.canEnter)) {
+        !state.canSearchByName ||
+        guest == null ||
+        !guest.canEnter ||
+        (guest.requiresPaymentCheck && !identical(guest, paymentCheckedFor))) {
       return;
     }
     await _admit(

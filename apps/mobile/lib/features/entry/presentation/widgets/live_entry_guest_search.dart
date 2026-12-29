@@ -132,7 +132,10 @@ class _LiveEntryGuestSearchState extends State<LiveEntryGuestSearch> {
                       controller: _controller,
                       focusNode: _focus,
                       hintText: '이름을 입력해 주세요.',
-                      prefix: const SizedBox(width: AppSpacing.x6),
+                      prefix: AppIcon(
+                        AppIcons.search,
+                        color: context.colors.labelAlternative,
+                      ),
                       enabled: !widget.busy,
                       textInputAction: TextInputAction.search,
                       onChanged: _change,

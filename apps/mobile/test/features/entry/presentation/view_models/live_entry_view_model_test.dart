@@ -112,6 +112,23 @@ void main() {
     await vm.enterBooking(9);
     expect(repo.bookingIds, [9]);
   });
+  test('잔여 인원이 있어도 전액을 확인하지 않은 현장 신청은 입장시키지 않는다', () async {
+    repo.find = (_) async => const [
+      LiveEntryGuest(
+        bookingId: 9,
+        name: '관객',
+        phoneLast4: '0051',
+        quantity: 2,
+        remainingCount: 2,
+        status: 'ONSITE',
+      ),
+    ];
+    await vm.search('관객');
+    expect(read().results.requireValue.single.canEnter, isTrue);
+    await vm.enterBooking(9);
+    expect(repo.bookingIds, isEmpty);
+    expect(read().admission.requireValue, isNull);
+  });
   test('카메라에서 같은 QR을 다시 감지해도 한 번만 처리한다', () async {
     await vm.scan('첫 QR');
     await vm.scan('첫 QR');
