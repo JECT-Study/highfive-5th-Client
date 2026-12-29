@@ -265,43 +265,24 @@ class LiveEntrySuccessNotice extends StatelessWidget {
     return IgnorePointer(
       child: Material(
         type: MaterialType.transparency,
-        child: SafeArea(
-          child: Align(
-            alignment: searching ? Alignment.bottomCenter : Alignment.topCenter,
-            child: Container(
-              // 스캔 완료 알림이 상단의 공연명과 시작 시각을 가리지 않는다.
-              margin: EdgeInsets.fromLTRB(
-                AppSpacing.x5,
-                searching ? AppSpacing.x5 : kToolbarHeight,
-                AppSpacing.x5,
-                AppSpacing.x5,
+        child: Container(
+          padding: const EdgeInsets.all(AppSpacing.x3_5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            color: searching ? colors.primaryTintSurface : colors.fillEmphasis,
+          ),
+          child: Row(
+            spacing: AppSpacing.x2,
+            children: [
+              AppIcon(
+                searching ? AppIcons.checkCircle : AppIcons.entryCheckCircle,
+                size: AppSpacing.x5,
               ),
-              padding: const EdgeInsets.all(AppSpacing.x3_5),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                color: searching
-                    ? colors.primaryTintSurface
-                    : colors.fillEmphasis,
+              Expanded(
+                child: Text('${receipt.guest.name}님 1명 입장했어요', style: label),
               ),
-              child: Row(
-                spacing: AppSpacing.x2,
-                children: [
-                  AppIcon(
-                    searching
-                        ? AppIcons.checkCircle
-                        : AppIcons.entryCheckCircle,
-                    size: AppSpacing.x5,
-                  ),
-                  Expanded(
-                    child: Text(
-                      '${receipt.guest.name}님 1명 입장했어요',
-                      style: label,
-                    ),
-                  ),
-                  if (_time(receipt) case final time?) Text(time, style: label),
-                ],
-              ),
-            ),
+              if (_time(receipt) case final time?) Text(time, style: label),
+            ],
           ),
         ),
       ),

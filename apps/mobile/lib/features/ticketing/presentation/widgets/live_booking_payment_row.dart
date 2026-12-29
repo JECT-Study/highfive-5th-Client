@@ -61,7 +61,7 @@ class LiveBookingPaymentRow extends StatelessWidget {
       return _MemberBookingRow(booking: booking, statusLabel: statusLabel);
     }
 
-    final payment = Column(
+    final amount = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -78,7 +78,12 @@ class LiveBookingPaymentRow extends StatelessWidget {
             '입금자명 ${booking.depositorName}',
             style: text.body1Medium.copyWith(color: colors.labelNeutral),
           ),
-        const SizedBox(height: AppSpacing.x2),
+      ],
+    );
+    final indent = showSelectionColumn ? AppSelectionTokens.touchSize : 0.0;
+    final metadata = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         ShowMetaText([band, date.substring(5), channel]),
         if (paymentNote case final note?)
           Text(
@@ -87,136 +92,141 @@ class LiveBookingPaymentRow extends StatelessWidget {
           ),
       ],
     );
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.x5),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (showSelectionColumn)
-            SizedBox(width: AppSelectionTokens.touchSize, child: selection),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Wrap(
-                        spacing: AppSpacing.x1_5,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(booking.name, style: text.body1Bold),
-                          Semantics(
-                            label: '전화번호 끝 네 자리 ${booking.phoneLast4}',
-                            excludeSemantics: true,
-                            child: ReplayMask(
-                              child: Text(
-                                booking.phoneLast4,
-                                style: text.body1SemiBold.copyWith(
-                                  color: colors.labelAlternative,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    AppTag(label: statusLabel),
-                    if (onToggleDetails case final toggle?)
-                      Semantics(
-                        expanded: expanded,
-                        child: AppIconButton(
-                          key: ValueKey(
-                            'live_booking_more_${booking.bookingId}',
-                          ),
-                          tooltip:
-                              '${booking.name} 신청 상세 ${expanded ? '닫기' : '보기'}',
-                          icon: AppIcon(
-                            expanded
-                                ? AppIcons.chevronDown
-                                : AppIcons.concertMore,
-                            size: AppSpacing.x4,
-                          ),
-                          onPressed: toggle,
-                        ),
-                      ),
-                  ],
-                ),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final button = action;
-                    if (button == null) return payment;
-                    // 금액·입금자 영역이 좁아지는 큰 글자 환경에서는 버튼을 다음 줄로 내린다.
-                    final compact =
-                        constraints.maxWidth <
-                        MediaQuery.textScalerOf(context)
-                                .scale(AppFontSize.body1) *
-                            18;
-                    if (compact) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: AppSpacing.x2,
-                        children: [payment, button],
-                      );
-                    }
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      spacing: AppSpacing.x2,
-                      children: [
-                        Expanded(child: payment),
-                        button,
-                      ],
-                    );
-                  },
-                ),
-                if (expanded)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.x3),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.backgroundAlternative,
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpacing.x3),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: AppSpacing.x2,
-                          children: [
-                            for (final (label, value) in [
-                              ('초대 밴드', band),
-                              ('신청 일시', date),
-                              if (booking.paidAt case final at?)
-                                ('입금 일시', formatBookingTime(at)),
-                              if (booking.canceledAt case final at?)
-                                ('취소 일시', formatBookingTime(at)),
-                            ])
-                              _DetailLine(label: label, value: value),
-                            if (phoneNumber case final number?)
-                              ReplayMask(
-                                child: _DetailLine(
-                                  key: ValueKey(
-                                    'live_booking_number_${booking.bookingId}',
-                                  ),
-                                  label: '연락처',
-                                  value: number,
-                                ),
-                              ),
-                            if (phoneAction case final phone?)
-                              Align(
-                                alignment: AlignmentDirectional.centerEnd,
-                                child: phone,
-                              ),
-                          ],
+    final tag = AppTag(label: statusLabel);
+    final button = action;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 확대 시 체크 칸 아래까지 금액과 매수를 펼친다. 선택 전후에 같은
+        // 배치를 써서 하단 바가 나타날 때도 단건 버튼이 움직이지 않는다.
+        final compact =
+            constraints.maxWidth - indent <
+            MediaQuery.textScalerOf(context).scale(AppFontSize.body1) * 18;
+        final identity = Row(
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: AppSpacing.x1_5,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(booking.name, style: text.body1Bold),
+                  Semantics(
+                    label: '전화번호 끝 네 자리 ${booking.phoneLast4}',
+                    excludeSemantics: true,
+                    child: ReplayMask(
+                      child: Text(
+                        booking.phoneLast4,
+                        style: text.body1SemiBold.copyWith(
+                          color: colors.labelAlternative,
                         ),
                       ),
                     ),
                   ),
-              ],
+                  if (compact) tag,
+                ],
+              ),
             ),
+            if (!compact) tag,
+            if (onToggleDetails case final toggle?)
+              Semantics(
+                expanded: expanded,
+                child: AppIconButton(
+                  key: ValueKey('live_booking_more_${booking.bookingId}'),
+                  tooltip: '${booking.name} 신청 상세 ${expanded ? '닫기' : '보기'}',
+                  icon: AppIcon(
+                    expanded ? AppIcons.chevronDown : AppIcons.concertMore,
+                    size: AppSpacing.x4,
+                  ),
+                  onPressed: toggle,
+                ),
+              ),
+          ],
+        );
+        final payment = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpacing.x2,
+          children: [
+            amount,
+            if (compact && paymentNote == null && button != null) button,
+            metadata,
+            if (compact && paymentNote != null && button != null) button,
+          ],
+        );
+        return Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.x5),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (showSelectionColumn)
+                    SizedBox(width: indent, child: selection),
+                  Expanded(child: identity),
+                ],
+              ),
+              Padding(
+                padding: EdgeInsetsDirectional.only(
+                  start: compact ? 0 : indent,
+                ),
+                child: compact || button == null
+                    ? payment
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        spacing: AppSpacing.x2,
+                        children: [
+                          Expanded(child: payment),
+                          button,
+                        ],
+                      ),
+              ),
+              if (expanded)
+                Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    start: compact ? 0 : indent,
+                    top: AppSpacing.x3,
+                  ),
+                  child: _details(context, band, date),
+                ),
+            ],
           ),
-        ],
+        );
+      },
+    );
+  }
+
+  Widget _details(BuildContext context, String band, String date) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.colors.backgroundAlternative,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.x3),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.x2,
+          children: [
+            for (final (label, value) in [
+              ('초대 밴드', band),
+              ('신청 일시', date),
+              if (booking.paidAt case final at?)
+                ('입금 일시', formatBookingTime(at)),
+              if (booking.canceledAt case final at?)
+                ('취소 일시', formatBookingTime(at)),
+            ])
+              _DetailLine(label: label, value: value),
+            if (phoneNumber case final number?)
+              ReplayMask(
+                child: _DetailLine(
+                  key: ValueKey('live_booking_number_${booking.bookingId}'),
+                  label: '연락처',
+                  value: number,
+                ),
+              ),
+            if (phoneAction case final phone?)
+              Align(alignment: AlignmentDirectional.centerEnd, child: phone),
+          ],
+        ),
       ),
     );
   }

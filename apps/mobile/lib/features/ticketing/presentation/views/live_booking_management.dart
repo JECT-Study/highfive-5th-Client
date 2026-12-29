@@ -345,21 +345,19 @@ class _RosterState extends State<_Roster> {
             onPressed: () => _search(_query.text),
           ),
         ),
-        if (roster.visibleBookings.isEmpty)
-          _EmptyRoster(roster: roster)
-        else
-          ExcludeFocus(
-            excluding: roster.refreshing,
-            child: IgnorePointer(
-              ignoring: roster.refreshing,
-              child: LiveBookingRows(
-                roster: roster,
-                vm: widget.vm,
-                run: widget.run,
-                confirm: widget.confirm,
-              ),
+        ExcludeFocus(
+          excluding: roster.refreshing,
+          child: IgnorePointer(
+            ignoring: roster.refreshing,
+            child: LiveBookingRows(
+              roster: roster,
+              vm: widget.vm,
+              run: widget.run,
+              confirm: widget.confirm,
+              empty: _EmptyRoster(roster: roster),
             ),
           ),
+        ),
       ],
     );
   }

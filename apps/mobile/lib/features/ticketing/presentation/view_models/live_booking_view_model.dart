@@ -29,7 +29,15 @@ final liveBookingProvider = NotifierProvider.autoDispose
 /// null 필터는 전체 팀, id가 null인 선택지는 초대 팀을 고르지 않은 신청이다.
 typedef LiveBookingBand = ({int? id, String label});
 
-enum LiveBookingRevertReason { entered, rejected, unknown, filterChanged }
+enum LiveBookingRevertReason {
+  entered(LiveBookingRevertResult.entered),
+  rejected(LiveBookingRevertResult.rejected),
+  unknown(LiveBookingRevertResult.unknown),
+  filterChanged(null);
+
+  const LiveBookingRevertReason(this.rowResult);
+  final LiveBookingRevertResult? rowResult;
+}
 
 class LiveBookingRevertFailure implements Exception {
   const LiveBookingRevertFailure(this.reason, this.completed, this.unattempted);
@@ -39,15 +47,15 @@ class LiveBookingRevertFailure implements Exception {
   final int unattempted;
 }
 
-/// PAID로 남은 행에만 표시한다. 서버가 준 신청 상태 자체를 바꾸지 않는다.
-enum LiveBookingRevertBlock { entered, awaitingRefresh }
+/// 서버의 신청 상태와 별개로 마지막 확인 취소 요청의 결과만 기록한다.
+enum LiveBookingRevertResult { entered, awaitingRefresh, rejected, unknown }
 
 class LiveBookingRoster {
   LiveBookingRoster({
     required this.list,
     required this.filter,
     required this.free,
-    required this.revertBlocks,
+    required this.revertResults,
     required this.keyword,
     this.band,
     this.refreshing = false,
@@ -59,7 +67,7 @@ class LiveBookingRoster {
   final LiveBookingList list;
   final LiveBookingFilter filter;
   final bool free;
-  final Map<int, LiveBookingRevertBlock> revertBlocks;
+  final Map<int, LiveBookingRevertResult> revertResults;
   final String keyword;
   final LiveBookingBand? band;
 
@@ -78,8 +86,17 @@ class LiveBookingRoster {
 
   bool get canManagePayment => !free && list.canManagePayment;
 
-  bool canRevert(LiveBooking booking) =>
-      booking.canRevert && !revertBlocks.containsKey(booking.bookingId);
+  bool canRevert(LiveBooking booking) {
+    if (!canManagePayment || !booking.canRevert) return false;
+    // 일반 거절·응답 유실은 재조회한 행에서 사용자가 직접 재시도할 수 있다.
+    return switch (revertResults[booking.bookingId]) {
+      LiveBookingRevertResult.entered ||
+      LiveBookingRevertResult.awaitingRefresh => false,
+      LiveBookingRevertResult.rejected ||
+      LiveBookingRevertResult.unknown ||
+      null => true,
+    };
+  }
 
   // counts는 공연 전체의 상태별 건수다. 칩과 명단은 같은 검색·팀 조건에서 계산한다.
   late final _groups = _groupBookings();
@@ -158,7 +175,7 @@ class LiveBookingRoster {
     list: list,
     filter: filter,
     free: free,
-    revertBlocks: revertBlocks,
+    revertResults: revertResults,
     keyword: keyword,
     band: band,
     refreshing: refreshing,
@@ -179,7 +196,7 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
   int _listGeneration = 0;
   int _phoneGeneration = 0;
   bool _writing = false;
-  final _revertBlocks = <int, LiveBookingRevertBlock>{};
+  final _revertResults = <int, LiveBookingRevertResult>{};
 
   @override
   AsyncValue<LiveBookingRoster> build() {
@@ -198,7 +215,7 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
     _keyword = '';
     _band = null;
     _writing = false;
-    _revertBlocks.clear();
+    _revertResults.clear();
     unawaited(_read(repository));
     return const AsyncLoading();
   }
@@ -210,12 +227,12 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
     try {
       final list = await repository.list(concertId);
       if (owner.mounted && generation == _listGeneration) {
-        if (_revertBlocks.isNotEmpty) {
+        if (_revertResults.isNotEmpty) {
           final paid = {
             for (final booking in list.bookings)
-              if (booking.canRevert) booking.bookingId,
+              if (list.canManagePayment && booking.canRevert) booking.bookingId,
           };
-          _revertBlocks.removeWhere((id, _) => !paid.contains(id));
+          _revertResults.removeWhere((id, _) => !paid.contains(id));
         }
         _showList(list);
       }
@@ -233,7 +250,7 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
         list: list,
         filter: _filter,
         free: _free,
-        revertBlocks: Map.unmodifiable(_revertBlocks),
+        revertResults: Map.unmodifiable(_revertResults),
         keyword: _keyword,
         band: _band,
         refreshing: refreshing,
@@ -331,7 +348,7 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
         try {
           await repository.revertPayment(concertId, id);
           if (!owner.mounted) return;
-          _revertBlocks[id] = LiveBookingRevertBlock.awaitingRefresh;
+          _revertResults[id] = LiveBookingRevertResult.awaitingRefresh;
         } catch (error) {
           if (!owner.mounted) return;
           _discardIfDenied(error);
@@ -343,9 +360,7 @@ class LiveBookingViewModel extends Notifier<AsyncValue<LiveBookingRoster>> {
               LiveBookingRevertReason.rejected,
             _ => LiveBookingRevertReason.unknown,
           };
-          if (reason == LiveBookingRevertReason.entered) {
-            _revertBlocks[id] = LiveBookingRevertBlock.entered;
-          }
+          if (reason.rowResult case final result?) _revertResults[id] = result;
           throw LiveBookingRevertFailure(
             reason,
             index,

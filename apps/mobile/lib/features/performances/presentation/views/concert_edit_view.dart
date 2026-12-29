@@ -716,7 +716,7 @@ class _EditFormState extends ConsumerState<_EditForm> {
       ShowConfirmPopup(
         title: '공연 정보를 수정할까요?',
         message: notify
-            ? '나를 제외한 모든 참여 팀원에게 변경 알림이 가요.\n$_postNotice'
+            ? '나를 제외한 모든 참여 팀원에게\n변경 알림이 가요.\n$_postNotice'
             : _postNotice,
         details: [
           if (_posterChanged) (label: '공연 포스터', value: '선택한 사진으로 변경'),
@@ -788,7 +788,7 @@ class _EditFormState extends ConsumerState<_EditForm> {
         message: '삭제하면 되돌릴 수 없어요.',
         notice:
             '모든 참여 팀의 공연 목록에서 사라져요.\n'
-            '모집 공고·피드·일정·라인업도 더는 볼 수 없어요.\n'
+            '공고·피드·일정·라인업도 볼 수 없어요.\n'
             '다른 참여 팀원에게 삭제 알림이 가요.',
         cancelLabel: '취소',
         confirmLabel: '삭제하기',
@@ -866,9 +866,10 @@ class _EditFormState extends ConsumerState<_EditForm> {
     final sections = <Widget>[
       AppNotice(
         message: local
-            ? '$_postNotice $_ticketNotice'
-            : '공연 날짜·시간·장소·대관비를 바꾸면 나를 제외한 모든 참여 팀원에게 알림이 가요.\n'
-                  '$_postNotice $_ticketNotice',
+            ? '$_postNotice\n$_ticketNotice'
+            : '공연 날짜·시간·장소·대관비를 바꾸면\n'
+                  '나를 제외한 모든 참여 팀원에게\n알림이 가요.\n'
+                  '$_postNotice\n$_ticketNotice',
       ),
       ConcertPosterInput(
         existingUrl: detail.posterImageUrl,

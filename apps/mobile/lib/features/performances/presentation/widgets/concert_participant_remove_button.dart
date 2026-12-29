@@ -198,7 +198,7 @@ class ConcertParticipantRemovePopup extends StatelessWidget {
                                 for (final detail in [
                                   '라인업과 셋리스트에서 빠져요',
                                   '공연 대표자 채팅방에서 나가요',
-                                  '나를 제외한 $teamName 멤버 모두에게 알림이 가요',
+                                  '나를 제외한 $teamName 멤버 모두에게\n알림이 가요',
                                 ])
                                   Text(
                                     detail,

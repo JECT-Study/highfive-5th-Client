@@ -6,6 +6,7 @@ import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/app_icon.dart';
 import '../../models/concert_detail.dart';
 import '../providers/concert_creation_providers.dart';
 import '../providers/concert_detail_providers.dart';
@@ -51,20 +52,37 @@ class ConcertCreatedDialog extends ConsumerWidget {
       backgroundColor: colors.raisedSurface,
       surfaceTintColor: colors.raisedSurface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.xxl),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: SizedBox(
         width: 311, // QA: 본문 폭 271과 양쪽 여백 20.
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.x5,
-            AppSpacing.x7_5,
+            AppSpacing.x6 + AppSpacing.x1,
             AppSpacing.x5,
-            AppSpacing.x2,
+            AppSpacing.x5,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Center(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.primaryTintSurface,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.x3_5),
+                    child: AppIcon(
+                      AppIcons.check,
+                      size: 28,
+                      color: colors.accentText,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.x5),
               Text(
                 '공연이 생성되었습니다!',
                 textAlign: TextAlign.center,
@@ -79,20 +97,23 @@ class ConcertCreatedDialog extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: AppSpacing.x5),
-              AppButton(
-                key: const ValueKey('concertCreated_recruit'),
-                label: '모집 공고 올리기',
-                onPressed: () => close(true),
+              SizedBox(
+                height: 46,
+                child: AppButton(
+                  key: const ValueKey('concertCreated_recruit'),
+                  label: '모집 공고 올리기',
+                  onPressed: () => close(true),
+                ),
               ),
-              TextButton(
-                key: const ValueKey('concertCreated_later'),
-                onPressed: () => close(false),
-                child: Text(
-                  '나중에 하기',
-                  style: styles.title2Regular.copyWith(
-                    color: colors.labelNormal,
-                    fontWeight: FontWeight.w500,
-                  ),
+              const SizedBox(height: AppSpacing.x2),
+              SizedBox(
+                height: 46,
+                child: AppButton(
+                  key: const ValueKey('concertCreated_later'),
+                  label: '나중에 하기',
+                  variant: AppButtonVariant.weak,
+                  onRaisedSurface: true,
+                  onPressed: () => close(false),
                 ),
               ),
             ],

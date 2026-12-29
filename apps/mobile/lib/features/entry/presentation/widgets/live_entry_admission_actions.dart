@@ -38,9 +38,13 @@ class _LiveEntryAdmissionActionsState extends State<LiveEntryAdmissionActions> {
       spacing: AppSpacing.x2,
       children: [
         if (guest.canEnter && guest.requiresPaymentCheck) ...[
-          const AppNotice(
-            key: ValueKey('live_entry_onsite_payment'),
-            message: '첫 1명이 입장할 때 신청 전체의 입금이 기록돼요.',
+          AppNotice(
+            key: const ValueKey('live_entry_onsite_payment'),
+            message: guest.amount == null
+                ? '신청 금액이 표시되지 않아요.\n'
+                      '입장 전 전액 입금을 직접 확인해 주세요.\n'
+                      '첫 1명이 입장할 때 전액이 기록돼요.'
+                : '첫 1명이 입장할 때 신청 전체의 입금이 기록돼요.',
           ),
           MergeSemantics(
             child: InkWell(
