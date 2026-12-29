@@ -49,7 +49,7 @@ class FeedPostDraft {
   static const bodyMaxLength = 2000;
   static const photoMaxCount = 10;
   static const photoMaxBytes = 10 * 1024 * 1024;
-  static const linkMaxCount = 3; // QA Figma 3479:118416: 링크는 3개까지
+  static const linkMaxCount = 5; // QA Figma 3507:125547: 링크는 5개까지
 
   /// 공지로 올리기. 공연 대표자만 켤 수 있다 (화면이 스위치를 숨긴다).
   final bool isNotice;

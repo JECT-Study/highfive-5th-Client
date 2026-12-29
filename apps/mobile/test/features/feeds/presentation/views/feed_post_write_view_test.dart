@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/shared/widgets/app_button.dart';
 import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/widgets/app_icon.dart';
 import 'package:highfive/shared/widgets/app_notice.dart';
@@ -194,41 +195,89 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await _tap(tester, addLink);
-    final field = find.byKey(FeedPostForm.linkFieldKey(0));
-    await tester.enterText(field, 'https://example.test/rehearsal');
+    await _tap(tester, find.byKey(FeedPostForm.addLinkRowKey));
+    final input = find.byKey(FeedPostForm.linkInputKey);
+    final submit = find.byKey(FeedPostForm.linkSubmitKey);
+    await tester.enterText(input, 'https://example.test/rehearsal');
     tester.view
       ..padding = const FakeViewPadding(right: 84)
       ..viewInsets = const FakeViewPadding(bottom: 260);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(field);
+    expect(tester.getRect(submit).right, lessThanOrEqualTo(466 - 84));
+    expect(tester.getRect(submit).bottom, lessThanOrEqualTo(430 - 260));
+    await tester.tap(submit);
     await tester.pumpAndSettle();
-    expect(tester.getRect(field).right, lessThanOrEqualTo(466 - 84));
-    expect(tester.getRect(field).bottom, lessThanOrEqualTo(430 - 260));
+    expect(input, findsNothing);
   });
 
-  testWidgets('링크 첨부를 누르면 링크 칸이 열리고, 3개까지 붙이고 뺄 수 있다 (Figma 3479:118416)', (
+  Future<void> addLinkInDialog(WidgetTester tester, String url) async {
+    await _tap(tester, find.byKey(FeedPostForm.addLinkRowKey));
+    await tester.enterText(find.byKey(FeedPostForm.linkInputKey), url);
+    await tester.pump();
+    await _tap(tester, find.byKey(FeedPostForm.linkSubmitKey));
+  }
+
+  testWidgets('링크 첨부를 펴고 링크 추가 창에서 5개까지 붙이고 뺄 수 있다 (Figma 3507:125547)', (
     tester,
   ) async {
     await _pump(tester, FakeFeedRepository([]));
-    expect(find.byKey(FeedPostForm.linkFieldKey(0)), findsNothing);
+    expect(find.byKey(FeedPostForm.addLinkRowKey), findsNothing);
 
     await _tap(tester, find.byKey(FeedPostForm.addLinkKey));
+    await _tap(tester, find.byKey(FeedPostForm.addLinkRowKey));
+    // 뒤 화면을 어둡게 덮는 창으로 받는다.
+    final barrier = tester.widget<ModalBarrier>(find.byType(ModalBarrier).last);
+    expect(barrier.color, AppColors.light.materialDimmer);
+    expect(
+      tester
+          .widget<AppButton>(find.byKey(FeedPostForm.linkSubmitKey))
+          .onPressed,
+      isNull,
+      reason: '빈 주소면 추가가 꺼져 있다',
+    );
     await tester.enterText(
-      find.byKey(FeedPostForm.linkFieldKey(0)),
+      find.byKey(FeedPostForm.linkInputKey),
       'youtube.com/watch?v=rehearsal',
     );
     await tester.pump();
-    await _tap(tester, find.byKey(FeedPostForm.addLinkRowKey));
-    await _tap(tester, find.byKey(FeedPostForm.addLinkRowKey));
-    expect(find.byKey(FeedPostForm.linkFieldKey(2)), findsOneWidget);
-    expect(find.byKey(FeedPostForm.linkLimitKey), findsOneWidget);
+    await _tap(tester, find.byKey(FeedPostForm.linkSubmitKey));
+    expect(find.byKey(FeedPostForm.linkInputKey), findsNothing);
+    expect(find.text('youtube.com/watch?v=rehearsal'), findsOneWidget);
 
-    await _tap(tester, find.byKey(FeedPostForm.addLinkRowKey));
-    expect(find.byKey(FeedPostForm.linkFieldKey(3)), findsNothing);
+    for (var i = 1; i < FeedPostDraft.linkMaxCount; i++) {
+      await addLinkInDialog(tester, 'https://x$i');
+    }
+    expect(find.byKey(FeedPostForm.linkFieldKey(4)), findsOneWidget);
+    // 5개면 링크 추가가 없다 (Figma 3479:120098).
+    expect(find.byKey(FeedPostForm.addLinkRowKey), findsNothing);
 
     await _tap(tester, find.byKey(FeedPostForm.linkRemoveKey(0)));
     expect(find.text('youtube.com/watch?v=rehearsal'), findsNothing);
-    expect(find.byKey(FeedPostForm.linkLimitKey), findsNothing);
+    expect(find.byKey(FeedPostForm.addLinkRowKey), findsOneWidget);
+  });
+
+  testWidgets('링크 추가 창에서 취소하면 붙이지 않는다', (tester) async {
+    await _pump(tester, FakeFeedRepository([]));
+    await _tap(tester, find.byKey(FeedPostForm.addLinkKey));
+    await _tap(tester, find.byKey(FeedPostForm.addLinkRowKey));
+    await tester.enterText(
+      find.byKey(FeedPostForm.linkInputKey),
+      'https://a.b',
+    );
+    await _tap(tester, find.text('취소'));
+    expect(find.byKey(FeedPostForm.linkInputKey), findsNothing);
+    expect(find.byKey(FeedPostForm.linkFieldKey(0)), findsNothing);
+  });
+
+  testWidgets('링크 첨부 머리줄을 다시 누르면 접힌다', (tester) async {
+    await _pump(tester, FakeFeedRepository([]));
+    await _tap(tester, find.byKey(FeedPostForm.addLinkKey));
+    await addLinkInDialog(tester, 'https://a.b');
+    expect(find.text('https://a.b'), findsOneWidget);
+
+    await _tap(tester, find.byKey(FeedPostForm.addLinkKey));
+    expect(find.text('https://a.b'), findsNothing);
+    expect(find.byKey(FeedPostForm.addLinkRowKey), findsNothing);
   });
 
   testWidgets('앨범에서 고른 사진을 폼에 보이고 글과 함께 올린다', (tester) async {

@@ -178,24 +178,17 @@ abstract class FeedPostFormViewModel extends Notifier<FeedPostFormState> {
     );
   }
 
-  /// "링크 추가": 빈 링크 줄을 하나 붙인다 (Figma 3479:118416). 최대 개수면 무시한다.
-  void addLinkRow() {
+  /// 링크 추가 창에서 받은 주소를 붙인다 (Figma 3507:125547). 빈 값·중복·최대 개수면 무시한다.
+  void addLink(String url) {
+    final link = url.trim();
     if (state.locked ||
+        link.isEmpty ||
+        state.draft.linkUrls.contains(link) ||
         state.draft.linkUrls.length >= FeedPostDraft.linkMaxCount) {
       return;
     }
     state = state._editing(
-      state.draft.copyWith(linkUrls: [...state.draft.linkUrls, '']),
-      FeedPostField.links,
-    );
-  }
-
-  /// 링크 줄 [index]의 주소를 바꾼다. 빈 줄은 올릴 때 빠진다.
-  void changeLink(int index, String url) {
-    if (state.locked || index >= state.draft.linkUrls.length) return;
-    final links = [...state.draft.linkUrls]..[index] = url;
-    state = state._editing(
-      state.draft.copyWith(linkUrls: links),
+      state.draft.copyWith(linkUrls: [...state.draft.linkUrls, link]),
       FeedPostField.links,
     );
   }
