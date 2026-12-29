@@ -138,7 +138,7 @@ Pink·Blue는 Figma 라이트 팔레트의 브랜드 색이고 Gray-800은 기�
 | 읽지 않은 [알림](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=3216-54063) 점 | `unreadIndicator` | `pink.600` | `#C174FE` (`concert-violet`) |
 | [하단 탭](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=3343-37002)의 선택 아이콘 / 미선택 아이콘·라벨 (바탕은 `backgroundNormal`, 위 선 없음) | `navSelectedIcon` / `navInactive` | `#0B0B0C` / `#989BA2` | `#EAEAEB` / `#747477` |
 | 홈 공연 열기 바탕 / 글자·아이콘 | `shortcutFill` / `shortcutForeground` | `#171719` / 흰색 | `#C4FD5E` / `#141416` |
-| 홈 공연 찾기 테두리 | `shortcutOutline` | `#171719` | `#59595D` |
+| 홈 공연 찾기 테두리 ([QA 홈](https://www.figma.com/design/OQPKg0ar0MPA6GXYKMomWW/?node-id=3283-98205)의 다크 화면에는 테두리가 없어 바탕과 같은 색) | `shortcutOutline` | `#171719` | `#222125` |
 | 소셜 채움 버튼의 바탕 / 글자 | `brandedActionFill` / `brandedActionForeground` | `#1A1A1A` / 흰색 | `#C4FD5E` / `#141416` |
 | 소셜 보조 버튼의 글자 / 테두리 | `outlinedActionText` / `outlinedActionBorder` | `#1A1A1A` / `#C5C5C5` | `#EAEAEB` / `#222125` |
 | 체크박스의 선택 바탕 | `checkboxSelectedFill` | `#47484C` | `#C4FD5E` |

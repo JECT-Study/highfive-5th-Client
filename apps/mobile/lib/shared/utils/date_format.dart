@@ -23,6 +23,13 @@ String? formatLocalMonthDay(String? value) {
       '(${_weekdays[date.weekday - 1]})';
 }
 
+/// `2026-10-02` → `10월 2일 (금)` (Figma 홈 큰 카드 3300:100520).
+String? formatLocalMonthDayKorean(String? value) {
+  final date = _parseLocalDate(value);
+  if (date == null) return null;
+  return '${date.month}월 ${date.day}일 (${_weekdays[date.weekday - 1]})';
+}
+
 /// `2026-10-02` → `2026.10.02` (Figma 공연 이력).
 String? formatLocalDateDotted(String? value) {
   final date = _parseLocalDate(value);

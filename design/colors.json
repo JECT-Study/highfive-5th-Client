@@ -172,7 +172,7 @@
     "nav-inactive": "$concert-neutral-300",
     "shortcut-fill": "$concert-primary",
     "shortcut-foreground": "$concert-neutral-900",
-    "shortcut-outline": "$concert-neutral-400",
+    "shortcut-outline": "$concert-neutral-700",
     "outlined-action-text": "$concert-neutral-50",
     "outlined-action-border": "$concert-neutral-700",
     "muted-caption": "$concert-neutral-200",

@@ -22,6 +22,13 @@ void main() {
     });
   });
 
+  test('formatLocalMonthDayKorean은 날짜를 홈 카드 표기로 바꾸고 잘못된 값은 받지 않는다', () {
+    expect(formatLocalMonthDayKorean('2026-10-12'), '10월 12일 (월)');
+    expect(formatLocalMonthDayKorean('2027-01-05'), '1월 5일 (화)');
+    expect(formatLocalMonthDayKorean('2026-02-30'), isNull);
+    expect(formatLocalMonthDayKorean(null), isNull);
+  });
+
   group('formatLocalMonthDay', () {
     test('서버 날짜를 월.일(요일) 카드 날짜로 바꾼다', () {
       expect(formatLocalMonthDay('2026-12-20'), '12.20(일)');
