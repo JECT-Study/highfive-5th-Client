@@ -447,7 +447,7 @@ class _SegmentButton extends StatelessWidget {
     required this.onTap,
   });
 
-  static const _height = 40.0; // Figma: 공개 범위 버튼 높이
+  static const _height = 42.0; // QA 3216:56965: 공개 범위 버튼 높이
 
   final String label;
   final bool selected;
@@ -456,16 +456,15 @@ class _SegmentButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final textStyles = context.textStyles;
+    // QA: 고른 쪽은 칩과 같은 선택 색(다크 라임), 아닌 쪽은 테두리 없는 회색 칸.
     return Semantics(
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? colors.labelNormal : colors.backgroundNormal,
+        color: selected ? colors.selectionBackground : colors.fillNormal,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          side: BorderSide(
-            color: selected ? colors.labelNormal : colors.lineNormal,
-          ),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -475,15 +474,13 @@ class _SegmentButton extends StatelessWidget {
             child: Center(
               child: Text(
                 label,
-                style:
-                    (selected
-                            ? context.textStyles.body1SemiBold
-                            : context.textStyles.body1Regular)
-                        .copyWith(
-                          color: selected
-                              ? colors.staticWhite
-                              : colors.labelNormal,
-                        ),
+                style: selected
+                    ? textStyles.body1Bold.copyWith(
+                        color: colors.selectionForeground,
+                      )
+                    : textStyles.body1Medium.copyWith(
+                        color: colors.labelSupporting,
+                      ),
               ),
             ),
           ),

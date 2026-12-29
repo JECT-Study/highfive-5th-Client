@@ -12,6 +12,7 @@ import 'package:highfive/features/schedules/presentation/views/schedule_write_vi
 import 'package:highfive/features/schedules/presentation/widgets/schedule_date_sheet.dart';
 import 'package:highfive/features/schedules/presentation/widgets/schedule_form.dart';
 import 'package:highfive/features/schedules/presentation/widgets/schedule_time_sheet.dart';
+import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
@@ -32,6 +33,7 @@ Future<({FakeScheduleRepository repository, List<String> events})> _pump(
   List<ScheduleBand> bands = _bands,
   FakeScheduleRepository? repository,
   Future<SchedulePlace?> Function(BuildContext)? onPickPlace,
+  ThemeData? theme,
 }) async {
   final schedules =
       repository ?? FakeScheduleRepository(clock: () => DateTime(2026, 10, 2));
@@ -49,7 +51,7 @@ Future<({FakeScheduleRepository repository, List<String> events})> _pump(
         scheduleClockProvider.overrideWithValue(() => DateTime(2026, 10, 2)),
       ],
       child: MaterialApp(
-        theme: AppTheme.light,
+        theme: theme ?? AppTheme.light,
         home: ScheduleWriteView(
           concertId: 5,
           scheduleId: scheduleId,
@@ -582,6 +584,28 @@ void main() {
           .onPressed,
       isNull,
     );
+  });
+
+  testWidgets('공연 화면(다크)에서 고른 공개 범위는 선택 색 바탕에 다른 색 글자로 보인다', (tester) async {
+    await _pump(tester, theme: AppTheme.concertDark);
+    final button = find.byKey(
+      ScheduleForm.visibilityKey(ScheduleVisibility.team),
+    );
+    await _tap(tester, button);
+
+    final colors = tester.element(button).colors;
+    final background = tester
+        .widget<Material>(
+          find.descendant(of: button, matching: find.byType(Material)).first,
+        )
+        .color;
+    final label = tester
+        .widget<Text>(find.descendant(of: button, matching: find.byType(Text)))
+        .style
+        ?.color;
+    expect(background, colors.selectionBackground);
+    expect(label, colors.selectionForeground);
+    expect(label, isNot(background));
   });
 
   testWidgets('날짜 시트는 월요일부터 보이고, 일정 있는 날에 점을 찍고, 고른 날짜를 버튼에 보인다', (
