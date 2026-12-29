@@ -82,6 +82,7 @@ import 'package:highfive/features/lineup/presentation/providers/lineup_providers
 import 'package:highfive/features/lineup/presentation/views/setlist_view.dart';
 import 'package:highfive/features/lineup/presentation/widgets/setlist_band_card.dart';
 import 'package:highfive/features/my_page/presentation/views/my_page_view.dart';
+import 'package:highfive/features/bands/presentation/widgets/my_bands_section.dart';
 import 'package:highfive/features/my_page/presentation/views/settings_view.dart';
 import 'package:highfive/features/performances/data/repositories/concert_repository.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_participants_repository.dart';
@@ -703,6 +704,20 @@ void main() {
       }
     });
 
+    test('밴드가 있는 사용자도 마이페이지의 밴드 시작 화면들은 열 수 있다', () {
+      const done = AsyncData<Session?>(
+        Session(accessToken: 'a', nextStep: NextStep.home),
+      );
+      for (final location in [
+        AppRoutes.myBandStart,
+        AppRoutes.myBandNew,
+        AppRoutes.myBandNewDetails,
+        AppRoutes.myBandNewPhoto,
+      ]) {
+        expect(sessionRedirect(done, location), isNull, reason: location);
+      }
+    });
+
     test('약관 동의 전이면 로그인 화면과 약관 상세만 허용하고 나머지는 로그인으로 보낸다', () {
       const needsTerms = AsyncData<Session?>(
         Session(accessToken: 'a', nextStep: NextStep.terms),
@@ -1034,6 +1049,67 @@ void main() {
       await const FlutterSecureStorage().read(key: SecureStore.nextStepKey),
       NextStep.home.name,
     );
+  });
+
+  testWidgets('마이페이지 내 밴드 "+"로 단계 표시 없이 새 밴드를 만들면 마이페이지로 돌아온다', (tester) async {
+    final bands = _FakeBandRepository();
+    await _start(tester, {SecureStore.accessTokenKey: 'a'}, bands: bands);
+    final router = ProviderScope.containerOf(
+      tester.element(find.byType(HighfiveApp)),
+    ).read(routerProvider);
+    router.go(AppRoutes.my);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(MyBandsSection.addButtonKey));
+    await tester.tap(find.byKey(MyBandsSection.addButtonKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(BandStartView), findsOneWidget);
+    expect(find.byType(AppStepProgress), findsNothing);
+
+    await tester.tap(find.byKey(BandStartView.createCardKey));
+    await tester.pump();
+    await tester.tap(find.byKey(BandStartView.nextButtonKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppStepProgress), findsNothing);
+    await tester.enterText(find.byKey(BandBasicsView.nameFieldKey), '새벽 세시');
+    await tester.pump();
+    await tester.tap(find.text('록'));
+    await tester.ensureVisible(find.text('1~3년'));
+    await tester.tap(find.text('1~3년'));
+    await tester.pump();
+    await tester.tap(find.byKey(BandBasicsView.nextButtonKey));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('보컬'));
+    await tester.ensureVisible(find.byKey(BandDetailsView.regionDropdownKey));
+    await tester.tap(find.byKey(BandDetailsView.regionDropdownKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('서울').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('마포구'));
+    await tester.tap(find.text('마포구'));
+    await tester.pump();
+    await tester.ensureVisible(
+      find.byKey(BandDetailsView.introductionFieldKey),
+    );
+    await tester.enterText(
+      find.byKey(BandDetailsView.introductionFieldKey),
+      '홍대 인디 밴드',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(BandDetailsView.nextButtonKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppStepProgress), findsNothing);
+
+    await tester.tap(find.byKey(BandPhotoView.submitButtonKey));
+    await tester.pumpAndSettle();
+    expect(bands.created.single.name, '새벽 세시');
+
+    await tester.tap(find.text('다음'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MyPageView), findsOneWidget);
+    expect(router.state.matchedLocation, AppRoutes.my);
   });
 
   testWidgets('밴드가 없으면 코드로 합류하고 완료 팝업을 닫으면 홈이다', (tester) async {

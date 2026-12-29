@@ -42,6 +42,52 @@ void main() {
     });
   }
 
+  testWidgets('다크 띠에서도 글자 버튼은 안내 글자와 같은 색이라 보인다', (tester) async {
+    const key = ValueKey('action');
+    Color? actionColor() => tester
+        .widget<Text>(
+          find.descendant(of: find.byKey(key), matching: find.byType(Text)),
+        )
+        .style!
+        .color;
+    Color? messageColor() =>
+        tester.widget<Text>(find.text('지웠어요')).style!.color;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.concertDark,
+        home: Scaffold(
+          body: AppNotice(
+            message: '지웠어요',
+            actionLabel: '되돌리기',
+            actionKey: key,
+            onAction: () {},
+          ),
+        ),
+      ),
+    );
+    expect(actionColor(), messageColor());
+    expect(actionColor(), isNot(AppColors.concertDark.staticBlack));
+
+    // foregroundColor를 주면 글자와 버튼이 그 색이다.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.concertDark,
+        home: Scaffold(
+          body: AppNotice(
+            message: '지웠어요',
+            foregroundColor: AppColors.concertDark.statusPositive,
+            actionLabel: '되돌리기',
+            actionKey: key,
+            onAction: () {},
+          ),
+        ),
+      ),
+    );
+    expect(messageColor(), AppColors.concertDark.statusPositive);
+    expect(actionColor(), AppColors.concertDark.statusPositive);
+  });
+
   testWidgets('글자 버튼을 누르면 onAction을 부른다', (tester) async {
     var pressed = 0;
     await _pump(

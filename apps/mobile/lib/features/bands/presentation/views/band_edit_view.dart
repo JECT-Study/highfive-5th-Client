@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/sdk/photo_picker.dart';
 import '../../../../shared/theme/app_colors.dart';
+import '../../../../shared/theme/app_component_tokens.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_button.dart';
@@ -13,6 +14,7 @@ import '../../../../shared/widgets/app_form_section.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_text_area.dart';
 import '../../../../shared/widgets/app_text_field.dart';
+import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
@@ -57,6 +59,7 @@ class BandEditView extends ConsumerWidget {
   static const districtRetryKey = ValueKey('band_edit_districts_retry');
   static const introductionFieldKey = ValueKey('band_edit_introduction');
   static const optionsRetryKey = ValueKey('band_edit_options_retry');
+  static const undoLinkKey = ValueKey('band_edit_undo_link');
   static const saveButtonKey = ValueKey('band_edit_save');
 
   @override
@@ -82,30 +85,34 @@ class BandEditView extends ConsumerWidget {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !saving) onClose();
       },
-      child: Scaffold(
-        appBar: hasCompactKeyboardLayout(context)
-            ? null
-            : AppTopBar(
-                title: '밴드 프로필 수정',
-                leading: AppIconButton(
-                  icon: const AppIcon(AppIcons.arrowBack),
-                  tooltip: '뒤로',
-                  onPressed: saving ? null : onClose,
+      // 안내(링크 삭제·사진)는 아래 고정된 "수정 완료" 위에 띄운다 (Figma 3104:47574).
+      child: AppToastInset(
+        bottom: AppButtonTokens.largeHeight + AppSpacing.x2 * 2,
+        child: Scaffold(
+          appBar: hasCompactKeyboardLayout(context)
+              ? null
+              : AppTopBar(
+                  title: '밴드 프로필 수정',
+                  leading: AppIconButton(
+                    icon: const AppIcon(AppIcons.arrowBack),
+                    tooltip: '뒤로',
+                    onPressed: saving ? null : onClose,
+                  ),
                 ),
+          body: SafeArea(
+            child: switch (status) {
+              BandEditStatus.loading => const LoadingView(),
+              BandEditStatus.loadFailed => ErrorView(
+                message: '밴드 정보를 불러오지 못했어요. 다시 시도해 주세요.',
+                actionLabel: '다시 시도',
+                onAction: ref.read(provider.notifier).retryLoad,
               ),
-        body: SafeArea(
-          child: switch (status) {
-            BandEditStatus.loading => const LoadingView(),
-            BandEditStatus.loadFailed => ErrorView(
-              message: '밴드 정보를 불러오지 못했어요. 다시 시도해 주세요.',
-              actionLabel: '다시 시도',
-              onAction: ref.read(provider.notifier).retryLoad,
-            ),
-            BandEditStatus.notEditable => const EmptyView(
-              message: '이 밴드의 프로필을 수정할 수 없어요.',
-            ),
-            BandEditStatus.ready => _EditForm(bandId: bandId),
-          },
+              BandEditStatus.notEditable => const EmptyView(
+                message: '이 밴드의 프로필을 수정할 수 없어요.',
+              ),
+              BandEditStatus.ready => _EditForm(bandId: bandId),
+            },
+          ),
         ),
       ),
     );
@@ -197,6 +204,28 @@ class _EditFormState extends ConsumerState<_EditForm> {
     _lastPick = pick;
     final source = await pickPhotoSource(context);
     if (source != null && mounted) await pick(source);
+  }
+
+  /// 줄의 ✕. 적어 둔 링크를 지웠으면 "링크를 삭제했어요." 안내에서 되돌릴 수 있다 (Figma 3104:47574).
+  void _removeLink(
+    List<String> urls,
+    int index, {
+    required ValueChanged<int> remove,
+    required void Function(int index, String url) restore,
+  }) {
+    final url = index < urls.length ? urls[index] : '';
+    remove(index);
+    if (url.trim().isEmpty) return;
+    final colors = context.colors;
+    showAppToast(
+      context,
+      '링크를 삭제했어요.',
+      actionLabel: '되돌리기',
+      actionKey: BandEditView.undoLinkKey,
+      onAction: () => restore(index, url),
+      backgroundColor: colors.primaryTintSurface,
+      foregroundColor: colors.statusPositive,
+    );
   }
 
   @override
@@ -310,14 +339,28 @@ class _EditFormState extends ConsumerState<_EditForm> {
                     ? viewModel.addSnsUrl
                     : null,
                 onChanged: locked ? null : viewModel.changeSnsUrl,
-                onRemove: locked ? null : viewModel.removeSnsUrl,
+                onRemove: locked
+                    ? null
+                    : (i) => _removeLink(
+                        form.snsUrls,
+                        i,
+                        remove: viewModel.removeSnsUrl,
+                        restore: viewModel.restoreSnsUrl,
+                      ),
               ),
               const SizedBox(height: AppSpacing.x8),
               BandVideoUrlsSection(
                 urls: form.videoUrls,
                 onAdd: state.canAddVideoUrl ? viewModel.addVideoUrl : null,
                 onChanged: locked ? null : viewModel.changeVideoUrl,
-                onRemove: locked ? null : viewModel.removeVideoUrl,
+                onRemove: locked
+                    ? null
+                    : (i) => _removeLink(
+                        form.videoUrls,
+                        i,
+                        remove: viewModel.removeVideoUrl,
+                        restore: viewModel.restoreVideoUrl,
+                      ),
               ),
               const SizedBox(height: AppSpacing.x8),
               BandPhotosEditor(

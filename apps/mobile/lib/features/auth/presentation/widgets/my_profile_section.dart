@@ -82,7 +82,7 @@ class _Loaded extends StatelessWidget {
           child: AppButton(
             key: MyProfileSection.editButtonKey,
             label: '수정하기',
-            variant: AppButtonVariant.weak,
+            // QA: 잘 보이게 연두 채움 버튼 (Figma 3104:52046).
             size: AppButtonSize.small,
             onPressed: onEdit,
           ),

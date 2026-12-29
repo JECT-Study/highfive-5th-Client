@@ -928,6 +928,17 @@ GoRoute recruitPostDetailRoute({bool usesConcertMock = false}) => GoRoute(
 void _leave(BuildContext context, [Object? result]) =>
     context.canPop() ? context.pop(result) : context.go(AppRoutes.home);
 
+/// 마이페이지에서 연 밴드 시작이 끝났다 (만들었거나 합류했다). 내 밴드를 다시 읽고 [location]으로 간다.
+/// 기본은 마이페이지다. 합류 팝업의 "홈으로 가기"는 글자대로 홈으로 보낸다.
+void _finishMyBandStart(
+  Ref ref,
+  BuildContext context, {
+  String location = AppRoutes.my,
+}) {
+  ref.read(bandMembersRevisionProvider.notifier).bump();
+  context.go(location);
+}
+
 void _finishConcertCreation(BuildContext context, int id) {
   final router = GoRouter.of(context);
   if (id <= 0) {
@@ -1418,6 +1429,54 @@ final routerProvider = Provider<GoRouter>(
             ),
           ],
         ),
+        // 마이페이지 내 밴드 "+": 온보딩 밴드 시작 화면들을 단계 표시 없이 다시 쓴다.
+        // 세션은 이미 홈이라 바꾸지 않는다. 만들면 내 밴드를 다시 읽고 마이페이지로 돌아오고,
+        // 합류 팝업은 "홈으로 가기"면 홈, "밴드 프로필 보기"면 마이페이지 위에 그 밴드 프로필을 연다.
+        GoRoute(
+          path: AppRoutes.myBandStart,
+          builder: (context, state) => BandStartView(
+            showSteps: false,
+            onCreate: () => context.push(AppRoutes.myBandNew),
+            onBack: () => _leave(context),
+            onJoined: () =>
+                _finishMyBandStart(ref, context, location: AppRoutes.home),
+            onOpenBand: (bandId) {
+              final router = GoRouter.of(context);
+              _finishMyBandStart(ref, context);
+              router.push(AppRoutes.bandOf('$bandId'));
+            },
+          ),
+          routes: [
+            GoRoute(
+              path: 'new',
+              builder: (context, state) => BandBasicsView(
+                showSteps: false,
+                onBack: () => context.pop(),
+                onNext: () => context.push(AppRoutes.myBandNewDetails),
+              ),
+              routes: [
+                GoRoute(
+                  path: 'details',
+                  builder: (context, state) => BandDetailsView(
+                    showSteps: false,
+                    onBack: () => context.pop(),
+                    onNext: () => context.push(AppRoutes.myBandNewPhoto),
+                  ),
+                  routes: [
+                    GoRoute(
+                      path: 'photo',
+                      builder: (context, state) => BandPhotoView(
+                        showSteps: false,
+                        onBack: () => context.pop(),
+                        onCreated: (_) => _finishMyBandStart(ref, context),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
         // 홈 상단 톱니가 여는 설정. 하단 탭 없이 전체 화면이다.
         GoRoute(
           path: AppRoutes.settings,
@@ -1804,6 +1863,7 @@ final routerProvider = Provider<GoRouter>(
                         MyBandsSection(
                           onOpenBand: (id) =>
                               context.push(AppRoutes.bandOf('$id')),
+                          onAddBand: () => context.push(AppRoutes.myBandStart),
                         ),
                         MyConcertsSection(
                           onOpenConcert: (id) async {

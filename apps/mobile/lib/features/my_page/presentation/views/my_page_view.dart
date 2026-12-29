@@ -4,7 +4,7 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_tab_list.dart';
 
-/// 마이페이지 탭 (Figma `내 활동` · `저장한 공고`, 1439:10778).
+/// 마이페이지 탭 (Figma `내 활동` · `찜한 공연`, 3104:52046).
 enum MyPageTab { activity, savedPosts }
 
 /// 하단 탭 마이페이지 첫 화면. 제목 아래 내 프로필, 그 아래 탭이다 (Figma 2216:138491).
@@ -24,7 +24,7 @@ class MyPageView extends StatefulWidget {
   /// '내 활동'에 들어갈 다른 기능의 섹션 (예: 내 공연). 라우터가 넣는다.
   final Widget? activity;
 
-  /// '저장한 공고' 탭 내용 (팀 모집 기능의 찜 목록). 라우터가 넣는다. null이면 탭 없이 내 활동만 보인다.
+  /// '찜한 공연' 탭 내용 (팀 모집 기능의 찜 목록). 라우터가 넣는다. null이면 탭 없이 내 활동만 보인다.
   final Widget? savedPosts;
 
   /// 처음 보일 탭. 주소가 바뀌어 값이 바뀌면 그 탭으로 옮긴다 (팀 모집 탭의 저장 아이콘).
@@ -76,7 +76,7 @@ class _MyPageViewState extends State<MyPageView> {
             if (savedPosts != null)
               AppTabList(
                 key: MyPageView.tabListKey,
-                labels: const ['내 활동', '저장한 공고'],
+                labels: const ['내 활동', '찜한 공연'],
                 selectedIndex: tab.index,
                 onSelected: (index) =>
                     setState(() => _tab = MyPageTab.values[index]),

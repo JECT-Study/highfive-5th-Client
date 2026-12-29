@@ -140,7 +140,8 @@ class BandSnsUrlsSection extends StatelessWidget {
   Widget build(BuildContext context) => _BandUrlsSection(
     title: 'SNS 링크 (선택)',
     hint: '링크를 붙여주세요.',
-    help: '링크는 최대 ${BandProfileForm.snsUrlMax}개까지 추가할 수 있어요.',
+    help: '밴드 SNS 계정 링크를 붙여 넣어 주세요. (최대 ${BandProfileForm.snsUrlMax}개)',
+    limitNotice: 'SNS 링크는 ${BandProfileForm.snsUrlMax}개까지 추가할 수 있어요.',
     prefix: 'band_edit_sns',
     maxUrls: BandProfileForm.snsUrlMax,
     urls: urls,
@@ -177,6 +178,7 @@ class BandVideoUrlsSection extends StatelessWidget {
     help:
         '유튜브, 인스타그램 등에 올린 영상 링크가 있다면 붙여 넣어 주세요.\n'
         '비공개 영상은 다른 사람이 볼 수 없어요. (최대 ${BandProfileForm.videoUrlMax}개)',
+    limitNotice: '영상 링크는 ${BandProfileForm.videoUrlMax}개까지 추가할 수 있어요.',
     prefix: 'band_edit_video',
     maxUrls: BandProfileForm.videoUrlMax,
     urls: urls,
@@ -191,6 +193,7 @@ class _BandUrlsSection extends StatelessWidget {
     required this.title,
     required this.hint,
     required this.help,
+    required this.limitNotice,
     required this.prefix,
     required this.maxUrls,
     required this.urls,
@@ -202,6 +205,9 @@ class _BandUrlsSection extends StatelessWidget {
   final String title;
   final String hint;
   final String help;
+
+  /// 최대 개수를 채우면 도움말 아래 연두 글자로 보인다 (Figma 3104:48620).
+  final String limitNotice;
   final String prefix;
   final int maxUrls;
   final List<String> urls;
@@ -304,6 +310,14 @@ class _BandUrlsSection extends StatelessWidget {
             color: colors.labelAlternative,
           ),
         ),
+        if (entered == maxUrls)
+          Text(
+            limitNotice,
+            key: ValueKey('${prefix}_limit_notice'),
+            style: textStyles.caption1Regular.copyWith(
+              color: colors.statusPositive,
+            ),
+          ),
       ],
     );
   }
@@ -393,6 +407,7 @@ class BandPhotosEditor extends StatelessWidget {
   final ValueChanged<int>? onRemove;
 
   static const addTileKey = ValueKey('band_edit_photo_add');
+  static const limitNoticeKey = ValueKey('band_edit_photo_limit_notice');
   static ValueKey<String> removeKey(int index) =>
       ValueKey('band_edit_photo_remove_$index');
 
@@ -432,11 +447,19 @@ class BandPhotosEditor extends StatelessWidget {
           ),
         ),
         Text(
-          '최대 ${BandProfileForm.photoMax}개까지 추가할 수 있어요.',
+          '최대 ${BandProfileForm.photoMax}장, 1장당 10MB까지 올릴 수 있어요.',
           style: textStyles.caption1Regular.copyWith(
             color: colors.labelAlternative,
           ),
         ),
+        if (photos.length >= BandProfileForm.photoMax)
+          Text(
+            '사진은 ${BandProfileForm.photoMax}장까지 올릴 수 있어요.',
+            key: limitNoticeKey,
+            style: textStyles.caption1Regular.copyWith(
+              color: colors.statusPositive,
+            ),
+          ),
       ],
     );
   }

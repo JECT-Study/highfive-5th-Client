@@ -30,7 +30,11 @@ class BandDetailsView extends ConsumerStatefulWidget {
     super.key,
     required this.onBack,
     required this.onNext,
+    this.showSteps = true,
   });
+
+  /// 온보딩 단계 표시(N / 3 단계). 마이페이지 내 밴드 "+"로 열면 끈다.
+  final bool showSteps;
 
   /// 밴드 정보 1로 돌아간다.
   final VoidCallback onBack;
@@ -91,7 +95,7 @@ class _BandDetailsViewState extends ConsumerState<BandDetailsView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!hasCompactKeyboardLayout(context)) ...[
+              if (widget.showSteps && !hasCompactKeyboardLayout(context)) ...[
                 const SizedBox(height: AppSpacing.x5),
                 const AppStepProgress(current: 3, total: 3),
                 Text(

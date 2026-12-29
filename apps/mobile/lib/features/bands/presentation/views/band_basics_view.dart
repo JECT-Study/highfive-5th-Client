@@ -25,7 +25,15 @@ import '../widgets/band_option_section.dart';
 /// 칩은 서버 코드 목록(`GET /api/v1/codes`)으로 그린다. 색은 공통 토큰·위젯을 그대로 쓴다.
 /// "다음"을 누르면 밴드 정보 2가 이 화면 위에 쌓인다.
 class BandBasicsView extends ConsumerStatefulWidget {
-  const BandBasicsView({super.key, required this.onBack, required this.onNext});
+  const BandBasicsView({
+    super.key,
+    required this.onBack,
+    required this.onNext,
+    this.showSteps = true,
+  });
+
+  /// 온보딩 단계 표시(N / 3 단계). 마이페이지 내 밴드 "+"로 열면 끈다.
+  final bool showSteps;
 
   /// 밴드 시작(만들기·합류 고르기) 화면으로 돌아간다.
   final VoidCallback onBack;
@@ -73,7 +81,7 @@ class _BandBasicsViewState extends ConsumerState<BandBasicsView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!hasCompactKeyboardLayout(context)) ...[
+              if (widget.showSteps && !hasCompactKeyboardLayout(context)) ...[
                 const SizedBox(height: AppSpacing.x5 + AppSpacing.x0_5),
                 const ExcludeSemantics(
                   child: AppStepProgress(current: 2, total: 3, compact: true),
