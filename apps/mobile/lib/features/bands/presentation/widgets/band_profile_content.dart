@@ -35,7 +35,8 @@ class BandProfileContent extends StatelessWidget {
       spacing: AppSpacing.x8,
       children: [
         if (profile.intro.isNotEmpty) BandIntroSection(intro: profile.intro),
-        // Figma대로 사진·영상은 다른 팀 프로필에만 있다 (디자이너 확인 중).
+        // 다른 팀은 사진·영상을 한 줄로 넘겨 보고, 내 밴드는 SNS 아래에 영상·사진을 나눠 보인다
+        // (Figma 3104:48802).
         if (!profile.isMyBand && profile.media.isNotEmpty)
           BandMediaSection(media: profile.media),
         if (profile.concerts.isNotEmpty)
@@ -52,6 +53,14 @@ class BandProfileContent extends StatelessWidget {
           ),
         if (profile.snsLinks.isNotEmpty)
           BandSnsSection(links: profile.snsLinks),
+        if (profile.isMyBand) ...[
+          if (profile.media.whereType<BandVideo>().toList() case final videos
+              when videos.isNotEmpty)
+            BandVideosSection(videos: videos),
+          if (profile.media.whereType<BandPhoto>().toList() case final photos
+              when photos.isNotEmpty)
+            BandPhotosSection(photos: photos),
+        ],
       ],
     );
   }
