@@ -49,7 +49,7 @@ class FeedPostDraft {
   static const bodyMaxLength = 2000;
   static const photoMaxCount = 10;
   static const photoMaxBytes = 10 * 1024 * 1024;
-  static const linkMaxCount = 5;
+  static const linkMaxCount = 3; // QA Figma 3479:118416: 링크는 3개까지
 
   /// 공지로 올리기. 공연 대표자만 켤 수 있다 (화면이 스위치를 숨긴다).
   final bool isNotice;
@@ -108,7 +108,8 @@ class FeedPostDraft {
     if (images.length > photoMaxCount) {
       issues[FeedPostField.photos] = FeedPostIssue.tooLong;
     }
-    if (linkUrls.length > linkMaxCount) {
+    // 빈 줄은 보내지 않으니 세지 않는다.
+    if (linkUrls.where((url) => url.trim().isNotEmpty).length > linkMaxCount) {
       issues[FeedPostField.links] = FeedPostIssue.tooLong;
     }
     return issues;

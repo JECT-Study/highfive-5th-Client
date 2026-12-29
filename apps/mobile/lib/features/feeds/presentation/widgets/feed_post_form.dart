@@ -7,14 +7,12 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
-import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_selection_controls.dart';
 import '../../../../shared/widgets/app_text_area.dart';
 import '../../../../shared/widgets/app_text_field.dart';
-import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/photo_source_sheet.dart';
 import '../../../../shared/widgets/thumbnail_image.dart';
@@ -22,8 +20,9 @@ import '../../models/feed_post.dart';
 import '../../models/feed_post_draft.dart';
 import '../view_models/feed_post_form_view_model.dart';
 
-/// 글쓰기·수정 폼 본문 (Figma 3479:114965 한 팀·3479:114845 두 팀).
-/// 제목 → 사진 → 공개 대상 → (두 팀 이상 + 우리 팀만) 어느 팀에 보일까요? → 공지로 올리기 → 내용 → 첨부.
+/// 글쓰기·수정 폼 본문 (Figma 3479:118416·3479:114845 두 팀).
+/// 제목 → 사진 → 공개 범위 → (두 팀 이상 + 우리 팀만) 어느 팀에 보일까요? → 공지로 올리기 → 내용 → 링크 첨부.
+/// 파일 첨부는 없고 링크만 붙인다 (QA).
 /// 공지는 참여 팀 누구나 올린다 (QA).
 /// 입력은 [provider]의 ViewModel로 보낸다.
 class FeedPostForm extends ConsumerStatefulWidget {
@@ -43,7 +42,12 @@ class FeedPostForm extends ConsumerStatefulWidget {
   static const bodyKey = ValueKey('feedPostForm_body');
   static const addPhotoKey = ValueKey('feedPostForm_addPhoto');
   static const addLinkKey = ValueKey('feedPostForm_addLink');
-  static const addFileKey = ValueKey('feedPostForm_addFile');
+  static const addLinkRowKey = ValueKey('feedPostForm_addLinkRow');
+  static const linkLimitKey = ValueKey('feedPostForm_linkLimit');
+  static ValueKey<String> linkFieldKey(int index) =>
+      ValueKey('feedPostForm_link_$index');
+  static ValueKey<String> linkRemoveKey(int index) =>
+      ValueKey('feedPostForm_link_remove_$index');
   static ValueKey<String> visibilityKey(FeedVisibility visibility) =>
       ValueKey('feedPostForm_visibility_${visibility.code}');
   static ValueKey<String> bandKey(int bandId) =>
@@ -64,6 +68,17 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
 
   /// 시트를 여는 중. 연타로 두 개 뜨지 않게 한다.
   bool _opening = false;
+
+  /// "링크 첨부"를 눌러 링크 칸을 열었다. 이미 링크가 있는 글(수정)은 열어 둔다.
+  late bool _linksOpen = _initial.linkUrls.isNotEmpty;
+
+  /// 링크 칸을 연다. 줄이 없으면 빈 줄을 하나 붙인다.
+  void _openLinks() {
+    if (!_linksOpen) setState(() => _linksOpen = true);
+    if (ref.read(widget.provider).draft.linkUrls.isEmpty) {
+      ref.read(widget.provider.notifier).addLinkRow();
+    }
+  }
 
   @override
   void dispose() {
@@ -91,19 +106,6 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
     if (problem == null || !mounted) return;
     await showPhotoProblem(context, problem, retry: _choosePhoto);
   }
-
-  Future<void> _addLink() => _once(() async {
-    final link = await showAppBottomSheet<String>(
-      context,
-      scrollable: true,
-      builder: (_) => const _LinkSheet(),
-    );
-    if (link == null || !mounted) return;
-    ref.read(widget.provider.notifier).addLink(link);
-  });
-
-  /// 파일 고르기 패키지가 아직 없어 안내만 한다 (docs/api/concert-feed.md).
-  void _addFile() => showAppToast(context, '파일 첨부는 준비 중이에요. 지금은 링크로 공유해 주세요.');
 
   @override
   Widget build(BuildContext context) {
@@ -149,7 +151,7 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _Section(
-            label: '제목',
+            label: '제목*',
             children: [
               AppTextField(
                 key: FeedPostForm.titleKey,
@@ -181,25 +183,34 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
           ),
           const SizedBox(height: AppSpacing.x3),
           _Section(
-            label: '공개 대상',
+            label: '공개 범위*',
             children: [
+              // Figma 3479:118416: 반씩 나눈 두 버튼, 고른 쪽만 연두.
               Row(
-                spacing: AppSpacing.x2,
+                spacing: AppSpacing.x2_5,
                 children: [
                   for (final (visibility, label) in const [
                     (FeedVisibility.all, '전체 참여 팀'),
                     (FeedVisibility.team, '우리 팀만'),
                   ])
-                    AppChip(
-                      key: FeedPostForm.visibilityKey(visibility),
-                      label: label,
-                      selected: draft.visibility == visibility,
-                      onTap: enabled
-                          ? () => viewModel.setVisibility(
-                              visibility,
-                              widget.myBands,
-                            )
-                          : null,
+                    Expanded(
+                      child: Semantics(
+                        selected: draft.visibility == visibility,
+                        child: AppButton(
+                          key: FeedPostForm.visibilityKey(visibility),
+                          label: label,
+                          size: AppButtonSize.medium,
+                          variant: draft.visibility == visibility
+                              ? AppButtonVariant.fill
+                              : AppButtonVariant.weak,
+                          onPressed: enabled
+                              ? () => viewModel.setVisibility(
+                                  visibility,
+                                  widget.myBands,
+                                )
+                              : null,
+                        ),
+                      ),
                     ),
                 ],
               ),
@@ -241,26 +252,27 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
             ],
           ),
           const SizedBox(height: AppSpacing.x3),
-          Wrap(
-            spacing: AppSpacing.x2,
-            runSpacing: AppSpacing.x2,
-            children: [
-              _AttachButton(
-                key: FeedPostForm.addLinkKey,
-                label: '링크 첨부',
-                onTap:
-                    enabled &&
-                        draft.linkUrls.length < FeedPostDraft.linkMaxCount
-                    ? _addLink
-                    : null,
-              ),
-              _AttachButton(
-                key: FeedPostForm.addFileKey,
-                label: '파일 첨부',
-                onTap: enabled ? _addFile : null,
-              ),
-            ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: _AttachButton(
+              key: FeedPostForm.addLinkKey,
+              label: '링크 첨부',
+              active: _linksOpen,
+              onTap: enabled ? _openLinks : null,
+            ),
           ),
+          if (_linksOpen) ...[
+            const SizedBox(height: AppSpacing.x3),
+            _LinkSection(
+              links: draft.linkUrls,
+              onAdd:
+                  enabled && draft.linkUrls.length < FeedPostDraft.linkMaxCount
+                  ? viewModel.addLinkRow
+                  : null,
+              onChanged: enabled ? viewModel.changeLink : null,
+              onRemove: enabled ? viewModel.removeLink : null,
+            ),
+          ],
           for (final (index, file) in draft.attachments.indexed) ...[
             const SizedBox(height: AppSpacing.x2),
             _AttachmentRow(
@@ -276,15 +288,6 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
               case final message?) ...[
             const SizedBox(height: AppSpacing.x1_5),
             message,
-          ],
-          for (final (index, url) in draft.linkUrls.indexed) ...[
-            const SizedBox(height: AppSpacing.x2),
-            _AttachmentRow(
-              key: ValueKey('feedPostForm_link_$index'),
-              label: url,
-              kind: '링크',
-              onRemove: enabled ? () => viewModel.removeLink(index) : null,
-            ),
           ],
           if (error(FeedPostField.links, (_) => '링크를 다시 확인해 주세요.')
               case final message?) ...[
@@ -557,19 +560,29 @@ class _Photos extends StatelessWidget {
   }
 }
 
-/// 링크·파일 첨부 버튼 (Figma 3479:114965: 회색 알약, 아이콘 없음).
+/// 링크 첨부 버튼 (Figma 3479:118416: 알약, 아이콘 없음). 링크 칸을 열었으면([active]) 연두다.
 class _AttachButton extends StatelessWidget {
-  const _AttachButton({super.key, required this.label, required this.onTap});
+  const _AttachButton({
+    super.key,
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
 
   final String label;
+  final bool active;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final color = onTap == null ? colors.labelDisable : colors.labelNormal;
+    final color = switch ((onTap, active)) {
+      (null, _) => colors.labelDisable,
+      (_, true) => colors.actionForeground,
+      (_, false) => colors.labelNormal,
+    };
     return Material(
-      color: colors.fillStrong,
+      color: active ? colors.actionFill : colors.fillStrong,
       shape: const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -647,16 +660,123 @@ class _AttachmentRow extends StatelessWidget {
   }
 }
 
-/// 링크 주소를 받는 시트. 붙이면 주소를, 닫으면 null을 돌려준다.
-class _LinkSheet extends StatefulWidget {
-  const _LinkSheet();
+/// 링크 칸 (Figma 3479:118416): "링크 · + 링크 추가" 머리줄, 지울 수 있는 입력 줄, 최대 개수면 연두 안내.
+class _LinkSection extends StatelessWidget {
+  const _LinkSection({
+    required this.links,
+    required this.onAdd,
+    required this.onChanged,
+    required this.onRemove,
+  });
+
+  final List<String> links;
+
+  /// "+ 링크 추가". null이면 흐려진다 (최대 개수·올리는 중).
+  final VoidCallback? onAdd;
+  final void Function(int index, String value)? onChanged;
+  final ValueChanged<int>? onRemove;
+
+  static const _disabledOpacity = 0.4; // Figma: 최대 개수일 때 링크 추가
 
   @override
-  State<_LinkSheet> createState() => _LinkSheetState();
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final textStyles = context.textStyles;
+    final onChanged = this.onChanged;
+    final onRemove = this.onRemove;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.x2,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x1),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '링크',
+                  style: textStyles.title2SemiBold.copyWith(
+                    color: colors.labelNormal,
+                  ),
+                ),
+              ),
+              Opacity(
+                opacity: onAdd == null ? _disabledOpacity : 1,
+                child: InkWell(
+                  key: FeedPostForm.addLinkRowKey,
+                  onTap: onAdd,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: AppSpacing.x0_5,
+                    children: [
+                      AppIcon(
+                        AppIcons.add20,
+                        size: 16,
+                        color: colors.labelNormal,
+                      ),
+                      Text(
+                        '링크 추가',
+                        style: textStyles.body1SemiBold.copyWith(
+                          color: colors.labelNormal,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        for (final (index, url) in links.indexed)
+          _LinkField(
+            key: FeedPostForm.linkFieldKey(index),
+            removeKey: FeedPostForm.linkRemoveKey(index),
+            value: url,
+            onChanged: onChanged == null
+                ? null
+                : (value) => onChanged(index, value),
+            onRemove: onRemove == null ? null : () => onRemove(index),
+          ),
+        if (links.length >= FeedPostDraft.linkMaxCount)
+          Text(
+            '링크는 ${FeedPostDraft.linkMaxCount}개까지 추가할 수 있어요.',
+            key: FeedPostForm.linkLimitKey,
+            style: textStyles.body1Medium.copyWith(
+              color: colors.statusPositive,
+            ),
+          ),
+      ],
+    );
+  }
 }
 
-class _LinkSheetState extends State<_LinkSheet> {
-  final _controller = TextEditingController();
+/// 링크 한 줄. 컨트롤러는 줄의 수명 동안 유지하고, 다른 줄이 지워져 값이 바뀌면 맞춘다.
+class _LinkField extends StatefulWidget {
+  const _LinkField({
+    super.key,
+    required this.removeKey,
+    required this.value,
+    required this.onChanged,
+    required this.onRemove,
+  });
+
+  final Key removeKey;
+  final String value;
+  final ValueChanged<String>? onChanged;
+  final VoidCallback? onRemove;
+
+  @override
+  State<_LinkField> createState() => _LinkFieldState();
+}
+
+class _LinkFieldState extends State<_LinkField> {
+  late final _controller = TextEditingController(text: widget.value);
+
+  @override
+  void didUpdateWidget(_LinkField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_controller.text != widget.value) _controller.text = widget.value;
+  }
 
   @override
   void dispose() {
@@ -664,37 +784,21 @@ class _LinkSheetState extends State<_LinkSheet> {
     super.dispose();
   }
 
-  void _submit() {
-    final link = _controller.text.trim();
-    if (link.isEmpty) return;
-    Navigator.of(context).pop(link);
-  }
-
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppSpacing.x4,
-      children: [
-        const AppModalHeader(title: '링크 첨부'),
-        AppTextField(
-          key: const ValueKey('feedPostForm_linkInput'),
-          controller: _controller,
-          hintText: 'https://',
-          keyboardType: TextInputType.url,
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) => _submit(),
-        ),
-        ValueListenableBuilder(
-          valueListenable: _controller,
-          builder: (context, value, _) => AppButton(
-            key: const ValueKey('feedPostForm_linkSubmit'),
-            label: '첨부하기',
-            onPressed: value.text.trim().isEmpty ? null : _submit,
+  Widget build(BuildContext context) => AppTextField(
+    controller: _controller,
+    hintText: 'https://',
+    enabled: widget.onChanged != null,
+    keyboardType: TextInputType.url,
+    textInputAction: TextInputAction.done,
+    onChanged: widget.onChanged,
+    suffix: widget.onRemove == null
+        ? null
+        : AppIconButton(
+            key: widget.removeKey,
+            icon: const AppIcon(AppIcons.close),
+            tooltip: '링크 지우기',
+            onPressed: widget.onRemove,
           ),
-        ),
-      ],
-    );
-  }
+  );
 }

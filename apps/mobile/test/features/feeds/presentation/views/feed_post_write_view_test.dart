@@ -191,36 +191,41 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await _tap(tester, addLink);
-    final input = find.byKey(const ValueKey('feedPostForm_linkInput'));
-    final submit = find.byKey(const ValueKey('feedPostForm_linkSubmit'));
-    await tester.enterText(input, 'https://example.test/rehearsal');
+    final field = find.byKey(FeedPostForm.linkFieldKey(0));
+    await tester.enterText(field, 'https://example.test/rehearsal');
     tester.view
       ..padding = const FakeViewPadding(right: 84)
       ..viewInsets = const FakeViewPadding(bottom: 260);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(submit);
+    await tester.ensureVisible(field);
     await tester.pumpAndSettle();
-    expect(tester.getRect(submit).right, lessThanOrEqualTo(466 - 84));
-    expect(tester.getRect(submit).bottom, lessThanOrEqualTo(430 - 260));
-    await tester.tap(submit);
-    await tester.pumpAndSettle();
-    expect(input, findsNothing);
+    expect(tester.getRect(field).right, lessThanOrEqualTo(466 - 84));
+    expect(tester.getRect(field).bottom, lessThanOrEqualTo(430 - 260));
   });
 
-  testWidgets('링크를 붙이고 뺄 수 있다', (tester) async {
+  testWidgets('링크 첨부를 누르면 링크 칸이 열리고, 3개까지 붙이고 뺄 수 있다 (Figma 3479:118416)', (
+    tester,
+  ) async {
     await _pump(tester, FakeFeedRepository([]));
+    expect(find.byKey(FeedPostForm.linkFieldKey(0)), findsNothing);
 
     await _tap(tester, find.byKey(FeedPostForm.addLinkKey));
     await tester.enterText(
-      find.byKey(const ValueKey('feedPostForm_linkInput')),
+      find.byKey(FeedPostForm.linkFieldKey(0)),
       'youtube.com/watch?v=rehearsal',
     );
     await tester.pump();
-    await _tap(tester, find.byKey(const ValueKey('feedPostForm_linkSubmit')));
-    expect(find.text('youtube.com/watch?v=rehearsal'), findsOneWidget);
+    await _tap(tester, find.byKey(FeedPostForm.addLinkRowKey));
+    await _tap(tester, find.byKey(FeedPostForm.addLinkRowKey));
+    expect(find.byKey(FeedPostForm.linkFieldKey(2)), findsOneWidget);
+    expect(find.byKey(FeedPostForm.linkLimitKey), findsOneWidget);
 
-    await _tap(tester, find.byTooltip('링크 빼기'));
+    await _tap(tester, find.byKey(FeedPostForm.addLinkRowKey));
+    expect(find.byKey(FeedPostForm.linkFieldKey(3)), findsNothing);
+
+    await _tap(tester, find.byKey(FeedPostForm.linkRemoveKey(0)));
     expect(find.text('youtube.com/watch?v=rehearsal'), findsNothing);
+    expect(find.byKey(FeedPostForm.linkLimitKey), findsNothing);
   });
 
   testWidgets('앨범에서 고른 사진을 폼에 보이고 글과 함께 올린다', (tester) async {
@@ -280,10 +285,10 @@ void main() {
     expect(picker.sources, [PhotoSource.camera, PhotoSource.album]);
   });
 
-  testWidgets('파일 첨부는 준비 중이라고 알린다', (tester) async {
+  testWidgets('파일 첨부 없이 링크 첨부만 있다 (QA)', (tester) async {
     await _pump(tester, FakeFeedRepository([]));
-    await _tap(tester, find.byKey(FeedPostForm.addFileKey));
-    expect(find.textContaining('파일 첨부는 준비 중이에요.'), findsOneWidget);
+    expect(find.byKey(FeedPostForm.addLinkKey), findsOneWidget);
+    expect(find.text('파일 첨부'), findsNothing);
   });
 
   testWidgets('실패하면 안내하고 입력값을 남긴다', (tester) async {

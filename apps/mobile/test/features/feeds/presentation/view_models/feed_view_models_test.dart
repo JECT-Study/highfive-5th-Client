@@ -466,22 +466,24 @@ void main() {
       expect(container.read(provider).serverReasons, isEmpty);
     });
 
-    test('링크는 빈 값·중복을 빼고 최대 개수까지 붙인다', () {
+    test('링크 줄은 최대 3개까지 붙이고, 고치고 뺄 수 있다', () {
       final container = _container(FakeFeedRepository([]));
       final provider = feedPostCreateProvider(_concertId);
       container.listen(provider, (_, _) {});
-      final form = container.read(provider.notifier)
-        ..addLink('  ')
-        ..addLink('https://a.b')
-        ..addLink(' https://a.b ');
-      for (var i = 0; i < FeedPostDraft.linkMaxCount; i++) {
-        form.addLink('https://x$i');
+      final form = container.read(provider.notifier);
+      for (var i = 0; i < FeedPostDraft.linkMaxCount + 1; i++) {
+        form.addLinkRow();
       }
-      final links = container.read(provider).draft.linkUrls;
-      expect(links, hasLength(FeedPostDraft.linkMaxCount));
-      expect(links.first, 'https://a.b');
-      form.removeLink(0);
-      expect(container.read(provider).draft.linkUrls.first, 'https://x0');
+      expect(container.read(provider).draft.linkUrls, hasLength(3));
+
+      form
+        ..changeLink(0, 'https://a.b')
+        ..changeLink(2, 'https://c.d')
+        ..removeLink(1);
+      expect(container.read(provider).draft.linkUrls, [
+        'https://a.b',
+        'https://c.d',
+      ]);
     });
 
     test('수정은 상세 값으로 시작하고, 뺀 사진·파일만 빼고 그대로 보낸다', () async {
