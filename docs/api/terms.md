@@ -28,7 +28,7 @@ BE 명세를 앱에서 쓰는 부분만 옮겼다. 명세가 바뀌면 이 파�
 | terms[].title | String | X | 화면에 보이는 제목 |
 | terms[].version | String | X | 약관 버전 |
 | terms[].required | Boolean | X | 필수 여부 |
-| terms[].contentUrl | String | O | 본문 페이지 주소. 상세 화면에서 WebView로 연다. 본문이 아직 없으면 `null`(Swagger `TermItem`). 앱은 null·빈 값이면 "보기"를 숨긴다 |
+| terms[].contentUrl | String | O | 본문 페이지 주소. 상세 화면에서 WebView로 연다. 본문이 아직 없으면 `null`(Swagger `TermItem`). 앱은 null·빈 값이면 "보기"를 숨긴다. 노션 문서는 `term_document.dart`에 등록된 주소만 앱 안에서 열린다. 주소를 바꾸면 앱에도 추가하고, 그 버전이 나가기 전까지는 `브라우저로 열기`만 보인다 |
 
 ```json
 {
