@@ -8,7 +8,7 @@ import 'app_notice.dart';
 ///
 /// 앞의 안내가 떠 있으면 닫고 새로 띄운다.
 /// [actionLabel]·[onAction]을 주면 오른쪽에 밑줄 글자 버튼(예: 되돌리기)을 두고, 누르면 안내를 닫는다.
-/// [backgroundColor]·[foregroundColor]로 띠 색을 바꾼다 (예: 연두 틴트 + 연두 글자).
+/// [backgroundColor]·[foregroundColor]로 띠 색을 바꾸고 [icon]을 앞에 둔다 (예: 연두 틴트 + 연두 글자 + 경고 아이콘).
 void showAppToast(
   BuildContext context,
   String message, {
@@ -17,6 +17,7 @@ void showAppToast(
   Key? actionKey,
   Color? backgroundColor,
   Color? foregroundColor,
+  Widget? icon,
 }) {
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
@@ -35,6 +36,7 @@ void showAppToast(
         message: message,
         backgroundColor: background,
         foregroundColor: foregroundColor,
+        icon: icon,
         actionLabel: actionLabel,
         actionKey: actionKey,
         onAction: onAction == null

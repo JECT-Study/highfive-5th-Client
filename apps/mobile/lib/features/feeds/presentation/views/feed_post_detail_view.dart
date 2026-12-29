@@ -26,6 +26,7 @@ import '../../models/feed_post.dart';
 import '../providers/feed_providers.dart';
 import '../view_models/feed_post_detail_view_model.dart';
 import '../widgets/feed_post_manage_sheet.dart';
+import '../widgets/feed_warning_toast.dart';
 
 /// 피드 글 상세와 댓글 (Figma `피드-게시글상세_댓글` 2655:70806).
 ///
@@ -293,7 +294,12 @@ class _FeedPostDetailViewState extends ConsumerState<FeedPostDetailView> {
     };
     if (failure.action
         case FeedDetailAction.comment || FeedDetailAction.deleteComment) {
-      showAppToast(context, message);
+      // 서버가 받지 않은 댓글(금지어 등)은 경고 안내 (Figma 3104:58957), 그 밖은 일반 안내.
+      if (failure.reason == FeedFailureReason.invalid) {
+        showFeedWarningToast(context, message);
+      } else {
+        showAppToast(context, message);
+      }
       viewModel.acknowledge();
       return;
     }

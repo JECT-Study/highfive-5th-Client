@@ -7,7 +7,6 @@ import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_icon.dart';
-import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
@@ -15,6 +14,7 @@ import '../../models/feed_failure.dart';
 import '../providers/feed_providers.dart';
 import '../view_models/feed_post_form_view_model.dart';
 import '../widgets/feed_post_form.dart';
+import '../widgets/feed_warning_toast.dart';
 
 /// 피드 글쓰기·수정 (Figma 3479:114965·3479:114845). 위 뒤로 가기, 아래 꽉 찬 올리기 버튼.
 ///
@@ -187,9 +187,9 @@ class _Form extends ConsumerWidget {
     FeedFailureReason reason,
   ) {
     if (reason == FeedFailureReason.invalid) {
-      // Figma 2654:58422: 칸 아래 빨간 글자와 함께 아래 안내를 띄운다. 문구는 서버 이유(금지어 등)를 쓴다.
+      // Figma 3104:59065: 칸 아래 빨간 글자와 함께 아래 경고 안내를 띄운다. 문구는 서버 이유(금지어 등)를 쓴다.
       final reasons = ref.read(provider).serverReasons.values;
-      showAppToast(
+      showFeedWarningToast(
         context,
         reasons.isEmpty
             ? '입력한 내용을 다시 확인해 주세요.'

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/shared/theme/app_colors.dart';
+import 'package:highfive/shared/widgets/app_icon.dart';
+import 'package:highfive/shared/widgets/app_notice.dart';
 import 'package:highfive/features/feeds/models/feed_post.dart';
 import 'package:highfive/shared/widgets/app_chip.dart';
 import 'package:highfive/core/sdk/photo_picker.dart';
@@ -410,5 +413,39 @@ void main() {
     );
 
     expect(find.byKey(FeedPostForm.bandKey(1)), findsNothing);
+  });
+
+  testWidgets('서버가 금지어로 막으면 연두 경고 안내를 띄운다 (Figma 3104:59109)', (tester) async {
+    final repository = FakeFeedRepository([])
+      ..failure = const FeedFailure(
+        FeedFailureReason.invalid,
+        serverReasons: {FeedPostField.body: '사용할 수 없는 단어가 포함돼 있어요'},
+      );
+    await _pump(tester, repository);
+    await tester.enterText(find.byKey(FeedPostForm.titleKey), '리허설');
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(FeedPostForm.bodyKey),
+        matching: find.byType(EditableText),
+      ),
+      '3시',
+    );
+    await tester.pump();
+
+    await _tap(tester, find.byKey(FeedPostWriteView.submitKey));
+
+    final notice = tester.widget<AppNotice>(find.byType(AppNotice));
+    const colors = AppColors.light;
+    expect(notice.backgroundColor, colors.primaryTintSurface);
+    expect(notice.foregroundColor, colors.statusPositive);
+    expect(
+      find.descendant(
+        of: find.byType(AppNotice),
+        matching: find.byWidgetPredicate(
+          (w) => w is AppIcon && w.icon == AppIcons.alertFilled,
+        ),
+      ),
+      findsOneWidget,
+    );
   });
 }
