@@ -13,7 +13,7 @@ import '../../models/feed_post.dart';
 /// 글 관리 시트에서 고른 것.
 enum FeedPostManageChoice { notice, edit, delete }
 
-/// 내 글의 더보기 시트 (Figma 1372:5666): 공지로 올리기·수정·삭제·취소. 그냥 닫으면 null.
+/// 내 글의 더보기 시트 (Figma 3104:58686): 공지로 올리기·수정·삭제·취소. 그냥 닫으면 null.
 /// 공지 줄은 공연 대표자([canNotice])에게만 보이고, 이미 공지인 글([isNotice])은 "공지 내리기"다.
 Future<FeedPostManageChoice?> showFeedPostManageSheet(
   BuildContext context, {
@@ -98,6 +98,8 @@ Future<void> reportFeedContent(BuildContext context) async {
       rows: [
         _SheetRow(
           key: FeedPostManageSheet.reportKey,
+          // Figma 3104:59115: 신고 아이콘 + 흰 글자.
+          icon: AppIcons.report,
           label: '신고하기',
           onTap: () => Navigator.of(context).pop(true),
         ),
@@ -148,18 +150,14 @@ class FeedPostManageSheet extends StatelessWidget {
             isNotice ? '공지 내리기' : '공지로 올리기',
           ),
         row(FeedPostManageChoice.edit, AppIcons.write, '수정'),
-        row(
-          FeedPostManageChoice.delete,
-          AppIcons.trash,
-          '삭제',
-          destructive: true,
-        ),
+        // Figma 3104:58686: 글 시트의 삭제는 흰 글자다 (뒤에 확인 팝업이 있다). 댓글 시트는 빨간 글자.
+        row(FeedPostManageChoice.delete, AppIcons.trash, '삭제'),
       ],
     );
   }
 }
 
-/// 줄 목록과 아래 취소 버튼. 줄 사이에 선을 긋는다.
+/// 줄 목록과 아래 취소 버튼. 줄 사이 10, 선 없음 (Figma 3104:58686).
 class _ChoiceSheet extends StatelessWidget {
   const _ChoiceSheet({required this.rows});
 
@@ -167,7 +165,6 @@ class _ChoiceSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final line = context.colors.lineAlternative;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -175,17 +172,8 @@ class _ChoiceSheet extends StatelessWidget {
       children: [
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (index, row) in rows.indexed)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  border: index < rows.length - 1
-                      ? Border(bottom: BorderSide(color: line))
-                      : null,
-                ),
-                child: row,
-              ),
-          ],
+          spacing: AppSpacing.x2_5,
+          children: rows,
         ),
         AppButton(
           label: '취소',
@@ -197,7 +185,8 @@ class _ChoiceSheet extends StatelessWidget {
   }
 }
 
-/// 시트 한 줄: (있으면) 아이콘 20 + 글자. 삭제처럼 되돌릴 수 없는 줄은 빨간색이다 (Figma 2655:70834).
+/// 시트 한 줄 (Figma ListRow): 높이 44, (있으면) 아이콘 20 + Title/2(SB) 글자.
+/// 댓글 삭제처럼 [destructive]면 빨간색이다 (Figma 3104:58989).
 class _SheetRow extends StatelessWidget {
   const _SheetRow({
     super.key,
@@ -212,23 +201,30 @@ class _SheetRow extends StatelessWidget {
   final bool destructive;
   final VoidCallback onTap;
 
+  static const _height = 44.0; // Figma: ListRow 높이
+  static const _iconSize = 20.0;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final color = destructive ? colors.statusDestructive : colors.labelNormal;
     return InkWell(
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.x4),
-        child: Row(
-          spacing: AppSpacing.x2_5,
-          children: [
-            if (icon case final icon?) AppIcon(icon, size: 20, color: color),
-            Text(
-              label,
-              style: context.textStyles.body1Medium.copyWith(color: color),
-            ),
-          ],
+      child: SizedBox(
+        height: _height,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x1_5),
+          child: Row(
+            spacing: AppSpacing.x2_5,
+            children: [
+              if (icon case final icon?)
+                AppIcon(icon, size: _iconSize, color: color),
+              Text(
+                label,
+                style: context.textStyles.title2SemiBold.copyWith(color: color),
+              ),
+            ],
+          ),
         ),
       ),
     );
