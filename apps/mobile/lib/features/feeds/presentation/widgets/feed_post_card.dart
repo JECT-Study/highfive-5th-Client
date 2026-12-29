@@ -8,13 +8,15 @@ import '../../../../shared/utils/date_format.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/photo_viewer.dart';
+import '../../../../shared/widgets/show/show_meta_text.dart';
 import '../../../../shared/widgets/thumbnail_image.dart';
 import '../../models/feed_post.dart';
 import '../../models/feed_post_draft.dart';
 
-/// 피드 글 카드 (Figma `피드 탭-수정` 1372:9547).
+/// 피드 글 카드 (Figma 3104:58680·58833, QA).
 ///
-/// 글쓴이 · `밴드 | 10분 전 | 전체`, (있으면) 제목, 본문, 대표 사진 1장, 하트·댓글 수.
+/// 회색 채움 카드. 글쓴이 · `10분 전 · 전체`(우리 팀 글은 `1일 전 · 소음공장 팀만`), 대표 사진 1장,
+/// (있으면) 제목, 본문, 하트 수·`댓글 N`.
 /// 제목은 선택 입력이라 쓴 글에만 본문 위에 보인다.
 /// 사진이 여러 장이어도 명세대로 대표(첫 번째) 1장만 보인다.
 class FeedPostCard extends StatelessWidget {
@@ -44,7 +46,8 @@ class FeedPostCard extends StatelessWidget {
   static const reactionKey = ValueKey('feedPostCard_reaction');
 
   static const _profileSize = 32.0; // Figma: 글쓴이 사진
-  static const _imageHeight = 116.0; // Figma: 첨부 사진 높이
+  static const _imageHeight = 100.0; // Figma 3104:58680: 첨부 사진 높이
+  static const _reactionIconSize = 16.0; // Figma: 하트
 
   @override
   Widget build(BuildContext context) {
@@ -53,29 +56,27 @@ class FeedPostCard extends StatelessWidget {
     final profile = post.author.profileImageUrl;
     final photo = post.thumbnailUrl;
     final details = [
-      if (post.bands.isNotEmpty) post.bands.map((band) => band.name).join(', '),
       formatRelativeTime(post.createdAt, now),
       switch (post.visibility) {
         FeedVisibility.all => '전체',
+        FeedVisibility.team when post.bands.isNotEmpty =>
+          '${post.bands.map((band) => band.name).join(', ')} 팀만',
         FeedVisibility.team => '우리 팀',
       },
-    ].join(' | ');
+    ];
 
     return Material(
-      type: MaterialType.transparency,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        side: BorderSide(color: colors.lineNeutral),
-      ),
+      color: colors.fillStrong,
+      borderRadius: BorderRadius.circular(AppRadius.md),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.x4,
-            AppSpacing.x3,
+            AppSpacing.x3_5,
             AppSpacing.x1_5,
-            AppSpacing.x3,
+            AppSpacing.x3_5,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -105,36 +106,25 @@ class FeedPostCard extends StatelessWidget {
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: AppSpacing.x0_5,
+                      spacing: AppSpacing.x1,
                       children: [
                         Text(
                           post.author.nickname,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: textStyles.body1Bold.copyWith(
-                            color: colors.labelStrong,
+                          style: textStyles.body1Medium.copyWith(
+                            color: colors.labelNormal,
                           ),
                         ),
-                        Text(
-                          details,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textStyles.tag2.copyWith(
-                            color: colors.labelAlternative,
-                          ),
-                        ),
+                        ShowMetaText(details),
                       ],
                     ),
                   ),
                   if (onMore case final onMore?)
                     AppIconButton(
-                      // Figma 아이콘은 가로 점 3개다. 세로 점 3개인 AppIcons.more를 눕혀 쓴다.
-                      icon: RotatedBox(
-                        quarterTurns: 1,
-                        child: AppIcon(
-                          AppIcons.more,
-                          color: colors.labelAlternative,
-                        ),
+                      icon: AppIcon(
+                        AppIcons.moreHorizontal,
+                        color: colors.labelNormal,
                       ),
                       tooltip: '더보기',
                       onPressed: onMore,
@@ -149,6 +139,23 @@ class FeedPostCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: AppSpacing.x2_5,
                   children: [
+                    if (photo != null)
+                      ZoomablePhoto(
+                        photos: [NetworkImage(photo)],
+                        child: ClipRRect(
+                          key: const ValueKey('feedPostCard_photo'),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                          child: Container(
+                            height: _imageHeight,
+                            color: colors.fillEmphasis,
+                            child: Image.network(
+                              photo,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => const SizedBox(),
+                            ),
+                          ),
+                        ),
+                      ),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: AppSpacing.x1,
@@ -158,37 +165,20 @@ class FeedPostCard extends StatelessWidget {
                             post.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: textStyles.caption1SemiBold.copyWith(
-                              color: colors.labelStrong,
+                            style: textStyles.body1SemiBold.copyWith(
+                              color: colors.labelNormal,
                             ),
                           ),
                         Text(
                           post.body,
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
-                          style: textStyles.caption1Regular.copyWith(
-                            color: colors.labelNeutral,
+                          style: textStyles.body1Medium.copyWith(
+                            color: colors.labelNormal,
                           ),
                         ),
                       ],
                     ),
-                    if (photo != null)
-                      ZoomablePhoto(
-                        photos: [NetworkImage(photo)],
-                        child: ClipRRect(
-                          key: const ValueKey('feedPostCard_photo'),
-                          borderRadius: BorderRadius.circular(AppRadius.sm),
-                          child: Container(
-                            height: _imageHeight,
-                            color: colors.fillStrong,
-                            child: Image.network(
-                              photo,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => const SizedBox(),
-                            ),
-                          ),
-                        ),
-                      ),
                     Row(
                       spacing: AppSpacing.x3,
                       children: [
@@ -198,22 +188,21 @@ class FeedPostCard extends StatelessWidget {
                           count: post.reactionCount,
                           onPressed: reacting ? null : onReact,
                         ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: AppSpacing.x1,
-                          children: [
-                            AppIcon(
-                              AppIcons.comment,
-                              size: 16,
-                              color: colors.labelNeutral,
-                            ),
-                            Text(
-                              '댓글 ${post.commentCount}',
-                              style: textStyles.tag1.copyWith(
-                                color: colors.labelNeutral,
+                        // Figma: 아이콘 없이 '댓글'과 수.
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: '댓글 ',
+                                style: textStyles.caption1Medium,
                               ),
-                            ),
-                          ],
+                              TextSpan(
+                                text: '${post.commentCount}',
+                                style: textStyles.tag2,
+                              ),
+                            ],
+                          ),
+                          style: TextStyle(color: colors.labelSupporting),
                         ),
                       ],
                     ),
@@ -262,13 +251,13 @@ class _ReactionButton extends StatelessWidget {
             children: [
               AppIcon(
                 reacted ? AppIcons.heartFill : AppIcons.heart,
-                size: 18,
-                color: reacted ? colors.labelStrong : colors.labelNeutral,
+                size: FeedPostCard._reactionIconSize,
+                color: reacted ? colors.labelStrong : colors.labelSupporting,
               ),
               Text(
                 '$count',
-                style: context.textStyles.tag1.copyWith(
-                  color: colors.labelNeutral,
+                style: context.textStyles.tag2.copyWith(
+                  color: colors.labelSupporting,
                 ),
               ),
             ],

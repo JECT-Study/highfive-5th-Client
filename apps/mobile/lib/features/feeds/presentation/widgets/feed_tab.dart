@@ -5,12 +5,10 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/utils/date_format.dart';
-import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip.dart';
 import '../../../../shared/widgets/app_dialog.dart';
-import '../../../../shared/widgets/app_icon.dart';
-import '../../../../shared/widgets/app_list_row.dart';
+import '../../../../shared/widgets/app_notice.dart';
 import '../../../../shared/widgets/empty_view.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
@@ -24,7 +22,9 @@ import 'feed_post_manage_sheet.dart';
 
 /// 공연 페이지의 피드 탭 내용 (Figma `피드 탭-수정` 1372:9547). 공연 페이지 스크롤 안에 들어가는 sliver다.
 ///
-/// 위에서부터 전체·우리 팀 칩과 정렬(최신순·오래된순), 공지사항(최신 2개를 가로로 넘김, 더 있으면 더보기), 글 카드.
+/// 위에서부터 전체·우리 팀 칩, 공지사항(최신 2개를 세로로, 더 있으면 더보기), 글 카드 (Figma 3104:58658·58814).
+/// 글은 늘 최신순이다 (QA: 정렬 고르기 없음). 우리 팀에서는 공지 머리줄을 빼고,
+/// 두 팀 이상에 속하면 "○○, ○○ 두 팀의 글을 함께 보여줘요." 안내를 공지 아래에 둔다.
 /// 글쓰기 버튼은 공연 페이지가 띄운다. 카드·공지를 누르면 글 상세가 열린다.
 /// 카드 더보기는 내 글이면 공지(대표자만)·수정·삭제, 남의 글이면 신고다.
 /// 공지는 위 공지사항에만 보이고 아래 카드에는 없다 (서버 글 목록이 공지를 뺀다). 카드는 끝에 닿으면 다음 페이지를 읽는다.
@@ -60,9 +60,14 @@ class FeedTab extends ConsumerWidget {
   static const loadMoreRetryKey = ValueKey('feedTab_loadMoreRetry');
   static const allChipKey = ValueKey('feedTab_all');
   static const teamChipKey = ValueKey('feedTab_team');
-  static const sortKey = ValueKey('feedTab_sort');
-  static ValueKey<String> sortOptionKey(FeedSort sort) =>
-      ValueKey('feedTab_sort_${sort.name}');
+  static const teamsNoticeKey = ValueKey('feedTab_teamsNotice');
+
+  /// 우리 팀 안내의 팀 수 (두·세 팀, 그 밖은 숫자).
+  static String _teamCount(int count) => switch (count) {
+    2 => '두',
+    3 => '세',
+    _ => '$count',
+  };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -92,6 +97,10 @@ class FeedTab extends ConsumerWidget {
 
     final notices = state.notices;
     final feed = posts;
+    // 우리 팀에서만 내 밴드를 읽는다 (공연 상세·명단 요청이라 전체에서는 읽지 않는다).
+    final myBands = state.scope == FeedScope.team
+        ? ref.watch(feedWriterProvider(concertId)).value?.bands ?? const []
+        : const <FeedBand>[];
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.x5,
@@ -104,23 +113,36 @@ class FeedTab extends ConsumerWidget {
           SliverToBoxAdapter(
             child: _ScopeBar(
               scope: state.scope,
-              sort: state.sort,
               onSelected: notifier.selectScope,
-              onSort: notifier.selectSort,
             ),
           ),
           if (notices.isNotEmpty)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.x4),
+                // Figma: 칩·공지·카드 사이 10.
+                padding: const EdgeInsets.only(top: AppSpacing.x2_5),
                 child: _Notices(
                   notices: notices,
                   now: now,
+                  showHeader: state.scope == FeedScope.all,
                   onMore: state.hasMoreNotices ? onOpenNotices : null,
                   onTap: (notice) => switch (onOpenPost) {
                     final open? => () => open(notice.feedId),
                     null => null,
                   },
+                ),
+              ),
+            ),
+          if (myBands.length > 1)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.x2),
+                child: AppNotice(
+                  key: teamsNoticeKey,
+                  message:
+                      '${myBands.map((band) => band.name).join(', ')} '
+                      '${_teamCount(myBands.length)} 팀의 글을 함께 보여줘요.',
+                  foregroundColor: context.colors.statusPositive,
                 ),
               ),
             ),
@@ -135,12 +157,12 @@ class FeedTab extends ConsumerWidget {
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.only(top: AppSpacing.x4),
+              padding: const EdgeInsets.only(top: AppSpacing.x2_5),
               sliver: SliverList.separated(
                 // 카드들 + 맨 아래 다음 페이지 표시.
                 itemCount: feed.length + 1,
                 separatorBuilder: (_, _) =>
-                    const SizedBox(height: AppSpacing.x3),
+                    const SizedBox(height: AppSpacing.x2_5),
                 itemBuilder: (context, index) {
                   if (index == feed.length) return _footer(state, notifier);
                   final post = feed[index];
@@ -259,50 +281,15 @@ class _LoadMoreTriggerState extends State<_LoadMoreTrigger> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// 전체·우리 팀 칩과 정렬 버튼 (`∨ 최신순`, 누르면 최신순·오래된순 시트).
+/// 전체·우리 팀 칩.
 class _ScopeBar extends StatelessWidget {
-  const _ScopeBar({
-    required this.scope,
-    required this.sort,
-    required this.onSelected,
-    required this.onSort,
-  });
+  const _ScopeBar({required this.scope, required this.onSelected});
 
   final FeedScope scope;
-  final FeedSort sort;
   final ValueChanged<FeedScope> onSelected;
-  final ValueChanged<FeedSort> onSort;
-
-  /// 정렬 고르기 Figma가 없어 공용 시트에 두 줄로 보인다. 고른 줄에 체크.
-  Future<void> _pickSort(BuildContext context) async {
-    final picked = await showAppBottomSheet<FeedSort>(
-      context,
-      builder: (context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final option in FeedSort.values)
-            AppListRow(
-              key: FeedTab.sortOptionKey(option),
-              title: option.label,
-              trailing: option == sort
-                  ? AppIcon(
-                      AppIcons.check,
-                      size: 20,
-                      color: context.colors.labelStrong,
-                    )
-                  : null,
-              onTap: () => Navigator.of(context).pop(option),
-            ),
-        ],
-      ),
-    );
-    if (picked != null) onSort(picked);
-  }
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return Row(
       spacing: AppSpacing.x2,
       children: [
@@ -318,119 +305,74 @@ class _ScopeBar extends StatelessWidget {
           selected: scope == FeedScope.team,
           onTap: () => onSelected(FeedScope.team),
         ),
-        const Spacer(),
-        InkWell(
-          key: FeedTab.sortKey,
-          onTap: () => _pickSort(context),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.x2),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: AppSpacing.x0_5,
-              children: [
-                AppIcon(
-                  AppIcons.chevronDown,
-                  size: 16,
-                  color: colors.labelNeutral,
-                ),
-                Text(
-                  sort.label,
-                  style: context.textStyles.caption1Regular.copyWith(
-                    color: colors.labelNeutral,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ],
     );
   }
 }
 
-/// 공지사항 제목 줄과 가로로 넘기는 공지 카드.
+/// 공지사항 제목 줄과 세로로 쌓은 공지 줄 (Figma 3104:58672).
 class _Notices extends StatelessWidget {
   const _Notices({
     required this.notices,
     required this.now,
+    required this.showHeader,
     required this.onMore,
     required this.onTap,
   });
 
   final List<FeedPost> notices;
   final DateTime now;
+
+  /// "공지사항 · 더보기" 머리줄. 우리 팀에서는 뺀다 (Figma 3104:58814).
+  final bool showHeader;
   final VoidCallback? onMore;
 
   /// 공지 줄을 누를 때 할 일. null을 돌려주면 눌리지 않는다.
   final VoidCallback? Function(FeedPost notice) onTap;
 
-  static const _height = 66.0; // Figma: 공지 카드 높이
-
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textStyles = context.textStyles;
-    final titleStyle = textStyles.body1SemiBold.copyWith(
-      color: colors.labelStrong,
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppSpacing.x2_5,
+      spacing: AppSpacing.x3,
       children: [
-        Row(
-          children: [
-            Expanded(child: Text('공지사항', style: titleStyle)),
-            if (onMore case final onMore?)
-              InkWell(
-                key: const ValueKey('feedTab_noticesMore'),
-                onTap: onMore,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: AppSpacing.x1,
-                  children: [
-                    Text('더보기', style: titleStyle),
-                    Transform.flip(
-                      flipX: true,
-                      child: AppIcon(
-                        AppIcons.chevronLeft,
-                        size: 14,
-                        color: colors.labelStrong,
-                      ),
-                    ),
-                  ],
+        if (showHeader)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '공지사항',
+                  style: textStyles.title2SemiBold.copyWith(
+                    color: colors.labelNormal,
+                  ),
                 ),
               ),
-          ],
-        ),
-        LayoutBuilder(
-          builder: (context, constraints) => SizedBox(
-            height: _height,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              // 화면 밖으로 이어지게 잘라 내지 않는다 (Figma: 다음 카드가 오른쪽에 살짝 보인다).
-              clipBehavior: Clip.none,
-              itemCount: notices.length,
-              separatorBuilder: (_, _) =>
-                  const SizedBox(width: AppSpacing.x2_5),
-              itemBuilder: (context, index) {
-                final notice = notices[index];
-                return SizedBox(
-                  width: constraints.maxWidth,
-                  child: ShowPinnedPost(
-                    key: ValueKey('feedTab_notice_${notice.feedId}'),
-                    icon: AppIcons.megaphone,
-                    title: notice.headline,
-                    details: [
-                      notice.author.nickname,
-                      formatRelativeTime(notice.createdAt, now),
-                    ],
-                    onTap: onTap(notice),
+              if (onMore case final onMore?)
+                InkWell(
+                  key: const ValueKey('feedTab_noticesMore'),
+                  onTap: onMore,
+                  child: Text(
+                    '더보기',
+                    // Figma Medium 13 → 단계에 있는 Caption/1(M) 12.
+                    style: textStyles.caption1Medium.copyWith(
+                      color: colors.labelNeutral,
+                    ),
                   ),
-                );
-              },
-            ),
+                ),
+            ],
           ),
-        ),
+        for (final notice in notices)
+          ShowPinnedPost(
+            key: ValueKey('feedTab_notice_${notice.feedId}'),
+            title: notice.headline,
+            details: [
+              notice.author.nickname,
+              formatRelativeTime(notice.createdAt, now),
+            ],
+            onTap: onTap(notice),
+          ),
       ],
     );
   }
