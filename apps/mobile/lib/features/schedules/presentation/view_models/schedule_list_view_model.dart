@@ -11,7 +11,7 @@ enum ScheduleScope {
   /// 내가 볼 수 있는 일정 전부와 공연 날.
   all('전체'),
 
-  /// 우리 팀에만 공개한 일정. 두 팀에 속하면 두 팀 것을 함께 보인다.
+  /// 우리 팀에만 공개한 일정과 공연 날. 두 팀에 속하면 두 팀 것을 함께 보인다.
   team('우리 팀');
 
   const ScheduleScope(this.label);
@@ -41,7 +41,7 @@ class ScheduleListState {
     this.schedules,
     this.loadFailed = false,
     this.concertDay,
-    this.bandCount = 0,
+    this.bands = const [],
   });
 
   /// 보고 있는 달의 1일.
@@ -55,8 +55,11 @@ class ScheduleListState {
   final bool loadFailed;
   final ConcertDay? concertDay;
 
-  /// 이 공연에서 내가 속한 팀 수. 두 팀이면 우리 팀 칩 아래 안내를 보인다.
-  final int bandCount;
+  /// 이 공연에서 내가 속한 팀. 우리 팀 칩에서 공연 날 카드의 팀 태그로 쓴다.
+  final List<ScheduleBand> bands;
+
+  /// 두 팀이면 우리 팀 칩 아래 안내를 보인다.
+  int get bandCount => bands.length;
 
   /// 이 달·칩에 보일 줄. 날짜 → 시작 시각(없으면 그날 맨 앞) 순.
   List<ScheduleListEntry> get entries {
@@ -64,8 +67,8 @@ class ScheduleListState {
         date.year == month.year && date.month == month.month;
     final day = concertDay;
     final result = [
-      if (scope == ScheduleScope.all && day != null && inMonth(day.date))
-        ScheduleListEntry.concertDay(day),
+      // 공연 날은 두 칩 모두에 보인다 (QA 3216:56444·3216:56782).
+      if (day != null && inMonth(day.date)) ScheduleListEntry.concertDay(day),
       for (final schedule in schedules ?? const <ConcertSchedule>[])
         if (inMonth(schedule.date) &&
             (scope == ScheduleScope.all ||
@@ -83,14 +86,14 @@ class ScheduleListState {
     List<ConcertSchedule>? Function()? schedules,
     bool? loadFailed,
     ConcertDay? Function()? concertDay,
-    int? bandCount,
+    List<ScheduleBand>? bands,
   }) => ScheduleListState(
     month: month ?? this.month,
     scope: scope ?? this.scope,
     schedules: schedules == null ? this.schedules : schedules(),
     loadFailed: loadFailed ?? this.loadFailed,
     concertDay: concertDay == null ? this.concertDay : concertDay(),
-    bandCount: bandCount ?? this.bandCount,
+    bands: bands ?? this.bands,
   );
 }
 
@@ -138,7 +141,7 @@ class ScheduleListViewModel extends Notifier<ScheduleListState> {
       if (next.value case final member?) {
         state = state.copyWith(
           concertDay: () => member.concertDay,
-          bandCount: member.bands.length,
+          bands: member.bands,
         );
       }
     });
@@ -148,7 +151,7 @@ class ScheduleListViewModel extends Notifier<ScheduleListState> {
     return ScheduleListState(
       month: DateTime(now.year, now.month),
       concertDay: member?.concertDay,
-      bandCount: member?.bands.length ?? 0,
+      bands: member?.bands ?? const [],
     );
   }
 

@@ -7,6 +7,7 @@ import 'package:highfive/features/schedules/models/concert_schedule.dart';
 import 'package:highfive/features/schedules/models/schedule_draft.dart';
 import 'package:highfive/features/schedules/models/schedule_place.dart';
 import 'package:highfive/features/schedules/presentation/providers/schedule_providers.dart';
+import 'package:highfive/features/schedules/presentation/widgets/schedule_labels.dart';
 import 'package:highfive/features/schedules/presentation/widgets/schedule_tab.dart';
 import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
@@ -164,7 +165,7 @@ void main() {
     expect(find.byKey(ScheduleTab.cardKey(id)), findsOneWidget);
   });
 
-  testWidgets('공연 날은 전체 칩에만 보인다', (tester) async {
+  testWidgets('공연 날은 두 칩 모두에 보이고, 우리 팀 칩에서만 내 팀 태그가 붙는다', (tester) async {
     await _pump(
       tester,
       member: ScheduleMember(
@@ -175,10 +176,18 @@ void main() {
         ),
       ),
     );
-    expect(find.byKey(ScheduleTab.concertDayKey), findsOneWidget);
+    final concertDay = find.byKey(ScheduleTab.concertDayKey);
+    final bandTag = find.descendant(
+      of: concertDay,
+      matching: find.text(bandNames(_bands)),
+    );
+    expect(concertDay, findsOneWidget);
+    expect(bandTag, findsNothing);
+
     await tester.tap(find.byKey(ScheduleTab.teamChipKey));
     await tester.pumpAndSettle();
-    expect(find.byKey(ScheduleTab.concertDayKey), findsNothing);
+    expect(concertDay, findsOneWidget);
+    expect(bandTag, findsOneWidget);
   });
 
   testWidgets('우리 팀 칩은 팀 일정만 팀 이름과 함께 보이고, 두 팀이면 안내한다', (tester) async {

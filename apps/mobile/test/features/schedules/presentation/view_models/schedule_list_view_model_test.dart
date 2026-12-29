@@ -137,7 +137,7 @@ void main() {
     ]);
   });
 
-  test('우리 팀 칩은 우리 팀 공개 일정만 보이고 공연 날은 뺀다', () async {
+  test('우리 팀 칩은 우리 팀 공개 일정과 공연 날을 보인다', () async {
     final schedules = _Schedules(
       () async => [
         _schedule(1, DateTime(2026, 10, 5)),
@@ -157,7 +157,8 @@ void main() {
     container
         .read(scheduleListProvider(5).notifier)
         .selectScope(ScheduleScope.team);
-    expect(_ids(container.read(scheduleListProvider(5))), [2]);
+    // null = 공연 날 (10.12).
+    expect(_ids(container.read(scheduleListProvider(5))), [2, null]);
   });
 
   test('저장소가 이 공연이 바뀌었다고 알리면 다시 읽고, 다른 공연은 무시한다', () async {

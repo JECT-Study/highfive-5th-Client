@@ -44,6 +44,9 @@ class ScheduleTime implements Comparable<ScheduleTime> {
   String get label =>
       '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
 
+  /// `18시`, 분이 있으면 `18시 30분` (QA 일정 탭의 공연 날 카드).
+  String get hourLabel => minute == 0 ? '$hour시' : '$hour시 $minute분';
+
   @override
   int compareTo(ScheduleTime other) => _minutes.compareTo(other._minutes);
 
