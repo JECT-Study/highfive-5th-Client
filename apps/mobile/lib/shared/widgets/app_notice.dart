@@ -15,6 +15,7 @@ class AppNotice extends StatelessWidget {
     required this.message,
     this.type = AppNoticeType.info,
     this.backgroundColor,
+    this.foregroundColor,
     this.icon,
     this.trailing,
     this.actionLabel,
@@ -25,6 +26,9 @@ class AppNotice extends StatelessWidget {
   final String message;
   final AppNoticeType type;
   final Color? backgroundColor;
+
+  /// 글자와 되돌리기 버튼 색. 없으면 종류별 색 (예: 연두 틴트 띠의 연두 글자).
+  final Color? foregroundColor;
   final Widget? icon;
   final Widget? trailing;
 
@@ -37,7 +41,7 @@ class AppNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textStyles = context.textStyles;
-    final (background, text) = switch (type) {
+    final (background, typeText) = switch (type) {
       AppNoticeType.info => (
         colors.backgroundAlternative,
         textStyles.body1Regular.copyWith(color: colors.infoForeground),
@@ -47,6 +51,8 @@ class AppNotice extends StatelessWidget {
         textStyles.title2SemiBold.copyWith(color: colors.statusDestructive),
       ),
     };
+
+    final text = typeText.copyWith(color: foregroundColor ?? typeText.color);
 
     Widget slot(Widget child) => SizedBox.square(
       dimension: AppNoticeTokens.iconSize,
@@ -90,11 +96,11 @@ class AppNotice extends StatelessWidget {
                     child: Center(
                       child: Text(
                         actionLabel,
-                        // Figma: Body/2/400 밑줄, Static/Black.
+                        // Figma: Body/2/400 밑줄. 띠 글자와 같은 색이라 다크 띠에서도 보인다.
                         style: textStyles.body1Regular.copyWith(
-                          color: colors.staticBlack,
+                          color: text.color,
                           decoration: TextDecoration.underline,
-                          decorationColor: colors.staticBlack,
+                          decorationColor: text.color,
                         ),
                       ),
                     ),

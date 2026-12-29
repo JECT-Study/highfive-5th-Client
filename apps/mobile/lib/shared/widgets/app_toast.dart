@@ -7,20 +7,45 @@ import 'app_notice.dart';
 /// 화면을 바꾸지 않는 짧은 안내를 아래에 잠깐 띄운다. 모양은 Figma `Notice`([AppNotice]) 그대로다.
 ///
 /// 앞의 안내가 떠 있으면 닫고 새로 띄운다.
-void showAppToast(BuildContext context, String message) {
+/// [actionLabel]·[onAction]을 주면 오른쪽에 밑줄 글자 버튼(예: 되돌리기)을 두고, 누르면 안내를 닫는다.
+/// [backgroundColor]·[foregroundColor]로 띠 색을 바꾼다 (예: 연두 틴트 + 연두 글자).
+void showAppToast(
+  BuildContext context,
+  String message, {
+  String? actionLabel,
+  VoidCallback? onAction,
+  Key? actionKey,
+  Color? backgroundColor,
+  Color? foregroundColor,
+}) {
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
+  final background = backgroundColor ?? context.colors.backgroundAlternative;
   messenger.showSnackBar(
     SnackBar(
       behavior: SnackBarBehavior.floating,
       // 띠 모양은 AppNotice가 그린다. 같은 색·모서리로 SnackBar 기본 모양을 감춘다.
-      backgroundColor: context.colors.backgroundAlternative,
+      backgroundColor: background,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppNoticeTokens.radius),
       ),
       elevation: 0,
       padding: EdgeInsets.zero,
-      content: AppNotice(message: message),
+      content: AppNotice(
+        message: message,
+        backgroundColor: background,
+        foregroundColor: foregroundColor,
+        actionLabel: actionLabel,
+        actionKey: actionKey,
+        onAction: onAction == null
+            ? null
+            : () {
+                messenger.hideCurrentSnackBar(
+                  reason: SnackBarClosedReason.action,
+                );
+                onAction();
+              },
+      ),
     ),
   );
 }
