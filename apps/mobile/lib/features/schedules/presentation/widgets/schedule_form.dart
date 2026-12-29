@@ -356,7 +356,7 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
                   ],
                 ),
                 AppFormSection(
-                  title: '공연 장소',
+                  title: '일정 장소',
                   hint: '선택',
                   children: [
                     AppTextField(
