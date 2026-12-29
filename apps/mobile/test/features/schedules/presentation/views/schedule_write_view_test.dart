@@ -15,6 +15,7 @@ import 'package:highfive/features/schedules/presentation/widgets/schedule_time_s
 import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/app_text_field.dart';
 import 'package:highfive/shared/widgets/show/calendar_day_cell.dart';
 
@@ -583,13 +584,60 @@ void main() {
     );
   });
 
+  testWidgets('날짜 시트는 월요일부터 보이고, 일정 있는 날에 점을 찍고, 고른 날짜를 버튼에 보인다', (
+    tester,
+  ) async {
+    final asked = <DateTime>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.concertDark,
+        home: Scaffold(
+          body: ScheduleDateSheet(
+            today: DateTime(2026, 10, 2),
+            scheduledDays: (month) async {
+              asked.add(month);
+              return {DateTime(2026, 10, 5)};
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 월요일 시작이면 일요일 10.4는 10.1과 같은 줄 끝, 월요일 10.5는 다음 줄 처음이다.
+    Offset at(int day) => tester.getTopLeft(
+      find.byKey(ScheduleDateSheet.dayKey(DateTime(2026, 10, day))),
+    );
+    expect(at(4).dy, at(1).dy);
+    expect(at(4).dx, greaterThan(at(1).dx));
+    expect(at(5).dy, greaterThan(at(4).dy));
+    expect(_day(tester, DateTime(2026, 10, 5)).marked, isTrue);
+    expect(_day(tester, DateTime(2026, 10, 6)).marked, isFalse);
+
+    final confirm = find.byKey(ScheduleDateSheet.confirmKey);
+    final before = tester.widget<AppButton>(confirm).label;
+    await tester.tap(
+      find.byKey(ScheduleDateSheet.dayKey(DateTime(2026, 10, 28))),
+    );
+    await tester.pump();
+    expect(tester.widget<AppButton>(confirm).label, isNot(before));
+    expect(tester.widget<AppButton>(confirm).label, contains('10.28'));
+
+    // 달을 오가도 같은 달은 다시 읽지 않는다.
+    await tester.tap(find.byKey(ScheduleDateSheet.nextMonthKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ScheduleDateSheet.previousMonthKey));
+    await tester.pumpAndSettle();
+    expect(asked, [DateTime(2026, 10), DateTime(2026, 11)]);
+  });
+
   testWidgets('등록은 오늘 이전 날짜를 고를 수 없다 (서버가 받지 않는다)', (tester) async {
     await _pump(tester);
     await _tap(tester, find.byKey(ScheduleForm.dateKey));
 
     expect(
       tester
-          .widget<IconButton>(find.byKey(ScheduleDateSheet.previousMonthKey))
+          .widget<AppIconButton>(find.byKey(ScheduleDateSheet.previousMonthKey))
           .onPressed,
       isNull,
     );
@@ -615,7 +663,7 @@ void main() {
 
     expect(
       tester
-          .widget<IconButton>(find.byKey(ScheduleDateSheet.previousMonthKey))
+          .widget<AppIconButton>(find.byKey(ScheduleDateSheet.previousMonthKey))
           .onPressed,
       isNotNull,
     );

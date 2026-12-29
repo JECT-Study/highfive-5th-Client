@@ -121,6 +121,7 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
       today: ref.read(scheduleClockProvider)(),
       initialDate: ref.read(widget.provider).draft.date,
       allowsPastDates: widget.allowsPastDates,
+      scheduledDays: model.scheduledDays,
     );
     _picking = false;
     if (picked == null || !current()) return;
