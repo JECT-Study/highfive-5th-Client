@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/auth/models/social_provider.dart';
 import 'package:highfive/features/my_page/presentation/views/settings_view.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
-import 'package:highfive/shared/widgets/app_notice.dart';
 import 'package:highfive/shared/widgets/list/notification_row.dart';
 
 Future<void> _pump(
@@ -15,7 +13,7 @@ Future<void> _pump(
   VoidCallback? onOpenPrivacy,
   SocialProvider? loginProvider,
   String? appVersion,
-  Future<bool> Function(String)? openMail,
+  VoidCallback? onOpenContact,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -25,11 +23,11 @@ Future<void> _pump(
         onSignOut: onSignOut ?? () {},
         onOpenTerms: onOpenTerms ?? () {},
         onOpenPrivacy: onOpenPrivacy ?? () {},
+        onOpenContact: onOpenContact ?? () {},
         notifications: const SizedBox(key: ValueKey('notifications')),
         withdrawal: const SizedBox(key: ValueKey('withdrawal')),
         loginProvider: loginProvider,
         appVersion: appVersion,
-        openMail: openMail ?? (_) async => true,
       ),
     ),
   );
@@ -81,45 +79,13 @@ void main() {
     expect(opened, ['terms', 'privacy']);
   });
 
-  testWidgets('문의하기는 운영자 메일로 메일 앱을 연다', (tester) async {
-    final addresses = <String>[];
-    await _pump(
-      tester,
-      openMail: (address) async {
-        addresses.add(address);
-        return true;
-      },
-    );
+  testWidgets('문의하기는 운영자 문의 화면을 연다', (tester) async {
+    var opened = 0;
+    await _pump(tester, onOpenContact: () => opened++);
 
     await _tapRow(tester, find.byKey(SettingsView.contactKey));
 
-    expect(addresses, [SettingsView.supportEmail]);
-    expect(find.byType(AppNotice), findsNothing);
-  });
-
-  testWidgets('메일 앱을 열지 못하면 주소를 복사하고 안내한다', (tester) async {
-    String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String?;
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
-    await _pump(tester, openMail: (_) async => false);
-
-    await _tapRow(tester, find.byKey(SettingsView.contactKey));
-
-    expect(copied, SettingsView.supportEmail);
-    expect(find.byType(AppNotice), findsOneWidget);
+    expect(opened, 1);
   });
 
   testWidgets('탈퇴하기 줄은 로그아웃 아래에 보인다', (tester) async {
