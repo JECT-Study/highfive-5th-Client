@@ -97,7 +97,8 @@ class NotificationRow extends StatelessWidget {
                                 width: _unreadDotSize,
                                 height: _unreadDotSize,
                                 decoration: BoxDecoration(
-                                  color: colors.accentStrong,
+                                  // Figma 3216:54063: 다크는 보라 점.
+                                  color: colors.unreadIndicator,
                                   shape: BoxShape.circle,
                                 ),
                               ),
@@ -117,7 +118,7 @@ class NotificationRow extends StatelessWidget {
                   Text(
                     time,
                     style: textStyles.tag2.copyWith(
-                      color: colors.labelAlternative,
+                      color: colors.labelAssistive,
                     ),
                   ),
                 ],

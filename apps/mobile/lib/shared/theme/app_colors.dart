@@ -65,6 +65,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.accentSubtle,
     required this.accentStrong,
     required this.accentText,
+    required this.unreadIndicator,
     required this.actionForeground,
     required this.actionSecondary,
     required this.selectionBackground,
@@ -149,6 +150,9 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color accentSubtle;
   final Color accentStrong;
   final Color accentText;
+
+  /// 읽지 않은 알림 점.
+  final Color unreadIndicator;
   final Color actionForeground;
   final Color actionSecondary;
   final Color selectionBackground;
@@ -230,6 +234,7 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? accentSubtle,
     Color? accentStrong,
     Color? accentText,
+    Color? unreadIndicator,
     Color? actionForeground,
     Color? actionSecondary,
     Color? selectionBackground,
@@ -313,6 +318,7 @@ class AppColors extends ThemeExtension<AppColors> {
       accentSubtle: accentSubtle ?? this.accentSubtle,
       accentStrong: accentStrong ?? this.accentStrong,
       accentText: accentText ?? this.accentText,
+      unreadIndicator: unreadIndicator ?? this.unreadIndicator,
       actionForeground: actionForeground ?? this.actionForeground,
       actionSecondary: actionSecondary ?? this.actionSecondary,
       selectionBackground: selectionBackground ?? this.selectionBackground,
@@ -471,6 +477,7 @@ class AppColors extends ThemeExtension<AppColors> {
       accentSubtle: Color.lerp(accentSubtle, other.accentSubtle, t)!,
       accentStrong: Color.lerp(accentStrong, other.accentStrong, t)!,
       accentText: Color.lerp(accentText, other.accentText, t)!,
+      unreadIndicator: Color.lerp(unreadIndicator, other.unreadIndicator, t)!,
       actionForeground: Color.lerp(
         actionForeground,
         other.actionForeground,
