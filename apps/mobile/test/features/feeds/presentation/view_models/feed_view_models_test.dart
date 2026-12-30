@@ -72,7 +72,7 @@ void main() {
       );
     });
 
-    test('칩·정렬을 바꾸면 그 조건으로 처음부터 다시 읽는다', () async {
+    test('칩을 바꾸면 그 조건으로 처음부터 최신순으로 다시 읽는다', () async {
       final repository = FakeFeedRepository([
         feedPostSample(1, notice: true, visibility: FeedVisibility.team),
         feedPostSample(2),
@@ -91,12 +91,10 @@ void main() {
       expect(_ids(container.read(provider).posts), [3]);
       expect(_ids(container.read(provider).notices), [1]);
 
-      notifier
-        ..selectScope(FeedScope.all)
-        ..selectSort(FeedSort.oldest);
+      notifier.selectScope(FeedScope.all);
       await _settle();
-      expect(_ids(container.read(provider).posts), [2, 3, 4]);
-      expect(repository.reads.last, 'feed ALL OLDEST 1');
+      expect(_ids(container.read(provider).posts), [4, 3, 2]);
+      expect(repository.reads.last, 'feed ALL LATEST 1');
     });
 
     test('칩을 바꾸기 전에 보낸 요청이 늦게 와도 새 목록을 덮지 않는다', () async {
@@ -468,7 +466,7 @@ void main() {
       expect(container.read(provider).serverReasons, isEmpty);
     });
 
-    test('링크는 빈 값·중복을 빼고 최대 개수까지 붙인다', () {
+    test('링크는 빈 값·중복을 빼고 최대 5개까지 붙인다', () {
       final container = _container(FakeFeedRepository([]));
       final provider = feedPostCreateProvider(_concertId);
       container.listen(provider, (_, _) {});
@@ -480,7 +478,7 @@ void main() {
         form.addLink('https://x$i');
       }
       final links = container.read(provider).draft.linkUrls;
-      expect(links, hasLength(FeedPostDraft.linkMaxCount));
+      expect(links, hasLength(5));
       expect(links.first, 'https://a.b');
       form.removeLink(0);
       expect(container.read(provider).draft.linkUrls.first, 'https://x0');

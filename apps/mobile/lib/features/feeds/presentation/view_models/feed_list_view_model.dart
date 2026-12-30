@@ -19,12 +19,11 @@ class FeedListState {
     this.loadingMore = false,
     this.loadMoreFailed = false,
     this.scope = FeedScope.all,
-    this.sort = FeedSort.latest,
     this.busyIds = const {},
     this.failure,
   });
 
-  /// 공지를 뺀 글 ([sort] 순서). 처음 읽기 전과 칩·정렬을 바꾼 직후에는 null.
+  /// 공지를 뺀 글 (최신순, QA: 정렬 고르기 없음). 처음 읽기 전과 칩을 바꾼 직후에는 null.
   final List<FeedPost>? posts;
   final bool loadFailed;
 
@@ -44,9 +43,6 @@ class FeedListState {
   /// 위 칩 (전체·우리 팀).
   final FeedScope scope;
 
-  /// 아래 카드 정렬. 공지사항은 늘 최신순이다.
-  final FeedSort sort;
-
   /// 하트·공지·삭제 요청 중인 글. 같은 글에 요청을 겹쳐 보내지 않는다.
   final Set<int> busyIds;
 
@@ -62,7 +58,6 @@ class FeedListState {
     bool? loadingMore,
     bool? loadMoreFailed,
     FeedScope? scope,
-    FeedSort? sort,
     Set<int>? busyIds,
     FeedFailureReason? Function()? failure,
   }) => FeedListState(
@@ -74,7 +69,6 @@ class FeedListState {
     loadingMore: loadingMore ?? this.loadingMore,
     loadMoreFailed: loadMoreFailed ?? this.loadMoreFailed,
     scope: scope ?? this.scope,
-    sort: sort ?? this.sort,
     busyIds: busyIds ?? this.busyIds,
     failure: failure == null ? this.failure : failure(),
   );
@@ -118,13 +112,12 @@ class FeedListViewModel extends Notifier<FeedListState> {
     final loadId = ++_loadId;
     final repository = ref.read(feedRepositoryProvider);
     final scope = state.scope;
-    final sort = state.sort;
     unawaited(_loadNotices(loadId, scope));
     try {
       final page = await repository.fetchFeed(
         concertId,
         scope: scope,
-        sort: sort,
+        sort: FeedSort.latest,
         page: 1,
       );
       if (!ref.mounted || loadId != _loadId) return;
@@ -186,7 +179,7 @@ class FeedListViewModel extends Notifier<FeedListState> {
           .fetchFeed(
             concertId,
             scope: current.scope,
-            sort: current.sort,
+            sort: FeedSort.latest,
             page: _page + 1,
           );
       if (!ref.mounted || loadId != _loadId) return;
@@ -219,13 +212,6 @@ class FeedListViewModel extends Notifier<FeedListState> {
       notices: const [],
       hasMoreNotices: false,
     );
-    reload();
-  }
-
-  /// 정렬을 바꾸면 글을 처음부터 읽는다. 공지는 늘 최신순이다.
-  void selectSort(FeedSort sort) {
-    if (state.sort == sort) return;
-    state = state.copyWith(sort: sort, posts: () => null, loadFailed: false);
     reload();
   }
 

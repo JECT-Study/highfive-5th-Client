@@ -38,7 +38,6 @@ GoRoute _showRoute() => GoRoute(
         ),
         FeedTab(
           concertId: 12,
-          isHostLeader: true,
           onOpenPost: (feedId) =>
               context.push(AppRoutes.showFeedPostOf(_showId, '$feedId')),
         ),

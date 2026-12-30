@@ -445,7 +445,6 @@ GoRoute concertShowRoute({
             : null,
         feedTabBuilder: (concert) => FeedTab(
           concertId: concert.concertId,
-          isHostLeader: concert.myPermissions.isHostLeader,
           onEditPost:
               hasRoutePath(
                 GoRouter.of(context).configuration,

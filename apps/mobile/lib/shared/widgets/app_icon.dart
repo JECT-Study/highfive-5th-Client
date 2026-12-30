@@ -24,6 +24,9 @@ enum AppIcons {
     'assets/icons/exclamation.svg',
   ), // emojione-v1:white-exclamation-mark
   infoFilled('assets/icons/info_filled.svg'), // 공연 채팅 Notice의 PrefixIcon
+  alertFilled(
+    'assets/icons/alert_filled.svg',
+  ), // 경고 Notice의 PrefixIcon (금지어, Figma 3104:59109)
   trashBin('assets/icons/trash_bin.svg'), // Icon: trash-bin-outline
   sendFill('assets/icons/send_fill.svg'), // Send
   personOut('assets/icons/person_out.svg'), // Icon:personOut

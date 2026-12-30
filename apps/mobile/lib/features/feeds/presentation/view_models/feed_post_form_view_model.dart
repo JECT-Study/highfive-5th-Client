@@ -80,8 +80,8 @@ abstract class FeedPostFormViewModel extends Notifier<FeedPostFormState> {
     state = state._editing(state.draft.copyWith(isNotice: notice));
   }
 
-  /// 공개 대상을 고른다. 우리 팀만이면 내 밴드를 모두 고른다.
-  /// 두 팀 중 하나만 고르는 화면은 Figma가 나오면 붙인다 (docs/api/concert-feed.md).
+  /// 공개 대상을 고른다. 우리 팀만이면 처음에는 내 밴드를 모두 고른다.
+  /// 두 팀 이상이면 [toggleBand]로 보일 팀을 고른다.
   void setVisibility(FeedVisibility visibility, List<FeedBand> myBands) {
     if (state.locked) return;
     state = state._editing(
@@ -92,6 +92,17 @@ abstract class FeedPostFormViewModel extends Notifier<FeedPostFormState> {
             ? {for (final band in myBands) band.bandId}
             : null,
       ),
+      FeedPostField.bands,
+    );
+  }
+
+  /// 우리 팀만에서 보일 팀을 켜고 끈다 (Figma 3479:114845). 모두 끄면 올리기 전에 팀을 고르라고 안내한다.
+  void toggleBand(int bandId) {
+    if (state.locked) return;
+    final bandIds = {...state.draft.bandIds};
+    if (!bandIds.remove(bandId)) bandIds.add(bandId);
+    state = state._editing(
+      state.draft.copyWith(bandIds: bandIds),
       FeedPostField.bands,
     );
   }
@@ -167,7 +178,7 @@ abstract class FeedPostFormViewModel extends Notifier<FeedPostFormState> {
     );
   }
 
-  /// 링크를 붙인다. 빈 값·중복·최대 개수면 무시한다.
+  /// 링크 추가 창에서 받은 주소를 붙인다 (Figma 3507:125547). 빈 값·중복·최대 개수면 무시한다.
   void addLink(String url) {
     final link = url.trim();
     if (state.locked ||

@@ -231,9 +231,13 @@ void main() {
     expect(opener.opened, ['https://youtu.be/x']);
   });
 
-  testWidgets('지워진 글이면 안내한다', (tester) async {
-    await _pump(tester, FakeFeedRepository([]));
-    expect(find.text('삭제된 글이에요.'), findsOneWidget);
+  testWidgets('지워진 글이면 볼 수 없는 게시물 화면을 보이고 피드로 돌아갈 수 있다', (tester) async {
+    final events = await _pump(tester, FakeFeedRepository([]));
     expect(find.byKey(FeedPostDetailView.commentInputKey), findsNothing);
+
+    await tester.tap(find.byKey(FeedPostDetailView.backToFeedKey));
+    await tester.pump();
+
+    expect(events, contains('back'));
   });
 }

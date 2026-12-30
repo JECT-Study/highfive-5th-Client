@@ -41,7 +41,6 @@ void main() {
       final value = await result;
       expect(value.bands.map((band) => band.bandId), [3]);
       expect(value.bands.map((band) => band.name), ['밴드 셋']);
-      expect(value.isHostLeader, isTrue);
     });
   }
 

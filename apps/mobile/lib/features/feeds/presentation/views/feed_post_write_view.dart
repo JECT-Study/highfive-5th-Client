@@ -4,10 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
-import '../../../../shared/theme/app_typography.dart';
+import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_dialog.dart';
 import '../../../../shared/widgets/app_icon.dart';
-import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/error_view.dart';
 import '../../../../shared/widgets/loading_view.dart';
@@ -15,10 +14,11 @@ import '../../models/feed_failure.dart';
 import '../providers/feed_providers.dart';
 import '../view_models/feed_post_form_view_model.dart';
 import '../widgets/feed_post_form.dart';
+import '../widgets/feed_warning_toast.dart';
 
-/// 피드 글쓰기·수정 (Figma `피드-글쓰기_대표자용` 1372:9660, 팀원용 1372:9727).
+/// 피드 글쓰기·수정 (Figma 3479:114965·3479:114845). 위 뒤로 가기, 아래 꽉 찬 올리기 버튼.
 ///
-/// [feedId]가 없으면 새 글, 있으면 그 글 수정이다. 공연을 다시 읽어 대표자이면 "공지로 올리기"를 보인다.
+/// [feedId]가 없으면 새 글, 있으면 그 글 수정이다. 공연을 다시 읽어 내 밴드(우리 팀만 공개 대상)를 찾는다.
 /// 저장하면 [onClose]로 공연 페이지에 돌아가고, 피드 탭은 저장소 변경을 듣고 다시 읽는다.
 class FeedPostWriteView extends ConsumerWidget {
   const FeedPostWriteView({
@@ -43,19 +43,35 @@ class FeedPostWriteView extends ConsumerWidget {
     final editing = feedId != null;
     final title = editing ? '글 수정' : '글쓰기';
 
-    Widget scaffold(Widget body, {Widget? trailing}) => Scaffold(
+    Widget scaffold(Widget body, {Widget? bottom}) => Scaffold(
       backgroundColor: context.colors.backgroundNormal,
       appBar: AppTopBar(
         title: title,
         leading: AppIconButton(
           key: closeKey,
-          icon: const AppIcon(AppIcons.close),
-          tooltip: '닫기',
+          icon: const AppIcon(AppIcons.arrowBack),
+          tooltip: '뒤로',
           onPressed: onClose,
         ),
-        trailing: trailing,
       ),
-      body: SafeArea(top: false, child: body),
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Expanded(child: body),
+            if (bottom != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.x5,
+                  AppSpacing.x2_5,
+                  AppSpacing.x5,
+                  AppSpacing.x2_5,
+                ),
+                child: bottom,
+              ),
+          ],
+        ),
+      ),
     );
 
     if (concertId == null) {
@@ -139,7 +155,7 @@ class _Form extends ConsumerWidget {
   final FeedWriter writer;
   final bool editing;
   final VoidCallback onClose;
-  final Widget Function(Widget body, {Widget? trailing}) scaffold;
+  final Widget Function(Widget body, {Widget? bottom}) scaffold;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -152,15 +168,15 @@ class _Form extends ConsumerWidget {
     final state = ref.watch(provider);
     final viewModel = ref.read(provider.notifier);
     return scaffold(
-      FeedPostForm(
-        provider: provider,
-        isHostLeader: writer.isHostLeader,
-        myBands: writer.bands,
-      ),
-      trailing: _SubmitButton(
-        label: editing ? '저장' : '올리기',
-        loading: state.submitting,
-        onPressed: state.canSubmit ? viewModel.submit : null,
+      FeedPostForm(provider: provider, myBands: writer.bands),
+      bottom: SizedBox(
+        width: double.infinity,
+        child: AppButton(
+          key: FeedPostWriteView.submitKey,
+          label: editing ? '저장' : '올리기',
+          loading: state.submitting,
+          onPressed: state.canSubmit ? viewModel.submit : null,
+        ),
       ),
     );
   }
@@ -171,9 +187,9 @@ class _Form extends ConsumerWidget {
     FeedFailureReason reason,
   ) {
     if (reason == FeedFailureReason.invalid) {
-      // Figma 2654:58422: 칸 아래 빨간 글자와 함께 아래 안내를 띄운다. 문구는 서버 이유(금지어 등)를 쓴다.
+      // Figma 3104:59065: 칸 아래 빨간 글자와 함께 아래 경고 안내를 띄운다. 문구는 서버 이유(금지어 등)를 쓴다.
       final reasons = ref.read(provider).serverReasons.values;
-      showAppToast(
+      showFeedWarningToast(
         context,
         reasons.isEmpty
             ? '입력한 내용을 다시 확인해 주세요.'
@@ -206,54 +222,5 @@ class _Form extends ConsumerWidget {
     ).then((_) {
       if (context.mounted) ref.read(provider.notifier).dismissFailure();
     });
-  }
-}
-
-/// 상단 바 오른쪽 "올리기" 글자 버튼 (Figma: 켜지면 진한 글자, 꺼지면 회색).
-class _SubmitButton extends StatelessWidget {
-  const _SubmitButton({
-    required this.label,
-    required this.loading,
-    required this.onPressed,
-  });
-
-  final String label;
-  final bool loading;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    if (loading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(horizontal: AppSpacing.x5),
-        child: SizedBox.square(
-          dimension: 18,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
-      );
-    }
-    return Semantics(
-      button: true,
-      enabled: onPressed != null,
-      child: InkWell(
-        key: FeedPostWriteView.submitKey,
-        onTap: onPressed,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.x5,
-            vertical: AppSpacing.x2_5,
-          ),
-          child: Text(
-            label,
-            style: context.textStyles.body1Bold.copyWith(
-              color: onPressed == null
-                  ? colors.labelDisable
-                  : colors.labelStrong,
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

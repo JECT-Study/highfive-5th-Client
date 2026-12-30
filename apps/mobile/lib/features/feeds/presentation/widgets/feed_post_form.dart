@@ -4,18 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_colors.dart';
+import '../../../../shared/theme/app_component_tokens.dart';
 import '../../../../shared/theme/app_radius.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
-import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_chip.dart';
-import '../../../../shared/widgets/app_form_section.dart';
 import '../../../../shared/widgets/app_icon.dart';
 import '../../../../shared/widgets/app_selection_controls.dart';
 import '../../../../shared/widgets/app_text_area.dart';
 import '../../../../shared/widgets/app_text_field.dart';
-import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/photo_source_sheet.dart';
 import '../../../../shared/widgets/thumbnail_image.dart';
@@ -23,20 +21,19 @@ import '../../models/feed_post.dart';
 import '../../models/feed_post_draft.dart';
 import '../view_models/feed_post_form_view_model.dart';
 
-/// 글쓰기·수정 폼 본문 (Figma 1372:9660 대표자용·1372:9727 팀원용).
-/// 공지로 올리기 → 공개 대상 → 제목 → 내용 → 사진 → 첨부. 입력은 [provider]의 ViewModel로 보낸다.
+/// 글쓰기·수정 폼 본문 (Figma 3507:125604·3507:125547·3479:114845 두 팀).
+/// 제목 → 사진 → 공개 범위 → (두 팀 이상 + 우리 팀만) 어느 팀에 보일까요? → 공지로 올리기 → 내용 → 링크 첨부(접고 펴는 상자).
+/// 파일 첨부는 없고 링크만 붙인다 (QA).
+/// 공지는 참여 팀 누구나 올린다 (QA).
+/// 입력은 [provider]의 ViewModel로 보낸다.
 class FeedPostForm extends ConsumerStatefulWidget {
   const FeedPostForm({
     super.key,
     required this.provider,
-    required this.isHostLeader,
     required this.myBands,
   });
 
   final NotifierProvider<FeedPostFormViewModel, FeedPostFormState> provider;
-
-  /// 공연 대표자만 공지 스위치를 본다.
-  final bool isHostLeader;
 
   /// 이 공연에 참여한 내 밴드.
   final List<FeedBand> myBands;
@@ -46,9 +43,17 @@ class FeedPostForm extends ConsumerStatefulWidget {
   static const bodyKey = ValueKey('feedPostForm_body');
   static const addPhotoKey = ValueKey('feedPostForm_addPhoto');
   static const addLinkKey = ValueKey('feedPostForm_addLink');
-  static const addFileKey = ValueKey('feedPostForm_addFile');
+  static const addLinkRowKey = ValueKey('feedPostForm_addLinkRow');
+  static const linkInputKey = ValueKey('feedPostForm_linkInput');
+  static const linkSubmitKey = ValueKey('feedPostForm_linkSubmit');
+  static ValueKey<String> linkFieldKey(int index) =>
+      ValueKey('feedPostForm_link_$index');
+  static ValueKey<String> linkRemoveKey(int index) =>
+      ValueKey('feedPostForm_link_remove_$index');
   static ValueKey<String> visibilityKey(FeedVisibility visibility) =>
       ValueKey('feedPostForm_visibility_${visibility.code}');
+  static ValueKey<String> bandKey(int bandId) =>
+      ValueKey('feedPostForm_band_$bandId');
   static ValueKey<String> errorKey(FeedPostField field) =>
       ValueKey('feedPostForm_${field.name}_error');
 
@@ -65,6 +70,20 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
 
   /// 시트를 여는 중. 연타로 두 개 뜨지 않게 한다.
   bool _opening = false;
+
+  /// 링크 첨부 상자를 폈다. 이미 링크가 있는 글(수정)은 펴 둔다.
+  late bool _linksOpen = _initial.linkUrls.isNotEmpty;
+
+  /// "+ 링크 추가": 화면을 어둡게 덮는 창에서 주소를 받는다.
+  Future<void> _addLink() => _once(() async {
+    final link = await showDialog<String>(
+      context: context,
+      barrierColor: context.colors.materialDimmer,
+      builder: (_) => const _LinkDialog(),
+    );
+    if (link == null || !mounted) return;
+    ref.read(widget.provider.notifier).addLink(link);
+  });
 
   @override
   void dispose() {
@@ -93,19 +112,6 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
     await showPhotoProblem(context, problem, retry: _choosePhoto);
   }
 
-  Future<void> _addLink() => _once(() async {
-    final link = await showAppBottomSheet<String>(
-      context,
-      scrollable: true,
-      builder: (_) => const _LinkSheet(),
-    );
-    if (link == null || !mounted) return;
-    ref.read(widget.provider.notifier).addLink(link);
-  });
-
-  /// 파일 고르기 패키지가 아직 없어 안내만 한다 (docs/api/concert-feed.md).
-  void _addFile() => showAppToast(context, '파일 첨부는 준비 중이에요. 지금은 링크로 공유해 주세요.');
-
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -127,168 +133,256 @@ class _FeedPostFormState extends ConsumerState<FeedPostForm> {
       );
     }
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.x5,
-        AppSpacing.x4,
-        AppSpacing.x5,
-        AppSpacing.x8,
+    final titleError = error(
+      FeedPostField.title,
+      (issue) => issue == FeedPostIssue.tooLong
+          ? '제목은 ${FeedPostDraft.titleMaxLength}자까지 쓸 수 있어요.'
+          : '제목을 적어 주세요.',
+    );
+    final bodyError = error(
+      FeedPostField.body,
+      (issue) => issue == FeedPostIssue.tooLong
+          ? '내용은 ${FeedPostDraft.bodyMaxLength}자까지 쓸 수 있어요.'
+          : '내용을 적어 주세요.',
+    );
+
+    // 폼 칸이 많지 않아 한 번에 그린다. 키보드가 올라와도 아래 첨부까지 스크롤로 닿는다.
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.x5,
+        vertical: AppSpacing.x3,
       ),
-      children: [
-        if (widget.isHostLeader) ...[
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _Section(
+            label: '제목*',
+            children: [
+              AppTextField(
+                key: FeedPostForm.titleKey,
+                controller: _title,
+                hintText: '제목',
+                enabled: enabled,
+                invalid: state.issues.containsKey(FeedPostField.title),
+                textInputAction: TextInputAction.next,
+                onChanged: viewModel.setTitle,
+              ),
+              ?titleError,
+            ],
+          ),
+          const SizedBox(height: AppSpacing.x3),
+          _Section(
+            label: '사진 (선택)',
+            children: [
+              _Photos(
+                photos: [
+                  for (final image in draft.images) NetworkImage(image.url),
+                  for (final photo in state.newPhotos)
+                    FileImage(File(photo.path)),
+                ],
+                onAdd: state.canAddPhoto ? _addPhoto : null,
+                onRemove: enabled ? viewModel.removePhoto : null,
+              ),
+              ?error(FeedPostField.photos, (_) => '사진을 다시 골라 주세요.'),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.x3),
+          _Section(
+            label: '공개 범위*',
+            children: [
+              // Figma 3479:118416: 반씩 나눈 두 버튼, 고른 쪽만 연두.
+              Row(
+                spacing: AppSpacing.x2_5,
+                children: [
+                  for (final (visibility, label) in const [
+                    (FeedVisibility.all, '전체 참여 팀'),
+                    (FeedVisibility.team, '우리 팀만'),
+                  ])
+                    Expanded(
+                      child: Semantics(
+                        selected: draft.visibility == visibility,
+                        child: AppButton(
+                          key: FeedPostForm.visibilityKey(visibility),
+                          label: label,
+                          size: AppButtonSize.medium,
+                          variant: draft.visibility == visibility
+                              ? AppButtonVariant.fill
+                              : AppButtonVariant.weak,
+                          onPressed: enabled
+                              ? () => viewModel.setVisibility(
+                                  visibility,
+                                  widget.myBands,
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              ?error(FeedPostField.bands, (_) => '공개할 팀을 골라 주세요.'),
+            ],
+          ),
+          if (draft.visibility == FeedVisibility.team &&
+              widget.myBands.length > 1) ...[
+            const SizedBox(height: AppSpacing.x3),
+            _TeamPicker(
+              bands: widget.myBands,
+              selected: draft.bandIds,
+              onToggle: enabled ? viewModel.toggleBand : null,
+            ),
+          ],
+          const SizedBox(height: AppSpacing.x3),
           _NoticeSwitch(
             checked: draft.isNotice,
             onChanged: enabled ? viewModel.setNotice : null,
           ),
-          const SizedBox(height: AppSpacing.x5),
-        ],
-        AppFormSection(
-          title: '공개 대상',
-          children: [
-            Row(
-              spacing: AppSpacing.x2,
-              children: [
-                for (final (visibility, label) in const [
-                  (FeedVisibility.all, '전체 참여 팀'),
-                  (FeedVisibility.team, '우리 팀만'),
-                ])
-                  AppChip(
-                    key: FeedPostForm.visibilityKey(visibility),
-                    label: label,
-                    selected: draft.visibility == visibility,
-                    onTap: enabled
-                        ? () => viewModel.setVisibility(
-                            visibility,
-                            widget.myBands,
-                          )
-                        : null,
-                  ),
-              ],
-            ),
-            if (draft.visibility == FeedVisibility.team &&
-                widget.myBands.length > 1)
-              Text(
-                '${[for (final band in widget.myBands)
-                  if (draft.bandIds.contains(band.bandId)) band.name].join(', ')}에 보여요',
-                style: textStyles.caption1Regular.copyWith(
-                  color: colors.labelAlternative,
-                ),
+          const SizedBox(height: AppSpacing.x3),
+          _Section(
+            label: '내용',
+            children: [
+              AppTextArea(
+                key: FeedPostForm.bodyKey,
+                controller: _body,
+                hintText:
+                    '피드에 올릴 내용을 적어주세요.\n\n'
+                    '리허설 순서, 준비물, 장비 공유처럼\n'
+                    '참여 팀이 알아야 할 내용을 적으면 좋아요.',
+                enabled: enabled,
+                maxLength: FeedPostDraft.bodyMaxLength,
+                // 이 높이에서 시작해 안내·글에 맞춰 늘어난다.
+                minHeight: _bodyMinHeight,
+                onChanged: viewModel.setBody,
               ),
-            ?error(FeedPostField.bands, (_) => '공개할 팀을 골라 주세요.'),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.x5),
-        AppTextField(
-          key: FeedPostForm.titleKey,
-          controller: _title,
-          hintText: '제목',
-          enabled: enabled,
-          invalid: state.issues.containsKey(FeedPostField.title),
-          textInputAction: TextInputAction.next,
-          onChanged: viewModel.setTitle,
-        ),
-        if (error(
-              FeedPostField.title,
-              (issue) => issue == FeedPostIssue.tooLong
-                  ? '제목은 ${FeedPostDraft.titleMaxLength}자까지 쓸 수 있어요.'
-                  : '제목을 적어 주세요.',
-            )
-            case final message?) ...[
-          const SizedBox(height: AppSpacing.x1_5),
-          message,
-        ],
-        const SizedBox(height: AppSpacing.x2_5),
-        AppTextArea(
-          key: FeedPostForm.bodyKey,
-          controller: _body,
-          hintText:
-              '피드에 올릴 내용을 적어주세요.\n\n'
-              '리허설 순서, 준비물, 장비 공유처럼\n'
-              '참여 팀이 알아야 할 내용을 적으면 좋아요.',
-          enabled: enabled,
-          maxLength: FeedPostDraft.bodyMaxLength,
-          // Figma 1372:9660 내용 칸 높이에서 시작해 안내·글에 맞춰 늘어난다.
-          minHeight: _bodyMinHeight,
-          onChanged: viewModel.setBody,
-        ),
-        if (error(
-              FeedPostField.body,
-              (issue) => issue == FeedPostIssue.tooLong
-                  ? '내용은 ${FeedPostDraft.bodyMaxLength}자까지 쓸 수 있어요.'
-                  : '내용을 적어 주세요.',
-            )
-            case final message?) ...[
-          const SizedBox(height: AppSpacing.x1_5),
-          message,
-        ],
-        const SizedBox(height: AppSpacing.x6),
-        AppFormSection(
-          title: '사진',
-          hint: '최대 ${FeedPostDraft.photoMaxCount}장',
-          children: [
-            _Photos(
-              photos: [
-                for (final image in draft.images) NetworkImage(image.url),
-                for (final photo in state.newPhotos)
-                  FileImage(File(photo.path)),
-              ],
-              onAdd: state.canAddPhoto ? _addPhoto : null,
-              onRemove: enabled ? viewModel.removePhoto : null,
+              ?bodyError,
+            ],
+          ),
+          const SizedBox(height: AppSpacing.x3),
+          _LinkBox(
+            open: _linksOpen,
+            links: draft.linkUrls,
+            onToggle: () => setState(() => _linksOpen = !_linksOpen),
+            onAdd: enabled && draft.linkUrls.length < FeedPostDraft.linkMaxCount
+                ? _addLink
+                : null,
+            onRemove: enabled ? viewModel.removeLink : null,
+          ),
+          for (final (index, file) in draft.attachments.indexed) ...[
+            const SizedBox(height: AppSpacing.x2),
+            _AttachmentRow(
+              key: ValueKey('feedPostForm_file_$index'),
+              label: file.fileName,
+              kind: '파일',
+              onRemove: enabled
+                  ? () => viewModel.removeAttachment(index)
+                  : null,
             ),
-            ?error(FeedPostField.photos, (_) => '사진을 다시 골라 주세요.'),
           ],
-        ),
-        const SizedBox(height: AppSpacing.x6),
-        AppFormSection(
-          title: '첨부',
-          children: [
-            Row(
-              spacing: AppSpacing.x2,
-              children: [
-                _AttachButton(
-                  key: FeedPostForm.addLinkKey,
-                  icon: AppIcons.link,
-                  label: '링크 첨부',
-                  onTap:
-                      enabled &&
-                          draft.linkUrls.length < FeedPostDraft.linkMaxCount
-                      ? _addLink
-                      : null,
-                ),
-                _AttachButton(
-                  key: FeedPostForm.addFileKey,
-                  icon: AppIcons.clip,
-                  label: '파일 첨부',
-                  onTap: enabled ? _addFile : null,
-                ),
-              ],
-            ),
-            for (final (index, file) in draft.attachments.indexed)
-              _AttachmentRow(
-                key: ValueKey('feedPostForm_file_$index'),
-                label: file.fileName,
-                kind: '파일',
-                onRemove: enabled
-                    ? () => viewModel.removeAttachment(index)
-                    : null,
-              ),
-            ?error(FeedPostField.files, (_) => '파일을 다시 확인해 주세요.'),
-            for (final (index, url) in draft.linkUrls.indexed)
-              _AttachmentRow(
-                key: ValueKey('feedPostForm_link_$index'),
-                label: url,
-                kind: '링크',
-                onRemove: enabled ? () => viewModel.removeLink(index) : null,
-              ),
-            ?error(FeedPostField.links, (_) => '링크를 다시 확인해 주세요.'),
+          if (error(FeedPostField.files, (_) => '파일을 다시 확인해 주세요.')
+              case final message?) ...[
+            const SizedBox(height: AppSpacing.x1_5),
+            message,
           ],
+          if (error(FeedPostField.links, (_) => '링크를 다시 확인해 주세요.')
+              case final message?) ...[
+            const SizedBox(height: AppSpacing.x1_5),
+            message,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 폼 한 칸: 위에 SemiBold 14 이름, 아래 입력 (Figma 3479:114965, 사이 8).
+class _Section extends StatelessWidget {
+  const _Section({required this.label, required this.children});
+
+  final String label;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.x2,
+      children: [
+        Text(
+          label,
+          style: context.textStyles.body1SemiBold.copyWith(
+            color: context.colors.labelNormal,
+          ),
         ),
+        ...children,
       ],
     );
   }
 }
 
-/// 공지로 올리기 상자 (Figma 1372:9660 위쪽 회색 상자).
+/// 두 팀 이상에 속한 사람이 우리 팀만에서 보일 팀을 고르는 상자 (Figma 3479:114845). 여러 팀을 고를 수 있다.
+class _TeamPicker extends StatelessWidget {
+  const _TeamPicker({
+    required this.bands,
+    required this.selected,
+    required this.onToggle,
+  });
+
+  final List<FeedBand> bands;
+  final Set<int> selected;
+  final ValueChanged<int>? onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final textStyles = context.textStyles;
+    final onToggle = this.onToggle;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.backgroundAlternative,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.x3_5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpacing.x2,
+          children: [
+            Text(
+              '어느 팀에 보일까요?',
+              style: textStyles.body1SemiBold.copyWith(
+                color: colors.labelNormal,
+              ),
+            ),
+            Wrap(
+              spacing: AppSpacing.x2,
+              runSpacing: AppSpacing.x2,
+              children: [
+                for (final band in bands)
+                  AppChip(
+                    key: FeedPostForm.bandKey(band.bandId),
+                    label: band.name,
+                    selected: selected.contains(band.bandId),
+                    onTap: onToggle == null
+                        ? null
+                        : () => onToggle(band.bandId),
+                  ),
+              ],
+            ),
+            Text(
+              bands.length == 2
+                  ? '둘 다 고르면 두 팀 모두에게 보여요.'
+                  : '여러 팀을 고르면 고른 팀 모두에게 보여요.',
+              style: textStyles.caption1Medium.copyWith(
+                color: colors.labelNeutral,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 공지로 올리기 상자 (Figma 3479:114965).
 class _NoticeSwitch extends StatelessWidget {
   const _NoticeSwitch({required this.checked, required this.onChanged});
 
@@ -301,16 +395,13 @@ class _NoticeSwitch extends StatelessWidget {
     final textStyles = context.textStyles;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.fillAlternative,
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        color: colors.backgroundAlternative,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.x4,
-          vertical: AppSpacing.x3_5,
-        ),
+        padding: const EdgeInsets.all(AppSpacing.x3_5),
         child: Row(
-          spacing: AppSpacing.x3,
+          spacing: AppSpacing.x2,
           children: [
             Expanded(
               child: Column(
@@ -319,14 +410,14 @@ class _NoticeSwitch extends StatelessWidget {
                 children: [
                   Text(
                     '공지로 올리기',
-                    style: textStyles.body1Bold.copyWith(
-                      color: colors.labelStrong,
+                    style: textStyles.body1SemiBold.copyWith(
+                      color: colors.labelNormal,
                     ),
                   ),
                   Text(
                     '피드 위에 고정되고 참여 팀 모두에게 알림이 가요.',
-                    style: textStyles.tag1.copyWith(
-                      color: colors.labelAlternative,
+                    style: textStyles.caption1Medium.copyWith(
+                      color: colors.labelNeutral,
                     ),
                   ),
                 ],
@@ -345,7 +436,8 @@ class _NoticeSwitch extends StatelessWidget {
   }
 }
 
-/// 사진 추가 칸(점선, n/10)과 글에 붙은 사진. 첫 사진에 "대표" 표시, 오른쪽 위 ✕로 뺀다.
+/// 사진 추가 칸(회색, `+ n/10`)과 글에 붙은 사진. 첫 사진은 어둡게 덮고 가운데 "대표", 오른쪽 위 ✕로 뺀다
+/// (Figma 3479:114845).
 class _Photos extends StatelessWidget {
   const _Photos({
     required this.photos,
@@ -374,30 +466,22 @@ class _Photos extends StatelessWidget {
             child: Semantics(
               button: true,
               label: '사진 추가',
-              child: InkWell(
-                key: FeedPostForm.addPhotoKey,
-                onTap: onAdd,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                child: CustomPaint(
-                  painter: _DashedBorderPainter(color: colors.lineStrong),
+              child: Material(
+                color: colors.fillStrong,
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: FeedPostForm.addPhotoKey,
+                  onTap: onAdd,
                   child: SizedBox.square(
                     dimension: _size,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      spacing: AppSpacing.x0_5,
-                      children: [
-                        AppIcon(
-                          AppIcons.add20,
-                          size: 20,
+                    child: Center(
+                      child: Text(
+                        '+  ${photos.length}/${FeedPostDraft.photoMaxCount}',
+                        style: textStyles.caption1Medium.copyWith(
                           color: colors.labelNeutral,
                         ),
-                        Text(
-                          '${photos.length}/${FeedPostDraft.photoMaxCount}',
-                          style: textStyles.tag2.copyWith(
-                            color: colors.labelAlternative,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -429,25 +513,17 @@ class _Photos extends StatelessWidget {
                     ),
                   ),
                   if (index == 0)
-                    Positioned(
-                      left: 0,
-                      bottom: 0,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: colors.gray800,
-                          borderRadius: const BorderRadius.only(
-                            bottomLeft: Radius.circular(AppRadius.sm),
-                          ),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.x1_5,
-                            vertical: AppSpacing.x0_5,
-                          ),
-                          child: Text(
-                            '대표',
-                            style: textStyles.tag2.copyWith(
-                              color: colors.staticWhite,
+                    Positioned.fill(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                        child: ColoredBox(
+                          color: colors.materialDimmer,
+                          child: Center(
+                            child: Text(
+                              '대표',
+                              style: textStyles.caption1SemiBold.copyWith(
+                                color: colors.labelNormal,
+                              ),
                             ),
                           ),
                         ),
@@ -472,85 +548,6 @@ class _Photos extends StatelessWidget {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _DashedBorderPainter extends CustomPainter {
-  const _DashedBorderPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    final path = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(
-          Offset.zero & size,
-          const Radius.circular(AppRadius.md),
-        ),
-      );
-    const dash = 4.0;
-    const gap = 3.0;
-    for (final metric in path.computeMetrics()) {
-      var distance = 0.0;
-      while (distance < metric.length) {
-        canvas.drawPath(metric.extractPath(distance, distance + dash), paint);
-        distance += dash + gap;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedBorderPainter oldDelegate) =>
-      oldDelegate.color != color;
-}
-
-/// 링크·파일 첨부 버튼 (Figma `Tag`: 회색 바탕, 아이콘 16 + 글자).
-class _AttachButton extends StatelessWidget {
-  const _AttachButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final AppIcons icon;
-  final String label;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final color = onTap == null ? colors.labelDisable : colors.labelStrong;
-    return Material(
-      color: colors.fillAlternative,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.x3,
-            vertical: AppSpacing.x2_5,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: AppSpacing.x1_5,
-            children: [
-              AppIcon(icon, size: 16, color: color),
-              Text(
-                label,
-                style: context.textStyles.body1Regular.copyWith(color: color),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -613,15 +610,184 @@ class _AttachmentRow extends StatelessWidget {
   }
 }
 
-/// 링크 주소를 받는 시트. 붙이면 주소를, 닫으면 null을 돌려준다.
-class _LinkSheet extends StatefulWidget {
-  const _LinkSheet();
+/// 링크 첨부 상자 (Figma 3507:125604 접힘·3507:125547 펼침). 머리줄을 누르면 접고 편다.
+/// 펴면 붙인 링크 줄(✕로 뺀다)과 가운데 "+ 링크 추가". 최대 개수면 링크 추가가 없다 (3479:120098).
+class _LinkBox extends StatelessWidget {
+  const _LinkBox({
+    required this.open,
+    required this.links,
+    required this.onToggle,
+    required this.onAdd,
+    required this.onRemove,
+  });
+
+  final bool open;
+  final List<String> links;
+  final VoidCallback onToggle;
+
+  /// "+ 링크 추가". null이면 보이지 않는다 (최대 개수·올리는 중).
+  final VoidCallback? onAdd;
+  final ValueChanged<int>? onRemove;
+
+  static const _rowHeight = 47.0; // Figma: 링크 줄 높이
+  static const _addOpacity = 0.4; // Figma: 링크 추가
 
   @override
-  State<_LinkSheet> createState() => _LinkSheetState();
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final textStyles = context.textStyles;
+    final onAdd = this.onAdd;
+    final onRemove = this.onRemove;
+    return Material(
+      color: colors.backgroundAlternative,
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            expanded: open,
+            child: InkWell(
+              key: FeedPostForm.addLinkKey,
+              onTap: onToggle,
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.x3_5),
+                child: Row(
+                  spacing: AppSpacing.x2,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: AppSpacing.x1,
+                        children: [
+                          Text(
+                            '링크 첨부',
+                            style: textStyles.body1SemiBold.copyWith(
+                              color: colors.labelNormal,
+                            ),
+                          ),
+                          Text(
+                            '링크는 ${FeedPostDraft.linkMaxCount}개까지 추가할 수 있어요.',
+                            style: textStyles.caption1Medium.copyWith(
+                              color: colors.labelNeutral,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    AnimatedRotation(
+                      turns: open ? 0.5 : 0,
+                      duration: const Duration(milliseconds: 150),
+                      child: AppIcon(
+                        AppIcons.chevronDown,
+                        size: 16,
+                        color: colors.labelNormal,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (open)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.x3_5,
+                0,
+                AppSpacing.x3_5,
+                AppSpacing.x3_5,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: AppSpacing.x2,
+                children: [
+                  for (final (index, url) in links.indexed)
+                    Container(
+                      key: FeedPostForm.linkFieldKey(index),
+                      height: _rowHeight,
+                      padding: const EdgeInsets.only(
+                        left: AppSpacing.x3_5,
+                        right: AppSpacing.x1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.fillStrong,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              url,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textStyles.body1Regular.copyWith(
+                                color: colors.labelNeutral,
+                              ),
+                            ),
+                          ),
+                          AppIconButton(
+                            key: FeedPostForm.linkRemoveKey(index),
+                            icon: const AppIcon(AppIcons.close),
+                            tooltip: '링크 빼기',
+                            onPressed: onRemove == null
+                                ? null
+                                : () => onRemove(index),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (onAdd != null)
+                    Center(
+                      // Figma: 흰 글자 40% (링크 줄보다 약하게).
+                      child: Opacity(
+                        opacity: _addOpacity,
+                        child: InkWell(
+                          key: FeedPostForm.addLinkRowKey,
+                          onTap: onAdd,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: AppSpacing.x1,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: AppSpacing.x0_5,
+                              children: [
+                                AppIcon(
+                                  AppIcons.add20,
+                                  size: 16,
+                                  color: colors.labelNormal,
+                                ),
+                                Text(
+                                  '링크 추가',
+                                  style: textStyles.body1SemiBold.copyWith(
+                                    color: colors.labelNormal,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
-class _LinkSheetState extends State<_LinkSheet> {
+/// "+ 링크 추가" 창. 뒤 화면을 어둡게 덮고 주소를 받는다. 붙이면 주소를, 닫으면 null을 돌려준다.
+class _LinkDialog extends StatefulWidget {
+  const _LinkDialog();
+
+  @override
+  State<_LinkDialog> createState() => _LinkDialogState();
+}
+
+class _LinkDialogState extends State<_LinkDialog> {
   final _controller = TextEditingController();
 
   @override
@@ -638,29 +804,80 @@ class _LinkSheetState extends State<_LinkSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppSpacing.x4,
-      children: [
-        const AppModalHeader(title: '링크 첨부'),
-        AppTextField(
-          key: const ValueKey('feedPostForm_linkInput'),
-          controller: _controller,
-          hintText: 'https://',
-          keyboardType: TextInputType.url,
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) => _submit(),
-        ),
-        ValueListenableBuilder(
-          valueListenable: _controller,
-          builder: (context, value, _) => AppButton(
-            key: const ValueKey('feedPostForm_linkSubmit'),
-            label: '첨부하기',
-            onPressed: value.text.trim().isEmpty ? null : _submit,
+    final colors = context.colors;
+    // 크기·여백·모서리는 공용 AppDialog와 같다. Figma에 이 창은 없다.
+    return Dialog(
+      backgroundColor: colors.backgroundNormal,
+      surfaceTintColor: colors.backgroundNormal,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppDialogTokens.radius),
+      ),
+      child: SizedBox(
+        width: AppDialogTokens.width,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppDialogTokens.paddingX,
+            AppDialogTokens.paddingTop,
+            AppDialogTokens.paddingX,
+            AppDialogTokens.paddingBottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: AppDialogTokens.gap,
+            children: [
+              // 키보드가 열려 낮아져도 버튼은 화면 안에 남는다 (AppDialog와 같다).
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: AppDialogTokens.gap,
+                    children: [
+                      Text(
+                        '링크 추가',
+                        textAlign: TextAlign.center,
+                        style: context.textStyles.title1Bold.copyWith(
+                          color: colors.labelNormal,
+                        ),
+                      ),
+                      AppTextField(
+                        key: FeedPostForm.linkInputKey,
+                        controller: _controller,
+                        hintText: 'https://',
+                        keyboardType: TextInputType.url,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _submit(),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Row(
+                spacing: AppDialogTokens.buttonGap,
+                children: [
+                  Expanded(
+                    child: AppButton(
+                      label: '취소',
+                      variant: AppButtonVariant.weak,
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                  Expanded(
+                    child: ValueListenableBuilder(
+                      valueListenable: _controller,
+                      builder: (context, value, _) => AppButton(
+                        key: FeedPostForm.linkSubmitKey,
+                        label: '추가',
+                        onPressed: value.text.trim().isEmpty ? null : _submit,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }

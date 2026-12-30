@@ -14,7 +14,7 @@ import '../../../../helpers/fake_feed_repository.dart';
 Future<List<Object>> _pump(
   WidgetTester tester,
   FakeFeedRepository repository, {
-  bool isHostLeader = false,
+  List<FeedBand> myBands = const [FeedBand(bandId: 1, name: '소음공장')],
 }) async {
   final events = <Object>[];
   await tester.pumpWidget(
@@ -22,6 +22,8 @@ Future<List<Object>> _pump(
       overrides: [
         feedRepositoryProvider.overrideWithValue(repository),
         feedClockProvider.overrideWithValue(() => DateTime(2026, 12, 3, 0, 10)),
+        feedWriterProvider(feedSampleConcertId)
+            .overrideWith((ref) async => FeedWriter(bands: myBands)),
       ],
       child: MaterialApp(
         theme: AppTheme.light,
@@ -30,7 +32,6 @@ Future<List<Object>> _pump(
             slivers: [
               FeedTab(
                 concertId: feedSampleConcertId,
-                isHostLeader: isHostLeader,
                 onEditPost: (feedId) async => events.add('edit $feedId'),
                 onOpenNotices: () => events.add('notices'),
                 onOpenPost: (feedId) => events.add('open $feedId'),
@@ -136,14 +137,10 @@ void main() {
     expect(repository.calls, isEmpty);
   });
 
-  testWidgets('대표자가 아니면 공지 줄이 없고, 수정을 고르면 수정 화면을 연다', (tester) async {
+  testWidgets('내 글 더보기에서 수정을 고르면 수정 화면을 연다', (tester) async {
     final events = await _pump(tester, FakeFeedRepository([feedPostSample(2)]));
 
     await _tap(tester, find.byTooltip('더보기'));
-    expect(
-      find.byKey(FeedPostManageSheet.choiceKey(FeedPostManageChoice.notice)),
-      findsNothing,
-    );
     await _tap(
       tester,
       find.byKey(FeedPostManageSheet.choiceKey(FeedPostManageChoice.edit)),
@@ -151,9 +148,9 @@ void main() {
     expect(events, ['edit 2']);
   });
 
-  testWidgets('대표자는 내 글을 공지로 올린다', (tester) async {
+  testWidgets('대표자가 아니어도 내 글을 공지로 올린다 (QA: 누구나 공지)', (tester) async {
     final repository = FakeFeedRepository([feedPostSample(2)]);
-    await _pump(tester, repository, isHostLeader: true);
+    await _pump(tester, repository);
 
     await _tap(tester, find.byTooltip('더보기'));
     await _tap(
@@ -194,7 +191,7 @@ void main() {
     expect(find.text('본문'), findsOneWidget);
   });
 
-  testWidgets('정렬을 오래된순으로 바꾸면 카드 순서가 바뀐다', (tester) async {
+  testWidgets('정렬 고르기 없이 최신 글이 위에 온다', (tester) async {
     await _pump(
       tester,
       FakeFeedRepository([
@@ -204,12 +201,58 @@ void main() {
     );
     double top(int feedId) =>
         tester.getTopLeft(find.byKey(FeedTab.cardKey(feedId))).dy;
+
     expect(top(1), lessThan(top(2)));
+    expect(find.text('최신순'), findsNothing);
+  });
 
-    await _tap(tester, find.byKey(FeedTab.sortKey));
-    await _tap(tester, find.byKey(FeedTab.sortOptionKey(FeedSort.oldest)));
+  testWidgets('우리 팀에서 두 팀에 속하면 두 팀 글을 함께 보인다고 안내한다', (tester) async {
+    await _pump(
+      tester,
+      FakeFeedRepository([feedPostSample(1, visibility: FeedVisibility.team)]),
+      myBands: const [
+        FeedBand(bandId: 1, name: '소음공장'),
+        FeedBand(bandId: 2, name: '오프비트'),
+      ],
+    );
+    expect(find.byKey(FeedTab.teamsNoticeKey), findsNothing);
 
-    expect(find.text('오래된순'), findsOneWidget);
-    expect(top(2), lessThan(top(1)));
+    await _tap(tester, find.byKey(FeedTab.teamChipKey));
+
+    expect(find.byKey(FeedTab.teamsNoticeKey), findsOneWidget);
+    expect(find.textContaining('소음공장, 오프비트'), findsOneWidget);
+  });
+
+  testWidgets('한 팀에만 속하면 우리 팀에서도 안내가 없다', (tester) async {
+    await _pump(
+      tester,
+      FakeFeedRepository([feedPostSample(1, visibility: FeedVisibility.team)]),
+    );
+
+    await _tap(tester, find.byKey(FeedTab.teamChipKey));
+
+    expect(find.byKey(FeedTab.teamsNoticeKey), findsNothing);
+  });
+
+  testWidgets('공지는 세로로 쌓이고 우리 팀에서는 공지사항 머리줄이 없다', (tester) async {
+    await _pump(
+      tester,
+      FakeFeedRepository([
+        feedPostSample(1, notice: true),
+        feedPostSample(2, notice: true),
+        feedPostSample(3),
+      ]),
+    );
+    final first = find.byKey(const ValueKey('feedTab_notice_1'));
+    final second = find.byKey(const ValueKey('feedTab_notice_2'));
+    final firstTop = tester.getTopLeft(first);
+    final secondTop = tester.getTopLeft(second);
+    expect(firstTop.dx, secondTop.dx);
+    expect(firstTop.dy, isNot(secondTop.dy));
+    expect(find.text('공지사항'), findsOneWidget);
+
+    await _tap(tester, find.byKey(FeedTab.teamChipKey));
+
+    expect(find.text('공지사항'), findsNothing);
   });
 }

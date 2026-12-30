@@ -44,7 +44,11 @@ class FeedWriteRequestDto {
               fileName: file.fileName,
             ),
         ],
-        linkUrls: [for (final url in draft.linkUrls) url.trim()],
+        // 링크 칸은 빈 줄로 추가되므로 비어 있는 줄은 빼고 보낸다.
+        linkUrls: [
+          for (final url in draft.linkUrls)
+            if (url.trim().isNotEmpty) url.trim(),
+        ],
       );
 
   final bool isNotice;
