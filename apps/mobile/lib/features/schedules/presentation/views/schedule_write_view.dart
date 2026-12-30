@@ -40,11 +40,11 @@ class ScheduleWriteView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final concertId = this.concertId;
-    final editing = scheduleId != null;
     return Scaffold(
       backgroundColor: context.colors.backgroundNormal,
       appBar: AppTopBar(
-        title: editing ? '일정 수정' : '일정 등록',
+        // QA는 등록·수정 모두 `일정등록`이다 (3216:56965·3216:57011).
+        title: '일정등록',
         leading: AppIconButton(
           key: const ValueKey('scheduleWrite_close'),
           icon: const AppIcon(AppIcons.close),

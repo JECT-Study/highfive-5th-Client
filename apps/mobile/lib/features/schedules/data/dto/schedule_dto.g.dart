@@ -63,4 +63,7 @@ ScheduleBandDto _$ScheduleBandDtoFromJson(Map<String, dynamic> json) =>
     );
 
 ScheduleAuthorDto _$ScheduleAuthorDtoFromJson(Map<String, dynamic> json) =>
-    ScheduleAuthorDto(nickname: json['nickname'] as String?);
+    ScheduleAuthorDto(
+      nickname: json['nickname'] as String?,
+      profileImageUrl: json['profileImageUrl'] as String?,
+    );

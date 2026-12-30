@@ -43,6 +43,8 @@ void main() {
       title: '일정',
       type: ScheduleType.practice,
       date: DateTime(2026, 12, 20),
+      startTime: const ScheduleTime(14, 0),
+      endTime: const ScheduleTime(17, 0),
       visibility: ScheduleVisibility.all,
       selectedPlace: SchedulePlace(
         name: '가' * 100,

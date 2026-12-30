@@ -121,6 +121,7 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
       today: ref.read(scheduleClockProvider)(),
       initialDate: ref.read(widget.provider).draft.date,
       allowsPastDates: widget.allowsPastDates,
+      scheduledDays: model.scheduledDays,
     );
     _picking = false;
     if (picked == null || !current()) return;
@@ -140,7 +141,7 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
     );
     _picking = false;
     if (picked == null || !current()) return;
-    start ? model.setStartTime(picked.$1) : model.setEndTime(picked.$1);
+    start ? model.setStartTime(picked) : model.setEndTime(picked);
   }
 
   Future<void> _failed(ScheduleFailureReason reason) async {
@@ -262,9 +263,9 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
                     ),
                   ],
                 ),
-                // 명세상 시간은 선택이라 Figma `날짜 / 시간*`을 날짜(필수)와 시간(선택)으로 나눴다.
+                // QA `날짜 / 시간*`: 날짜와 시작·끝 시간을 한 칸에서 모두 고른다.
                 AppFormSection(
-                  title: '날짜',
+                  title: '날짜 / 시간',
                   required: true,
                   children: [
                     AppDropdown(
@@ -276,12 +277,6 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
                       hintText: '날짜를 골라 주세요',
                       onTap: locked ? null : () => edit(_pickDate),
                     ),
-                  ],
-                ),
-                AppFormSection(
-                  title: '시간',
-                  hint: '선택',
-                  children: [
                     Row(
                       spacing: AppSpacing.x2,
                       children: [
@@ -343,8 +338,10 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
                           ),
                       ],
                     ),
+                    if (draft.visibility == ScheduleVisibility.all)
+                      Text('등록하면 공개 범위의 팀원 모두에게 알림이 가요.', style: hint),
                     if (draft.visibility == ScheduleVisibility.team) ...[
-                      Text("'우리 팀만'은 일정 탭에서 우리 팀에게만 보여요.", style: hint),
+                      Text('‘우리 팀만’은 일정 탭에서 우리 팀에게만 보여요', style: hint),
                       if (widget.bands.length > 1)
                         _TeamPicker(
                           key: ScheduleForm.teamPickerKey,
@@ -359,7 +356,7 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
                   ],
                 ),
                 AppFormSection(
-                  title: '장소',
+                  title: '일정 장소',
                   hint: '선택',
                   children: [
                     AppTextField(
@@ -370,7 +367,7 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
                           draft.storedPlace.length >
                               ScheduleDraft.placeMaxLength ||
                           !(draft.selectedPlace?.canStore ?? true),
-                      hintText: '장소 이름이나 주소 (ex. 홍대 합주실 A룸)',
+                      hintText: '장소 이름 또는 온라인 링크',
                       textInputAction: TextInputAction.next,
                       onChanged: (value) =>
                           edit(() => viewModel.setPlace(value)),
@@ -450,7 +447,7 @@ class _SegmentButton extends StatelessWidget {
     required this.onTap,
   });
 
-  static const _height = 40.0; // Figma: 공개 범위 버튼 높이
+  static const _height = 42.0; // QA 3216:56965: 공개 범위 버튼 높이
 
   final String label;
   final bool selected;
@@ -459,16 +456,15 @@ class _SegmentButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final textStyles = context.textStyles;
+    // QA: 고른 쪽은 칩과 같은 선택 색(다크 라임), 아닌 쪽은 테두리 없는 회색 칸.
     return Semantics(
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? colors.labelNormal : colors.backgroundNormal,
+        color: selected ? colors.selectionBackground : colors.fillNormal,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          side: BorderSide(
-            color: selected ? colors.labelNormal : colors.lineNormal,
-          ),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -478,15 +474,13 @@ class _SegmentButton extends StatelessWidget {
             child: Center(
               child: Text(
                 label,
-                style:
-                    (selected
-                            ? context.textStyles.body1SemiBold
-                            : context.textStyles.body1Regular)
-                        .copyWith(
-                          color: selected
-                              ? colors.staticWhite
-                              : colors.labelNormal,
-                        ),
+                style: selected
+                    ? textStyles.body1Bold.copyWith(
+                        color: colors.selectionForeground,
+                      )
+                    : textStyles.body1Medium.copyWith(
+                        color: colors.labelSupporting,
+                      ),
               ),
             ),
           ),
@@ -529,7 +523,7 @@ class _TeamPicker extends StatelessWidget {
               TextSpan(
                 children: [
                   TextSpan(
-                    text: '어느 팀 일정인가요? ',
+                    text: '어느팀 일정인가요? ',
                     style: textStyles.body1Bold.copyWith(
                       color: colors.labelNormal,
                     ),

@@ -160,7 +160,8 @@ class ScheduleTab extends ConsumerWidget {
                 itemCount: entries.length,
                 separatorBuilder: (_, _) =>
                     const SizedBox(height: AppSpacing.x2_5),
-                itemBuilder: (context, index) => _card(entries[index], today),
+                itemBuilder: (context, index) =>
+                    _card(entries[index], today, state),
               ),
             ),
         ],
@@ -168,18 +169,26 @@ class ScheduleTab extends ConsumerWidget {
     );
   }
 
-  Widget _card(ScheduleListEntry entry, DateTime today) {
+  Widget _card(
+    ScheduleListEntry entry,
+    DateTime today,
+    ScheduleListState state,
+  ) {
     final date = entry.date;
     final day = entry.concertDay;
     if (day != null) {
-      // 공연 날은 Figma처럼 진한 카드로 보이고 누르지 않는다 (공연 정보는 정보 탭에 있다).
+      // 공연 날은 QA처럼 진한 카드로 보이고 누르지 않는다 (공연 정보는 정보 탭에 있다).
+      // 우리 팀 칩에서는 내 팀 태그를 붙인다 (QA 3216:56782).
       return ShowDateCard(
         key: concertDayKey,
         day: '${date.day}',
         weekday: weekdayLabel(date),
         title: day.title,
         type: ShowDateCardType.today,
-        details: [?day.startTime?.label, ?day.place],
+        details: [?day.startTime?.hourLabel, ?day.place],
+        bandLabel: state.scope == ScheduleScope.team && state.bands.isNotEmpty
+            ? bandNames(state.bands)
+            : null,
       );
     }
     final schedule = entry.schedule!;

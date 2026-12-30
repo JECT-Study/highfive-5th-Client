@@ -75,7 +75,11 @@ const _teamSchedule = {
   'bands': [
     {'bandId': 7, 'bandName': '소음공장'},
   ],
-  'author': {'userId': 1, 'nickname': '조하은', 'profileImageUrl': null},
+  'author': {
+    'userId': 1,
+    'nickname': '조하은',
+    'profileImageUrl': 'https://cdn.example/profile/1.jpg',
+  },
   'isMine': true,
 };
 
@@ -152,6 +156,7 @@ void main() {
     expect(team.bands, [const ScheduleBand(bandId: 7, name: '소음공장')]);
     expect(team.authorName, '조하은');
     expect(team.authorBands, team.bands);
+    expect(team.authorImageUrl, 'https://cdn.example/profile/1.jpg');
     expect(team.isMine, isTrue);
     expect(team.place, '합정 연습실');
     expect(team.memo, '개인 이펙터 지참');
@@ -161,6 +166,7 @@ void main() {
     expect(all.visibility, ScheduleVisibility.all);
     expect(all.bands, isEmpty);
     expect(all.authorBands, [const ScheduleBand(bandId: 8, name: '오프비트')]);
+    expect(all.authorImageUrl, isNull);
     expect(all.startTime, isNull);
     expect(all.place, isNull);
     expect(all.isMine, isFalse);

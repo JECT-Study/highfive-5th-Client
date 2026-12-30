@@ -148,6 +148,7 @@ class ScheduleResponseDto {
       bands: visibility == ScheduleVisibility.team ? bands : const [],
       authorName: text(author?.nickname) ?? '알 수 없음',
       authorBands: bands,
+      authorImageUrl: text(author?.profileImageUrl),
       isMine: isMine,
       place: text(place),
       selectedPlace: SchedulePlace.fromStoredText(place?.trim()),
@@ -171,12 +172,13 @@ class ScheduleBandDto {
 
 @JsonSerializable(createToJson: false)
 class ScheduleAuthorDto {
-  const ScheduleAuthorDto({this.nickname});
+  const ScheduleAuthorDto({this.nickname, this.profileImageUrl});
 
   factory ScheduleAuthorDto.fromJson(Map<String, dynamic> json) =>
       _$ScheduleAuthorDtoFromJson(json);
 
   final String? nickname;
+  final String? profileImageUrl;
 }
 
 /// 월간 조회의 `yearMonth` (`2026-12`).

@@ -10,13 +10,13 @@ import '../../models/concert_schedule.dart';
 
 /// 시작·끝 시각을 고르는 시트 (Figma 일정등록 `19:00 ⌄`). 30분 단위로 고른다.
 ///
-/// 명세 없음: 시각 목록 시안이 없어 목록 줄로 만들었다. 시간은 선택 항목이라 맨 위 "선택 안 함"으로 지울 수 있다.
-/// 고르면 `(시각,)`, 선택 안 함이면 `(null,)`, 그냥 닫으면 null을 돌려준다.
-Future<(ScheduleTime?,)?> showScheduleTimeSheet(
+/// 명세 없음: 시각 목록 시안이 없어 목록 줄로 만들었다. QA `날짜 / 시간*`에서 시간은 필수라 지우는 줄이 없다.
+/// 고른 시각을, 그냥 닫으면 null을 돌려준다.
+Future<ScheduleTime?> showScheduleTimeSheet(
   BuildContext context, {
   required String title,
   ScheduleTime? selected,
-}) => showAppBottomSheet<(ScheduleTime?,)>(
+}) => showAppBottomSheet<ScheduleTime>(
   context,
   builder: (_) => Flexible(
     child: ScheduleTimeSheet(title: title, selected: selected),
@@ -41,7 +41,6 @@ class ScheduleTimeSheet extends StatefulWidget {
   /// 목록 높이. 시트가 화면을 덮지 않게 7줄쯤만 보인다.
   static const _listHeight = AppListRowTokens.height * 7;
 
-  static const clearKey = ValueKey('scheduleTime_clear');
   static ValueKey<String> timeKey(ScheduleTime time) =>
       ValueKey('scheduleTime_${time.label}');
 
@@ -52,7 +51,7 @@ class ScheduleTimeSheet extends StatefulWidget {
 class _ScheduleTimeSheetState extends State<ScheduleTimeSheet> {
   late final _scroll = ScrollController(
     initialScrollOffset:
-        // "선택 안 함" 한 줄 뒤에서, 고른 시각이 두 번째 줄에 오게 한다.
+        // 고른 시각이 맨 위 줄에 오게 한다.
         ScheduleTimeSheet.times.indexOf(
           _nearest(widget.selected ?? ScheduleTimeSheet._defaultTime),
         ) *
@@ -70,11 +69,11 @@ class _ScheduleTimeSheetState extends State<ScheduleTimeSheet> {
     super.dispose();
   }
 
-  void _pick(ScheduleTime? time) {
+  void _pick(ScheduleTime time) {
     // 연타로 시트 아래 화면까지 닫지 않게 한 번만 돌려준다.
     if (_picked) return;
     _picked = true;
-    Navigator.of(context).pop((time,));
+    Navigator.of(context).pop(time);
   }
 
   @override
@@ -97,12 +96,6 @@ class _ScheduleTimeSheetState extends State<ScheduleTimeSheet> {
               controller: _scroll,
               itemExtent: AppListRowTokens.height,
               children: [
-                AppListRow(
-                  key: ScheduleTimeSheet.clearKey,
-                  title: '선택 안 함',
-                  trailing: check(selected == null),
-                  onTap: () => _pick(null),
-                ),
                 for (final time in ScheduleTimeSheet.times)
                   AppListRow(
                     key: ScheduleTimeSheet.timeKey(time),

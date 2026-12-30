@@ -12,9 +12,11 @@ import 'package:highfive/features/schedules/presentation/views/schedule_write_vi
 import 'package:highfive/features/schedules/presentation/widgets/schedule_date_sheet.dart';
 import 'package:highfive/features/schedules/presentation/widgets/schedule_form.dart';
 import 'package:highfive/features/schedules/presentation/widgets/schedule_time_sheet.dart';
+import 'package:highfive/shared/theme/app_colors.dart';
 import 'package:highfive/shared/theme/app_spacing.dart';
 import 'package:highfive/shared/theme/app_theme.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_top_bar.dart';
 import 'package:highfive/shared/widgets/app_text_field.dart';
 import 'package:highfive/shared/widgets/show/calendar_day_cell.dart';
 
@@ -31,6 +33,7 @@ Future<({FakeScheduleRepository repository, List<String> events})> _pump(
   List<ScheduleBand> bands = _bands,
   FakeScheduleRepository? repository,
   Future<SchedulePlace?> Function(BuildContext)? onPickPlace,
+  ThemeData? theme,
 }) async {
   final schedules =
       repository ?? FakeScheduleRepository(clock: () => DateTime(2026, 10, 2));
@@ -48,7 +51,7 @@ Future<({FakeScheduleRepository repository, List<String> events})> _pump(
         scheduleClockProvider.overrideWithValue(() => DateTime(2026, 10, 2)),
       ],
       child: MaterialApp(
-        theme: AppTheme.light,
+        theme: theme ?? AppTheme.light,
         home: ScheduleWriteView(
           concertId: 5,
           scheduleId: scheduleId,
@@ -82,6 +85,29 @@ Future<void> _fillRequired(WidgetTester tester) async {
   await tester.pump();
   await tester.tap(find.byKey(ScheduleDateSheet.confirmKey));
   await tester.pumpAndSettle();
+  await _pickTime(tester, ScheduleForm.startTimeKey, const ScheduleTime(19, 0));
+  await _pickTime(tester, ScheduleForm.endTimeKey, const ScheduleTime(21, 0));
+}
+
+/// 시간 칸을 열어 [time]이 보일 때까지 목록을 내리거나 올려 고른다.
+Future<void> _pickTime(
+  WidgetTester tester,
+  Key field,
+  ScheduleTime time,
+) async {
+  await _tap(tester, find.byKey(field));
+  final row = find.byKey(ScheduleTimeSheet.timeKey(time));
+  final list = find.descendant(
+    of: find.byType(ScheduleTimeSheet),
+    matching: find.byType(Scrollable),
+  );
+  final topTime = const ScheduleTime(18, 0);
+  await tester.scrollUntilVisible(
+    row,
+    time.isAfter(topTime) ? 100 : -100,
+    scrollable: list,
+  );
+  await _tap(tester, row);
 }
 
 CalendarDayCell _day(WidgetTester tester, DateTime date) =>
@@ -435,7 +461,8 @@ void main() {
     expect(saved.type, ScheduleType.rehearsal);
     expect(saved.date, DateTime(2026, 10, 28));
     expect(saved.visibility, ScheduleVisibility.all);
-    expect(saved.startTime, isNull);
+    expect(saved.startTime, const ScheduleTime(19, 0));
+    expect(saved.endTime, const ScheduleTime(21, 0));
   });
 
   testWidgets('두 팀에 속하면 우리 팀 공개에서 팀을 골라야 등록할 수 있다', (tester) async {
@@ -500,38 +527,13 @@ void main() {
       find.byKey(ScheduleForm.visibilityKey(ScheduleVisibility.all)),
     );
 
-    await _tap(tester, find.byKey(ScheduleForm.startTimeKey));
-    await _tap(
-      tester,
-      find.byKey(ScheduleTimeSheet.timeKey(const ScheduleTime(19, 0))),
-    );
-    await _tap(tester, find.byKey(ScheduleForm.endTimeKey));
-    await tester.scrollUntilVisible(
-      find.byKey(ScheduleTimeSheet.timeKey(const ScheduleTime(17, 0))),
-      -100,
-      scrollable: find.descendant(
-        of: find.byType(ScheduleTimeSheet),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    await _tap(
-      tester,
-      find.byKey(ScheduleTimeSheet.timeKey(const ScheduleTime(17, 0))),
-    );
+    // _fillRequired는 19:00 ~ 21:00. 끝을 시작보다 앞으로 옮긴다.
+    await _pickTime(tester, ScheduleForm.endTimeKey, const ScheduleTime(17, 0));
     expect(find.byKey(ScheduleForm.timeErrorKey), findsOneWidget);
     expect(_submit(tester).onPressed, isNull);
 
-    // 시작을 지우면 끝도 지워져 다시 저장할 수 있다.
-    await _tap(tester, find.byKey(ScheduleForm.startTimeKey));
-    await tester.scrollUntilVisible(
-      find.byKey(ScheduleTimeSheet.clearKey),
-      -500,
-      scrollable: find.descendant(
-        of: find.byType(ScheduleTimeSheet),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    await _tap(tester, find.byKey(ScheduleTimeSheet.clearKey));
+    // 끝을 다시 시작보다 뒤로 고르면 저장할 수 있다.
+    await _pickTime(tester, ScheduleForm.endTimeKey, const ScheduleTime(21, 0));
     expect(find.byKey(ScheduleForm.timeErrorKey), findsNothing);
     expect(_submit(tester).onPressed, isNotNull);
   });
@@ -546,6 +548,8 @@ void main() {
         title: '합동 리허설',
         type: ScheduleType.rehearsal,
         date: DateTime(2026, 10, 28),
+        startTime: const ScheduleTime(14, 0),
+        endTime: const ScheduleTime(17, 0),
         visibility: ScheduleVisibility.all,
       ),
       myBands: _bands,
@@ -582,13 +586,82 @@ void main() {
     );
   });
 
+  testWidgets('공연 화면(다크)에서 고른 공개 범위는 선택 색 바탕에 다른 색 글자로 보인다', (tester) async {
+    await _pump(tester, theme: AppTheme.concertDark);
+    final button = find.byKey(
+      ScheduleForm.visibilityKey(ScheduleVisibility.team),
+    );
+    await _tap(tester, button);
+
+    final colors = tester.element(button).colors;
+    final background = tester
+        .widget<Material>(
+          find.descendant(of: button, matching: find.byType(Material)).first,
+        )
+        .color;
+    final label = tester
+        .widget<Text>(find.descendant(of: button, matching: find.byType(Text)))
+        .style
+        ?.color;
+    expect(background, colors.selectionBackground);
+    expect(label, colors.selectionForeground);
+    expect(label, isNot(background));
+  });
+
+  testWidgets('날짜 시트는 월요일부터 보이고, 일정 있는 날에 점을 찍고, 고른 날짜를 버튼에 보인다', (
+    tester,
+  ) async {
+    final asked = <DateTime>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.concertDark,
+        home: Scaffold(
+          body: ScheduleDateSheet(
+            today: DateTime(2026, 10, 2),
+            scheduledDays: (month) async {
+              asked.add(month);
+              return {DateTime(2026, 10, 5)};
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 월요일 시작이면 일요일 10.4는 10.1과 같은 줄 끝, 월요일 10.5는 다음 줄 처음이다.
+    Offset at(int day) => tester.getTopLeft(
+      find.byKey(ScheduleDateSheet.dayKey(DateTime(2026, 10, day))),
+    );
+    expect(at(4).dy, at(1).dy);
+    expect(at(4).dx, greaterThan(at(1).dx));
+    expect(at(5).dy, greaterThan(at(4).dy));
+    expect(_day(tester, DateTime(2026, 10, 5)).marked, isTrue);
+    expect(_day(tester, DateTime(2026, 10, 6)).marked, isFalse);
+
+    final confirm = find.byKey(ScheduleDateSheet.confirmKey);
+    final before = tester.widget<AppButton>(confirm).label;
+    await tester.tap(
+      find.byKey(ScheduleDateSheet.dayKey(DateTime(2026, 10, 28))),
+    );
+    await tester.pump();
+    expect(tester.widget<AppButton>(confirm).label, isNot(before));
+    expect(tester.widget<AppButton>(confirm).label, contains('10.28'));
+
+    // 달을 오가도 같은 달은 다시 읽지 않는다.
+    await tester.tap(find.byKey(ScheduleDateSheet.nextMonthKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ScheduleDateSheet.previousMonthKey));
+    await tester.pumpAndSettle();
+    expect(asked, [DateTime(2026, 10), DateTime(2026, 11)]);
+  });
+
   testWidgets('등록은 오늘 이전 날짜를 고를 수 없다 (서버가 받지 않는다)', (tester) async {
     await _pump(tester);
     await _tap(tester, find.byKey(ScheduleForm.dateKey));
 
     expect(
       tester
-          .widget<IconButton>(find.byKey(ScheduleDateSheet.previousMonthKey))
+          .widget<AppIconButton>(find.byKey(ScheduleDateSheet.previousMonthKey))
           .onPressed,
       isNull,
     );
@@ -614,7 +687,7 @@ void main() {
 
     expect(
       tester
-          .widget<IconButton>(find.byKey(ScheduleDateSheet.previousMonthKey))
+          .widget<AppIconButton>(find.byKey(ScheduleDateSheet.previousMonthKey))
           .onPressed,
       isNotNull,
     );

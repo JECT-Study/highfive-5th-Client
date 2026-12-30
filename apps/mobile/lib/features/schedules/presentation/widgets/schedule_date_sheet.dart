@@ -2,17 +2,19 @@ import 'package:flutter/material.dart';
 
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
-import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/theme/app_typography.dart';
 import '../../../../shared/widgets/app_bottom_sheet.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_icon.dart';
+import '../../../../shared/widgets/app_top_bar.dart';
 import '../../../../shared/widgets/show/calendar_day_cell.dart';
 import '../../../../shared/widgets/show/calendar_week_row.dart';
+import 'schedule_labels.dart';
 
 /// 일정 날짜를 고르는 달력 시트. 고른 날짜(시각 없음)를 돌려주고, 그냥 닫으면 null.
 ///
-/// 명세 없음: Figma에 날짜 선택 시안이 없어(1372:11438은 어두운 배경뿐) 공고 마감일 시트와 같은 모양으로 만들었다.
+/// QA `Date and time - Pickers` 3216:57205: 달 글자와 둥근 이전·다음 버튼, 월요일부터 시작, 일정이 있는 날의 점,
+/// `10.28 (수) 선택` 버튼.
 /// [allowsPastDates]가 false면(등록) 오늘 이전 날짜를 누를 수 없다. 수정은 지난 일정도 고칠 수 있게 제한을 두지 않는다.
 /// 다른 기능의 날짜 시트는 import할 수 없어 따로 둔다. 공용 달력으로 합치는 것은 후속 작업이다.
 Future<DateTime?> showScheduleDateSheet(
@@ -20,6 +22,7 @@ Future<DateTime?> showScheduleDateSheet(
   required DateTime today,
   DateTime? initialDate,
   bool allowsPastDates = true,
+  Future<Set<DateTime>> Function(DateTime month)? scheduledDays,
 }) => showAppBottomSheet<DateTime>(
   context,
   horizontalPadding: AppSpacing.x1,
@@ -28,6 +31,7 @@ Future<DateTime?> showScheduleDateSheet(
     today: today,
     initialDate: initialDate,
     allowsPastDates: allowsPastDates,
+    scheduledDays: scheduledDays,
   ),
 );
 
@@ -37,11 +41,15 @@ class ScheduleDateSheet extends StatefulWidget {
     required this.today,
     this.initialDate,
     this.allowsPastDates = true,
+    this.scheduledDays,
   });
 
   final DateTime today;
   final DateTime? initialDate;
   final bool allowsPastDates;
+
+  /// 달마다 이미 일정이 있는 날을 읽는다. null이면 점을 찍지 않는다.
+  final Future<Set<DateTime>> Function(DateTime month)? scheduledDays;
 
   static const previousMonthKey = ValueKey('scheduleDate_previousMonth');
   static const nextMonthKey = ValueKey('scheduleDate_nextMonth');
@@ -54,7 +62,10 @@ class ScheduleDateSheet extends StatefulWidget {
 }
 
 class _ScheduleDateSheetState extends State<ScheduleDateSheet> {
-  static const _weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+  static const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+
+  /// 달마다 한 번만 읽는다. 앞뒤로 옮겨도 다시 읽지 않는다.
+  final _marked = <DateTime, Future<Set<DateTime>>>{};
 
   late final DateTime _today = _dateOnly(widget.today);
   late DateTime? _selected = switch (widget.initialDate) {
@@ -80,9 +91,11 @@ class _ScheduleDateSheetState extends State<ScheduleDateSheet> {
   void _moveMonth(int delta) =>
       setState(() => _month = DateTime(_month.year, _month.month + delta));
 
-  /// 일요일부터 시작하는 주 단위 칸. 이번 달이 아닌 자리는 null.
+  static String _two(int value) => value.toString().padLeft(2, '0');
+
+  /// 월요일부터 시작하는 주 단위 칸. 이번 달이 아닌 자리는 null.
   List<List<DateTime?>> _weeks() {
-    final leading = _month.weekday % DateTime.daysPerWeek; // 일요일 = 0
+    final leading = _month.weekday - DateTime.monday; // 월요일 = 0
     final days = DateTime(_month.year, _month.month + 1, 0).day;
     final cells = <DateTime?>[
       for (var i = 0; i < leading; i++) null,
@@ -103,20 +116,26 @@ class _ScheduleDateSheetState extends State<ScheduleDateSheet> {
     final colors = context.colors;
     final textStyles = context.textStyles;
     final selected = _selected;
+    final load = widget.scheduledDays;
+    final marked = load == null
+        ? null
+        : _marked.putIfAbsent(_month, () => load(_month));
 
-    Widget monthButton(
-      Key key,
-      Widget icon,
-      String tooltip, {
-      required int delta,
-    }) => IconButton(
-      style: ButtonStyle(overlayColor: noPressOverlay),
-      key: key,
-      onPressed: delta < 0 && !_canGoBack ? null : () => _moveMonth(delta),
-      disabledColor: colors.labelAssistive,
-      tooltip: tooltip,
-      icon: icon,
-      color: colors.labelNormal,
+    // QA: 달 글자 오른쪽에 둥근 이전·다음 버튼.
+    Widget arrow(Key key, {required bool previous}) => Material(
+      color: colors.backgroundAlternative,
+      shape: const CircleBorder(),
+      child: AppIconButton(
+        key: key,
+        tooltip: previous ? '이전 달' : '다음 달',
+        icon: RotatedBox(
+          quarterTurns: previous ? 0 : 2,
+          child: const AppIcon(AppIcons.arrowBack),
+        ),
+        onPressed: previous && !_canGoBack
+            ? null
+            : () => _moveMonth(previous ? -1 : 1),
+      ),
     );
 
     return Column(
@@ -124,81 +143,70 @@ class _ScheduleDateSheetState extends State<ScheduleDateSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.x4,
       children: [
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: AppSpacing.x4),
-          child: AppModalHeader(title: '일정 날짜'),
-        ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x4),
           child: Row(
+            spacing: AppSpacing.x2_5,
             children: [
-              monthButton(
-                ScheduleDateSheet.previousMonthKey,
-                const AppIcon(AppIcons.arrowBack),
-                '이전 달',
-                delta: -1,
-              ),
               Expanded(
                 child: Text(
                   '${_month.year}년 ${_month.month}월',
-                  textAlign: TextAlign.center,
-                  style: textStyles.title2Bold.copyWith(
+                  style: textStyles.title1Bold.copyWith(
                     color: colors.labelNormal,
                   ),
                 ),
               ),
-              monthButton(
-                ScheduleDateSheet.nextMonthKey,
-                // 다음 달은 이전 달 화살표를 좌우로 뒤집어 쓴다.
-                Transform.flip(
-                  flipX: true,
-                  child: const AppIcon(AppIcons.arrowBack),
-                ),
-                '다음 달',
-                delta: 1,
-              ),
+              arrow(ScheduleDateSheet.previousMonthKey, previous: true),
+              arrow(ScheduleDateSheet.nextMonthKey, previous: false),
             ],
           ),
         ),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CalendarWeekRow(
-              padding: EdgeInsets.zero,
-              days: [
-                for (final weekday in _weekdays)
-                  SizedBox(
-                    width: CalendarDayCell.size,
-                    child: Text(
-                      weekday,
-                      textAlign: TextAlign.center,
-                      style: textStyles.caption1Regular.copyWith(
-                        color: colors.labelAlternative,
+        FutureBuilder<Set<DateTime>>(
+          future: marked,
+          builder: (context, snapshot) {
+            final days = snapshot.data ?? const <DateTime>{};
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CalendarWeekRow(
+                  padding: EdgeInsets.zero,
+                  days: [
+                    for (final weekday in _weekdays)
+                      SizedBox(
+                        width: CalendarDayCell.size,
+                        child: Text(
+                          weekday,
+                          textAlign: TextAlign.center,
+                          style: textStyles.caption1Regular.copyWith(
+                            color: colors.labelAlternative,
+                          ),
+                        ),
                       ),
-                    ),
+                  ],
+                ),
+                for (final week in _weeks())
+                  CalendarWeekRow(
+                    padding: EdgeInsets.zero,
+                    days: [
+                      for (final date in week)
+                        if (date == null)
+                          const CalendarDayCell.empty()
+                        else
+                          CalendarDayCell(
+                            key: ScheduleDateSheet.dayKey(date),
+                            date: '${date.day}',
+                            today: date == _today,
+                            selected: date == selected,
+                            marked: days.contains(date),
+                            onTap: _selectable(date)
+                                ? () => setState(() => _selected = date)
+                                : null,
+                          ),
+                    ],
                   ),
               ],
-            ),
-            for (final week in _weeks())
-              CalendarWeekRow(
-                padding: EdgeInsets.zero,
-                days: [
-                  for (final date in week)
-                    if (date == null)
-                      const CalendarDayCell.empty()
-                    else
-                      CalendarDayCell(
-                        key: ScheduleDateSheet.dayKey(date),
-                        date: '${date.day}',
-                        today: date == _today,
-                        selected: date == selected,
-                        onTap: _selectable(date)
-                            ? () => setState(() => _selected = date)
-                            : null,
-                      ),
-                ],
-              ),
-          ],
+            );
+          },
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x4),
@@ -206,7 +214,10 @@ class _ScheduleDateSheetState extends State<ScheduleDateSheet> {
             width: double.infinity,
             child: AppButton(
               key: ScheduleDateSheet.confirmKey,
-              label: '선택 완료',
+              label: selected == null
+                  ? '날짜를 골라 주세요'
+                  : '${_two(selected.month)}.${_two(selected.day)} '
+                        '(${weekdayLabel(selected)}) 선택',
               onPressed: selected == null
                   ? null
                   : () {

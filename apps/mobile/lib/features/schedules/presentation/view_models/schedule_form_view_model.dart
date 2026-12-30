@@ -65,6 +65,18 @@ abstract class ScheduleFormViewModel extends Notifier<ScheduleFormState> {
   @protected
   Future<int> send(ScheduleDraft draft);
 
+  /// 날짜 시트의 점 (QA 3216:57205): [month]에 이미 일정이 있는 날. 읽지 못하면 점 없이 둔다.
+  Future<Set<DateTime>> scheduledDays(DateTime month) async {
+    final repository = ref.read(scheduleRepositoryProvider);
+    try {
+      final schedules = await repository.fetchSchedules(concertId, month);
+      return {for (final schedule in schedules) schedule.date};
+    } catch (error) {
+      if (kDebugMode) debugPrint('[ScheduleForm] 날짜 점 읽기 실패: $error');
+      return const {};
+    }
+  }
+
   /// 이 공연의 내 팀. 화면은 [scheduleMemberProvider]를 읽은 뒤에만 폼을 보인다.
   List<ScheduleBand> get _myBands =>
       ref.read(scheduleMemberProvider(concertId)).value?.bands ?? const [];
