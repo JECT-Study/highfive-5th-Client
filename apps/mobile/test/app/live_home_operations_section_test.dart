@@ -1050,85 +1050,68 @@ void main() {
       (382.0, 2.0),
       (320.0, 2.0),
     ]) {
-      testWidgets(
-        '$width 폭 글자 $scale배에서 판매 중 한 건과 추가 카드는 요약 카드 높이를 같이 쓰고 집계 칸은 글자만큼만 그린다',
-        (tester) async {
-          useDevice(tester, width);
-          await _start(
-            tester,
-            concerts: _Concerts([_concert(1)]),
-            clock: clock,
-            load: (_) => _sellingOperations,
-            onCreate: () {},
-            homeBuilder: _withAfterMarker,
-            textScale: scale,
-          );
-          final (:card, :tiles) = _selectedSurface(tester);
-          expect(tiles, hasLength(3));
-          for (final (:tile, :value) in tiles) {
-            // 값 아래에는 칸 안쪽 여백만 남는다.
-            expect(
-              tile.bottom - value.bottom,
-              lessThanOrEqualTo(AppSpacing.x3),
-            );
+      testWidgets('$width 폭 글자 $scale배에서 판매 중 한 건과 추가 카드는 시안의 큰 카드 높이를 같이 쓴다', (
+        tester,
+      ) async {
+        useDevice(tester, width);
+        await _start(
+          tester,
+          concerts: _Concerts([_concert(1)]),
+          clock: clock,
+          load: (_) => _sellingOperations,
+          onCreate: () {},
+          homeBuilder: _withAfterMarker,
+          textScale: scale,
+        );
+        final (:card, :tiles) = _selectedSurface(tester);
+        expect(tiles, hasLength(3));
+        for (final (:tile, :value) in tiles) {
+          // 값 아래에는 칸 안쪽 여백만 남는다.
+          expect(tile.bottom - value.bottom, lessThanOrEqualTo(AppSpacing.x3));
+        }
+        expect(card.height, closeTo(roomyHeight(tester), .1));
+        if (scale == 1) {
+          // Figma 3300:100520: 카드 302, 집계 칸 99, 칸 아래 여백 16
+          expect(card.height, closeTo(302, .1));
+          for (final (:tile, value: _) in tiles) {
+            expect(tile.height, closeTo(99, .1));
+            expect(card.bottom - tile.bottom, closeTo(AppSpacing.x4, .1));
           }
-          // 판매 단계만 있는 목록은 공연 당일·개설 전 카드의 높이를 비워 두지 않는다.
-          expect(card.height, lessThan(roomyHeight(tester)));
-          if (scale == 1) {
-            for (final (:tile, value: _) in tiles) {
-              expect(tile.height, closeTo(67, .5)); // Figma 기본형 집계 칸
-            }
-            expect(
-              card.height,
-              inInclusiveRange(
-                HomeShowCard.summaryHeight,
-                HomeShowAddCard.minHeight,
-              ),
+        }
+        final markerTop = tester.getRect(_after).top;
+        expect(markerTop, closeTo(card.bottom, .1));
+        void same(Rect rect, String state, {bool settled = true}) =>
+            _sameSurface(
+              tester,
+              rect,
+              card,
+              markerTop,
+              state,
+              settled: settled,
             );
-            expect(
-              card.bottom - tiles.last.tile.bottom,
-              lessThanOrEqualTo(
-                AppSpacing.x4 +
-                    HomeShowAddCard.minHeight -
-                    HomeShowCard.summaryHeight,
-              ),
-            );
-          }
-          final markerTop = tester.getRect(_after).top;
-          expect(markerTop, closeTo(card.bottom, .1));
-          void same(Rect rect, String state, {bool settled = true}) =>
-              _sameSurface(
-                tester,
-                rect,
-                card,
-                markerTop,
-                state,
-                settled: settled,
-              );
 
-          await _swipe(
-            tester,
-            -1,
-            (entering) => same(entering, '추가 카드 미리보기', settled: false),
-          );
-          same(
-            tester.getRect(find.byType(HomeShowAddCard).hitTestable()),
-            '선택된 추가 카드',
-          );
-          await _swipe(
-            tester,
-            1,
-            (entering) => same(entering, '돌아오는 공연 미리보기', settled: false),
-          );
-          same(_selectedSurface(tester).card, '되돌아온 공연');
-          expect(tester.takeException(), isNull);
-        },
-      );
+        await _swipe(
+          tester,
+          -1,
+          (entering) => same(entering, '추가 카드 미리보기', settled: false),
+        );
+        same(
+          tester.getRect(find.byType(HomeShowAddCard).hitTestable()),
+          '선택된 추가 카드',
+        );
+        await _swipe(
+          tester,
+          1,
+          (entering) => same(entering, '돌아오는 공연 미리보기', settled: false),
+        );
+        same(_selectedSurface(tester).card, '되돌아온 공연');
+        expect(tester.takeException(), isNull);
+      });
     }
 
     for (final (width, scale) in const [(382.0, 1.0), (320.0, 2.0)]) {
       testWidgets(
-        '$width 폭 글자 $scale배에서 공연 당일이 섞인 목록은 넓은 같은 면을 쓰고 요약 집계 칸은 머리 바로 아래에 글자만큼만 그린다',
+        '$width 폭 글자 $scale배에서 공연 당일이 섞인 목록도 같은 면을 쓰고 요약 집계 칸은 머리 바로 아래에 그린다',
         (tester) async {
           useDevice(tester, width);
           await _start(
@@ -1165,7 +1148,7 @@ void main() {
               tile.bottom - value.bottom,
               lessThanOrEqualTo(AppSpacing.x3),
             );
-            if (scale == 1) expect(tile.height, closeTo(67, .5));
+            if (scale == 1) expect(tile.height, closeTo(99, .1));
           }
           final markerTop = tester.getRect(_after).top;
           expect(markerTop, closeTo(card.bottom, .1));
@@ -1313,7 +1296,7 @@ void main() {
 
     for (final width in const [382.0, 320.0]) {
       testWidgets(
-        '$width 폭 첫 목록이 판매 단계뿐이면 카드는 바로 눌리고 다음 위젯은 자리표시 위치에서 짧게 따라 올라온다',
+        '$width 폭 첫 목록이 판매 단계뿐이어도 카드는 바로 눌리고 다음 위젯은 자리표시 때 위치에서 움직이지 않는다',
         (tester) async {
           final details = <int>[];
           final (:skeleton, :marker) = await firstResult(
@@ -1327,38 +1310,38 @@ void main() {
           await tester.tap(find.text(_concert(1).title));
           expect(details, [1]);
 
+          expect(card.height, closeTo(skeleton.height, .1));
           final markers = await markersOverTransition(tester);
-          await tester.pumpAndSettle();
-          final end = tester.getRect(_after).top;
-          // 결과 첫 프레임에는 자리표시 때와 같은 자리에서 시작해 카드 바로 아래에서 멈춘다.
-          expect(markers.first, closeTo(marker, .1));
-          expect(end, closeTo(_selectedSurface(tester).card.bottom, .1));
-          expect(marker - end, closeTo(skeleton.height - card.height, .1));
-          // 중간 프레임은 두 위치 사이에 있고 한 방향으로만 움직인다.
-          expect(markers[2], allOf(lessThan(marker - 1), greaterThan(end + 1)));
-          for (var i = 1; i < markers.length; i++) {
-            expect(markers[i], lessThanOrEqualTo(markers[i - 1] + .1));
-          }
+          expect(markers, everyElement(closeTo(marker, .1)));
           expect(tester.takeException(), isNull);
         },
       );
     }
 
-    testWidgets('동작 줄이기를 켜면 첫 목록의 다음 위젯은 바로 카드 아래에 온다', (tester) async {
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(
-        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
-      await firstResult(
-        tester,
-        (page) => page.complete((items: [_concert(1)], hasNext: false)),
-      );
-      final markers = await markersOverTransition(tester);
-      expect(
-        markers,
-        everyElement(closeTo(_selectedSurface(tester).card.bottom, .1)),
-      );
+    testWidgets('응답 전후로 판매 중·판매 전 카드의 포스터 크기가 바뀌지 않는다', (tester) async {
+      useDevice(tester, 382);
+      Size poster() =>
+          tester.getSize(find.byKey(const ValueKey('homeShowCard_poster')));
+      for (final (status, operations, size) in const [
+        (ConcertStatus.selling, _sellingOperations, Size(124, 155)),
+        (ConcertStatus.recruiting, _beforeSaleOperations, Size(80, 100)),
+      ]) {
+        final response = Completer<LiveHomeOperations>();
+        await _start(
+          tester,
+          concerts: _Concerts([_concert(1).copyWith(status: status)]),
+          clock: clock,
+          load: (_) => response.future,
+          homeBuilder: _withAfterMarker,
+          settle: false,
+        );
+        await tester.pump();
+        expect(poster(), size, reason: '$status 응답 전');
+        response.complete(operations);
+        await tester.pumpAndSettle();
+        expect(poster(), size, reason: '$status 응답 뒤');
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
     });
 
     testWidgets('첫 목록에 공연 당일이 있으면 자리표시와 높이가 같아 다음 위젯이 움직이지 않는다', (

@@ -38,7 +38,7 @@ void main() {
       find.byKey(const ValueKey('homeShowCard_poster')),
     );
     expect(poster.left - bounds.left, 15);
-    expect(poster.size, const Size(80, 100));
+    expect(poster.size, const Size(124, 155));
     expect(
       tester.widget<ShowMetaText>(find.byType(ShowMetaText)).items,
       details,
@@ -48,7 +48,21 @@ void main() {
       tester.getRect(find.text(stats.last.value)).right,
       bounds.right - 27,
     );
-    expect(bounds.height, HomeShowCard.summaryHeight);
+    expect(bounds.height, HomeShowCard.height);
+    // 설명은 칸 위, 값은 칸 아래에 붙는다 (Figma 3300:100520).
+    for (final stat in stats) {
+      final tile = tester.getRect(
+        find
+            .ancestor(
+              of: find.text(stat.label),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      expect(tile.height, 99);
+      expect(tester.getRect(find.text(stat.label)).top - tile.top, 12);
+      expect(tile.bottom - tester.getRect(find.text(stat.value)).bottom, 12);
+    }
   });
 
   testWidgets('공연 추가 카드는 밝은 본문색 바탕과 반전 글자색을 쓴다', (tester) async {

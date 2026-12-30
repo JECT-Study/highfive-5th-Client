@@ -28,7 +28,7 @@ class HomeView extends StatelessWidget {
     this.recruiting,
   });
 
-  /// "공연 열고 팀 모집하기". 라우터가 공연 만들기로 연결한다.
+  /// "공연 열기". 라우터가 공연 만들기로 연결한다.
   final VoidCallback onCreateConcert;
 
   /// "모집 중인 공연 찾기". 라우터가 팀 모집 탭으로 연결한다.
@@ -118,8 +118,8 @@ class HomeView extends StatelessWidget {
   Widget _content(BuildContext context) {
     final content = ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.only(
-        top: concerts == null ? AppSpacing.x3_5 : AppSpacing.x2_5,
+      padding: const EdgeInsets.only(
+        top: AppSpacing.x3_5,
         bottom: AppSpacing.x5,
       ),
       children: [
@@ -140,7 +140,7 @@ class HomeView extends StatelessWidget {
                       Expanded(
                         child: HomeActionButton(
                           key: createConcertKey,
-                          label: '공연 열고\n팀 모집하기',
+                          label: '공연\n열기',
                           onPressed: onCreateConcert,
                         ),
                       ),
@@ -169,31 +169,24 @@ class HomeView extends StatelessWidget {
   }
 }
 
-/// 홈 상단의 브랜드 심볼과 워드마크. 스크린 리더는 브랜드 이름을 한 번만 읽는다.
+/// 홈 상단의 브랜드 심볼 (Figma 3300:100516). 글자는 없고 스크린 리더는 심볼을 브랜드 이름으로 읽는다.
 class _ServiceLogo extends StatelessWidget {
   const _ServiceLogo();
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const ExcludeSemantics(
-          child: SizedBox.square(
-            dimension: AppTopBarTokens.iconButtonSize,
-            child: Center(
-              child: SizedBox.square(
-                dimension: AppTopBarTokens.iconSize,
-                child: FittedBox(child: HighfiveBrandMark()),
-              ),
-            ),
+    return const Padding(
+      padding: EdgeInsetsDirectional.only(start: AppSpacing.x1_5),
+      child: SizedBox.square(
+        dimension: AppTopBarTokens.iconButtonSize,
+        child: Center(
+          child: SizedBox(
+            width: _Draft.logoWidth,
+            height: AppTopBarTokens.iconSize,
+            child: FittedBox(child: HighfiveBrandMark()),
           ),
         ),
-        HighfiveWordmark(
-          color: context.colors.labelNormal,
-          fontSize: context.textStyles.title2Bold.fontSize!,
-        ),
-      ],
+      ),
     );
   }
 }
@@ -201,6 +194,7 @@ class _ServiceLogo extends StatelessWidget {
 /// Figma 홈 화면 값 중 토큰에 없는 것 (docs/design-tokens.md "Figma 화면과 어긋난 값").
 /// 디자이너가 확인하면 토큰으로 바꾸고 지운다.
 abstract final class _Draft {
+  static const logoWidth = 28.0; // 앱바 심볼 폭 (Figma 3300:100515)
   static const headlineSize = 22.0; // 위쪽 문구 22 Bold (가장 가까운 토큰 Head(B) 24)
   static const headlineHeight = 1.4; // 위쪽 문구 행간 (Head(B)는 1.3)
 }

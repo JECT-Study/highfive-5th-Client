@@ -16,6 +16,7 @@ class LiveEntryScanner extends StatefulWidget {
     required this.onClose,
     required this.status,
     this.concertInfo,
+    this.notice,
     this.onSearch,
   });
 
@@ -23,6 +24,7 @@ class LiveEntryScanner extends StatefulWidget {
   final VoidCallback onClose;
   final LiveEntryStatus status;
   final Widget? concertInfo;
+  final Widget? notice;
   final VoidCallback? onSearch;
 
   @override
@@ -163,6 +165,7 @@ class _LiveEntryScannerState extends State<LiveEntryScanner>
     return LiveEntryScanSurface(
       status: widget.status,
       concertInfo: widget.concertInfo,
+      notice: widget.notice,
       invalid: _invalid,
       onClose: () => _leave(widget.onClose),
       onSearch: widget.onSearch == null ? null : () => _leave(widget.onSearch!),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/utils/date_format.dart';
@@ -21,10 +22,25 @@ enum RecruitPostLoadChoice {
 Future<RecruitPostLoadChoice?> showRecruitPostLoadSheet(
   BuildContext context, {
   required ConcertDetail concert,
+  bool Function(WidgetRef)? canShow,
 }) => showAppBottomSheet<RecruitPostLoadChoice>(
   context,
   scrollable: true,
-  builder: (_) => RecruitPostLoadSheet(concert: concert),
+  builder: (_) {
+    final sheet = RecruitPostLoadSheet(concert: concert);
+    if (canShow == null) return sheet;
+    return Consumer(
+      child: sheet,
+      builder: (context, ref, child) {
+        if (canShow(ref)) return child!;
+        final route = ModalRoute.of(context)!;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (route.isActive) route.navigator?.removeRoute(route);
+        });
+        return const SizedBox.shrink();
+      },
+    );
+  },
 );
 
 class RecruitPostLoadSheet extends StatelessWidget {
@@ -77,25 +93,36 @@ class RecruitPostLoadSheet extends StatelessWidget {
             ),
           ],
         ),
-        Row(
-          spacing: AppSpacing.x2,
-          children: [
-            Expanded(
-              child: AppButton(
-                key: editKey,
-                label: '아니요, 수정할게요',
-                variant: AppButtonVariant.weak,
-                onPressed: () => choose(RecruitPostLoadChoice.edit),
-              ),
-            ),
-            Expanded(
-              child: AppButton(
-                key: loadKey,
-                label: '네, 불러올게요',
-                onPressed: () => choose(RecruitPostLoadChoice.load),
-              ),
-            ),
-          ],
+        LayoutBuilder(
+          builder: (context, bounds) {
+            final edit = AppButton(
+              key: editKey,
+              label: '아니요, 수정할게요',
+              horizontalPadding: AppSpacing.x2,
+              variant: AppButtonVariant.weak,
+              onPressed: () => choose(RecruitPostLoadChoice.edit),
+            );
+            final load = AppButton(
+              key: loadKey,
+              label: '네, 불러올게요',
+              horizontalPadding: AppSpacing.x2,
+              onPressed: () => choose(RecruitPostLoadChoice.load),
+            );
+            if (bounds.maxWidth < MediaQuery.textScalerOf(context).scale(320)) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: AppSpacing.x2,
+                children: [edit, load],
+              );
+            }
+            return Row(
+              spacing: AppSpacing.x2,
+              children: [
+                Expanded(child: edit),
+                Expanded(child: load),
+              ],
+            );
+          },
         ),
       ],
     );

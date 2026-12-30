@@ -396,7 +396,27 @@ class _ConcertDetailViewState extends ConsumerState<ConcertDetailView> {
         if (!recruit || !current()) return;
       }
       if (!mounted) return;
-      final choice = await showRecruitPostLoadSheet(context, concert: concert);
+      final choice = await showRecruitPostLoadSheet(
+        context,
+        concert: concert,
+        canShow: (sheet) {
+          final detail = sheet.watch(concertDetailProvider(id));
+          final roster = sheet.watch(concertParticipantsProvider(id));
+          return mounted &&
+              widget.concertId == id &&
+              owner.active &&
+              identical(
+                owner,
+                sheet.watch(concertManagementRepositoryProvider),
+              ) &&
+              identical(session, sheet.watch(concertCreationSessionProvider)) &&
+              !detail.isLoading &&
+              !detail.hasError &&
+              detail.asData?.value == concert &&
+              !_isForbidden(roster.error) &&
+              !_isNotFound(roster.error);
+        },
+      );
       if (!current()) return;
       switch (choice) {
         case RecruitPostLoadChoice.load:

@@ -79,7 +79,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(HighfiveBrandMark), findsOneWidget);
-    expect(find.byType(HighfiveWordmark), findsOneWidget);
+    // 앱바는 심볼만 보이고, 화면 낭독기는 심볼을 브랜드 이름으로 읽는다.
+    expect(find.byType(HighfiveWordmark), findsNothing);
+    expect(find.bySemanticsLabel('하이파이브'), findsOneWidget);
     expect(find.byKey(HomeView.createConcertKey), findsOneWidget);
   });
 

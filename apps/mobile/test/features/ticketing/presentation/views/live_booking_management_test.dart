@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:highfive/core/error/app_exception.dart';
 import 'package:highfive/features/ticketing/data/repositories/booking_management_repository.dart';
 import 'package:highfive/features/ticketing/models/live_booking.dart';
 import 'package:highfive/features/ticketing/presentation/providers/booking_management_providers.dart';
@@ -20,6 +21,7 @@ class _Repository implements BookingManagementRepository {
   final reads = <({LiveBookingStatus? status, String keyword})>[];
   final confirmed = <List<int>>[];
   final reverted = <int>[];
+  final revertErrors = <int, ApiException>{};
   final canceled = <int>[];
   final extra = <LiveBooking>[];
   bool canManage = true;
@@ -116,8 +118,11 @@ class _Repository implements BookingManagementRepository {
   }
 
   @override
-  Future<void> revertPayment(int concertId, int bookingId) async =>
-      reverted.add(bookingId);
+  Future<void> revertPayment(int concertId, int bookingId) async {
+    reverted.add(bookingId);
+    if (revertErrors[bookingId] case final error?) throw error;
+  }
+
   @override
   Future<void> completeCancellation(int concertId, int bookingId) async =>
       canceled.add(bookingId);
@@ -325,6 +330,89 @@ void main() {
     expect(tester.element(_control('search')), same(before));
   });
 
+  testWidgets('가로 필터 끝이 보이지 않아도 입금 처리와 재조회가 끝날 때까지 진행을 알린다', (tester) async {
+    final repository = await _mount(tester);
+    final write = repository.pendingWrite = Completer();
+    final read = repository.pendingList = Completer();
+    await _tap(tester, 'select_all');
+    await _tap(tester, 'confirm');
+    await tester.tap(_dialogButtons().last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(_control('refresh').hitTestable(), findsNothing);
+    final status = find.text('입금 내역을 처리하고 있어요.');
+    expect(status, findsOneWidget);
+    final viewport = Offset.zero & tester.view.physicalSize;
+    expect(viewport.contains(tester.getTopLeft(status)), isTrue);
+    expect(viewport.contains(tester.getBottomRight(status)), isTrue);
+    expect(_control('confirmOne_1').hitTestable(), findsNothing);
+    _expectNoAction(tester, 'confirmOne_1');
+    write.complete();
+    await tester.pump();
+    expect(status, findsOneWidget);
+    read.complete();
+    await tester.pumpAndSettle();
+    expect(status, findsNothing);
+    expect(repository.confirmed, [
+      [1, 2],
+    ]);
+  });
+
+  testWidgets('처리 중에 빈 필터로 옮겨도 응답이 올 때까지 진행을 알리고 돌아오면 버튼이 잠겨 있다', (
+    tester,
+  ) async {
+    final repository = await _mount(tester);
+    final write = repository.pendingWrite = Completer();
+    await _tap(tester, 'confirmOne_1');
+    await tester.tap(_dialogButtons().last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    final status = find.text('입금 내역을 처리하고 있어요.');
+    Future<void> show(String filter) async {
+      await tester.ensureVisible(_control(filter));
+      await tester.pump();
+      await tester.tap(_control(filter));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await show('filter_onsite');
+    expect(_control('empty'), findsOneWidget);
+    expect(status, findsOneWidget);
+    await show('filter_online');
+    expect(_control('confirmOne_1'), findsOneWidget);
+    _expectNoAction(tester, 'confirmOne_1');
+    expect(status, findsOneWidget);
+    write.complete();
+    await tester.pumpAndSettle();
+    expect(status, findsNothing);
+    expect(repository.confirmed, [
+      [1],
+    ]);
+  });
+
+  testWidgets('조회만 하는 계정의 취소 목록은 태그로 취소한 신청임을 알린다', (tester) async {
+    await _mount(tester);
+    await _tap(tester, 'filter_canceled');
+    String label() => tester
+        .widget<AppTag>(
+          find.descendant(of: _control('row_4'), matching: find.byType(AppTag)),
+        )
+        .label;
+    final managed = label();
+    expect(_control('cancel_4'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _mount(tester, source: _Repository()..canManage = false);
+    await _tap(tester, 'filter_canceled');
+    expect(_control('cancel_4'), findsNothing);
+    expect(label(), isNot(managed));
+    // 전체 목록과 같은 말을 쓴다.
+    final canceled = label();
+    await _tap(tester, 'filter_all');
+    expect(label(), canceled);
+  });
+
   testWidgets('작은 화면에서 명단을 검색하면 키보드 위에 검색어와 실행 버튼을 유지한다', (tester) async {
     await _mount(tester, header: const SizedBox(height: 176));
     tester.view
@@ -354,6 +442,29 @@ void main() {
     await tester.tap(_control('search_submit'));
     await tester.pumpAndSettle();
     expect(tester.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgets('320 확대 명단에서 일괄 선택과 해제 때 첫 행 버튼을 가리거나 밀지 않는다', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _mount(tester, header: const SizedBox(height: 222));
+    final row = _control('row_1');
+    final single = _control('confirmOne_1');
+    final first = tester.getTopLeft(row);
+    final action = tester.getRect(single);
+    await tester.tap(_control('select_all'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(row), first);
+    expect(tester.getRect(single), action);
+    final bulk = _control('confirm');
+    expect(bulk.hitTestable(), findsOneWidget);
+    expect(action.bottom, lessThanOrEqualTo(tester.getTopLeft(bulk).dy - 10));
+    expect(single.hitTestable(at: const Alignment(0, .95)), findsOneWidget);
+    await tester.tap(_control('select_all'));
+    await tester.pumpAndSettle();
+    expect(bulk, findsNothing);
+    expect(tester.getTopLeft(row), first);
+    expect(tester.getRect(single), action);
   });
 
   testWidgets('다중 선택 버튼은 명단을 밀지 않고 하단 안전 영역 위에 고정된다', (tester) async {
@@ -555,6 +666,103 @@ void main() {
     expect(_control('revert_selected'), findsNothing);
     expect(_control('select_3'), findsNothing);
     expect(_control('revert_5'), findsNothing);
+  });
+
+  for (final (status, code, result) in [
+    (409, 'BOOKING_011', '취소 요청이 거절됐어요'),
+    (500, 'COMMON_001', '취소 결과를 확인할 수 없어요'),
+  ]) {
+    testWidgets('여러 건 중 $status 응답을 받은 행만 구별하고 직접 재시도할 수 있다', (tester) async {
+      final source = _Repository()
+        ..extra.addAll([
+          _extra(5, LiveBookingStatus.paid),
+          _extra(14, LiveBookingStatus.paid),
+        ])
+        ..revertErrors[5] = ApiException(statusCode: status, code: code);
+      await _mount(tester, source: source);
+      await _tap(tester, 'select_3');
+      await _tap(tester, 'select_all');
+      await _tap(tester, 'revert_selected');
+      await _confirmDialog(tester);
+      expect(source.reverted, [3, 5]);
+      expect(_control('revert_3'), findsNothing);
+      expect(_control('revert_14'), findsOneWidget);
+      final note = find.textContaining(result);
+      expect(
+        find.descendant(of: _control('row_5'), matching: note),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: _control('row_14'), matching: note),
+        findsNothing,
+      );
+      await _tap(tester, 'filter_canceled');
+      await _tap(tester, 'filter_all');
+      expect(note, findsOneWidget);
+      expect(source.reverted, [3, 5]);
+      source.revertErrors.clear();
+      await _tap(tester, 'revert_5');
+      expect(source.reverted, [3, 5]);
+      await _confirmDialog(tester);
+      expect(source.reverted, [3, 5, 5]);
+      expect(note, findsNothing);
+      expect(_control('revert_14'), findsOneWidget);
+    });
+  }
+
+  testWidgets('확인 취소 성공 뒤 완료로 남은 행은 반영 대기로 구분하고 중복 취소를 막는다', (tester) async {
+    final source = _Repository()..extra.add(_extra(5, LiveBookingStatus.paid));
+    await _mount(tester, source: source);
+    await _tap(tester, 'revert_5');
+    await _confirmDialog(tester);
+    final row = _control('row_5');
+    final badge = find.descendant(of: row, matching: find.byType(AppTag));
+    expect(tester.widget<AppTag>(badge).label, '취소 반영 중');
+    expect(
+      find.descendant(of: row, matching: find.textContaining('새로고침')),
+      findsOneWidget,
+    );
+    expect(_control('revert_5'), findsNothing);
+    expect(_control('select_5'), findsNothing);
+    expect(_control('revert_3'), findsOneWidget);
+    source.extra
+      ..clear()
+      ..add(_extra(5, LiveBookingStatus.paymentPending));
+    await _tap(tester, 'refresh');
+    expect(tester.widget<AppTag>(badge).label, '확인 필요');
+    expect(_control('confirmOne_5'), findsOneWidget);
+    expect(source.reverted, [5]);
+  });
+
+  testWidgets('응답 유실 후 권한이나 상태가 달라지면 과거 행의 안내와 취소 동작을 버린다', (tester) async {
+    final source = _Repository()
+      ..extra.add(_extra(5, LiveBookingStatus.paid))
+      ..revertErrors[5] = const ApiException(statusCode: 500);
+    await _mount(tester, source: source);
+    final note = find.textContaining('취소 결과를 확인할 수 없어요');
+    await _tap(tester, 'revert_5');
+    await _confirmDialog(tester);
+    final toast = tester.widget<SnackBar>(find.byType(SnackBar));
+    await tester.pump(toast.duration);
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+    expect(note, findsOneWidget);
+    source.canManage = false;
+    await _tap(tester, 'refresh');
+    expect(note, findsNothing);
+    expect(_control('revert_5'), findsNothing);
+    source.canManage = true;
+    await _tap(tester, 'refresh');
+    expect(note, findsNothing);
+    await _tap(tester, 'revert_5');
+    source.extra
+      ..clear()
+      ..add(_extra(5, LiveBookingStatus.entered));
+    await _confirmDialog(tester);
+    expect(note, findsNothing);
+    expect(_control('revert_5'), findsNothing);
+    expect(_control('select_5'), findsNothing);
+    expect(source.reverted, [5, 5]);
   });
 
   testWidgets('확인 창을 연 뒤 선택이나 팀이 바뀌면 같은 신청이 남아도 보내지 않는다', (tester) async {

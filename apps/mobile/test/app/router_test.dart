@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' show MaterialPageRoute;
+import 'package:flutter/material.dart' show Dialog, MaterialPageRoute;
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:kakao_map_sdk/kakao_map_sdk.dart' show ChannelType;
@@ -111,6 +111,7 @@ import 'package:highfive/features/performances/presentation/widgets/concert_page
 import 'package:highfive/features/performances/presentation/widgets/concert_info_tab.dart';
 import 'package:highfive/features/performances/presentation/widgets/recruit_post_load_sheet.dart';
 import 'package:highfive/shared/widgets/app_button.dart';
+import 'package:highfive/shared/widgets/app_icon.dart';
 import 'package:highfive/shared/widgets/app_text_field.dart';
 import 'package:highfive/shared/widgets/error_view.dart';
 import 'package:highfive/shared/widgets/app_dialog.dart';
@@ -2448,6 +2449,20 @@ void main() {
     testWidgets('나중에 하기는 정보 탭을 유지하고 새로고침과 재진입에도 반복하지 않는다', (tester) async {
       final root = await create(tester);
       final router = root.read(routerProvider);
+      final popup = find.byType(Dialog);
+      expect(
+        find.descendant(
+          of: popup,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is AppIcon && widget.icon == AppIcons.check,
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<AppButton>(find.byKey(later)).variant,
+        AppButtonVariant.weak,
+      );
       await capture(tester, 'concert-created');
       tester.view.physicalSize = const Size(320, 568);
       await tester.pumpAndSettle();
@@ -2525,6 +2540,22 @@ void main() {
       expect(find.byType(RecruitPostCreateView), findsNothing);
       expect(posts.submissions, isEmpty);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('공고를 불러오는 동안 참여 해제되면 누르기 전에 기존 정보를 닫는다', (tester) async {
+      await create(tester);
+      final scope = ProviderScope.containerOf(
+        tester.element(find.byType(ConcertDetailView)),
+      );
+      await tester.tap(find.byKey(recruit));
+      await tester.pumpAndSettle();
+      expect(find.byType(RecruitPostLoadSheet), findsOneWidget);
+      details.accessLost = true;
+      await scope.refresh(concertDetailProvider(created.concertId).future);
+      await tester.pumpAndSettle();
+      expect(find.byType(RecruitPostLoadSheet), findsNothing);
+      expect(find.byKey(ConcertDetailView.forbiddenKey), findsOneWidget);
+      expect(posts.submissions, isEmpty);
     });
 
     for (final inSheet in [false, true]) {

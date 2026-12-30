@@ -202,6 +202,7 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
         paused: true,
       );
     }
+    final receipt = _notice;
     final session = _scanSession;
     bool current() =>
         mounted &&
@@ -211,6 +212,9 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
       onClose: widget.close,
       concertInfo: widget.concertInfo,
       status: widget.status,
+      notice: receipt == null
+          ? null
+          : LiveEntrySuccessNotice(receipt: receipt, searching: false),
       onSearch: widget.state.canSearchByName
           ? () {
               if (!current()) return;
@@ -273,8 +277,19 @@ class _EntryWorkspaceState extends State<_EntryWorkspace>
                   )
                 : _scanner(hasSheet),
           ),
-          if (_notice case final receipt? when !hasSheet)
-            LiveEntrySuccessNotice(receipt: receipt, searching: _searching),
+          if (_notice case final receipt? when _searching && !hasSheet)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.x5),
+                  child: LiveEntrySuccessNotice(
+                    receipt: receipt,
+                    searching: true,
+                  ),
+                ),
+              ),
+            ),
           if (hasSheet) ...[
             ModalBarrier(
               color: context.colors.materialDimmer,

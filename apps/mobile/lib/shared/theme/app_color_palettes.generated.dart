@@ -159,7 +159,7 @@ const _concertDarkColors = AppColors(
   navInactive: Color(0xFF747477),
   shortcutFill: Color(0xFFC4FD5E),
   shortcutForeground: Color(0xFF141416),
-  shortcutOutline: Color(0xFF59595D),
+  shortcutOutline: Color(0xFF222125),
   outlinedActionText: Color(0xFFEAEAEB),
   outlinedActionBorder: Color(0xFF222125),
   mutedCaption: Color(0xFFA09FA2),

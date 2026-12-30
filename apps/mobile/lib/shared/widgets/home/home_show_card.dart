@@ -25,8 +25,8 @@ enum HomeShowCardType { summary, ticket, dDay }
 
 /// 홈 가로 목록이 현재·옆·추가 카드에 같은 높이를 주는 범위.
 /// 목록 밖(단독 갤러리 등)의 카드는 각자의 기본 크기를 쓴다.
-/// 높이는 LiveHomeCarousel이 목록의 카드 종류와 이 파일의 글자 줄(요약 카드, 당일 카드, 한 줄로
-/// 줄인 밴드 목록)로 계산한다. 아래 변형의 줄을 바꾸면 그 공식도 함께 고친다.
+/// 높이는 LiveHomeCarousel이 이 파일의 글자 줄(당일 카드, 한 줄로 줄인 밴드 목록)로 계산한다.
+/// 아래 변형의 줄을 바꾸면 그 공식도 함께 고친다.
 /// 이 높이는 최소 높이다. 선택한 카드의 실제 응답이 더 필요하면 그 카드만 늘어나 넘치거나 잘리지 않는다.
 class HomeShowCardExtent extends InheritedWidget {
   const HomeShowCardExtent({
@@ -55,6 +55,7 @@ class HomeShowCard extends StatelessWidget {
     required this.statusLabel,
     required this.title,
     this.type = HomeShowCardType.summary,
+    this.selling = false,
     this.roleLabel,
     this.details = const [],
     this.poster,
@@ -71,7 +72,7 @@ class HomeShowCard extends StatelessWidget {
     this.onTap,
   });
 
-  static const summaryHeight = 215.0; // Figma 2217:123566 기본형
+  static const height = 302.0; // Figma 3300:100520. 네 변형이 모두 같은 높이다.
   // Figma CardLarge 폭 335, 내용 폭 305. 카드 바깥 여백에서 카드 간격 절반을 뺀 값이다.
   static const horizontalInset = AppSpacing.x5 - AppSpacing.x2_5 / 2;
 
@@ -79,6 +80,9 @@ class HomeShowCard extends StatelessWidget {
   final String statusLabel;
   final String title;
   final HomeShowCardType type;
+
+  /// 요약 카드가 지금 판매 중인지. 멈추거나 마감된 공연은 태그 색으로 구별한다.
+  final bool selling;
 
   /// 진한 태그 옆 회색 태그 (예: 주최).
   final String? roleLabel;
@@ -118,6 +122,8 @@ class HomeShowCard extends StatelessWidget {
     final extent = HomeShowCardExtent.maybeOf(context);
     final day = type == HomeShowCardType.dDay;
     final hasPoster = !day;
+    // Figma 3300:100520·100675·100858: 판매 전·판매 중·공연 당일 태그는 모두 초록이다.
+    final green = selling || type != HomeShowCardType.summary;
     final Widget? body = switch (type) {
       HomeShowCardType.summary when stats.isNotEmpty => _StatBoxes(
         stats: stats,
@@ -155,7 +161,7 @@ class HomeShowCard extends StatelessWidget {
               constraints: BoxConstraints(
                 minHeight:
                     extent ??
-                    (body == null && primaryLabel == null ? summaryHeight : 0),
+                    (body == null && primaryLabel == null ? height : 0),
               ),
               padding: const EdgeInsets.symmetric(
                 horizontal: horizontalInset,
@@ -177,7 +183,13 @@ class HomeShowCard extends StatelessWidget {
                       Row(
                         spacing: AppSpacing.x3_5,
                         children: [
-                          if (hasPoster) _Poster(image: poster),
+                          if (hasPoster)
+                            _Poster(
+                              image: poster,
+                              size: type == HomeShowCardType.summary
+                                  ? _Poster.large
+                                  : _Poster.small,
+                            ),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -193,10 +205,14 @@ class HomeShowCard extends StatelessWidget {
                                   children: [
                                     AppTag(
                                       label: statusLabel,
-                                      backgroundColor:
-                                          colors.entryAvailableSurface,
-                                      foregroundColor:
-                                          colors.entryAvailableLabel,
+                                      backgroundColor: green
+                                          ? AppColors
+                                                .concertDark
+                                                .primaryTintSurface
+                                          : colors.entryAvailableSurface,
+                                      foregroundColor: green
+                                          ? AppColors.concertDark.accentText
+                                          : colors.entryAvailableLabel,
                                       size: AppTagSize.medium,
                                     ),
                                     if (roleLabel case final role?)
@@ -380,7 +396,7 @@ class HomeShowAddCard extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
 
-  static const minHeight = 217.0; // Figma 2217:123567 추가 카드
+  static const minHeight = HomeShowCard.height; // Figma 3300:100521 추가 카드
   static const _paddingY = AppSpacing.x4_5; // Figma: 위아래 여백
 
   @override
@@ -432,26 +448,27 @@ class HomeShowAddCard extends StatelessWidget {
 
 /// 포스터 자리 (Figma `Image`). 이미지가 없으면 회색 둥근 네모.
 class _Poster extends StatelessWidget {
-  const _Poster({required this.image});
+  const _Poster({required this.image, required this.size});
 
   final ImageProvider? image;
+  final Size size;
 
-  static const _width = 80.0; // Figma: 포스터 폭
-  static const _height = 100.0; // Figma: 포스터 높이
+  static const large = Size(124, 155); // Figma 3300:100520 판매 중
+  static const small = Size(80, 100); // Figma 3300:100675 판매 전
 
   @override
   Widget build(BuildContext context) {
     return Container(
       key: const ValueKey('homeShowCard_poster'),
-      width: _width,
-      height: _height,
+      width: size.width,
+      height: size.height,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: context.colors.fillStrong,
         borderRadius: BorderRadius.circular(AppRadius.md),
         image: switch (image) {
           final image? => DecorationImage(
-            image: thumbnailImage(context, image, _height),
+            image: thumbnailImage(context, image, size.height),
             fit: BoxFit.cover,
             onError: (_, _) {}, // 원본이 사라져도 카드의 배경과 크기를 유지한다.
           ),
@@ -493,15 +510,10 @@ class _StatBoxes extends StatelessWidget {
                 borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               child: ConstrainedBox(
-                // Figma CardLarge 기본형의 집계 칸은 높이 67, 글자 확대 시에는 늘어난다.
-                constraints: const BoxConstraints(minHeight: 67),
+                // Figma 3300:100520의 집계 칸은 높이 99, 글자 확대 시에는 늘어난다.
+                constraints: const BoxConstraints(minHeight: 99),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.x3,
-                    AppSpacing.x3,
-                    AppSpacing.x3,
-                    AppSpacing.x2,
-                  ),
+                  padding: const EdgeInsets.all(AppSpacing.x3),
                   child: _Stat(stat: stat),
                 ),
               ),
@@ -525,17 +537,21 @@ class _StatPanel extends StatelessWidget {
         color: context.colors.fillStrong,
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.x2,
-          vertical: AppSpacing.x3,
-        ),
-        child: Row(
-          spacing: AppSpacing.x2,
-          children: [
-            for (final stat in stats)
-              Expanded(child: _Stat(stat: stat, day: true)),
-          ],
+      child: ConstrainedBox(
+        // Figma 3300:100858 입장 현황의 높이. 글자가 커지면 늘어난다.
+        constraints: const BoxConstraints(minHeight: 68),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.x2,
+            vertical: AppSpacing.x3,
+          ),
+          child: Row(
+            spacing: AppSpacing.x2,
+            children: [
+              for (final stat in stats)
+                Expanded(child: _Stat(stat: stat, day: true)),
+            ],
+          ),
         ),
       ),
     );
@@ -553,9 +569,10 @@ class _Stat extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textStyles = context.textStyles;
-    // 칸은 글자만큼만 쓴다. 요약 칸을 늘리는 것은 시안 최소 높이와 글자 크기뿐이다.
+    // 요약 칸은 시안처럼 설명을 위, 값을 아래에 붙인다. 최소 높이보다 글자가 크면 그만큼 늘어난다.
     return Column(
       mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: day ? AppSpacing.x1_5 : AppSpacing.x2_5,
       children: [

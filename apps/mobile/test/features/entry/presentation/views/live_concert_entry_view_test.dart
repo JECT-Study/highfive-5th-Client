@@ -36,6 +36,7 @@ class _Repository implements LiveEntryRepository {
   bool denySearch = false;
   bool loseReceipt = false;
   bool onsite = false;
+  int? onsiteAmount = 24000;
   String bookingStatus = 'PAID';
   bool overLimit = false;
   String? scanFailure;
@@ -54,7 +55,7 @@ class _Repository implements LiveEntryRepository {
     quantity: 2,
     remainingCount: remaining,
     status: onsite && remaining == null ? 'ONSITE' : bookingStatus,
-    amount: onsite ? 24000 : null,
+    amount: onsite ? onsiteAmount : null,
   );
 
   @override
@@ -463,6 +464,27 @@ void main() {
     expect(find.textContaining('0123'), findsNothing);
   });
 
+  testWidgets('현장 금액이 없으면 직접 확인을 안내하고 확인 뒤 한 명만 입장시킨다', (tester) async {
+    final repository = _Repository()
+      ..onsite = true
+      ..onsiteAmount = null;
+    await _open(tester, repository);
+    await _search(tester);
+    await _select(tester, 31);
+
+    expect(find.textContaining('신청 전체 입금액'), findsNothing);
+    expect(find.textContaining('직접 확인'), findsOneWidget);
+    expect(find.textContaining('첫 1명'), findsOneWidget);
+    expect(tester.widget<AppButton>(_key('confirm')).onPressed, isNull);
+    await _tap(tester, find.byType(AppCheckbox));
+    expect(repository.admissions, isEmpty);
+    await _tap(tester, _key('confirm'));
+
+    expect(repository.admissions, [(17, 31)]);
+    expect(_receiptRows(tester), contains((label: '남은 인원', value: '1명')));
+    expect(find.textContaining('직접 확인'), findsNothing);
+  });
+
   testWidgets('현장 2매는 신청별로 전액을 확인해야 하고 연타해도 1명만 입장한다', (tester) async {
     final repository = _Repository()..onsite = true;
     await _open(tester, repository);
@@ -477,6 +499,7 @@ void main() {
           .map((r) => r.value),
       contains('24000원'),
     );
+    expect(find.textContaining('직접 확인'), findsNothing);
     expect(_key('onsite_payment'), findsOneWidget);
     expect(tester.widget<AppButton>(confirm).onPressed, isNull);
     await _tap(tester, confirm);
@@ -728,12 +751,36 @@ void main() {
     final scanner = tester.widget<LiveEntryScanner>(
       find.byType(LiveEntryScanner),
     );
+    // 조준 틀은 정사각형에 가까운 유일한 AspectRatio다.
+    final frame = find.byType(AspectRatio);
+    final aimed = tester.getRect(frame);
     scanner.onScan('0123456789abcdef0123456789abcdef');
     await tester.pumpAndSettle();
     expect(find.byType(LiveEntryScanner), findsNothing);
     await _tap(tester, _key('done'));
     final next = tester.widget<LiveEntryScanner>(find.byType(LiveEntryScanner));
     expect(_key('receipt'), findsNothing);
+    final check = find.byWidgetPredicate(
+      (widget) => widget is AppIcon && widget.icon == AppIcons.entryCheckCircle,
+    );
+    final count = find.byWidgetPredicate(
+      (widget) =>
+          widget is Semantics &&
+          widget.properties.liveRegion == true &&
+          widget.properties.label != null,
+    );
+    expect(check, findsOneWidget);
+    expect(count, findsOneWidget);
+    expect(
+      tester.getBottomLeft(check).dy,
+      lessThan(tester.getTopLeft(count).dy),
+    );
+    await capture(tester, 'live-entry-count-with-notice');
+    // 알림이 뜨고 사라져도 다음 QR을 맞추는 틀은 그대로다.
+    expect(tester.getRect(frame), aimed);
+    await tester.pump(const Duration(seconds: 3));
+    expect(check, findsNothing);
+    expect(tester.getRect(frame), aimed);
     scanner.onScan('123456789abcdef0123456789abcdef0');
     expect(repository.scans, hasLength(1));
     next.onScan('123456789abcdef0123456789abcdef0');

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:highfive/features/performances/data/repositories/fake_concert_repository.dart';
 import 'package:highfive/features/performances/models/concert_detail.dart';
@@ -32,6 +33,25 @@ Future<ValueNotifier<RecruitPostLoadChoice?>> _open(
 }
 
 void main() {
+  testWidgets('좁은 폭에서 공고 불러오기와 수정 선택을 모두 읽을 수 있다', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(320, 568);
+    addTearDown(tester.view.reset);
+    await _open(tester, FakeConcertRepository.sample);
+    for (final key in [
+      RecruitPostLoadSheet.editKey,
+      RecruitPostLoadSheet.loadKey,
+    ]) {
+      final label = find.descendant(
+        of: find.byKey(key),
+        matching: find.byType(RichText),
+      );
+      final paragraph = tester.renderObject<RenderParagraph>(label);
+      expect(paragraph.didExceedMaxLines, isFalse);
+    }
+  });
+
   testWidgets('공연 정보가 길어도 낮은 화면에서 마지막 버튼까지 스크롤할 수 있다', (tester) async {
     tester.view
       ..devicePixelRatio = 1
